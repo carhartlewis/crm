@@ -324,6 +324,7 @@ const app = HttpRouter.toWebHandler(
           prefix: "test",
           now: () => new Date(),
           log: () => {},
+          background: () => {},
         }),
       ),
       HttpServer.layerServices,

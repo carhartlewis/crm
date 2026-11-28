@@ -1,5 +1,5 @@
 import type { MemoryFactRow, MemorySourceRow } from "@crm/core/memory";
-import type { CopyOwner, MemoryMirror } from "./memory-mirror.ts";
+import { type CopyOwner, keepsPending, type MemoryMirror } from "./memory-mirror.ts";
 
 export type MirrorSourceRow = MemorySourceRow & CopyOwner;
 
@@ -20,6 +20,7 @@ export function createMemoryMirror(
   const sources = new Map<string, MirrorSourceRow>();
   const facts = new Map<string, MirrorFactRow>();
   let writes = 0;
+  let txid = 1000;
 
   const dropSource = (id: string) => {
     sources.delete(id);
@@ -28,8 +29,19 @@ export function createMemoryMirror(
   };
 
   const mirror: MemoryMirror = {
-    replace: async (owner, rows) => {
+    replace: async (owner, rows, now) => {
       const key = ownerKey(owner);
+      const listed = new Set(rows.sources.map((source) => source.id));
+
+      const pending = [...sources.values()].filter(
+        (row) =>
+          ownerKey(row) === key &&
+          !listed.has(row.id) &&
+          keepsPending(
+            { kind: row.kind, status: row.status, createdAt: new Date(row.createdAt) },
+            now,
+          ),
+      );
 
       writes += 1;
 
@@ -37,9 +49,21 @@ export function createMemoryMirror(
 
       for (const [id, row] of facts) if (ownerKey(row) === key) facts.delete(id);
 
+      for (const row of pending) sources.set(row.id, row);
+
       for (const source of rows.sources) sources.set(source.id, { ...source, ...owner });
 
       for (const fact of rows.facts) facts.set(fact.id, { ...fact, ...owner });
+
+      return pending.length;
+    },
+    addPending: async (owner, source) => {
+      if (sources.has(source.id)) return null;
+
+      sources.set(source.id, { ...source, ...owner });
+      txid += 1;
+
+      return txid;
     },
     forget: async (owner, factIds) => {
       for (const id of factIds) {

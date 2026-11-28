@@ -5,7 +5,8 @@ import { request, send } from "./api-fetch.ts";
 /**
  * Workspace and record memory (ADR 0014). Graphs draw the synced copy (ADR 0037,
  * `memory-sync.ts`); these are the calls that stay requests: semantic search, a source's text,
- * and writes, which the copy follows through sync.
+ * and writes, which the copy follows through sync. A note is an optimistic insert instead
+ * (`addNote` in `memory-sources.ts`).
  */
 export const memoryKeys = {
   all: ["memory"] as const,
@@ -83,17 +84,11 @@ export const memorySourceQuery = (
 
 const refresh = (client: QueryClient) => client.invalidateQueries({ queryKey: memoryKeys.all });
 
-/** The body of a memory write: its target, plus a note's text or a fact's id. */
-type MemoryWrite = MemoryTarget & { readonly text?: string; readonly factId?: string };
+/** The body of a memory write: its target, plus a fact's id. Notes are synced inserts (`addNote`). */
+type MemoryWrite = MemoryTarget & { readonly factId?: string };
 
 const post = (path: string, body: MemoryWrite) =>
   send(path, { method: "POST", body: JSON.stringify(body) }).then(() => undefined);
-
-export const addNoteMutation = mutationOptions({
-  mutationKey: [...memoryKeys.all, "note"],
-  mutationFn: (note: MemoryTarget & { text: string }) => post("/api/memory/notes", note),
-  onSettled: (_data, _error, _variables, _result, { client }) => refresh(client),
-});
 
 export const researchMutation = mutationOptions({
   mutationKey: [...memoryKeys.all, "research"],

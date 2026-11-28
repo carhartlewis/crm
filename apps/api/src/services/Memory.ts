@@ -11,6 +11,7 @@ import { isCompanyId } from "@crm/core/company";
 import { isContactId, isDealId } from "@crm/core/records";
 import {
   copiedSourceId,
+  isNoteSourceId,
   MAX_NOTE_CHARACTERS,
   type MemoryFactRow,
   type MemoryRows,
@@ -110,6 +111,11 @@ export interface MemoryDependencies {
   readonly prefix: string;
   readonly now: () => Date;
   readonly log: (message: string, cause?: unknown) => void;
+  /**
+   * Runs work off the request path, such as a note's store write. The work never rejects; tests
+   * collect it to wait for it.
+   */
+  readonly background: (work: Promise<void>) => void;
 }
 
 /** The caller of an agent endpoint: a verified MCP token's user and workspace. */
@@ -152,10 +158,15 @@ export interface MemoryService {
     actor: Actor,
     input: Target & { q: string },
   ) => Effect.Effect<readonly MemoryHit[], MemoryError>;
+  /**
+   * Adds a member's note under the id the browser chose (`newNoteSourceId`): its processing row
+   * is written to the copy at once and the txid returned, like a CRM record write. The store write
+   * follows in the background.
+   */
   readonly addNote: (
     actor: Actor,
-    input: Target & { text: string },
-  ) => Effect.Effect<void, MemoryError>;
+    input: Target & { id: string; text: string },
+  ) => Effect.Effect<{ readonly txid: number }, MemoryError>;
   readonly research: (actor: Actor, input: Target) => Effect.Effect<void, MemoryError>;
   readonly forget: (
     actor: Actor,
@@ -674,14 +685,19 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         return { job, delayMs: RACE_DELAY_MS };
       }
 
-      await deps.mirror.replace(owner, copiedRows(ownerIdOf(owner), sources, listed), deps.now());
+      const pending = await deps.mirror.replace(
+        owner,
+        copiedRows(ownerIdOf(owner), sources, listed),
+        deps.now(),
+      );
 
       // A write between the check and the commit: the rows may be older than it.
       if (before !== null && (await generation(ns)) !== before) {
         return { job, delayMs: RACE_DELAY_MS };
       }
 
-      if (!allRead(sources)) return followUp(job, deps.now().getTime());
+      // A note the store doesn't list yet is read again, until the store has it or its grace ends.
+      if (!allRead(sources) || pending > 0) return followUp(job, deps.now().getTime());
 
       if (before !== null) {
         await deps.kv.set(freshKey(ns), "1", FRESH_SECONDS);
@@ -1023,20 +1039,54 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     }
   };
 
+  /** What the agent remembers, under an id made here. Members' notes go through `saveNote`. */
   const writeNote = async (
     memory: MemoryStore,
     workspaceId: string,
     subject: MemorySubject,
-    input: { text: string; kind: MemorySource["kind"]; title: string },
+    input: { text: string; kind: "agent_fact" | "email"; title: string },
   ) => {
     await write(memory, workspaceId, subject, {
-      sourceId: `${input.kind === "member_note" ? "note" : input.kind}-${crypto.randomUUID()}`,
+      sourceId: `${input.kind}-${crypto.randomUUID()}`,
       workspaceId,
       kind: input.kind,
       title: input.title,
       content: input.text,
       supportingContext: (await describe(workspaceId, subject))?.context ?? "",
     });
+  };
+
+  /**
+   * Writes a member's note, which the copy already shows (`addPending`), to the store: off the
+   * request path. A failed write drops the row, so the graph matches the store. A copy follows
+   * either way.
+   */
+  const saveNote = async (
+    memory: MemoryStore,
+    workspaceId: string,
+    subject: MemorySubject,
+    note: { sourceId: string; rowId: string; title: string; text: string },
+  ) => {
+    try {
+      await put(memory, namespace(workspaceId, subject), {
+        sourceId: note.sourceId,
+        workspaceId,
+        kind: "member_note",
+        title: note.title,
+        content: note.text,
+        supportingContext: (await describe(workspaceId, subject))?.context ?? "",
+      });
+    } catch (cause) {
+      deps.log("memory: saving a note failed", cause);
+
+      try {
+        await deps.mirror.removeSource(workspaceId, note.rowId);
+      } catch (error) {
+        deps.log("memory: dropping a failed note failed", error);
+      }
+    } finally {
+      await afterWrite(workspaceId, subject);
+    }
   };
 
   // Agent endpoints: the token already names the workspace; membership is checked again here.
@@ -1151,17 +1201,62 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
         if (problem) return yield* Effect.fail(new Invalid({ message: problem }));
 
-        const { subject } = yield* target(workspaceId, input);
+        if (!isNoteSourceId(input.id)) {
+          return yield* Effect.fail(new Invalid({ message: "A note id is note- and a UUID." }));
+        }
+
+        const { ns, subject } = yield* target(workspaceId, input);
+
+        if (!store) return yield* Effect.fail(memoryOff());
 
         const author = yield* Effect.promise(() => directory.userName(actor.userId));
+        const title = `Note from ${author ?? "a member"}`;
+        const owner = ownerOf(workspaceId, subject);
+        const rowId = copiedSourceId(ownerIdOf(owner), input.id);
+        const at = deps.now();
 
-        yield* stored("note", (memory) =>
-          writeNote(memory, workspaceId, subject, {
-            text,
-            kind: "member_note",
-            title: `Note from ${author ?? "a member"}`,
-          }),
+        // A new generation first: a copy that read the store before this note can't drop its row.
+        yield* Effect.promise(() => markStale(ns));
+
+        // The store write starts with the commit, not after the fiber resumes: an interrupted
+        // request can't leave a row that nothing writes or copies.
+        const txid = yield* Effect.tryPromise({
+          try: async () => {
+            const added = await deps.mirror.addPending(
+              owner,
+              {
+                id: rowId,
+                kind: "member_note",
+                title,
+                summary: null,
+                status: "processing",
+                createdAt: at.toISOString(),
+                updatedAt: at.toISOString(),
+              },
+              at,
+            );
+
+            if (added !== null) {
+              deps.background(
+                saveNote(store, workspaceId, subject, { sourceId: input.id, rowId, title, text }),
+              );
+            }
+
+            return added;
+          },
+          catch: (cause) => cause,
+        }).pipe(
+          Effect.tapError((cause) =>
+            Effect.sync(() => deps.log("memory: adding a note failed", cause)),
+          ),
+          Effect.mapError(unavailable),
         );
+
+        if (txid === null) {
+          return yield* Effect.fail(new Invalid({ message: "This note was already added." }));
+        }
+
+        return { txid };
       }),
 
     research: (actor, input) =>
@@ -1502,6 +1597,8 @@ export class Memory extends Context.Service<Memory, MemoryService>()("@crm/api/s
         prefix,
         now: () => new Date(),
         log,
+        // `saveNote` catches its own failures.
+        background: (work) => void work,
       });
 
       if (queued) {

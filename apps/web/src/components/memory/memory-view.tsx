@@ -249,6 +249,7 @@ function SyncedMemoryView({
       </Suspense>
       {state.note ? (
         <AddNoteSheet
+          workspaceId={workspaceId}
           target={target}
           subject={subject}
           onClose={() => void setState({ note: false })}

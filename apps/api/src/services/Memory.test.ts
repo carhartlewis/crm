@@ -5,12 +5,18 @@ import { type MemoryStore, memoryNamespace } from "@crm/memory";
 import { createInMemoryStore } from "@crm/memory/testing";
 import { createMemoryKv, type Kv } from "@crm/core/kv";
 import { Effect, Exit } from "effect";
-import { copiedSourceId, RESEARCH_SOURCE, storeSourceId, toMemoryGraph } from "@crm/core/memory";
+import {
+  copiedSourceId,
+  newNoteSourceId,
+  RESEARCH_SOURCE,
+  storeSourceId,
+  toMemoryGraph,
+} from "@crm/core/memory";
 import { BACKFILL_KEY, makeMemory, type MemoryService, subjectOf } from "./Memory.ts";
 import { FOLLOW_FOR_MS, type MemoryCopyJob, RACE_DELAY_MS } from "./memory-copy.ts";
 import { createInMemoryCopyQueue } from "./memory-copy-memory.ts";
 import { createMemoryDirectory } from "./memory-directory-memory.ts";
-import type { CopyOwner } from "./memory-mirror.ts";
+import { type CopyOwner, PENDING_GRACE_MS } from "./memory-mirror.ts";
 import { createMemoryMirror } from "./memory-mirror-memory.ts";
 
 const START = Date.parse("2026-11-26T12:00:00Z");
@@ -113,7 +119,13 @@ const downKv: Kv = {
 };
 
 function setup(
-  options: { store?: boolean; kv?: Kv; mirrorDown?: boolean; forgetDown?: boolean } = {},
+  options: {
+    store?: boolean;
+    kv?: Kv;
+    mirrorDown?: boolean;
+    forgetDown?: boolean;
+    putDown?: boolean;
+  } = {},
 ) {
   let time = START;
   const clock = { now: () => new Date(time), advance: (ms: number) => (time += ms) };
@@ -135,6 +147,23 @@ function setup(
     ],
   });
 
+  // Background work (a note's store write), kept so a test can wait for it.
+  const background: Promise<void>[] = [];
+
+  /** Waits for the background work started so far, and any it started. */
+  const settled = async (): Promise<void> => {
+    const running = background.splice(0);
+
+    if (running.length === 0) return;
+
+    await Promise.all(running);
+    await settled();
+  };
+
+  const counted: MemoryStore = options.putDown
+    ? { ...calls.counted, putSource: () => Promise.reject(new Error("down")) }
+    : calls.counted;
+
   const companies = [
     {
       id: "com_acme00000000000000000000",
@@ -151,8 +180,8 @@ function setup(
     },
   ];
 
-  const memory = makeMemory({
-    store: options.store === false ? null : calls.counted,
+  const service = makeMemory({
+    store: options.store === false ? null : counted,
     mirror: options.mirrorDown
       ? {
           ...copy.mirror,
@@ -193,16 +222,44 @@ function setup(
     prefix: "test",
     now: clock.now,
     log: () => {},
+    background: (work) => void background.push(work),
   });
 
-  return { memory, store, researched, copy, queue, kv, calls, clock, companies };
+  /**
+   * The service as most tests use it: a note gets a fresh id, and the call waits for the store
+   * write behind it, as the old synchronous note did. `service` is the service itself.
+   */
+  const memory = {
+    ...service,
+    addNote: (actor: Actor, input: Target & { text: string; id?: string }) =>
+      service.addNote(actor, { ...input, id: input.id ?? newNoteSourceId() }).pipe(
+        Effect.tap(() => Effect.promise(settled)),
+        Effect.asVoid,
+      ),
+  };
+
+  return {
+    memory,
+    service,
+    settled,
+    store,
+    researched,
+    copy,
+    queue,
+    kv,
+    calls,
+    clock,
+    companies,
+  };
 }
+
+type Actor = Parameters<MemoryService["addNote"]>[0];
 
 const alice = { userId: "alice", activeWorkspaceId: "ws1" };
 
 /** Runs the queued copy jobs, and the jobs they queue again, as a worker would; `rounds` at most. */
 async function drain(
-  ctx: { memory: MemoryService; queue: ReturnType<typeof createInMemoryCopyQueue> },
+  ctx: { memory: Pick<MemoryService, "copy">; queue: ReturnType<typeof createInMemoryCopyQueue> },
   rounds = 5,
 ): Promise<void> {
   const jobs = ctx.queue.take();
@@ -391,6 +448,127 @@ describe("members", () => {
     const error = await Effect.runPromise(Effect.flip(memory.addNote(alice, { text: "Hi" })));
 
     expect(error).toBeInstanceOf(UpstreamUnavailable);
+  });
+});
+
+const acmeSpace = () => ns("ws1", ACME);
+
+const acmeJob = (): MemoryCopyJob => ({
+  namespace: acmeSpace(),
+  workspaceId: "ws1",
+  companyId: ACME,
+  contactId: null,
+  dealId: null,
+  follows: 0,
+  since: null,
+});
+
+/** A note on Acme through the service itself: it answers before the store write. */
+const addToAcme = (ctx: ReturnType<typeof setup>, id: string, text = "Uses Postgres.") =>
+  Effect.runPromise(ctx.service.addNote(alice, { companyId: ACME, id, text }));
+
+describe("a member's note is optimistic (ADR 0037)", () => {
+  test("its processing row and txid come back before the store is written", async () => {
+    const ctx = setup();
+    const id = newNoteSourceId();
+    const release = ctx.calls.hold("describeNamespace");
+
+    const { txid } = await addToAcme(ctx, id);
+
+    expect(Number.isSafeInteger(txid)).toBe(true);
+    expect(ctx.copy.sources()).toEqual([
+      {
+        id: copiedSourceId(ACME, id),
+        workspaceId: "ws1",
+        companyId: ACME,
+        contactId: null,
+        dealId: null,
+        kind: "member_note",
+        title: "Note from Alice",
+        summary: null,
+        status: "processing",
+        createdAt: new Date(START).toISOString(),
+        updatedAt: new Date(START).toISOString(),
+      },
+    ]);
+    expect(ctx.calls.calls("putSource")).toBe(0);
+    expect(ctx.queue.queued()).toEqual([]);
+
+    release();
+    await ctx.settled();
+
+    expect(ctx.store.sources(acmeSpace()).map((source) => source.sourceId)).toEqual([id]);
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).toEqual([acmeSpace()]);
+
+    await drain(ctx);
+
+    expect(ctx.copy.sources().map((source) => source.id)).toEqual([copiedSourceId(ACME, id)]);
+    expect(ctx.copy.rows().map((fact) => fact.text)).toEqual(["Uses Postgres."]);
+  });
+
+  test("a failed store write drops its row, and a copy follows", async () => {
+    const ctx = setup({ putDown: true });
+
+    await addToAcme(ctx, newNoteSourceId());
+
+    expect(ctx.copy.sources()).toHaveLength(1);
+
+    await ctx.settled();
+
+    expect(ctx.copy.sources()).toEqual([]);
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).toEqual([acmeSpace()]);
+  });
+
+  test("a copy keeps the note while the store doesn't list it, until its grace ends", async () => {
+    const ctx = setup();
+    const id = newNoteSourceId();
+    const release = ctx.calls.hold("describeNamespace");
+
+    await addToAcme(ctx, id);
+
+    expect(await ctx.service.copy(acmeJob())).not.toBeNull();
+    expect(ctx.copy.sources().map((source) => source.id)).toEqual([copiedSourceId(ACME, id)]);
+
+    ctx.clock.advance(PENDING_GRACE_MS);
+
+    await ctx.service.copy(acmeJob());
+
+    expect(ctx.copy.sources()).toEqual([]);
+
+    // The store write lands late: the copy it queues brings the note back.
+    release();
+    await ctx.settled();
+    await drain(ctx);
+
+    expect(ctx.copy.sources().map((source) => source.id)).toEqual([copiedSourceId(ACME, id)]);
+  });
+
+  test("a malformed or taken id is refused, and nothing is written", async () => {
+    const ctx = setup();
+    const id = newNoteSourceId();
+
+    const malformed = ["", "note-1", "website-research", `${ACME}:${id}`, id.toUpperCase()];
+
+    const errors = await Promise.all(
+      malformed.map((bad) =>
+        Effect.runPromise(Effect.flip(ctx.service.addNote(alice, { id: bad, text: "Hi" }))),
+      ),
+    );
+
+    expect(errors.every((error) => error instanceof Invalid)).toBe(true);
+
+    expect(ctx.copy.sources()).toEqual([]);
+
+    await addToAcme(ctx, id);
+    await ctx.settled();
+
+    expect(
+      await Effect.runPromise(
+        Effect.flip(ctx.service.addNote(alice, { companyId: ACME, id, text: "Again." })),
+      ),
+    ).toBeInstanceOf(Invalid);
+    expect(ctx.store.sources(acmeSpace())).toHaveLength(1);
+    expect(ctx.calls.calls("putSource")).toBe(1);
   });
 });
 

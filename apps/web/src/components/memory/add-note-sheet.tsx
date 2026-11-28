@@ -11,34 +11,43 @@ import {
   AdaptiveSheetTitle,
 } from "@crm/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { addNoteMutation, type MemoryTarget } from "../../lib/memory.ts";
+import type { MemoryTarget } from "../../lib/memory.ts";
+import { addNote } from "../../lib/memory-sources.ts";
+import { sessionQuery } from "../../lib/session.ts";
 
-/** A note in a member's own words. Supermemory reads its facts in the background. */
+/**
+ * A note in a member's own words. It is optimistic, like a CRM record: the sheet closes at once
+ * and the note's source shows in the graph, learning, while Supermemory reads its facts. A
+ * refused note leaves the graph and says why.
+ */
 export function AddNoteSheet({
+  workspaceId,
   target,
   subject,
   onClose,
 }: {
+  workspaceId: string;
   target: MemoryTarget;
   subject: string;
   onClose: () => void;
 }) {
-  const add = useMutation({
-    ...addNoteMutation,
-    onSuccess: () => {
-      toast.success("Note saved. Its facts appear in a few seconds.");
-      onClose();
-    },
-    onError: (error) => toast.error(error.message),
+  // The API titles the note with the member's name: the optimistic row does the same.
+  const { data: author = null } = useQuery({
+    ...sessionQuery,
+    select: (session) => session?.user.name ?? null,
   });
 
   const form = useForm({
     defaultValues: { text: "" },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    onSubmit: async ({ value }) => {
-      await add.mutateAsync({ ...target, text: value.text.trim() }).catch(() => undefined);
+    onSubmit: ({ value }) => {
+      // A rollback without an error rejects with nothing.
+      addNote(workspaceId, target, value.text.trim(), author).catch((error?: Error) =>
+        toast.error(error?.message ?? "The note couldn't be saved"),
+      );
+      onClose();
     },
   });
 

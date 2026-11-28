@@ -648,10 +648,14 @@ export class MemoryApi extends HttpApiGroup.make("memory")
       success: Knowledge,
       error: MemoryErrors,
     }),
-    /** A note in a member's own words. Facts appear once the store has read it. */
+    /**
+     * A note in a member's own words, under the id the browser chose (`newNoteSourceId`, store id
+     * `note-<uuid>`). Its source row is written at once and `txid` returned to await in the memory
+     * sources shape; facts appear once the store has read it.
+     */
     HttpApiEndpoint.post("addNote", "/notes", {
-      payload: Schema.Struct({ ...MemoryTarget, text: Schema.String }),
-      success: HttpApiSchema.NoContent,
+      payload: Schema.Struct({ ...MemoryTarget, id: Schema.String, text: Schema.String }),
+      success: TxId,
       error: MemoryErrors,
     }),
     /** Reads the website again (context.dev) and replaces the earlier research. Not for contacts or deals. */

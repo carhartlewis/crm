@@ -1,6 +1,7 @@
 import type { Db } from "@crm/core/db";
 import type { MemoryFactRow, MemoryRows, MemorySourceRow } from "@crm/core/memory";
 import type { Pool } from "pg";
+import { transactWithTxid } from "./txid.ts";
 
 /** Who a copied memory is about: at most one record id is set, none for the workspace's own. */
 export interface CopyOwner {
@@ -19,9 +20,15 @@ export interface MemoryMirror {
   /**
    * Makes the copy of one memory equal `rows`, in one transaction: new and changed rows are
    * written, missing ones deleted. Rows that did not change are left alone, so Electric sends
-   * nothing for them.
+   * nothing for them. A pending note (`keepsPending`) missing from `rows` stays: the store may not
+   * list it yet. Returns how many it kept, so the job reads again until the store has them.
    */
-  replace(owner: CopyOwner, rows: MemoryRows, now: Date): Promise<void>;
+  replace(owner: CopyOwner, rows: MemoryRows, now: Date): Promise<number>;
+  /**
+   * Writes a member's note as a processing source before the store has it, so it shows at once
+   * (optimistic, like CRM records), and returns the write's txid. Null when the id is taken.
+   */
+  addPending(owner: CopyOwner, source: MemorySourceRow, now: Date): Promise<number | null>;
   /** Flags one memory's facts as forgotten at once, such as a fact a member forgot. */
   forget(owner: CopyOwner, factIds: readonly string[]): Promise<void>;
   /** Drops a source and, by cascade, its facts at once, such as a source a member deleted. */
@@ -33,6 +40,23 @@ export interface MemoryMirror {
 }
 
 const time = (iso: string) => new Date(iso);
+
+/** How long a pending note may be missing from the store before a copy drops it. */
+export const PENDING_GRACE_MS = 2 * 60_000;
+
+/**
+ * Whether a copy keeps a source the store did not list: a note written to the copy first
+ * (`addPending`) is still processing for up to PENDING_GRACE_MS while the store write runs. After
+ * that the store is the truth again, so a note whose write failed goes.
+ */
+export const keepsPending = (
+  row: { kind: string | null; status: string; createdAt: Date },
+  now: Date,
+) =>
+  // Only member notes are written to the copy first; other sources follow the store at once.
+  row.kind === "member_note" &&
+  row.status === "processing" &&
+  now.getTime() - row.createdAt.getTime() < PENDING_GRACE_MS;
 
 function sameSource(row: SourceValues, source: SourceValues) {
   return (
@@ -131,7 +155,9 @@ export function prismaMemoryMirror(db: Db, pool: Pool): MemoryMirror {
         const [savedSources, savedFacts] = [await ownSources.all(), await ownFacts.all()];
         const keepSources = new Set(rows.sources.map((source) => source.id));
         const keepFacts = new Set(rows.facts.map((fact) => fact.id));
-        const goneSources = savedSources.map((row) => row.id).filter((id) => !keepSources.has(id));
+        const missing = savedSources.filter((row) => !keepSources.has(row.id));
+        const pending = missing.filter((row) => keepsPending(row, now));
+        const goneSources = missing.filter((row) => !keepsPending(row, now)).map((row) => row.id);
         const goneFacts = savedFacts.map((row) => row.id).filter((id) => !keepFacts.has(id));
 
         if (goneFacts.length > 0) {
@@ -189,7 +215,23 @@ export function prismaMemoryMirror(db: Db, pool: Pool): MemoryMirror {
             update: { ...values, syncedAt: now },
           });
         }
+
+        return pending.length;
       }),
+    addPending: async (owner, source, now) => {
+      const { result: added, txid } = await transactWithTxid(db, async (tx) => {
+        const sources = tx.orm.public.MemorySource;
+
+        // Ids carry their owner's record id, so a taken id is this memory's (or a forged one).
+        if (await sources.where({ id: source.id }).first()) return false;
+
+        await sources.create({ id: source.id, ...owner, ...sourceValues(source), syncedAt: now });
+
+        return true;
+      });
+
+      return added ? txid : null;
+    },
     forget: async (owner, factIds) => {
       if (factIds.length === 0) return;
 
