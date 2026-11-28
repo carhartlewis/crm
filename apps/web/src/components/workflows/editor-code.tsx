@@ -33,5 +33,7 @@ export default function EditorCode({
 
   if (!data.code) return <p className="text-sm text-muted-foreground">This step has no code.</p>;
 
-  return <CodeBlock aria-label="Step code" code={data.code} lang="typescript" />;
+  return (
+    <CodeBlock aria-label="Step code" className="min-h-0" code={data.code} lang="typescript" />
+  );
 }

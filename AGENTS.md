@@ -131,6 +131,7 @@ Before writing Effect code, read `node_modules/effect/AGENTS.md` and the install
 - System workflows are presets in `packages/workflows/src/presets`, materialized into each workspace. Raise the preset's `version` on every change, or no workspace takes it. Only owners and admins edit, publish, pause or reset a system workflow; the API and the agent's tools enforce it.
 - The engine owns `enrichment_status` for `research-*` runs. Never write it from step code or a skill.
 - Run, step and item state reach the UI through Electric shapes (they leave out code, inputs, outputs and logs); read those through the API when a run opens. Never poll.
+- ⌘K finds every workflow that is not archived by name and description (from the synced `workflow` rows) and has New workflow.
 - Browsers reach the `workflows` agent only through `/api/workflows/<id>/agent/*`; its tools call `/api/agent/workflows/<id>/*` with an origin `workflow-editor` token bound to that one workflow.
 - The editor UI is `@crm/ui/patterns/workflow`, and it is monochrome: state shows through an icon shape, a word, motion, opacity and stroke style, never a hue or a toned variant (`no-colour.test.ts`). The canvas and its CSS load only with the editor chunk.
 

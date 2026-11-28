@@ -29,6 +29,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { rankSearch, type Searchable } from "@crm/ui/lib/search-rank";
+import { useLiveQuery } from "@tanstack/react-db";
 import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
 import { lastPermissionMode } from "../../lib/permission-mode.ts";
@@ -41,6 +42,7 @@ import { useRecordHits } from "../../lib/record-search.ts";
 import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
 import { useVisibleChats } from "../../lib/visible-chats.ts";
+import { workflowsCollection } from "../../lib/synced-workflows.ts";
 import { sessionQuery, signOutMutation, workspacesQuery } from "../../lib/session.ts";
 import { settingsGroups, type SettingsPath } from "../../lib/settings.ts";
 import { pinnedShortcut, shortcutKeys, shortcuts, type Shortcut } from "../../lib/shortcuts.ts";
@@ -229,6 +231,24 @@ export default function CommandPalette({
     run: () => void navigate({ to: "/chats/$chatId", params: { chatId: item.id } }),
   }));
 
+  // Workflows (ADR 0038), searched by name and description while typing; archived ones stay out.
+  // Enter opens the editor.
+  const { data: workflowRows = [] } = useLiveQuery({
+    query: (q) => q.from({ workflow: workflowsCollection(workspaceId) }),
+  });
+
+  const workflows: PaletteCommand[] = workflowRows
+    .filter((workflow) => workflow.status !== "archived")
+    .map((workflow) => ({
+      id: `workflow:${workflow.id}`,
+      label: workflow.name || "Untitled workflow",
+      section: "Workflows",
+      keywords: workflow.description ? [workflow.description] : [],
+      icon: pageById("workflows").icon,
+      run: () =>
+        void navigate({ to: "/workflows/$workflowId", params: { workflowId: workflow.id } }),
+    }));
+
   // Apps (ADR 0013), connected or not, searched by name, vendor, domain and summary while
   // typing. The app's row opens Connections filtered to it; an app not connected also has a row
   // per access level that starts its sign-in at once.
@@ -310,6 +330,15 @@ export default function CommandPalette({
       icon: AddIcon,
       shortcut: shortcuts.newDeal,
       run: () => void setCreate("deal"),
+    },
+    {
+      id: "create:workflow",
+      label: "New workflow",
+      section: "Go to",
+      keywords: ["create", "add", "automation", "automate", "flow"],
+      icon: AddIcon,
+      shortcut: shortcuts.newWorkflow,
+      run: () => void navigate({ to: "/workflows/new" }),
     },
     // Pinned chats are in the sidebar; ⌘K lists the pages, with their pinned shortcut.
     ...order.flatMap((key, index) => {
@@ -418,7 +447,7 @@ export default function CommandPalette({
     >
       <PaletteSearch
         commands={commands}
-        records={[...records, ...chats, ...connections, ...facts]}
+        records={[...records, ...chats, ...workflows, ...connections, ...facts]}
         select={select}
         findPeople={askFindPeople}
         placeholder={

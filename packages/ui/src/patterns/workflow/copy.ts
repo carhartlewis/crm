@@ -59,7 +59,9 @@ export const WORKFLOW_COPY = {
   permission: { auto: "Auto", manual: "Manual" },
   returns: "Returns",
   none: "None",
-  notRunYet: "This step has not run yet.",
+  notRunYet: "No runs yet",
+  notRunYetDescription:
+    "Its input, output and log show here after a run. Press Run now, or ask the agent for a preview.",
   input: "Input",
   output: "Output",
   wouldDo: "Would do",
@@ -68,7 +70,6 @@ export const WORKFLOW_COPY = {
   items: "Items",
   notFound: "Not found",
   openTranscript: "Open transcript",
-  codeNote: "The agent writes this code. Ask it in the chat to change it.",
 
   // Logs
   logs: "Logs",

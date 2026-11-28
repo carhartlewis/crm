@@ -94,10 +94,13 @@ export function CodeBlock({
   return (
     <figure
       data-slot="code-block"
-      className={cn("overflow-hidden rounded-lg bg-muted/40 ring-1 ring-foreground/10", className)}
+      className={cn(
+        "flex min-h-0 flex-col overflow-hidden rounded-lg bg-muted/40 ring-1 ring-foreground/10",
+        className,
+      )}
       {...props}
     >
-      <figcaption className="flex h-9 items-center justify-between border-b border-foreground/10 pr-1.5 pl-3 select-none">
+      <figcaption className="flex h-9 shrink-0 items-center justify-between border-b border-foreground/10 pr-1.5 pl-3 select-none">
         <span className="text-caption text-muted-foreground">
           {title ?? LANGUAGE_NAMES[lang] ?? lang}
         </span>
@@ -110,7 +113,7 @@ export function CodeBlock({
           {copied ? <CopiedIcon /> : <CopyIcon />}
         </Button>
       </figcaption>
-      <pre className="overflow-x-auto py-3 font-mono text-xs leading-5 select-text">
+      <pre className="min-h-0 flex-1 overflow-auto overscroll-contain py-3 font-mono text-xs leading-5 select-text">
         <code className="grid grid-cols-[auto_minmax(0,1fr)]">
           {lines.map((tokens, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- a line's place is its identity: the code is read only.

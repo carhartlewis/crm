@@ -1,8 +1,16 @@
 import close from "@carbon/icons/es/close/16.js";
+import playOutline from "@carbon/icons/es/play--outline/16.js";
 import warning from "@carbon/icons/es/warning/16.js";
 import type { ReactNode } from "react";
 import { Badge } from "../../components/badge";
 import { Button } from "../../components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../../components/empty";
 import { EntityLogo } from "../../components/entity-logo";
 import { Icon } from "../../components/icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/tabs";
@@ -159,7 +167,17 @@ function LastRunTab({
   onOpenTranscript?: () => void;
 }) {
   if (!run || run.state === "not_run")
-    return <p className="text-sm text-muted-foreground">{WORKFLOW_COPY.notRunYet}</p>;
+    return (
+      <Empty className="select-none">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon icon={playOutline} />
+          </EmptyMedia>
+          <EmptyTitle>{WORKFLOW_COPY.notRunYet}</EmptyTitle>
+          <EmptyDescription>{WORKFLOW_COPY.notRunYetDescription}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
 
   const took = duration(run);
 
@@ -278,10 +296,13 @@ export function StepDetail({
             </TabsTrigger>
           ) : null}
         </TabsList>
-        <TabsContent className="min-h-0 overflow-y-auto px-4 pt-2 pb-4" value="details">
+        <TabsContent className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4" value="details">
           <DetailsTab step={step} />
         </TabsContent>
-        <TabsContent className="min-h-0 overflow-y-auto px-4 pt-2 pb-4" value="last-run">
+        <TabsContent
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-4"
+          value="last-run"
+        >
           <LastRunTab
             items={items}
             notFound={notFound}
@@ -290,11 +311,7 @@ export function StepDetail({
           />
         </TabsContent>
         {code ? (
-          <TabsContent
-            className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pt-2 pb-4"
-            value="code"
-          >
-            <p className="text-label text-pretty text-muted-foreground">{WORKFLOW_COPY.codeNote}</p>
+          <TabsContent className="flex min-h-0 flex-1 flex-col px-4 pt-2 pb-4" value="code">
             {renderCode()}
           </TabsContent>
         ) : null}
