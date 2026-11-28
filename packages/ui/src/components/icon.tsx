@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
 /**

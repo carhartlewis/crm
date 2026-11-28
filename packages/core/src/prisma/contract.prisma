@@ -1063,9 +1063,10 @@ model WebsiteVisit {
 // event happens, on a schedule, or when someone starts it. Status columns are text; their values
 // are listed in `@crm/workflows`. User ids (`created_by`, `published_by`, `started_by`,
 // `acts_as`, `actor_user_id`) are plain columns with no foreign key, so a run keeps its history
-// when its member leaves. Electric syncs `workflow`, `workflow_trigger`, `workflow_run`,
-// `workflow_step_run` and `workflow_step_item`; shapes leave out the jsonb columns that hold step
-// code, inputs and outputs (spec 8.9).
+// when its member leaves. Electric syncs `workflow`, `workflow_version`, `workflow_trigger`,
+// `workflow_run`, `workflow_step_run` and `workflow_step_item`; shapes never carry step code or a
+// run's input. A step's and a batch's outputs, logs and wait state sync only in the one-run shapes
+// (ADR 0042).
 
 model Workflow {
   // `createId(ID_PREFIXES.workflow)`; client-generated so the web app can insert the draft
@@ -1086,8 +1087,17 @@ model Workflow {
   description         String    @default("")
   // `draft`, `active`, `paused` or `archived`.
   status              String    @default("draft")
-  // The draft graph with its step code. Never synced: the editor reads it through the API.
+  // The draft graph with its step code. Never synced: the agent reads it through the API.
   draftDefinition     Json(storage: jsonb)? @map("draft_definition")
+  // What the editor draws, synced (ADR 0042): the draft with every step's code removed and a
+  // `hasCode` flag per step (`WorkflowGraph`), what must be fixed before it publishes, whether it
+  // differs from the active version, and a counter that every draft write bumps. The API writes
+  // them in the same statement as `draft_definition` (`workflow-draft-columns.ts`). Revision 0 is
+  // a row from before these columns; the API's startup pass derives it.
+  draftGraph          Json(storage: jsonb) @default(json`{"nodes":[],"edges":[],"triggers":[],"manual":null}`) @map("draft_graph")
+  draftProblems       Json(storage: jsonb) @default(json`[]`) @map("draft_problems")
+  draftDiffers        Boolean   @default(true) @map("draft_differs")
+  draftRevision       Int       @default(0) @map("draft_revision")
   activeVersionId     String?   @map("active_version_id")
   activeVersion       WorkflowVersion? @relation("WorkflowActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
   // The most runs of this workflow that run at the same time (spec 5.1: default 5; the
@@ -1111,7 +1121,8 @@ model Workflow {
   @@map("workflow")
 }
 
-// A published, frozen copy of a workflow's definition, with its step code. Never synced.
+// A published, frozen copy of a workflow's definition, with its step code. Synced without
+// `definition` (ADR 0042).
 
 model WorkflowVersion {
   // `createId(ID_PREFIXES.workflow_version)`.

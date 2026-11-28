@@ -2,7 +2,7 @@ import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
 import checkmarkOutline16 from "@carbon/icons/es/checkmark--outline/16.js";
 import circleDash16 from "@carbon/icons/es/circle-dash/16.js";
 import warning16 from "@carbon/icons/es/warning/16.js";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import type { ReactNode } from "react";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { ProgressIndicator, ProgressTrack } from "@crm/ui/components/progress";

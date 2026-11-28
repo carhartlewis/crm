@@ -1,5 +1,5 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { Badge } from "../../components/badge";
 import { BorderBeam } from "../../components/border-beam";
 import { EntityLogo } from "../../components/entity-logo";
@@ -69,7 +69,7 @@ function grantChips(step: WorkflowStepView): StepGrant[] {
 
 function Chip({ text, logo }: { text: string; logo?: { name: string; src?: string | null } }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-caption text-muted-foreground">
+    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 text-caption text-muted-foreground">
       {logo ? <EntityLogo name={logo.name} size="xs" src={logo.src} /> : null}
       {text}
     </span>
@@ -90,7 +90,7 @@ function GrantsLine({ step }: { step: WorkflowStepView }) {
   const hidden = chips.length - shown;
 
   return (
-    <div className="flex min-w-0 gap-1 overflow-hidden" data-slot="workflow-step-grants">
+    <div className="mt-1.5 flex min-w-0 gap-1 overflow-hidden" data-slot="workflow-step-grants">
       {chips.slice(0, shown).map((grant) => (
         <Chip
           key={chipText(grant)}
@@ -153,9 +153,9 @@ function HeaderBand({
   run?: StepRunView;
 }) {
   return (
-    <div className="flex h-10 items-center gap-2 border-b bg-muted/40 pr-2 pl-3">
+    <div className="flex h-9 items-center gap-2 border-b border-foreground/5 pr-2 pl-2.5">
       <StepTile step={step} />
-      <span className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-center gap-1 text-caption text-muted-foreground">
         <span className="truncate">{WORKFLOW_COPY.stepKind[step.kind]}</span>
         {step.each ? (
           <>
@@ -181,10 +181,10 @@ function StepBody({ step }: { step: WorkflowStepView }) {
     step.writing && step.writing.phase !== "settling" ? step.writing.field : undefined;
 
   return (
-    <div className="flex flex-col gap-1 px-3 py-2.5">
+    <div className="flex flex-col gap-0.5 px-3 pt-2.5 pb-3">
       {step.name ? (
         <span
-          className={cn("truncate text-sm font-medium", streaming === "name" && "text-shimmer")}
+          className={cn("truncate text-body font-medium", streaming === "name" && "text-shimmer")}
         >
           {step.name}
         </span>
@@ -277,7 +277,7 @@ export function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
     <div className="relative w-100" data-slot="workflow-node">
       <div
         className={cn(
-          "relative flex min-h-11 items-center gap-2.5 overflow-hidden rounded-full bg-card pr-2 pl-4 text-card-foreground ring-1 ring-foreground/10 select-none",
+          "relative flex min-h-11 items-center gap-2.5 overflow-hidden rounded-full bg-card pr-3 pl-3 text-card-foreground ring-1 ring-foreground/10 select-none",
           RUN_STATE[data.state].faded && "opacity-50",
         )}
         data-selected={selected || undefined}
@@ -285,8 +285,8 @@ export function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
         data-status={data.state}
       >
         <TriggerTile kind={first?.kind ?? "manual"} />
-        <span className="flex min-w-0 flex-1 flex-col py-1.5">
-          <span className="truncate text-xs font-medium text-muted-foreground">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
+          <span className="truncate text-caption text-muted-foreground">
             {WORKFLOW_COPY.startsWhen}
           </span>
           {data.triggers.length === 0 ? (

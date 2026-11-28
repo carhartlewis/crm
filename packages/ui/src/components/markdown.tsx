@@ -1,5 +1,5 @@
 import { type ReactiveIslands, Markdown as Words } from "@pierre/words/react";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 /**
  * A table cell's text as its `title`, so a cell cut short by "…" shows in full on hover. The

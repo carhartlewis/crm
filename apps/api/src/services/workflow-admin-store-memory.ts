@@ -93,6 +93,7 @@ export function createMemoryWorkflowAdminStore(
         description: row.description,
         status: "draft",
         draftDefinition: row.draftDefinition,
+        draftRevision: 1,
         activeVersionId: null,
         suspendedReason: null,
         createdBy: row.createdBy,
@@ -147,6 +148,7 @@ export function createMemoryWorkflowAdminStore(
       workflows.set(id, {
         ...workflow,
         draftDefinition: decision.draft,
+        draftRevision: workflow.draftRevision + 1,
         name: rename?.name ?? workflow.name,
         description: rename?.description ?? workflow.description,
       });
@@ -166,7 +168,11 @@ export function createMemoryWorkflowAdminStore(
       if (!newest) return null;
 
       checkpoints.splice(checkpoints.indexOf(newest), 1);
-      workflows.set(id, { ...workflow, draftDefinition: newest.definition });
+      workflows.set(id, {
+        ...workflow,
+        draftDefinition: newest.definition,
+        draftRevision: workflow.draftRevision + 1,
+      });
 
       return { txid: ++txid };
     },
@@ -209,6 +215,8 @@ export function createMemoryWorkflowAdminStore(
         suspendedReason: null,
         customizedAt: patch.customizedAt === undefined ? workflow.customizedAt : patch.customizedAt,
         draftDefinition: patch.draftDefinition ?? workflow.draftDefinition,
+        draftRevision:
+          patch.draftDefinition === undefined ? workflow.draftRevision : workflow.draftRevision + 1,
         presetVersion: patch.presetVersion ?? workflow.presetVersion,
         concurrency: patch.concurrency ?? workflow.concurrency,
       });

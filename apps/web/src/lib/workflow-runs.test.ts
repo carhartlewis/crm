@@ -20,6 +20,7 @@ import {
   runState,
   runView,
   stepRunState,
+  subjectRuns,
   triggerViews,
   triggerWords,
   workflowStatus,
@@ -357,17 +358,21 @@ describe("views", () => {
     expect(view.triggers).toEqual([{ kind: "event", sentence: "When a company is created" }]);
   });
 
-  test("a run view maps each step, its batches, and what the opened run adds", () => {
+  test("a run view maps each step, its batches, and the output and log the run's own shape adds", () => {
     const view = runView({
       run: run({ status: "waiting" }),
       steps: [
-        step({
-          node_key: "load",
-          status: "succeeded",
-          started_at: "2026-11-28T09:00:01.000Z",
-          finished_at: "2026-11-28T09:00:02.000Z",
-          would_do: [{ tool: "set_field_value", summary: "Set Funding on Acme" }, { tool: "x" }],
-        }),
+        {
+          ...step({
+            node_key: "load",
+            status: "succeeded",
+            started_at: "2026-11-28T09:00:01.000Z",
+            finished_at: "2026-11-28T09:00:02.000Z",
+            would_do: [{ tool: "set_field_value", summary: "Set Funding on Acme" }, { tool: "x" }],
+          }),
+          output: { company_id: "com_1" },
+          log: "loaded",
+        },
         step({ node_key: "fill", status: "waiting" }),
       ],
       items: [
@@ -377,40 +382,6 @@ describe("views", () => {
         item({ index: 0, node_key: "other" }),
       ],
       nodes: graph.nodes,
-      detail: {
-        id: "wfr_1",
-        workflowId: "wfk_1",
-        versionId: "wfv_1",
-        status: "waiting",
-        triggerType: "event",
-        input: null,
-        error: null,
-        skippedReason: null,
-        startedBy: null,
-        subjectKind: null,
-        subjectId: null,
-        createdAt: "2026-11-28T09:00:00.000Z",
-        startedAt: null,
-        finishedAt: null,
-        steps: [
-          {
-            key: "load",
-            name: "Load",
-            status: "succeeded",
-            output: { company_id: "com_1" },
-            error: null,
-            wouldDo: null,
-            log: "loaded",
-            resumeState: null,
-            resumeAt: null,
-            attempt: 0,
-            sessionId: null,
-            startedAt: null,
-            finishedAt: null,
-            items: [],
-          },
-        ],
-      },
     });
 
     expect(view.state).toBe("agent_working");
@@ -518,5 +489,44 @@ describe("the list's columns", () => {
     expect(fill?.live).toBe(true);
     expect(fill?.progress).toEqual({ succeeded: 1, failed: 0, total: 2 });
     expect(fieldFill(runs, [], "fld_9")).toBeNull();
+  });
+});
+
+describe("a record's workflow runs", () => {
+  test("its runs newest first, without previews, each with its workflow's name", () => {
+    const subject = { subject_kind: "company", subject_id: "com_1" } as const;
+
+    const runs = subjectRuns(
+      [
+        run({ id: "wfr_old", ...subject, created_at: "2026-11-27T09:00:00.000Z" }),
+        run({
+          id: "wfr_new",
+          ...subject,
+          workflow_id: "wfk_2",
+          created_at: "2026-11-28T09:00:00.000Z",
+        }),
+        run({ id: "wfr_preview", ...subject, trigger_type: "preview" }),
+        run({ id: "wfr_other", subject_kind: "company", subject_id: "com_2" }),
+        run({ id: "wfr_contact", subject_kind: "contact", subject_id: "com_1" }),
+        run({
+          id: "wfr_gone",
+          ...subject,
+          workflow_id: "wfk_gone",
+          created_at: "2026-11-26T09:00:00.000Z",
+        }),
+      ],
+      [
+        { id: "wfk_1", name: "Post wins" },
+        { id: "wfk_2", name: "Research" },
+      ],
+      "company",
+      "com_1",
+    );
+
+    expect(runs.map(({ run: shown, workflowName }) => [shown.id, workflowName])).toEqual([
+      ["wfr_new", "Research"],
+      ["wfr_old", "Post wins"],
+      ["wfr_gone", "Untitled workflow"],
+    ]);
   });
 });

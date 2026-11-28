@@ -1,6 +1,6 @@
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 const entityLogoVariants = cva(
   "relative flex shrink-0 items-center justify-center overflow-hidden bg-muted font-medium text-muted-foreground select-none after:pointer-events-none after:absolute after:inset-0 after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten",

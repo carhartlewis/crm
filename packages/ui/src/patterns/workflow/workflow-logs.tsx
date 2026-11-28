@@ -1,7 +1,7 @@
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import erase from "@carbon/icons/es/erase/16.js";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { Button } from "../../components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../../components/collapsible";
 import {

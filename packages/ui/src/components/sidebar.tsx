@@ -2,7 +2,7 @@ import * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 import { useIsMobile, useIsNarrowWindow } from "@crm/ui/hooks/use-mobile";
 import { Button } from "@crm/ui/components/button";
@@ -117,6 +117,7 @@ function SidebarProvider({
   open: openProp,
   onOpenChange: setOpenProp,
   railWidth = SIDEBAR_WIDTH_ICON,
+  focus = false,
   className,
   style,
   children,
@@ -125,6 +126,12 @@ function SidebarProvider({
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * A page that needs the whole width (the workflow editor): the sidebar shows as the rail,
+   * whatever the saved choice is. The toggle still opens it, for this page only; the cookie
+   * keeps the choice for every other page.
+   */
+  focus?: boolean;
   /** The icon rail's width (a CSS length), wider where window controls sit over it. */
   railWidth?: string;
 }) {
@@ -139,8 +146,18 @@ function SidebarProvider({
     () => undefined,
   );
 
+  // A focus page opens on the rail. Its own choice resets when focus starts or ends (state
+  // adjusted during render, not in an effect).
+  const [focusOpen, setFocusOpen] = React.useState(false);
+  const [focusSeen, setFocusSeen] = React.useState(focus);
+
+  if (focusSeen !== focus) {
+    setFocusSeen(focus);
+    setFocusOpen(false);
+  }
+
   // Wide or closed, one choice for every page. Closed is the icon rail on desktop.
-  const open = openProp ?? cookieOpen ?? defaultOpen;
+  const open = focus ? focusOpen : (openProp ?? cookieOpen ?? defaultOpen);
   const rail = !open && !isMobile;
   const railControls = rail && isNarrowWindow;
 
@@ -150,10 +167,12 @@ function SidebarProvider({
 
   const setOpen = React.useCallback(
     (openState: boolean) => {
+      if (focus) return setFocusOpen(openState);
+
       setOpenProp?.(openState);
       writeSidebarCookie(openState);
     },
-    [setOpenProp],
+    [focus, setOpenProp],
   );
 
   // Helper to toggle the sidebar: wide and icons on desktop, the sheet on phones.

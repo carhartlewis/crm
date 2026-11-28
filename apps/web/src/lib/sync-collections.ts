@@ -98,3 +98,48 @@ export function perWorkspace<C extends { cleanup(): Promise<void> }>(
     return collection;
   };
 }
+
+/** The part of a collection `perRecord` watches: it forgets one that garbage collection cleaned up. */
+export interface RecordCollection {
+  cleanup(): Promise<void>;
+  on(event: "status:cleaned-up", callback: () => void): () => void;
+}
+
+/**
+ * One collection per workspace and record (such as one workflow run's details), created on first
+ * use. Nothing subscribed to it for `gcTime` cleans it up, as for any collection, and then it is
+ * forgotten here, so a record that is no longer viewed stops syncing and holds no memory. Like
+ * `perWorkspace`, a workspace switch releases the other workspaces' collections, sign-out all.
+ */
+export function perRecord<C extends RecordCollection>(
+  create: (workspaceId: string, recordId: string) => C,
+) {
+  const collections = new Map<string, { readonly workspaceId: string; readonly collection: C }>();
+
+  registerSynced(async (keep) => {
+    const released = [...collections].filter(([, entry]) => entry.workspaceId !== keep);
+
+    for (const [key] of released) collections.delete(key);
+
+    await Promise.all(released.map(([, entry]) => entry.collection.cleanup()));
+  });
+
+  return (workspaceId: string, recordId: string): C => {
+    const key = `${workspaceId}\u0000${recordId}`;
+    const known = collections.get(key);
+
+    if (known) return known.collection;
+
+    const collection = create(workspaceId, recordId);
+
+    collections.set(key, { workspaceId, collection });
+
+    const stop = collection.on("status:cleaned-up", () => {
+      stop();
+
+      if (collections.get(key)?.collection === collection) collections.delete(key);
+    });
+
+    return collection;
+  };
+}

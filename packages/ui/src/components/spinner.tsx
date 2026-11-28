@@ -1,5 +1,5 @@
 import inProgress16 from "@carbon/icons/es/in-progress/16.js";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import { Icon, type IconProps } from "@crm/ui/components/icon";
 
 /**

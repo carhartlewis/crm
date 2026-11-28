@@ -68,7 +68,12 @@ export const WorkflowsHandlers = HttpApiBuilder.group(CrmApi, "workflows", (hand
         ),
       )
       .handle("publish", ({ params, payload }) =>
-        as((who) => workflows.publish(who, params.id, payload.note, payload.draftVersion)),
+        as((who) =>
+          workflows.publish(who, params.id, payload.note, {
+            draftVersion: payload.draftVersion,
+            draftRevision: payload.draftRevision,
+          }),
+        ),
       )
       .handle("versions", ({ params }) => as((who) => workflows.versions(who, params.id)))
       .handle("version", ({ params }) =>
@@ -145,7 +150,11 @@ const TryTool = Schema.Struct({
   input: Schema.optional(Schema.Json),
 });
 
-const Note = Schema.Struct({ note: Schema.String, draftVersion: Schema.optional(Schema.String) });
+const Note = Schema.Struct({
+  note: Schema.String,
+  draftVersion: Schema.optional(Schema.String),
+  draftRevision: Schema.optional(Schema.Number),
+});
 
 const PreviewBody = Schema.Struct({ input: Schema.optional(Schema.JsonObject) });
 
@@ -355,6 +364,7 @@ const AgentEditorRoutes = Layer.effectDiscard(
             activeRevision: detail.activeRevision,
             draftDiffers: detail.draftDiffers,
             draftVersion: detail.draftVersion,
+            draftRevision: detail.draftRevision,
             definition: detail.definition,
             problems: detail.problems,
           }));
@@ -445,7 +455,9 @@ const AgentEditorRoutes = Layer.effectDiscard(
 
           if (!body) return invalid("Send { note, draftVersion }.");
 
-          return answer(workflows.publish(who, id, body.note, body.draftVersion), (published) => ({
+          const reviewed = { draftVersion: body.draftVersion, draftRevision: body.draftRevision };
+
+          return answer(workflows.publish(who, id, body.note, reviewed), (published) => ({
             revision: published.revision,
           }));
         }

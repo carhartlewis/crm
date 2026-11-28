@@ -1,3 +1,5 @@
+import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+
 /**
  * Electric shape proxy: pure URL and header rules. The route (routes.ts) authenticates the
  * session and picks the workspace; these functions decide exactly what reaches Electric and what
@@ -388,8 +390,9 @@ export function savedViewsSync(workspaceId: string, userId: string): SyncSpec {
 }
 
 /**
- * One workspace's workflows (ADR 0038), without `draft_definition`: the draft holds step code,
- * which the editor reads through the API.
+ * One workspace's workflows (ADR 0038), without `draft_definition`: the draft holds step code. The
+ * editor draws `draft_graph` instead, the draft without code, with its problems, whether it differs
+ * from the active version and its revision (ADR 0042). A step's code loads through the API.
  */
 export function workflowsSync(workspaceId: string): SyncSpec {
   return {
@@ -406,6 +409,10 @@ export function workflowsSync(workspaceId: string): SyncSpec {
       "name",
       "description",
       "status",
+      "draft_graph",
+      "draft_problems",
+      "draft_differs",
+      "draft_revision",
       "active_version_id",
       "concurrency",
       "consecutive_failures",
@@ -413,6 +420,29 @@ export function workflowsSync(workspaceId: string): SyncSpec {
       "created_by",
       "created_at",
       "updated_at",
+    ],
+  };
+}
+
+/**
+ * The published versions of one workspace's workflows (ADR 0042), without `definition`: it holds
+ * step code. Preview versions are in the shape too (`source = 'preview'`); the versions list
+ * leaves them out. A version's graph loads through the API.
+ */
+export function workflowVersionsSync(workspaceId: string): SyncSpec {
+  return {
+    table: "workflow_version",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "workflow_id",
+      "revision",
+      "source",
+      "published_by",
+      "note",
+      "created_at",
     ],
   };
 }
@@ -501,6 +531,75 @@ export function workflowStepItemsSync(workspaceId: string): SyncSpec {
       "node_key",
       "index",
       "status",
+      "error",
+      "attempt",
+      "eve_session_id",
+      "lease_until",
+      "created_at",
+      "started_at",
+      "finished_at",
+    ],
+  };
+}
+
+/**
+ * The run a one-run shape is about, from `?run=`: a workflow run id, or null. The shape's row
+ * filter also binds the workspace, so a run of another workspace has no rows.
+ */
+export function runIdOf(query: URLSearchParams): string | null {
+  const run = query.get("run");
+
+  return run !== null && isRecordId(ID_PREFIXES.workflow_run, run) ? run : null;
+}
+
+/**
+ * Every step of one run, with `output`, `log` and `resume_state` (ADR 0042): what the run detail
+ * shows, live while the run goes on. Opened while someone looks at the run, so the workspace-wide
+ * step shape can stay small.
+ */
+export function workflowRunStepsSync(workspaceId: string, runId: string): SyncSpec {
+  return {
+    table: "workflow_step_run",
+    where: "workspace_id = $1 AND run_id = $2",
+    params: [workspaceId, runId],
+    columns: [
+      "id",
+      "workspace_id",
+      "run_id",
+      "node_key",
+      "node_name",
+      "status",
+      "output",
+      "error",
+      "would_do",
+      "log",
+      "attempt",
+      "resume_at",
+      "resume_state",
+      "eve_session_id",
+      "lease_until",
+      "created_at",
+      "started_at",
+      "finished_at",
+    ],
+  };
+}
+
+/** Every batch of one run's `each` steps, with its records (`items`) and `output` (ADR 0042). */
+export function workflowRunItemsSync(workspaceId: string, runId: string): SyncSpec {
+  return {
+    table: "workflow_step_item",
+    where: "workspace_id = $1 AND run_id = $2",
+    params: [workspaceId, runId],
+    columns: [
+      "id",
+      "workspace_id",
+      "run_id",
+      "node_key",
+      "index",
+      "items",
+      "status",
+      "output",
       "error",
       "attempt",
       "eve_session_id",

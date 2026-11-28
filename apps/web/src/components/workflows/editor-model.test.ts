@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { RunView, WorkflowStepView } from "@crm/ui/patterns/workflow/types";
+import type { WorkflowRow, WorkflowVersionRow } from "../../lib/synced-workflows.ts";
 import {
+  editorWorkflow,
   itemState,
   logEntries,
   manualDefaults,
   manualFieldError,
   manualFields,
+  manualLabel,
+  recordKindOf,
   manualInput,
   presetBanner,
   publishState,
@@ -18,6 +22,7 @@ import {
   shownRunId,
   statusActions,
   stepItems,
+  versionEntries,
   versionItems,
 } from "./editor-model.ts";
 
@@ -39,14 +44,14 @@ const graph = { nodes: [], edges: [], triggers: [], manual: null };
 
 describe("publishState", () => {
   test("has three states", () => {
-    expect(publishState({ activeRevision: null, draftDiffers: true })).toBe("new");
-    expect(publishState({ activeRevision: 2, draftDiffers: true })).toBe("changes");
-    expect(publishState({ activeRevision: 2, draftDiffers: false })).toBe("published");
+    expect(publishState({ activeVersionId: null, draftDiffers: true })).toBe("new");
+    expect(publishState({ activeVersionId: "wfv_2", draftDiffers: true })).toBe("changes");
+    expect(publishState({ activeVersionId: "wfv_2", draftDiffers: false })).toBe("published");
   });
 });
 
 describe("runNowBlock", () => {
-  const published = { status: "active", activeRevision: 1, definition: graph };
+  const published = { status: "active", activeVersionId: "wfv_1" };
 
   test("runs a published workflow with no live run", () => {
     expect(runNowBlock(published, false)).toBeNull();
@@ -54,24 +59,38 @@ describe("runNowBlock", () => {
 
   test("says why it cannot run", () => {
     expect(runNowBlock({ ...published, status: "archived" }, false)).toContain("Archived");
-    expect(runNowBlock({ ...published, activeRevision: null }, false)).toContain("Publish");
+    expect(runNowBlock({ ...published, activeVersionId: null }, false)).toContain("Publish");
     expect(runNowBlock(published, true)).toContain("already going");
   });
 });
 
 describe("manual input", () => {
-  const fields = [
+  const input = [
     { name: "company_id", type: "string", description: "The company.", required: true },
     { name: "limit", type: "number", description: "", required: false },
     { name: "notify", type: "boolean", description: "", required: false },
   ] as const;
 
+  const fields = [
+    { ...input[0], label: "Company", record: "company" },
+    { ...input[1], label: "Limit", record: null },
+    { ...input[2], label: "Notify", record: null },
+  ] as const;
+
   test("reads the fields Run now asks for", () => {
-    expect(manualFields({ manual: { input: fields, subject: null, dedupe: false } })).toEqual(
-      fields,
-    );
+    expect(manualFields({ manual: { input, subject: null, dedupe: false } })).toEqual(fields);
     expect(manualFields({ manual: null })).toEqual([]);
     expect(manualFields({ manual: { input: [{ required: true }] } })).toEqual([]);
+  });
+
+  test("a field names its record by the run's subject or by its name", () => {
+    expect(recordKindOf("company_id", null)).toBe("company");
+    expect(recordKindOf("field_id", null)).toBe("field");
+    expect(recordKindOf("target", { kind: "deal", from: "target" })).toBe("deal");
+    expect(recordKindOf("target", { kind: "user", from: "target" })).toBeNull();
+    expect(recordKindOf("note", null)).toBeNull();
+    expect(manualLabel("company_id")).toBe("Company");
+    expect(manualLabel("max_items")).toBe("Max items");
   });
 
   test("checks each value", () => {
@@ -204,22 +223,25 @@ describe("selectedStep", () => {
   });
 });
 
-/** One batch of an opened `each` step, with the records it could not find. */
-const batch = (index: number, status: string, notFound: readonly string[]) => ({
+/** One synced batch of an `each` step, with the records it could not find. */
+const batch = (index: number, status: string, notFound: readonly string[], node_key = "fill") => ({
+  node_key,
   index,
   status,
   items: ["com_1", "com_2"],
-  output: { filled: 1, unanswered: notFound.length, not_found: notFound },
-  error: null,
-  startedAt: null,
-  finishedAt: null,
+  output: { filled: 1, unanswered: notFound.length, not_found: [...notFound] },
 });
 
 describe("stepItems", () => {
-  test("one row per batch, and the records nobody found", () => {
-    const { items, notFound } = stepItems({
-      items: [batch(0, "succeeded", ["com_9"]), batch(1, "pending", ["com_9", "com_8"])],
-    });
+  test("one row per batch of the step, in batch order, and the records nobody found", () => {
+    const { items, notFound } = stepItems(
+      [
+        batch(1, "pending", ["com_9", "com_8"]),
+        batch(0, "succeeded", ["com_9"]),
+        batch(0, "succeeded", ["com_7"], "other"),
+      ],
+      "fill",
+    );
 
     expect(items).toEqual([
       { index: 0, state: "succeeded", label: "Batch 1 · 2 records" },
@@ -229,7 +251,7 @@ describe("stepItems", () => {
   });
 
   test("a step that is not an each step has no rows", () => {
-    expect(stepItems(undefined)).toEqual({ items: [], notFound: [] });
+    expect(stepItems([], "load")).toEqual({ items: [], notFound: [] });
   });
 
   test("maps batch statuses", () => {
@@ -275,7 +297,6 @@ describe("versionItems", () => {
   test("says where each version came from", () => {
     const base = {
       revision: 1,
-      publishedBy: null,
       publishedByName: null,
       note: null,
       createdAt: "2026-11-28T09:00:00.000Z",
@@ -296,5 +317,155 @@ describe("versionItems", () => {
     expect(items[0]?.note).toBe("Faster");
     expect(items[1]?.note).toBeUndefined();
     expect(items[2]?.active).toBe(true);
+  });
+});
+
+const versionRow = (patch: Partial<WorkflowVersionRow>): WorkflowVersionRow => ({
+  id: "wfv_1",
+  workspace_id: "ws1",
+  workflow_id: "wfk_1",
+  revision: 1,
+  source: "member",
+  published_by: null,
+  note: null,
+  created_at: "2026-11-28T09:00:00.000Z",
+  ...patch,
+});
+
+describe("versionEntries", () => {
+  test("lists this workflow's published versions newest first, with names and the active one", () => {
+    const entries = versionEntries(
+      [
+        versionRow({ id: "wfv_1", revision: 1, source: "preset" }),
+        versionRow({ id: "wfv_2", revision: 2, source: "preview" }),
+        versionRow({ id: "wfv_3", revision: 3, published_by: "u1", note: "Faster" }),
+        versionRow({ id: "wfv_4", revision: 4, published_by: "u_left" }),
+        versionRow({ id: "wfv_x", workflow_id: "wfk_other", revision: 9 }),
+      ],
+      { id: "wfk_1", active_version_id: "wfv_3" },
+      (userId) => (userId === "u1" ? "Ana" : null),
+    );
+
+    expect(entries.map((entry) => [entry.id, entry.active, entry.publishedByName])).toEqual([
+      ["wfv_4", false, null],
+      ["wfv_3", true, "Ana"],
+      ["wfv_1", false, null],
+    ]);
+    expect(versionItems(entries).map((item) => item.source)).toEqual([
+      "Published",
+      "Published by Ana",
+      "Preset",
+    ]);
+  });
+});
+
+const syncedGraph = {
+  nodes: [
+    {
+      key: "load",
+      name: "Load",
+      label: "Companies",
+      kind: "read",
+      inputs: [],
+      outputs: [],
+      tools: [],
+      agent: null,
+      each: null,
+      hasCode: true,
+    },
+  ],
+  edges: [{ from: "trigger", to: "load" }],
+  triggers: [],
+  manual: null,
+};
+
+const workflowRow = (patch: Partial<WorkflowRow> = {}): WorkflowRow => ({
+  id: "wfk_1",
+  workspace_id: "ws1",
+  owner_kind: "workspace",
+  preset_key: null,
+  preset_version: null,
+  customized_at: null,
+  name: "Post wins",
+  description: "",
+  status: "active",
+  draft_graph: syncedGraph,
+  draft_problems: [{ path: "nodes[0].code", message: "Step 1 has no code." }],
+  draft_differs: true,
+  draft_revision: 7,
+  active_version_id: "wfv_2",
+  concurrency: 5,
+  consecutive_failures: 0,
+  suspended_reason: null,
+  created_by: "u1",
+  created_at: "2026-11-01T00:00:00Z",
+  updated_at: "2026-11-01T00:00:00Z",
+  ...patch,
+});
+
+const detailRead = {
+  canEdit: false,
+  presetUpdate: 4,
+  definition: graph,
+  problems: [],
+  draftDiffers: false,
+};
+
+describe("editorWorkflow", () => {
+  test("reads the draft graph, problems and revision from the synced row", () => {
+    const workflow = editorWorkflow(
+      workflowRow(),
+      [versionRow({ id: "wfv_2", revision: 2 })],
+      detailRead,
+    );
+
+    expect(workflow.definition).toBe(syncedGraph);
+    expect(workflow.problems).toEqual([{ path: "nodes[0].code", message: "Step 1 has no code." }]);
+    expect(workflow.draftDiffers).toBe(true);
+    expect(workflow.draftRevision).toBe(7);
+    expect(workflow.activeVersionId).toBe("wfv_2");
+    expect(workflow.activeRevision).toBe(2);
+    expect(workflow.system).toBe(false);
+    expect(workflow.customized).toBe(false);
+  });
+
+  test("takes only what never syncs from the detail read", () => {
+    const workflow = editorWorkflow(
+      workflowRow({ owner_kind: "system", customized_at: "2026-11-02T00:00:00Z" }),
+      [],
+      detailRead,
+    );
+
+    expect(workflow.canEdit).toBe(false);
+    expect(workflow.presetUpdate).toBe(4);
+    expect(workflow.system).toBe(true);
+    expect(workflow.customized).toBe(true);
+    // Published, but the version has not synced yet: still published, revision unknown.
+    expect(workflow.activeRevision).toBeNull();
+    expect(publishState(workflow)).toBe("changes");
+  });
+
+  test("a row at revision 0 has no derived draft yet: the detail read's draft stands in", () => {
+    const workflow = editorWorkflow(
+      workflowRow({
+        draft_revision: 0,
+        draft_graph: graph,
+        draft_problems: [],
+        draft_differs: true,
+      }),
+      [],
+      { ...detailRead, definition: syncedGraph, draftDiffers: false },
+    );
+
+    expect(workflow.definition).toBe(syncedGraph);
+    expect(workflow.draftDiffers).toBe(false);
+    expect(workflow.draftRevision).toBe(0);
+  });
+
+  test("a never published workflow has no active revision", () => {
+    const workflow = editorWorkflow(workflowRow({ active_version_id: null }), [], detailRead);
+
+    expect(workflow.activeRevision).toBeNull();
+    expect(publishState(workflow)).toBe("new");
   });
 });

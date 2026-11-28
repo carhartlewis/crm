@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 import { Label } from "@crm/ui/components/label";
 import { Separator } from "@crm/ui/components/separator";

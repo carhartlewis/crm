@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 import { Button } from "@crm/ui/components/button";
 import close16 from "@carbon/icons/es/close/16.js";

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import checkmark16 from "@carbon/icons/es/checkmark/16.js";
 import chevronRight16 from "@carbon/icons/es/chevron--right/16.js";
 import { carbonIcon } from "@crm/ui/components/icon";

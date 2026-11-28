@@ -1,7 +1,7 @@
 "use client";
 
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 /** A peek on hover or focus: frosted, opens after `delay`, and never steals focus. */
 function PreviewCard(props: PreviewCardPrimitive.Root.Props) {

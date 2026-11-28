@@ -1,5 +1,5 @@
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import type { ComponentProps } from "react";
 import { carbonIcon } from "./icon";
 

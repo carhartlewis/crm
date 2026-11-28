@@ -1290,6 +1290,11 @@ export const WorkflowDetail = Schema.Struct({
   draftDiffers: Schema.Boolean,
   /** The draft's fingerprint: publish sends it back, and a draft that changed since is refused. */
   draftVersion: Schema.optional(Schema.String),
+  /**
+   * The synced `workflow.draft_revision` (ADR 0042), bumped by every draft write. Publish takes it
+   * as `draftRevision` in place of `draftVersion` when the editor reads the draft from the shape.
+   */
+  draftRevision: Schema.optional(Schema.Number),
   definition: WorkflowGraph,
   /** What must be fixed before the draft can publish. */
   problems: Schema.Array(WorkflowProblem),
@@ -1315,6 +1320,8 @@ export const PublishWorkflow = Schema.Struct({
   note: Schema.String,
   /** The `draftVersion` the member reviewed; publish refuses a draft that changed since. */
   draftVersion: Schema.optional(Schema.String),
+  /** Or the synced `draft_revision` the member reviewed (ADR 0042), with the same rule. */
+  draftRevision: Schema.optional(Schema.Number),
 });
 
 export const PublishedWorkflow = Schema.Struct({ txid: Schema.Number, revision: Schema.Number });
@@ -1727,6 +1734,18 @@ export const WORKFLOW_STEP_RUNS_SYNC_PATH = "/api/shapes/workflow-step-runs";
 
 /** The batches of `each` steps, without their records and outputs. */
 export const WORKFLOW_STEP_ITEMS_SYNC_PATH = "/api/shapes/workflow-step-items";
+
+/** The versions of the active workspace's workflows, without their definitions (ADR 0042). */
+export const WORKFLOW_VERSIONS_SYNC_PATH = "/api/shapes/workflow-versions";
+
+/**
+ * Every step of one run with its output, log and wait state (ADR 0042): `?workspace=` as above,
+ * plus `?run=<workflow run id>`. A malformed run id is refused with 400.
+ */
+export const WORKFLOW_RUN_STEPS_SYNC_PATH = "/api/shapes/workflow-run-steps";
+
+/** Every batch of one run's `each` steps with its records and output; `?run=` as above. */
+export const WORKFLOW_RUN_ITEMS_SYNC_PATH = "/api/shapes/workflow-run-items";
 
 /** The base URL of a workflow's chat with the `workflows` agent, for `useEveAgent`. */
 export const workflowAgentBase = (workflowId: string) =>

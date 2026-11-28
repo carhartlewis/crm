@@ -4,6 +4,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import { prismaFieldStore } from "./field-store.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
+import { backfillDraftColumns, derivedDraft } from "./workflow-draft-columns.ts";
+import { definitionJson } from "./workflow-store.ts";
+import { presetByKey } from "@crm/workflows/presets";
 
 /**
  * The admin store's SQL and "Fill the rest"'s count on a real Postgres. It never touches the app
@@ -274,6 +277,159 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
       }),
     ).toBe("ses_1");
     expect(await store.chatSession(workflowId, userId)).toBe("ses_1");
+  });
+
+  test("every draft write moves the synced draft columns in its own transaction (ADR 0042)", async () => {
+    const preset = presetByKey("fill-field");
+
+    if (!preset) throw new Error("fill-field preset missing");
+
+    const full = definitionJson(preset.definition);
+    const id = createId(ID_PREFIXES.workflow);
+
+    /** The synced columns, and whether the row's last write is the transaction `txid`. */
+    const synced = async (txid?: number) => {
+      const row = (
+        await pool.query<{
+          draft_graph: unknown;
+          draft_problems: unknown;
+          draft_differs: boolean;
+          draft_revision: number;
+          xmin: string;
+        }>(
+          "SELECT draft_graph, draft_problems, draft_differs, draft_revision, xmin::text FROM workflow WHERE id = $1",
+          [id],
+        )
+      ).rows[0];
+
+      if (txid !== undefined) expect(row?.xmin).toBe(String(txid));
+
+      return row;
+    };
+
+    const created = await store.createWorkflow({
+      id,
+      workspaceId,
+      name: "Synced",
+      description: "",
+      draftDefinition: full,
+      createdBy: userId,
+    });
+
+    expect(await synced(created.txid)).toMatchObject({
+      draft_graph: derivedDraft(full).graph,
+      draft_problems: derivedDraft(full).problems,
+      draft_differs: true,
+      draft_revision: 1,
+    });
+    expect(JSON.stringify((await synced())?.draft_graph)).not.toContain('"code"');
+
+    const empty = { nodes: [], edges: [], triggers: [], manual: null };
+
+    const edited = await store.editDraft(
+      workspaceId,
+      id,
+      { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+      5,
+      () => ({ ok: true, draft: empty, label: "Clear" }),
+    );
+
+    expect(edited?.ok).toBe(true);
+    expect(await synced(edited?.ok ? edited.txid : -1)).toMatchObject({
+      draft_graph: derivedDraft(empty).graph,
+      draft_problems: derivedDraft(empty).problems,
+      draft_revision: 2,
+    });
+
+    const undone = await store.undoDraft(workspaceId, id);
+
+    expect(await synced(undone?.txid)).toMatchObject({
+      draft_graph: derivedDraft(full).graph,
+      draft_revision: 3,
+      draft_differs: true,
+    });
+
+    // Publishing the draft as it is: no draft write, but it no longer differs.
+    const published = await store.publish(workspaceId, id, () => ({
+      ok: true,
+      plan: {
+        version: {
+          id: createId(ID_PREFIXES.workflow_version),
+          definition: full,
+          source: "member",
+          publishedBy: userId,
+          note: "v1",
+        },
+        patch: { status: "active" },
+        triggers: { enable: [], disable: [], add: [] },
+      },
+    }));
+
+    expect(await synced(published?.ok ? published.txid : -1)).toMatchObject({
+      draft_differs: false,
+      draft_revision: 3,
+    });
+    expect((await store.workflow(workspaceId, id))?.draftRevision).toBe(3);
+
+    // An edit after publishing differs from the active version; editing back does not.
+    for (const [draft, differs, revision] of [
+      [empty, true, 4],
+      [full, false, 5],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- edits are ordered.
+      const write = await store.editDraft(
+        workspaceId,
+        id,
+        { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+        5,
+        () => ({ ok: true, draft, label: "Edit" }),
+      );
+
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect(await synced(write?.ok ? write.txid : -1)).toMatchObject({
+        draft_differs: differs,
+        draft_revision: revision,
+      });
+    }
+
+    // Reset to default writes the draft with the version it makes active.
+    const reset = await store.publish(workspaceId, id, () => ({
+      ok: true,
+      plan: {
+        version: {
+          id: createId(ID_PREFIXES.workflow_version),
+          definition: empty,
+          source: "preset_reset",
+          publishedBy: null,
+          note: "Reset",
+        },
+        patch: { status: "active", draftDefinition: empty },
+        triggers: { enable: [], disable: [], add: [] },
+      },
+    }));
+
+    expect(await synced(reset?.ok ? reset.txid : -1)).toMatchObject({
+      draft_graph: derivedDraft(empty).graph,
+      draft_differs: false,
+      draft_revision: 6,
+    });
+
+    // A row from before the columns is derived once at start.
+    await pool.query(
+      `UPDATE workflow SET draft_definition = $2::jsonb, draft_revision = 0,
+              draft_graph = DEFAULT, draft_problems = DEFAULT, draft_differs = DEFAULT
+        WHERE id = $1`,
+      [id, JSON.stringify(full)],
+    );
+
+    expect(await backfillDraftColumns(pool)).toBeGreaterThanOrEqual(1);
+    expect(await synced()).toMatchObject({
+      draft_graph: derivedDraft(full).graph,
+      draft_problems: derivedDraft(full).problems,
+      draft_differs: true,
+      draft_revision: 1,
+    });
+    expect(await backfillDraftColumns(pool)).toBe(0);
   });
 
   test("Fill the rest counts empty, unarchived records; refill adds agent values", async () => {

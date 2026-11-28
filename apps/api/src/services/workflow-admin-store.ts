@@ -23,6 +23,8 @@ export interface AdminWorkflow {
   readonly description: string;
   readonly status: WorkflowStatusValue;
   readonly draftDefinition: JsonValue | null;
+  /** Bumped by every draft write (`draft_revision`); publish can refuse a draft that moved on. */
+  readonly draftRevision: number;
   readonly activeVersionId: string | null;
   readonly suspendedReason: SuspendedReason | null;
   readonly createdBy: string | null;

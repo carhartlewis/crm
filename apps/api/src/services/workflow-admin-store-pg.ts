@@ -12,6 +12,7 @@ import type {
   SubjectRun,
   WorkflowAdminStore,
 } from "./workflow-admin-store.ts";
+import { insertDraft, setActive, setDraft } from "./workflow-draft-columns.ts";
 
 /**
  * The admin store on Postgres, with raw SQL over the shared pool, as the engine's store: drafts
@@ -34,6 +35,7 @@ interface WorkflowDbRow extends QueryResultRow {
   readonly description: string;
   readonly status: WorkflowStatusValue;
   readonly draft_definition: JsonValue | null;
+  readonly draft_revision: number;
   readonly active_version_id: string | null;
   readonly suspended_reason: SuspendedReason | null;
   readonly created_by: string | null;
@@ -106,6 +108,7 @@ const workflowOf = (row: WorkflowDbRow): AdminWorkflow => ({
   description: row.description,
   status: row.status,
   draftDefinition: row.draft_definition,
+  draftRevision: row.draft_revision,
   activeVersionId: row.active_version_id,
   suspendedReason: row.suspended_reason,
   createdBy: row.created_by,
@@ -273,18 +276,21 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
 
     createWorkflow: async (row) => {
       const { result, txid } = await transact(pool, async (client) => {
+        const values: unknown[] = [
+          row.id,
+          row.workspaceId,
+          row.name,
+          row.description,
+          row.createdBy,
+        ];
+
+        const draft = insertDraft(values, row.draftDefinition);
+
         const inserted = await client.query(
-          `INSERT INTO workflow (id, workspace_id, owner_kind, name, description, status, draft_definition, created_by)
-           VALUES ($1, $2, 'workspace', $3, $4, 'draft', $5::jsonb, $6)
+          `INSERT INTO workflow (id, workspace_id, owner_kind, name, description, status, created_by, ${draft.columns})
+           VALUES ($1, $2, 'workspace', $3, $4, 'draft', $5, ${draft.placeholders})
            ON CONFLICT (id) DO NOTHING`,
-          [
-            row.id,
-            row.workspaceId,
-            row.name,
-            row.description,
-            jsonText(row.draftDefinition),
-            row.createdBy,
-          ],
+          values,
         );
 
         return (inserted.rowCount ?? 0) > 0;
@@ -360,12 +366,13 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
           );
 
           const rename = decision.rename ?? null;
+          const values: unknown[] = [id, rename?.name ?? null, rename?.description ?? null];
 
           await client.query(
-            `UPDATE workflow SET draft_definition = $2::jsonb, name = coalesce($3, name),
-                    description = coalesce($4, description), updated_at = now()
+            `UPDATE workflow SET ${setDraft(values, decision.draft)}, name = coalesce($2, name),
+                    description = coalesce($3, description), updated_at = now()
               WHERE id = $1`,
-            [id, jsonText(decision.draft), rename?.name ?? null, rename?.description ?? null],
+            values,
           );
 
           return true;
@@ -396,9 +403,12 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
         if (!checkpoint) return false;
 
         await client.query("DELETE FROM workflow_draft_checkpoint WHERE id = $1", [checkpoint.id]);
+
+        const values: unknown[] = [id];
+
         await client.query(
-          "UPDATE workflow SET draft_definition = $2::jsonb, updated_at = now() WHERE id = $1",
-          [id, jsonText(checkpoint.definition)],
+          `UPDATE workflow SET ${setDraft(values, checkpoint.definition)}, updated_at = now() WHERE id = $1`,
+          values,
         );
 
         return true;
@@ -450,25 +460,23 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
             ],
           );
 
+          const values: unknown[] = [id, patch.status];
+
           const sets = [
-            "active_version_id = $2",
-            "status = $3",
+            "status = $2",
             "suspended_reason = NULL",
             "consecutive_failures = 0",
             "updated_at = now()",
+            // The draft is compared with the version this statement makes active.
+            setActive(values, version.id, version.definition, patch.draftDefinition),
           ];
 
-          const values: Param[] = [id, version.id, patch.status];
-
-          const add = (column: string, value: Param, cast = "") => {
+          const add = (column: string, value: Param) => {
             values.push(value);
-            sets.push(`${column} = $${values.length}${cast}`);
+            sets.push(`${column} = $${values.length}`);
           };
 
           if (patch.customizedAt !== undefined) add("customized_at", patch.customizedAt);
-
-          if (patch.draftDefinition !== undefined)
-            add("draft_definition", jsonText(patch.draftDefinition), "::jsonb");
 
           if (patch.presetVersion !== undefined) add("preset_version", patch.presetVersion);
 

@@ -3,7 +3,7 @@
 import arrowUp16 from "@carbon/icons/es/arrow--up/16.js";
 import close16 from "@carbon/icons/es/close/16.js";
 import stopFilled16 from "@carbon/icons/es/stop--filled/16.js";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import {
   Children,
   useState,

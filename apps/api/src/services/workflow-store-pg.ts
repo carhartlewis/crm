@@ -22,6 +22,7 @@ import {
   type WorkflowRow,
   type WorkflowStore,
 } from "./workflow-store.ts";
+import { insertDraft, setActive } from "./workflow-draft-columns.ts";
 
 /**
  * The workflow store on Postgres (spec 7), with raw SQL over the shared pool: the engine needs
@@ -948,40 +949,48 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       transaction(pool, async (client) => {
         const { workflow, version } = plan;
 
+        const values: Param[] = [
+          workflow.id,
+          workflow.workspaceId,
+          workflow.presetKey,
+          workflow.presetVersion,
+          workflow.name,
+          workflow.description,
+          workflow.status,
+          workflow.concurrency,
+        ];
+
+        const draft = insertDraft(values, definitionJson(workflow.draftDefinition));
+
         const inserted = await changed(
           client,
           `INSERT INTO workflow (id, workspace_id, owner_kind, preset_key, preset_version, name,
-                  description, status, draft_definition, concurrency)
-           VALUES ($1, $2, 'system', $3, $4, $5, $6, $7, $8::jsonb, $9)
+                  description, status, concurrency, ${draft.columns})
+           VALUES ($1, $2, 'system', $3, $4, $5, $6, $7, $8, ${draft.placeholders})
            ON CONFLICT (workspace_id, preset_key) DO NOTHING`,
-          [
-            workflow.id,
-            workflow.workspaceId,
-            workflow.presetKey,
-            workflow.presetVersion,
-            workflow.name,
-            workflow.description,
-            workflow.status,
-            jsonText(definitionJson(workflow.draftDefinition)),
-            workflow.concurrency,
-          ],
+          values,
         );
 
         if (!inserted) return false;
+
+        const versionDefinition = definitionJson(version.definition);
 
         await client.query(INSERT_VERSION, [
           version.id,
           version.workspaceId,
           version.workflowId,
           version.revision,
-          jsonText(definitionJson(version.definition)),
+          jsonText(versionDefinition),
           version.source,
           version.note,
         ]);
-        await client.query("UPDATE workflow SET active_version_id = $2 WHERE id = $1", [
-          workflow.id,
-          version.id,
-        ]);
+
+        const active: Param[] = [workflow.id];
+
+        await client.query(
+          `UPDATE workflow SET ${setActive(active, version.id, versionDefinition)} WHERE id = $1`,
+          active,
+        );
 
         for (const trigger of plan.triggers) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, in order.
@@ -1030,13 +1039,18 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
 
     applyPresetUpdate: (workflowId, fromVersion, plan) =>
       transaction(pool, async (client) => {
-        const locked = await changed(
+        // `unchanged`: the draft has no unpublished edits (it is the active version).
+        const locked = await one(
           client,
-          `SELECT id FROM workflow
-            WHERE id = $1 AND customized_at IS NULL AND status <> 'archived'
-              AND preset_version IS NOT DISTINCT FROM $2
+          `SELECT w.draft_definition IS NOT DISTINCT FROM
+                  (SELECT v.definition FROM workflow_version v WHERE v.id = w.active_version_id)
+                  AS unchanged
+             FROM workflow w
+            WHERE w.id = $1 AND w.customized_at IS NULL AND w.status <> 'archived'
+              AND w.preset_version IS NOT DISTINCT FROM $2
             FOR UPDATE`,
           [workflowId, fromVersion],
+          (row: { unchanged: boolean }) => row,
         );
 
         if (!locked) return false;
@@ -1052,31 +1066,36 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
             (row: { revision: number }) => Number(row.revision),
           )) ?? version.revision;
 
+        const versionDefinition = definitionJson(version.definition);
+
         await client.query(INSERT_VERSION, [
           version.id,
           version.workspaceId,
           version.workflowId,
           revision,
-          jsonText(definitionJson(version.definition)),
+          jsonText(versionDefinition),
           version.source,
           version.note,
         ]);
+
+        const values: Param[] = [
+          workflowId,
+          workflowPatch.presetVersion,
+          workflowPatch.concurrency,
+        ];
+
         // A draft with unpublished edits (it differs from the active version) is kept.
+        const active = setActive(
+          values,
+          workflowPatch.activeVersionId,
+          versionDefinition,
+          locked.unchanged ? definitionJson(workflowPatch.draftDefinition) : undefined,
+        );
+
         await client.query(
-          `UPDATE workflow AS w SET
-                  draft_definition = CASE
-                    WHEN w.draft_definition IS NOT DISTINCT FROM
-                         (SELECT v.definition FROM workflow_version v WHERE v.id = w.active_version_id)
-                    THEN $2::jsonb ELSE w.draft_definition END,
-                  active_version_id = $3, preset_version = $4, concurrency = $5, updated_at = now()
-            WHERE w.id = $1`,
-          [
-            workflowId,
-            jsonText(definitionJson(workflowPatch.draftDefinition)),
-            workflowPatch.activeVersionId,
-            workflowPatch.presetVersion,
-            workflowPatch.concurrency,
-          ],
+          `UPDATE workflow SET ${active}, preset_version = $2, concurrency = $3, updated_at = now()
+            WHERE id = $1`,
+          values,
         );
 
         for (const entry of triggers.enable) {

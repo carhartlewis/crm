@@ -1,0 +1,282 @@
+[
+  {
+    "id": "column.public.workflow.draft_differs",
+    "label": "Add column \"draft_differs\" to \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "draft_differs",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"draft_differs\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_differs"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"draft_differs\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"draft_differs\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\" ADD COLUMN \"draft_differs\" bool DEFAULT true NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"draft_differs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_differs"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"draft_differs\" on \"workflow\""
+        }
+      },
+      {
+        "description": "verify column \"draft_differs\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_differs",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"draft_differs\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_differs",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.workflow.draft_graph",
+    "label": "Add column \"draft_graph\" to \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "draft_graph",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"draft_graph\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_graph"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"draft_graph\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"draft_graph\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\" ADD COLUMN \"draft_graph\" jsonb DEFAULT '{\"edges\":[],\"manual\":null,\"nodes\":[],\"triggers\":[]}'::jsonb NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"draft_graph\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_graph"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"draft_graph\" on \"workflow\""
+        }
+      },
+      {
+        "description": "verify column \"draft_graph\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_graph",
+          "jsonb"
+        ]
+      },
+      {
+        "description": "verify column \"draft_graph\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_graph",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.workflow.draft_problems",
+    "label": "Add column \"draft_problems\" to \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "draft_problems",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"draft_problems\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_problems"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"draft_problems\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"draft_problems\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\" ADD COLUMN \"draft_problems\" jsonb DEFAULT '[]'::jsonb NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"draft_problems\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_problems"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"draft_problems\" on \"workflow\""
+        }
+      },
+      {
+        "description": "verify column \"draft_problems\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_problems",
+          "jsonb"
+        ]
+      },
+      {
+        "description": "verify column \"draft_problems\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_problems",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.workflow.draft_revision",
+    "label": "Add column \"draft_revision\" to \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "draft_revision",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"draft_revision\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_revision"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"draft_revision\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"draft_revision\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\" ADD COLUMN \"draft_revision\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"draft_revision\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_revision"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"draft_revision\" on \"workflow\""
+        }
+      },
+      {
+        "description": "verify column \"draft_revision\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_revision",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"draft_revision\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "workflow",
+          "draft_revision",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

@@ -8,6 +8,10 @@ import { createRedisSlots } from "./workflow-slots.ts";
 import type { StepReply } from "./workflow-step-client.ts";
 import { pgWorkflowStore } from "./workflow-store-pg.ts";
 import type { JsonObject } from "@crm/workflows/json";
+import { presetByKey, updatePlan } from "@crm/workflows/presets";
+import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
+import { derivedDraft } from "./workflow-draft-columns.ts";
+import { definitionJson } from "./workflow-store.ts";
 
 /**
  * The engine against real Postgres and Redis (spec 11, engine). It runs only when the local
@@ -461,5 +465,96 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
     await slots.release(workspaceId, "wfk_x", "b");
     expect(await slots.acquire(workspaceId, "wfk_x", "c", at, at + 60_000, 1)).toBe(true);
     await slots.release(workspaceId, "wfk_x", "c");
+  });
+
+  test("provisioning and preset updates write the synced draft columns (ADR 0042)", async () => {
+    const preset = presetByKey("research-contact");
+    const workflow = await store.presetWorkflow(workspaceId, "research-contact");
+
+    if (!preset || !workflow) throw new Error("preset missing");
+
+    const synced = async () =>
+      (
+        await pool.query<{
+          draft_graph: unknown;
+          draft_differs: boolean;
+          draft_revision: number;
+        }>("SELECT draft_graph, draft_differs, draft_revision FROM workflow WHERE id = $1", [
+          workflow.id,
+        ])
+      ).rows[0];
+
+    expect(await synced()).toEqual({
+      draft_graph: derivedDraft(definitionJson(preset.definition)).graph,
+      draft_differs: false,
+      draft_revision: 1,
+    });
+
+    const renamed = (suffix: string) => ({
+      ...preset,
+      version: (workflow.presetVersion ?? 0) + 1,
+      definition: {
+        ...preset.definition,
+        nodes: preset.definition.nodes.map((node, index) =>
+          index === 0
+            ? Object.assign(structuredClone(node), { name: `${node.name} ${suffix}` })
+            : node,
+        ),
+      },
+    });
+
+    const apply = async (next: ReturnType<typeof renamed>) => {
+      const current = await store.presetWorkflow(workspaceId, "research-contact");
+
+      if (!current) throw new Error("preset missing");
+
+      const plan = updatePlan(
+        current,
+        next,
+        await store.latestRevision(current.id),
+        await store.triggers(current.id),
+        {
+          newId: (kind) =>
+            createId(
+              ID_PREFIXES[kind === "workflowTrigger" ? "workflow_trigger" : "workflow_version"],
+            ),
+          now: new Date(),
+        },
+      );
+
+      if (!plan) throw new Error("no update plan");
+
+      return store.applyPresetUpdate(current.id, current.presetVersion, plan);
+    };
+
+    // An unchanged draft takes the new preset version with it.
+    const v2 = renamed("v2");
+
+    expect(await apply(v2)).toBe(true);
+    expect(await synced()).toEqual({
+      draft_graph: derivedDraft(definitionJson(v2.definition)).graph,
+      draft_differs: false,
+      draft_revision: 2,
+    });
+
+    // A draft with unpublished edits is kept, and differs from the new active version.
+    const edited = await pgWorkflowAdminStore(pool).editDraft(
+      workspaceId,
+      workflow.id,
+      { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+      5,
+      () => ({ ok: true, draft: definitionJson(renamed("edited").definition), label: "Edit" }),
+    );
+
+    expect(edited?.ok).toBe(true);
+
+    const v3 = { ...renamed("v3"), version: v2.version + 1 };
+
+    expect(await apply(v3)).toBe(true);
+    expect(await synced()).toEqual({
+      draft_graph: derivedDraft(definitionJson(renamed("edited").definition)).graph,
+      draft_differs: true,
+      draft_revision: 3,
+    });
   });
 });

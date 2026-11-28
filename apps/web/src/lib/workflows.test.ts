@@ -3,7 +3,7 @@ import {
   compareQuery,
   fillDecision,
   fillEstimateQuery,
-  runDetailQuery,
+  stepCodeQuery,
   workflowDetailQuery,
   workflowKeys,
 } from "./workflows.ts";
@@ -12,26 +12,34 @@ describe("workflow query keys", () => {
   test("every key holds the user and the workspace, under one root to invalidate", () => {
     const keys = [
       workflowDetailQuery("u1", "ws1", "wfk_1").queryKey,
-      runDetailQuery("u1", "ws1", "wfk_1", "wfr_1").queryKey,
-      compareQuery("u1", "ws1", "wfk_1").queryKey,
+      stepCodeQuery("u1", "ws1", "wfk_1", "load", 3).queryKey,
+      compareQuery("u1", "ws1", "wfk_1", "draft", 3).queryKey,
       fillEstimateQuery("u1", "ws1", "fld_1").queryKey,
     ];
 
     for (const key of keys) expect(key.slice(0, 3)).toEqual(["workflows", "u1", "ws1"]);
   });
 
-  test("a workflow's reads sit under its detail key, so one invalidation refreshes them", () => {
+  test("a workflow's reads sit under its detail key", () => {
     const detail = workflowKeys.detail("u1", "ws1", "wfk_1");
 
     for (const key of [
-      workflowKeys.stepCode("u1", "ws1", "wfk_1", "load"),
-      workflowKeys.versions("u1", "ws1", "wfk_1"),
-      workflowKeys.compare("u1", "ws1", "wfk_1", "active"),
+      workflowKeys.stepCode("u1", "ws1", "wfk_1", "load", 3),
+      workflowKeys.compare("u1", "ws1", "wfk_1", "active", 3),
     ])
       expect(key.slice(0, detail.length)).toEqual([...detail]);
   });
 
-  test("the chat is not under the detail key, so a refetch after an edit leaves it alone", () => {
+  test("step code and compare are keyed by the synced draft revision: a draft write reads anew", () => {
+    expect(stepCodeQuery("u1", "ws1", "wfk_1", "load", 4).queryKey).not.toEqual(
+      stepCodeQuery("u1", "ws1", "wfk_1", "load", 3).queryKey,
+    );
+    expect(compareQuery("u1", "ws1", "wfk_1", "draft", 4).queryKey).not.toEqual(
+      compareQuery("u1", "ws1", "wfk_1", "draft", 3).queryKey,
+    );
+  });
+
+  test("the chat is not under the detail key, so refreshing the detail leaves it alone", () => {
     const detail = workflowKeys.detail("u1", "ws1", "wfk_1");
     const chat = workflowKeys.chat("u1", "ws1", "wfk_1");
 

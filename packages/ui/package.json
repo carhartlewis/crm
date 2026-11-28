@@ -101,6 +101,7 @@
     "@fontsource-variable/geist": "5.3.0",
     "@leeoniya/ufuzzy": "1.0.19",
     "@paper-design/shaders-react": "0.0.82",
+    "@pierre/highlights": "0.5.1",
     "@pierre/words": "0.3.0",
     "@supermemory/memory-graph": "0.3.0",
     "@xyflow/react": "12.12.0",

@@ -66,6 +66,15 @@
   --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
+  /* Syntax colours for read-only code (`code-block.tsx`). Code is content, not state. */
+  --code-foreground: var(--foreground);
+  --code-keyword: oklch(0.5 0.17 330);
+  --code-string: oklch(0.5 0.13 150);
+  --code-function: oklch(0.5 0.15 255);
+  --code-constant: oklch(0.55 0.14 60);
+  --code-type: oklch(0.52 0.11 200);
+  --code-comment: oklch(0.55 0 0);
+  --code-punctuation: oklch(0.45 0 0);
 }
 
 .dark {
@@ -120,6 +129,13 @@
   --shadow-lg: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 4px 6px -1px hsl(0 0% 0% / 0.18);
   --shadow-xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 8px 10px -1px hsl(0 0% 0% / 0.18);
   --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
+  --code-keyword: oklch(0.78 0.13 330);
+  --code-string: oklch(0.82 0.12 150);
+  --code-function: oklch(0.8 0.11 255);
+  --code-constant: oklch(0.83 0.12 70);
+  --code-type: oklch(0.82 0.09 200);
+  --code-comment: oklch(0.6 0 0);
+  --code-punctuation: oklch(0.7 0 0);
 }
 
 @theme inline {
@@ -289,6 +305,17 @@
 
   [data-slot="page-shell"]:has([data-slot="page-shell-leading"]) {
     --page-pad: calc(var(--spacing) * 8 + var(--page-leading));
+  }
+
+  /* A full-width page (chat, the workflow editor) has no column to centre: only the title row's
+     start clears the leading controls, and its actions reach the right edge. */
+  [data-slot="page-shell"][data-width="full"]:has([data-slot="page-shell-leading"]) {
+    --page-pad: calc(var(--spacing) * 8);
+  }
+
+  [data-slot="page-shell"][data-width="full"]
+    [data-slot="page-shell-header"]:has([data-slot="page-shell-leading"]) {
+    padding-left: calc(var(--spacing) * 8 + var(--page-leading));
   }
 }
 

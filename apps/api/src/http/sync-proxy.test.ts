@@ -8,16 +8,20 @@ import {
   privateCacheControl,
   proxyResponse,
   proxyResponseHeaders,
+  runIdOf,
   skillsSync,
   memoryFactsSync,
   memorySourcesSync,
   usageCostsSync,
   usageSync,
+  workflowRunItemsSync,
+  workflowRunStepsSync,
   workflowRunsSync,
   workflowStepItemsSync,
   workflowStepRunsSync,
   workflowsSync,
   workflowTriggersSync,
+  workflowVersionsSync,
 } from "./sync-proxy.ts";
 
 const electric = new URL("http://127.0.0.1:53000");
@@ -271,6 +275,7 @@ describe("workflow shapes", () => {
       workflowRunsSync("ws_a"),
       workflowStepRunsSync("ws_a"),
       workflowStepItemsSync("ws_a"),
+      workflowVersionsSync("ws_a"),
     ]) {
       expect(spec.where).toBe("workspace_id = $1");
       expect(spec.params).toEqual(["ws_a"]);
@@ -299,5 +304,68 @@ describe("workflow shapes", () => {
       expect.arrayContaining(["run_id", "node_key", "index", "status"]),
     );
     expect(workflowTriggersSync("ws_a").columns).toBeUndefined();
+  });
+
+  test("the workflow carries the draft without code (ADR 0042)", () => {
+    expect(workflowsSync("ws_a").columns).toEqual(
+      expect.arrayContaining(["draft_graph", "draft_problems", "draft_differs", "draft_revision"]),
+    );
+    expect(workflowsSync("ws_a").columns).not.toContain("draft_definition");
+  });
+
+  test("versions sync without their definitions", () => {
+    const columns = workflowVersionsSync("ws_a").columns;
+
+    expect(workflowVersionsSync("ws_a").table).toBe("workflow_version");
+    expect(columns?.[0]).toBe("id");
+    expect(columns).not.toContain("definition");
+    expect(columns).toEqual(
+      expect.arrayContaining(["workflow_id", "revision", "source", "published_by", "note"]),
+    );
+  });
+
+  const run = "wfr_0123456789abcdefghijABCD";
+
+  test("one run's steps and batches come with outputs, logs and wait state", () => {
+    const steps = workflowRunStepsSync("ws_a", run);
+    const items = workflowRunItemsSync("ws_a", run);
+
+    expect(steps.table).toBe("workflow_step_run");
+    expect(items.table).toBe("workflow_step_item");
+
+    for (const spec of [steps, items]) {
+      expect(spec.where).toBe("workspace_id = $1 AND run_id = $2");
+      expect(spec.params).toEqual(["ws_a", run]);
+      expect(spec.columns?.[0]).toBe("id");
+    }
+
+    expect(steps.columns).toEqual(expect.arrayContaining(["output", "log", "resume_state"]));
+    expect(items.columns).toEqual(expect.arrayContaining(["items", "output"]));
+
+    const params = upstream(steps);
+
+    expect(params).toMatchObject({ "params[1]": "ws_a", "params[2]": run });
+  });
+
+  test("the run id comes from ?run= and must be a run id", () => {
+    expect(runIdOf(new URLSearchParams({ run }))).toBe(run);
+    expect(runIdOf(new URLSearchParams({ run: "1b4e28ba-2fa1-4d2b-883f-0016d3cca427" }))).toBe(
+      "1b4e28ba-2fa1-4d2b-883f-0016d3cca427",
+    );
+    expect(runIdOf(new URLSearchParams())).toBeNull();
+    expect(runIdOf(new URLSearchParams({ run: "wf_0123456789abcdefghijABCD" }))).toBeNull();
+    expect(runIdOf(new URLSearchParams({ run: "wfr_x' OR 1=1 --" }))).toBeNull();
+  });
+
+  test("the run param never reaches Electric; the server binds it", () => {
+    const url = electricUrlFor(
+      electric,
+      "s3cret",
+      new URLSearchParams({ run: "wfr_other", offset: "-1" }),
+      workflowRunStepsSync("ws_a", run),
+    );
+
+    expect(url.searchParams.get("run")).toBeNull();
+    expect(url.searchParams.get("params[2]")).toBe(run);
   });
 });

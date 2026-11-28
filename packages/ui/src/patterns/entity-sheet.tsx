@@ -19,7 +19,7 @@ import {
 import { CloseGlyph } from "@crm/ui/patterns/close-glyph";
 import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
 import { UI_COPY } from "@crm/ui/patterns/ui-copy";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import {
   type ComponentProps,
   createContext,

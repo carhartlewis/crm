@@ -1,5 +1,5 @@
 import { Kbd } from "@crm/ui/components/kbd";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import type { ReactNode } from "react";
 
 export interface QuestionOption {

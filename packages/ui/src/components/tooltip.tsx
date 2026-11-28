@@ -1,7 +1,7 @@
 "use client";
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 /**
  * The first tooltip waits, so passing over controls doesn't flash one; while one is open (and for

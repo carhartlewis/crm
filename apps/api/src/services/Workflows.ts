@@ -33,6 +33,7 @@ import type {
   WorkflowAdminStore,
 } from "./workflow-admin-store.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
+import { backfillDraftColumns } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
 import {
   applyDraftOps,
@@ -329,6 +330,7 @@ export function makeWorkflows(deps: WorkflowsDeps) {
         activeRevision: active?.revision ?? null,
         draftDiffers: activeDefinition === null || !sameDefinition(draft, activeDefinition),
         draftVersion: draftVersionOf(workflow.draftDefinition),
+        draftRevision: workflow.draftRevision,
         definition: graphOf(draft),
         problems: draftProblems(draft).map(({ path, message }) => ({ path, message })),
       } satisfies WorkflowDetail;
@@ -496,10 +498,19 @@ export function makeWorkflows(deps: WorkflowsDeps) {
       }),
 
     /**
-     * Publishes the draft. `draftVersion` is the draft the member reviewed (`draftVersion` of the
-     * detail, or of the agent's workflow read): a draft that changed since is refused.
+     * Publishes the draft. `reviewed` names the draft the member reviewed: `draftVersion` of the
+     * detail or the agent's workflow read, or the synced `draftRevision` (ADR 0042). A draft that
+     * changed since is refused.
      */
-    publish: (actor: WorkflowActor, id: string, note: string, draftVersion?: string | null) =>
+    publish: (
+      actor: WorkflowActor,
+      id: string,
+      note: string,
+      reviewed: {
+        readonly draftVersion?: string | null | undefined;
+        readonly draftRevision?: number | null | undefined;
+      } = {},
+    ) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* editable(actor, id);
         const noteProblem = whatChangedProblem(note);
@@ -517,10 +528,15 @@ export function makeWorkflows(deps: WorkflowsDeps) {
                 error: new Invalid({ message: "Restore the workflow before you publish it." }),
               };
 
+            const { draftVersion, draftRevision } = reviewed;
+
             if (
-              draftVersion !== undefined &&
-              draftVersion !== null &&
-              draftVersionOf(locked.draftDefinition) !== draftVersion
+              (draftVersion !== undefined &&
+                draftVersion !== null &&
+                draftVersionOf(locked.draftDefinition) !== draftVersion) ||
+              (draftRevision !== undefined &&
+                draftRevision !== null &&
+                locked.draftRevision !== draftRevision)
             )
               return {
                 ok: false,
@@ -1041,6 +1057,19 @@ export class Workflows extends Context.Service<Workflows, WorkflowsService>()(
       const config = yield* AppConfig;
       const pool = yield* Postgres;
       const engine = yield* WorkflowEngine;
+
+      // Once, off the start path: rows from before the synced draft columns (ADR 0042).
+      yield* Effect.promise(() => backfillDraftColumns(pool)).pipe(
+        Effect.tap((count) =>
+          count > 0
+            ? Effect.logInfo(`workflows: derived the draft columns of ${count} rows`)
+            : Effect.void,
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logError("workflows: deriving the draft columns failed", cause),
+        ),
+        Effect.forkScoped,
+      );
 
       return makeWorkflows({
         store: pgWorkflowAdminStore(pool),

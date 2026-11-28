@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'b69c371ce7ae40c399e9d1de3d036c035d6642bf2c21c71108c93c2c14771cad'>;
+  StorageHashBase<'b333b9e42d1ae90d8659e84c34693da917c0df7554092a04607485f162231d41'>;
 export type ExecutionHash =
   ExecutionHashBase<'7ad3413aac9f55a33a1f1e6f9d3dd1b4d58430b4c5047f9323582a3044d944eb'>;
 export type ProfileHash =
@@ -1043,6 +1043,10 @@ export namespace Models {
     customizedAt: FieldOutputTypes['public']['Workflow']['customizedAt'];
     description: FieldOutputTypes['public']['Workflow']['description'];
     draftDefinition: FieldOutputTypes['public']['Workflow']['draftDefinition'];
+    draftDiffers: FieldOutputTypes['public']['Workflow']['draftDiffers'];
+    draftGraph: FieldOutputTypes['public']['Workflow']['draftGraph'];
+    draftProblems: FieldOutputTypes['public']['Workflow']['draftProblems'];
+    draftRevision: FieldOutputTypes['public']['Workflow']['draftRevision'];
     id: FieldOutputTypes['public']['Workflow']['id'];
     name: FieldOutputTypes['public']['Workflow']['name'];
     ownerKind: FieldOutputTypes['public']['Workflow']['ownerKind'];
@@ -6149,6 +6153,54 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/jsonb';
                   readonly codecId: 'pg/jsonb@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly draft_differs: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly draft_graph: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<
+                      'pg/jsonb@1',
+                      {
+                        readonly edges: readonly [];
+                        readonly manual: null;
+                        readonly nodes: readonly [];
+                        readonly triggers: readonly [];
+                      }
+                    >;
+                  };
+                  readonly many: false;
+                };
+                readonly draft_problems: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/jsonb@1', readonly []>;
+                  };
+                  readonly many: false;
+                };
+                readonly draft_revision: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
                   readonly many: false;
                 };
                 readonly id: {
@@ -12018,6 +12070,22 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
               };
+              readonly draftDiffers: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly draftGraph: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly draftProblems: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly draftRevision: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -12152,6 +12220,10 @@ type ContractBase = Omit<
                 readonly customizedAt: { readonly column: 'customized_at' };
                 readonly description: { readonly column: 'description' };
                 readonly draftDefinition: { readonly column: 'draft_definition' };
+                readonly draftDiffers: { readonly column: 'draft_differs' };
+                readonly draftGraph: { readonly column: 'draft_graph' };
+                readonly draftProblems: { readonly column: 'draft_problems' };
+                readonly draftRevision: { readonly column: 'draft_revision' };
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
                 readonly ownerKind: { readonly column: 'owner_kind' };

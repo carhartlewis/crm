@@ -8,15 +8,14 @@ import {
 import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
 import { RunIcon } from "@crm/ui/patterns/workflow/run-mark";
 import { RUN_STATE } from "@crm/ui/patterns/workflow/run-state";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { and, eq, useLiveQuery } from "@tanstack/react-db";
 import { useRouter } from "@tanstack/react-router";
-import { Suspense } from "react";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { relativeTime } from "../../lib/record-format.ts";
 import type { RunSubjectKind } from "../../lib/record-runs.ts";
+import { workflowRunsCollection, workflowsCollection } from "../../lib/synced-workflows.ts";
 import { workflowHref } from "../../lib/workflow-list.ts";
-import { runState } from "../../lib/workflow-runs.ts";
-import { subjectRunsQuery } from "../../lib/workflows.ts";
+import { runState, subjectRuns } from "../../lib/workflow-runs.ts";
 
 const KIND_WORDS: Readonly<Record<RunSubjectKind, string>> = {
   company: "company",
@@ -25,7 +24,6 @@ const KIND_WORDS: Readonly<Record<RunSubjectKind, string>> = {
 };
 
 interface RecordRunsProps {
-  readonly userId: string;
   readonly workspaceId: string;
   readonly kind: RunSubjectKind;
   readonly subjectId: string;
@@ -34,8 +32,8 @@ interface RecordRunsProps {
 
 /**
  * One record's workflow runs, newest first: each run's workflow, its 8.1 mark and word, and when
- * it started. A run opens in its workflow's editor, picked in the logs. The runs are read when
- * the list opens; they do not sync.
+ * it started. A run opens in its workflow's editor, picked in the logs. The runs are synced, so a
+ * run that starts or ends while the list is open shows at once.
  */
 export default function RecordRunsDialog(props: RecordRunsProps) {
   return (
@@ -47,9 +45,7 @@ export default function RecordRunsDialog(props: RecordRunsProps) {
             {`Every workflow that ran on this ${KIND_WORDS[props.kind]}, newest first.`}
           </DialogDescription>
         </DialogHeader>
-        <Suspense fallback={<RunsSkeleton />}>
-          <RunList {...props} />
-        </Suspense>
+        <RunList {...props} />
       </DialogContent>
     </Dialog>
   );
@@ -65,15 +61,25 @@ function RunsSkeleton() {
   );
 }
 
-function RunList({ userId, workspaceId, kind, subjectId }: RecordRunsProps) {
+function RunList({ workspaceId, kind, subjectId }: RecordRunsProps) {
   const router = useRouter();
   const now = useMinuteClock();
 
-  // The menu prefetched the runs as it opened the list; do not read them again on mount.
-  const { data: runs } = useSuspenseQuery({
-    ...subjectRunsQuery(userId, workspaceId, kind, subjectId),
-    staleTime: 10_000,
+  // The menu started the syncs as it opened the list.
+  const runRows = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ run: workflowRunsCollection(workspaceId) })
+        .where(({ run }) => and(eq(run.subject_kind, kind), eq(run.subject_id, subjectId))),
   });
+
+  const workflowRows = useLiveQuery({
+    query: (q) => q.from({ workflow: workflowsCollection(workspaceId) }),
+  });
+
+  if (!runRows.isReady || !workflowRows.isReady) return <RunsSkeleton />;
+
+  const runs = subjectRuns(runRows.data, workflowRows.data, kind, subjectId);
 
   if (runs.length === 0)
     return (
@@ -82,14 +88,9 @@ function RunList({ userId, workspaceId, kind, subjectId }: RecordRunsProps) {
 
   return (
     <ul className="-mx-2 flex max-h-96 flex-col overflow-y-auto overscroll-contain">
-      {runs.map((run) => {
-        const state = runState({
-          status: run.status,
-          error: run.error,
-          skipped_reason: run.skippedReason,
-        });
-
-        const href = workflowHref(run.workflowId, { run: run.id });
+      {runs.map(({ run, workflowName }) => {
+        const state = runState(run);
+        const href = workflowHref(run.workflow_id, { run: run.id });
 
         return (
           <li key={run.id}>
@@ -99,10 +100,10 @@ function RunList({ userId, workspaceId, kind, subjectId }: RecordRunsProps) {
               onClick={() => void router.navigate({ href })}
               type="button"
             >
-              <span className="min-w-0 flex-1 truncate select-text">{run.workflowName}</span>
+              <span className="min-w-0 flex-1 truncate select-text">{workflowName}</span>
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
                 <RunIcon state={state} />
-                {`${RUN_STATE[state].word} · ${relativeTime(run.createdAt, now) ?? ""}`}
+                {`${RUN_STATE[state].word} · ${relativeTime(run.created_at, now) ?? ""}`}
               </span>
             </button>
           </li>

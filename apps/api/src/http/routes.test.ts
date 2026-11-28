@@ -186,6 +186,7 @@ workflowsMemory.putWorkflow({
   description: "",
   status: "active",
   draftDefinition: null,
+  draftRevision: 1,
   activeVersionId: null,
   suspendedReason: null,
   createdBy: null,
@@ -474,6 +475,51 @@ describe("companies shape proxy", () => {
       (await get(`${path}?workspace=ws_a&offset=0_0&handle=gone`, "session=valid")).status,
     ).toBe(409);
     expect((await get(`${path}?workspace=ws_a&offset=boom`, "session=valid")).status).toBe(502);
+  });
+});
+
+describe("one-run shape proxy (ADR 0042)", () => {
+  const run = createId(ID_PREFIXES.workflow_run);
+
+  test("binds the workspace and the run on the server", async () => {
+    const response = await get(
+      `/api/shapes/workflow-run-steps?workspace=ws_a&run=${run}&offset=-1&params%5B1%5D=ws_b`,
+      "session=valid",
+    );
+
+    const upstream = Object.fromEntries(electricCalls.at(-1)?.searchParams ?? []);
+
+    expect(response.status).toBe(200);
+    expect(upstream).toMatchObject({
+      table: "workflow_step_run",
+      where: "workspace_id = $1 AND run_id = $2",
+      "params[1]": "ws_a",
+      "params[2]": run,
+    });
+    expect(upstream["run"]).toBeUndefined();
+    expect(upstream["columns"]?.split(",")).toEqual(
+      expect.arrayContaining(["output", "log", "resume_state"]),
+    );
+  });
+
+  test("refuses a missing or malformed run id before Electric, after the session", async () => {
+    const before = electricCalls.length;
+
+    for (const query of ["", "&run=nope", "&run=wf_0123456789abcdefghijABCD"]) {
+      // oxlint-disable-next-line no-await-in-loop -- each case is independent and small.
+      const response = await get(
+        `/api/shapes/workflow-run-items?workspace=ws_a&offset=-1${query}`,
+        "session=valid",
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+
+    expect(
+      (await get(`/api/shapes/workflow-run-items?workspace=ws_a&run=${run}&offset=-1`)).status,
+    ).toBe(401);
+    expect(electricCalls.length).toBe(before);
   });
 });
 

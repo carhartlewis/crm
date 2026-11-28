@@ -3,7 +3,7 @@ import close16 from "@carbon/icons/es/close/16.js";
 import { Button } from "@crm/ui/components/button";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { UI_COPY } from "@crm/ui/patterns/ui-copy";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import type * as React from "react";
 import { createContext, useContext } from "react";
 

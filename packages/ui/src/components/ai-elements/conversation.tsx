@@ -1,7 +1,7 @@
 "use client";
 
 import arrowDown16 from "@carbon/icons/es/arrow--down/16.js";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import type { ComponentProps, ReactNode } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 import { Button } from "@crm/ui/components/button";

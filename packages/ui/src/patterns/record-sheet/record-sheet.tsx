@@ -10,7 +10,7 @@ import {
 } from "@crm/ui/components/dropdown-menu";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { Skeleton } from "@crm/ui/components/skeleton";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,

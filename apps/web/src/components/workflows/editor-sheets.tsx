@@ -16,34 +16,60 @@ import type { WorkflowView } from "@crm/ui/patterns/workflow/types";
 import { VersionsSheet } from "@crm/ui/patterns/workflow/versions-sheet";
 import { WHAT_CHANGED_MAX, whatChangedProblem } from "@crm/workflows/rules";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
+import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { workspaceQuery } from "../../lib/session.ts";
 import {
   publishWorkflowMutation,
   resetWorkflowMutation,
   restoreVersionMutation,
   setWorkflowStatusMutation,
   type WorkflowTarget,
+  workflowVersionsCollection,
 } from "../../lib/synced-workflows.ts";
-import { compareQuery, versionsQuery, type WorkflowDetail } from "../../lib/workflows.ts";
-import { publishSummary, versionItems } from "./editor-model.ts";
+import { compareQuery } from "../../lib/workflows.ts";
+import {
+  type EditorWorkflow,
+  publishSummary,
+  versionEntries,
+  versionItems,
+} from "./editor-model.ts";
 
 interface OpenProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/** Versions (`?versions=1`, spec 8.7): restore one to the draft, after a confirm. */
+/**
+ * Versions (`?versions=1`, spec 8.7): restore one to the draft, after a confirm. The versions are
+ * synced, so a publish in another tab or by the agent lists at once; publishers' names come from
+ * the workspace's members.
+ */
 export function EditorVersions({
   target,
+  activeVersionId,
   canRestore,
   open,
   onOpenChange,
-}: OpenProps & { target: WorkflowTarget; canRestore: boolean }) {
-  const versions = useQuery({
-    ...versionsQuery(target.userId, target.workspaceId, target.id),
-    enabled: open,
+}: OpenProps & { target: WorkflowTarget; activeVersionId: string | null; canRestore: boolean }) {
+  const versions = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ version: workflowVersionsCollection(target.workspaceId) })
+        .where(({ version }) => eq(version.workflow_id, target.id)),
   });
+
+  const members = useQuery({ ...workspaceQuery(target.userId, target.workspaceId), enabled: open });
+
+  const nameOf = (userId: string) =>
+    members.data?.members.find((member) => member.userId === userId)?.user.name ?? null;
+
+  const entries = versionEntries(
+    versions.data ?? [],
+    { id: target.id, active_version_id: activeVersionId },
+    nameOf,
+  );
 
   const restore = useMutation({
     ...restoreVersionMutation,
@@ -55,9 +81,9 @@ export function EditorVersions({
 
   return (
     <VersionsSheet
-      versions={versionItems(versions.data ?? [])}
-      loading={versions.isPending}
-      loadError={versions.error?.message}
+      versions={versionItems(entries)}
+      loading={!versions.isReady && !versions.isLoadingError}
+      loadError={versions.isLoadingError ? "The versions couldn't load." : undefined}
       open={open}
       onOpenChange={(next) => {
         // A failed restore's reason belongs to that visit.
@@ -88,14 +114,22 @@ const STEP_STATUS_WORDS = new Map([
  */
 export function EditorCompare({
   target,
+  revision,
   canReset,
   onReset,
   open,
   onOpenChange,
-}: OpenProps & { target: WorkflowTarget; canReset: boolean; onReset: () => void }) {
+}: OpenProps & {
+  target: WorkflowTarget;
+  /** The synced draft revision: a draft write compares again. */
+  revision: number;
+  canReset: boolean;
+  onReset: () => void;
+}) {
   const compare = useQuery({
-    ...compareQuery(target.userId, target.workspaceId, target.id, "draft"),
+    ...compareQuery(target.userId, target.workspaceId, target.id, "draft", revision),
     enabled: open,
+    placeholderData: (previous) => previous,
   });
 
   const data = compare.data;
@@ -245,11 +279,11 @@ function shownError(
  */
 export function EditorPublish({
   target,
-  detail,
+  workflow,
   view,
   open,
   onOpenChange,
-}: OpenProps & { target: WorkflowTarget; detail: WorkflowDetail; view: WorkflowView }) {
+}: OpenProps & { target: WorkflowTarget; workflow: EditorWorkflow; view: WorkflowView }) {
   const publish = useMutation({
     ...publishWorkflowMutation,
     onSuccess: (revision) => {
@@ -262,11 +296,17 @@ export function EditorPublish({
     defaultValues: { note: "" },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     onSubmit: async ({ value }) => {
-      await publish.mutateAsync({ ...target, note: value.note.trim() });
+      // The draft the member reviewed: a change since (by the agent or a teammate) is refused.
+      // Revision 0 is a row without a synced draft yet, which the API cannot compare.
+      await publish.mutateAsync({
+        ...target,
+        note: value.note.trim(),
+        draftRevision: workflow.draftRevision > 0 ? workflow.draftRevision : undefined,
+      });
     },
   });
 
-  const summary = publishSummary(detail, view);
+  const summary = publishSummary(workflow, view);
   const blocked = (summary.blockers?.length ?? 0) > 0;
 
   return (
@@ -280,7 +320,7 @@ export function EditorPublish({
 
         onOpenChange(next);
       }}
-      title={detail.activeRevision === null ? "Publish workflow" : "Publish changes"}
+      title={workflow.activeVersionId === null ? "Publish workflow" : "Publish changes"}
       description="The new version runs from now on. Earlier versions stay in Versions."
       summary={summary}
     >

@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { Icon } from "../../components/icon";
 import { Spinner } from "../../components/spinner";
 import { DotMatrix } from "../dot-matrix";

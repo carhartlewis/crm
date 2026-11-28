@@ -40,3 +40,5 @@ macOS traffic lights sat over the page.
 - The rail always takes 56 px, and beside it the page's columns lose 130 px on each side; a person who wants the full window narrows it below the phone
   width.
 - Pinned chats, folders and recents have no icons, so the rail leaves them out; ⌘B shows them.
+
+**Amended (2026-11-28):** the workflow editor is the one exception to "one choice for every page". It needs the whole width, so its sidebar is the rail (`SidebarProvider focus`). The toggle and ⌘B still open the sidebar there, for that page only; they do not change the saved choice.

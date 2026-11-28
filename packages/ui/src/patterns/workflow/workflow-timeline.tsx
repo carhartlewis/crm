@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { type CSSProperties, useEffectEvent, useRef } from "react";
 import { useMountEffect } from "../../hooks/use-mount-effect";
 import { useSecondClock } from "./clock";

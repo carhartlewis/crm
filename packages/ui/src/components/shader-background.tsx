@@ -1,5 +1,5 @@
 import { GrainGradient } from "@paper-design/shaders-react";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import { useSyncExternalStore } from "react";
 
 /**

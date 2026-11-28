@@ -10,30 +10,14 @@ import { type RefCallback, useSyncExternalStore } from "react";
  * parts into `WritingCall`s, keeps them per workflow in a store that components read with
  * `useSyncExternalStore`, and merges them over the saved graph with `writingSteps`.
  *
- * A landed call stays on the canvas until the saved graph shows it. The agent's tool answer
- * carries no txid, so "saved" means: the workflow's detail query was fetched after the call
- * landed. The chat reports its messages through a ref callback, and the canvas settles landed
- * calls through another ref callback with the detail's `dataUpdatedAt`. No effects.
+ * A landed call stays on the canvas until the synced draft shows it (ADR 0042). Every draft write
+ * bumps the workflow row's `draft_revision`, so "shows it" means: the synced revision has passed
+ * the one the canvas had before the call saved. The chat reports its messages through a ref
+ * callback, and the canvas reports the synced revision through another. No effects, no refetch.
  */
 
 /** The agent's draft tool (apps/agent/agents/workflows/agent/tools/edit_workflow.ts). */
 export const EDIT_TOOL = "edit_workflow";
-
-/**
- * The agent's tools that change what the editor's detail shows: the draft (steps, triggers,
- * manual input, name) or its status. Only `edit_workflow` draws on the canvas, but when any of
- * them lands, the detail is fetched again.
- */
-export const DRAFT_TOOLS: ReadonlySet<string> = new Set([
-  EDIT_TOOL,
-  "rename",
-  "set_schedule",
-  "set_event_trigger",
-  "set_manual_input",
-  "publish_workflow",
-  "pause_workflow",
-  "resume_workflow",
-]);
 
 /** A JSON object as the call's input holds it: keys in the order they streamed. */
 type JsonRecord = { readonly [key: string]: Schema.Json };
@@ -147,27 +131,6 @@ export function writingCallOf(part: ToolPartLike): WritingCall | null {
   return null;
 }
 
-/**
- * The ids of the calls of `DRAFT_TOOLS` that saved: completed, and not refused. Each one changed
- * the saved detail.
- */
-export function savedDraftCalls(
-  messages: readonly { readonly parts: readonly ToolPartLike[] }[],
-): string[] {
-  return messages.flatMap((message) =>
-    message.parts.flatMap((part) =>
-      part.type === "tool" &&
-      part.callId &&
-      part.name !== undefined &&
-      DRAFT_TOOLS.has(part.name) &&
-      part.state === "completed" &&
-      !isRefusal(part.output)
-        ? [part.callId]
-        : [],
-    ),
-  );
-}
-
 /** The writing calls in a chat's messages, oldest first. */
 export function writingCalls(
   messages: readonly { readonly parts: readonly ToolPartLike[] }[],
@@ -188,27 +151,94 @@ interface WorkflowWriting {
   /** The shown calls: the chat's calls without the settled ones. */
   calls: readonly WritingCall[];
   key: string;
-  /** When each call was first seen landed. */
-  readonly landedAt: Map<string, number>;
-  /** Landed calls the saved graph already shows. */
+  /** The synced draft revision the canvas last reported; undefined before its first report. */
+  revision: number | undefined;
+  /** Calls seen writing or running that have not landed yet. */
+  readonly pending: Set<string>;
+  /**
+   * Landed calls still on the canvas, in the order they landed, each with the revision its save
+   * makes: the call leaves once the synced revision reaches it. Undefined until the canvas reports
+   * a revision.
+   */
+  readonly landed: Map<string, number | undefined>;
+  /** The revision the next call to land will make. */
+  next: number | undefined;
+  /** Landed calls the synced draft already shows. */
   readonly settled: Set<string>;
-  /** Saved calls of `DRAFT_TOOLS` already reported, so each refetches the detail once. */
-  readonly saved: Set<string>;
+  /**
+   * The calls on screen were already in flight when the editor opened: the row it loaded may hold
+   * their saves already, so they count from the synced revision itself, not the one after it.
+   */
+  inFlightAtOpen: boolean;
 }
 
 const EMPTY: readonly WritingCall[] = [];
 
-export interface WritingStoreDeps {
-  readonly now: () => number;
+/** Whether the synced draft holds a landed call's save: the revision reached the one it makes. */
+export function revisionShows(makes: number | undefined, revision: number | undefined) {
+  return makes !== undefined && revision !== undefined && revision >= makes;
 }
 
-/** The writing calls of each open workflow. One store per app; tests make their own. */
-export function createWritingStore(deps: WritingStoreDeps) {
+/**
+ * The writing calls of each open workflow. One store per app; tests make their own.
+ *
+ * Each saved `edit_workflow` call is one draft write, which bumps `draft_revision` by one, and
+ * the agent's calls save one after another. So when the first of a run of calls shows up, the
+ * next save makes the synced revision plus one, and each call that lands takes the next number.
+ * A write by anyone else only moves the revision sooner, so a call can leave the canvas a moment
+ * early but never stays on it. Calls already in flight when the editor opens count from the
+ * loaded revision itself, since that row may already hold their saves.
+ */
+export function createWritingStore() {
   const workflows = new Map<string, WorkflowWriting>();
   const listeners = new Set<() => void>();
 
+  /** The chat's calls as last reported, to settle against a new revision. */
+  const reported = new Map<string, readonly WritingCall[]>();
+
   const notify = () => {
     for (const listener of listeners) listener();
+  };
+
+  const stateOf = (workflowId: string) => {
+    let state = workflows.get(workflowId);
+
+    if (!state) {
+      state = {
+        calls: EMPTY,
+        key: "",
+        revision: undefined,
+        pending: new Set(),
+        landed: new Map(),
+        next: undefined,
+        settled: new Set(),
+        inFlightAtOpen: false,
+      };
+      workflows.set(workflowId, state);
+    }
+
+    return state;
+  };
+
+  const idle = (state: WorkflowWriting) => state.pending.size === 0 && state.landed.size === 0;
+
+  /** The revision the first save of a run of calls makes, from the synced `revision`. */
+  const firstSave = (state: WorkflowWriting, revision: number) =>
+    state.inFlightAtOpen ? revision : revision + 1;
+
+  /** Settles the landed calls the synced revision holds. True when one settled. */
+  const settleLanded = (state: WorkflowWriting) => {
+    let changed = false;
+
+    for (const [id, makes] of state.landed) {
+      if (!revisionShows(makes, state.revision)) continue;
+
+      state.landed.delete(id);
+      state.settled.add(id);
+      changed = true;
+    }
+
+    return changed;
   };
 
   const shown = (state: WorkflowWriting, calls: readonly WritingCall[]) => {
@@ -223,73 +253,87 @@ export function createWritingStore(deps: WritingStoreDeps) {
     return true;
   };
 
+  /** A call lands: it takes the revision the next save makes. */
+  const land = (state: WorkflowWriting, id: string) => {
+    state.landed.set(id, state.next);
+
+    if (state.next !== undefined) state.next += 1;
+  };
+
   /**
    * Takes the chat's latest messages. Calls that had already landed when the workflow was first
-   * reported are history: the saved graph shows them. Returns true when a call of `DRAFT_TOOLS`
-   * saved since the last report, so the caller refetches the saved detail.
+   * reported are history: the synced draft shows them. A call first seen already landed (the
+   * stream skipped its running state) may have synced already, so it counts from the current
+   * revision: at worst it leaves the canvas a moment before the row shows it, never stays.
    */
   function report(
     workflowId: string,
     messages: readonly { readonly parts: readonly ToolPartLike[] }[],
-  ): boolean {
+  ) {
     const calls = writingCalls(messages);
-    const saved = savedDraftCalls(messages);
-    let state = workflows.get(workflowId);
+    const first = !reported.has(workflowId);
+    const state = stateOf(workflowId);
+    const revision = state.revision;
 
-    if (!state) {
-      state = {
-        calls: EMPTY,
-        key: "",
-        landedAt: new Map(),
-        settled: new Set(),
-        saved: new Set(saved),
-      };
+    reported.set(workflowId, calls);
 
-      for (const call of calls) if (call.state === "landed") state.settled.add(call.id);
+    // A call that was refused or failed leaves the chat's calls: it saved nothing.
+    const ids = new Set(calls.map((call) => call.id));
 
-      workflows.set(workflowId, state);
-    }
+    for (const id of state.pending) if (!ids.has(id)) state.pending.delete(id);
 
-    let landed = false;
-
-    for (const id of saved) {
-      if (state.saved.has(id)) continue;
-
-      state.saved.add(id);
-      landed = true;
-    }
+    for (const id of state.landed.keys()) if (!ids.has(id)) state.landed.delete(id);
 
     for (const call of calls) {
-      if (call.state !== "landed" || state.settled.has(call.id) || state.landedAt.has(call.id))
-        continue;
+      if (state.settled.has(call.id) || state.landed.has(call.id)) continue;
 
-      state.landedAt.set(call.id, deps.now());
+      if (call.state !== "landed") {
+        if (state.pending.has(call.id)) continue;
+
+        if (idle(state)) {
+          state.inFlightAtOpen = first;
+          state.next = revision === undefined ? undefined : firstSave(state, revision);
+        }
+
+        state.pending.add(call.id);
+
+        continue;
+      }
+
+      if (first) {
+        state.settled.add(call.id);
+
+        continue;
+      }
+
+      if (!state.pending.delete(call.id) && idle(state)) state.next = revision;
+
+      land(state, call.id);
     }
 
-    if (shown(state, calls)) notify();
+    const settled = settleLanded(state);
 
-    return landed;
+    if (shown(state, calls) || settled) notify();
   }
 
   /**
-   * The saved graph was fetched at `savedAt` (a query's `dataUpdatedAt`): every call that landed
-   * before then is in it, and leaves the canvas.
+   * The canvas shows the synced draft at `revision` (`draft_revision`): landed calls whose save
+   * it holds leave the canvas. Calls seen before the first revision count from this one.
    */
-  function settle(workflowId: string, savedAt: number) {
-    const state = workflows.get(workflowId);
+  function settle(workflowId: string, revision: number) {
+    const state = stateOf(workflowId);
 
-    if (!state) return;
+    if (state.revision === revision) return;
 
-    let changed = false;
+    state.revision = revision;
 
-    for (const [id, at] of state.landedAt) {
-      if (at >= savedAt || state.settled.has(id)) continue;
+    if (state.next === undefined && !idle(state)) {
+      state.next = firstSave(state, revision);
 
-      state.settled.add(id);
-      changed = true;
+      for (const [id, makes] of state.landed) if (makes === undefined) land(state, id);
     }
 
-    if (changed && shown(state, state.calls)) notify();
+    if (settleLanded(state) && shown(state, reported.get(workflowId) ?? state.calls)) notify();
   }
 
   return {
@@ -302,6 +346,8 @@ export function createWritingStore(deps: WritingStoreDeps) {
 
     /** Drops a workflow's calls, such as when its editor closes. */
     forget(workflowId: string) {
+      reported.delete(workflowId);
+
       if (workflows.delete(workflowId)) notify();
     },
 
@@ -314,27 +360,25 @@ export function createWritingStore(deps: WritingStoreDeps) {
     },
 
     /**
-     * For the chat pane: `ref={writing.reportRef(id, agent.messages, refetchDetail)}` on any
-     * element that renders with the messages. It reports on commit; `onLanded` runs when a call
-     * of `DRAFT_TOOLS` saved, to refetch the workflow's detail (`workflowKeys.detail`).
+     * For the chat pane: `ref={writing.reportRef(id, agent.messages)}` on any element that
+     * renders with the messages. It reports on commit.
      */
     reportRef(
       workflowId: string,
       messages: readonly { readonly parts: readonly ToolPartLike[] }[],
-      onLanded?: () => void,
     ): RefCallback<Element> {
       return (node) => {
-        if (node && report(workflowId, messages)) onLanded?.();
+        if (node) report(workflowId, messages);
       };
     },
 
     /**
-     * For the canvas: `ref={writing.settleRef(id, detail.dataUpdatedAt)}`. On commit, calls that
-     * landed before the detail was fetched leave the canvas.
+     * For the canvas: `ref={writing.settleRef(id, workflow.draft_revision)}`. On commit, landed
+     * calls that the synced revision holds leave the canvas.
      */
-    settleRef(workflowId: string, savedAt: number): RefCallback<Element> {
+    settleRef(workflowId: string, revision: number): RefCallback<Element> {
       return (node) => {
-        if (node) settle(workflowId, savedAt);
+        if (node) settle(workflowId, revision);
       };
     },
   };
@@ -343,7 +387,7 @@ export function createWritingStore(deps: WritingStoreDeps) {
 export type WritingStore = ReturnType<typeof createWritingStore>;
 
 /** The app's writing store. */
-export const writingStore = createWritingStore({ now: Date.now });
+export const writingStore = createWritingStore();
 
 /** The writing calls of one workflow, live. */
 export function useWritingCalls(

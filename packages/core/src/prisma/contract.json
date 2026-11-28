@@ -7445,6 +7445,34 @@
                   "kind": "scalar"
                 }
               },
+              "draftDiffers": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "draftGraph": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
+              "draftProblems": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
+              "draftRevision": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -7646,6 +7674,18 @@
                 },
                 "draftDefinition": {
                   "column": "draft_definition"
+                },
+                "draftDiffers": {
+                  "column": "draft_differs"
+                },
+                "draftGraph": {
+                  "column": "draft_graph"
+                },
+                "draftProblems": {
+                  "column": "draft_problems"
+                },
+                "draftRevision": {
+                  "column": "draft_revision"
                 },
                 "id": {
                   "column": "id"
@@ -15446,6 +15486,47 @@
                   "dataType": "pg/jsonb",
                   "nullable": true
                 },
+                "draft_differs": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nullable": false
+                },
+                "draft_graph": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": {
+                      "edges": [],
+                      "manual": null,
+                      "nodes": [],
+                      "triggers": []
+                    }
+                  },
+                  "nullable": false
+                },
+                "draft_problems": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": []
+                  },
+                  "nullable": false
+                },
+                "draft_revision": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -16912,7 +16993,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b69c371ce7ae40c399e9d1de3d036c035d6642bf2c21c71108c93c2c14771cad"
+    "storageHash": "b333b9e42d1ae90d8659e84c34693da917c0df7554092a04607485f162231d41"
   },
   "execution": {
     "executionHash": "7ad3413aac9f55a33a1f1e6f9d3dd1b4d58430b4c5047f9323582a3044d944eb",

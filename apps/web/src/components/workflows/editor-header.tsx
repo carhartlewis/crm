@@ -28,8 +28,8 @@ import {
   type WorkflowStatusAction,
 } from "../../lib/synced-workflows.ts";
 import { SUSPENDED_WORDS, type WorkflowStatus } from "../../lib/workflow-runs.ts";
-import type { WorkflowDetail } from "../../lib/workflows.ts";
 import {
+  type EditorWorkflow,
   manualFields,
   PUBLISH_LABELS,
   publishState,
@@ -55,7 +55,7 @@ const ACTION_WORDS: Readonly<Record<WorkflowStatusAction, string>> = {
 export interface EditorHeaderProps {
   readonly userId: string;
   readonly workspaceId: string;
-  readonly detail: WorkflowDetail;
+  readonly workflow: EditorWorkflow;
   readonly status: WorkflowStatus;
   /** A run of this workflow is queued, running or waiting. */
   readonly live: boolean;
@@ -63,8 +63,6 @@ export interface EditorHeaderProps {
   readonly onRunStarted: (runId: string) => void;
   readonly onPublish: () => void;
   readonly onVersions: () => void;
-  /** A pointer entered or focus reached Versions: warm its list. */
-  readonly onVersionsIntent: () => void;
   /** Archive asks first; the editor owns the dialog. */
   readonly onArchive: () => void;
 }
@@ -132,20 +130,19 @@ function StatusWord({ status, reason }: { status: WorkflowStatus; reason: string
 export function EditorHeader({
   userId,
   workspaceId,
-  detail,
+  workflow,
   status,
   live,
   onRunStarted,
   onPublish,
   onVersions,
-  onVersionsIntent,
   onArchive,
 }: EditorHeaderProps) {
-  const target = { userId, workspaceId, id: detail.id };
+  const target = { userId, workspaceId, id: workflow.id };
 
   // The label never changes to "Running": the run's state shows on the canvas and in the logs.
   const [asking, setAsking] = useState(false);
-  const fields = manualFields(detail.definition);
+  const fields = manualFields(workflow.definition);
 
   const run = useMutation({
     ...runWorkflowMutation,
@@ -163,15 +160,15 @@ export function EditorHeader({
     onError: (error) => toast.error(error.message),
   });
 
-  const blocked = runNowBlock(detail, live);
-  const publish = publishState(detail);
+  const blocked = runNowBlock(workflow, live);
+  const publish = publishState(workflow);
   const labels = PUBLISH_LABELS[publish];
 
-  const publishBlock = detail.canEdit
+  const publishBlock = workflow.canEdit
     ? null
     : "Only owners and admins can change a system workflow.";
 
-  const actions = detail.canEdit ? statusActions(status.key) : [];
+  const actions = workflow.canEdit ? statusActions(status.key) : [];
 
   return (
     <WorkspacePageHeader>
@@ -197,11 +194,11 @@ export function EditorHeader({
               /
             </span>
             <h1 className="min-w-0 truncate text-sm font-medium select-text">
-              {detail.name || "Untitled workflow"}
+              {workflow.name || "Untitled workflow"}
             </h1>
           </nav>
-          <StatusWord status={status} reason={detail.suspendedReason} />
-          {detail.system && (
+          <StatusWord status={status} reason={workflow.suspendedReason} />
+          {workflow.system && (
             <Badge variant="outline" className="shrink-0">
               System
             </Badge>
@@ -216,7 +213,7 @@ export function EditorHeader({
             loading={run.isPending}
             disabled={blocked !== null}
             onClick={() =>
-              fields.length > 0 ? setAsking(true) : run.mutate({ workspaceId, id: detail.id })
+              fields.length > 0 ? setAsking(true) : run.mutate({ workspaceId, id: workflow.id })
             }
           >
             <PlayIcon />
@@ -226,10 +223,11 @@ export function EditorHeader({
         <RunInputDialog
           open={asking}
           onOpenChange={setAsking}
-          workflowName={detail.name}
+          workflowName={workflow.name}
+          workspaceId={workspaceId}
           fields={fields}
           onRun={async (input) => {
-            await run.mutateAsync({ workspaceId, id: detail.id, input });
+            await run.mutateAsync({ workspaceId, id: workflow.id, input });
           }}
         />
         <Why reason={publish === "published" ? null : publishBlock}>
@@ -249,14 +247,7 @@ export function EditorHeader({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Versions"
-                onClick={onVersions}
-                onPointerEnter={onVersionsIntent}
-                onFocus={onVersionsIntent}
-              />
+              <Button variant="ghost" size="icon-sm" aria-label="Versions" onClick={onVersions} />
             }
           >
             <VersionsIcon />

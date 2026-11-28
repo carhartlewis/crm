@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 const statusDotVariants = cva("inline-block size-2 shrink-0 rounded-[2px]", {
   variants: {

@@ -43,7 +43,7 @@ export interface WorkflowChatProps {
  * The editor's left pane (spec 8.2, 8.4, 8.7): the member's chat with the `workflows` agent, through
  * the browser proxy (`/api/workflows/:id/agent`), on the chat page's pieces. Each streamed
  * `edit_workflow` call goes to the writing store, so the canvas draws the step as the agent
- * writes it; when a draft tool saves, the workflow's detail is fetched again. The agent's publish
+ * writes it; what the agent saves reaches the canvas through the synced workflow row. The agent's publish
  * and pause asks wait in the approval card, its questions in the question card.
  */
 export function WorkflowChat({ workflowId, userId, workspaceId, history }: WorkflowChatProps) {
@@ -119,12 +119,8 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
   const decide = (ids: readonly string[], optionId: "approve" | "deny") =>
     respond.mutate(ids.map((interactionId) => ({ interactionId, optionId })));
 
-  // On each commit, the chat's calls go to the canvas; a saved draft change refetches the detail.
-  const report = writingStore.reportRef(workflowId, agent.messages, () => {
-    void queryClient.invalidateQueries({
-      queryKey: workflowKeys.detail(userId, workspaceId, workflowId),
-    });
-  });
+  // On each commit, the chat's calls go to the canvas.
+  const report = writingStore.reportRef(workflowId, agent.messages);
 
   return (
     <div ref={report} className="flex min-h-0 flex-1 flex-col" data-slot="workflow-chat">

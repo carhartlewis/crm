@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import { UI_COPY } from "@crm/ui/patterns/ui-copy";
 
 export function EmptyCellValue({ className }: { className?: string }) {

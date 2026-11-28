@@ -17,18 +17,92 @@ import {
 import type { WorkflowVersionItem } from "@crm/ui/patterns/workflow/versions-sheet";
 import type { JsonObject, JsonValue } from "@crm/workflows/json";
 import { Option, Schema } from "effect";
-import type { WorkflowRunRow } from "../../lib/synced-workflows.ts";
-import { triggerWords, type WorkflowStatusKey } from "../../lib/workflow-runs.ts";
+import type { WorkflowGraph } from "@crm/core/api";
 import type {
-  WorkflowDetail,
-  WorkflowRunDetail,
-  WorkflowVersionSummary,
-} from "../../lib/workflows.ts";
+  WorkflowProblemRow,
+  WorkflowRow,
+  WorkflowRunItemRow,
+  WorkflowRunRow,
+  WorkflowVersionRow,
+} from "../../lib/synced-workflows.ts";
+import { triggerWords, type WorkflowStatusKey } from "../../lib/workflow-runs.ts";
+import type { WorkflowDetail } from "../../lib/workflows.ts";
 
 /**
- * The editor's view model (spec 8.2 to 8.7): pure functions from the workflow's detail, its synced
- * runs and the opened run to what the header, the logs, the detail panel and the dialogs show.
+ * The editor's view model (spec 8.2 to 8.7): pure functions from the workflow's synced row, its
+ * versions, runs and the run on screen to what the header, the logs, the detail panel and the
+ * dialogs show.
  */
+
+// ---------------------------------------------------------------------------------------------
+// The workflow
+
+/** One workflow as the editor shows it: the synced row, plus what only the API works out. */
+export interface EditorWorkflow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  /** `draft`, `active`, `paused` or `archived`. */
+  readonly status: string;
+  readonly suspendedReason: string | null;
+  readonly system: boolean;
+  readonly presetKey: string | null;
+  readonly presetVersion: number | null;
+  readonly customized: boolean;
+  /** Null until the workflow is first published. */
+  readonly activeVersionId: string | null;
+  /** The active version's revision; null before the first publish or while versions sync. */
+  readonly activeRevision: number | null;
+  readonly draftDiffers: boolean;
+  /** The synced `draft_revision` the graph is at; 0 while the row has none (ADR 0042). */
+  readonly draftRevision: number;
+  readonly definition: WorkflowGraph;
+  readonly problems: readonly WorkflowProblemRow[];
+  /** From the detail read: whether the member may change it. */
+  readonly canEdit: boolean;
+  /** From the detail read: a newer preset version a changed system workflow could take. */
+  readonly presetUpdate: number | null;
+}
+
+/** The detail read's part the editor still needs: what never syncs, and a fallback draft. */
+export type EditorDetail = Pick<
+  WorkflowDetail,
+  "canEdit" | "presetUpdate" | "definition" | "problems" | "draftDiffers"
+>;
+
+/**
+ * The editor's workflow from its synced row and versions. `canEdit` and `presetUpdate` come from
+ * the detail read. A row at revision 0 has no derived draft yet (the API derives it at start), so
+ * the detail read's draft stands in until the row has one.
+ */
+export function editorWorkflow(
+  row: WorkflowRow,
+  versions: readonly Pick<WorkflowVersionRow, "id" | "revision">[],
+  detail: EditorDetail,
+): EditorWorkflow {
+  const derived = row.draft_revision > 0;
+  const active = versions.find((version) => version.id === row.active_version_id);
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+    suspendedReason: row.suspended_reason,
+    system: row.owner_kind === "system",
+    presetKey: row.preset_key,
+    presetVersion: row.preset_version,
+    customized: row.customized_at !== null,
+    activeVersionId: row.active_version_id,
+    activeRevision: row.active_version_id === null ? null : (active?.revision ?? null),
+    draftDiffers: derived ? row.draft_differs : detail.draftDiffers,
+    draftRevision: row.draft_revision,
+    definition: derived ? row.draft_graph : detail.definition,
+    problems: derived ? row.draft_problems : detail.problems,
+    canEdit: detail.canEdit,
+    presetUpdate: detail.presetUpdate,
+  };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Header
@@ -37,11 +111,11 @@ import type {
 export type PublishState = "new" | "changes" | "published";
 
 export function publishState(
-  detail: Pick<WorkflowDetail, "activeRevision" | "draftDiffers">,
+  workflow: Pick<EditorWorkflow, "activeVersionId" | "draftDiffers">,
 ): PublishState {
-  if (detail.activeRevision === null) return "new";
+  if (workflow.activeVersionId === null) return "new";
 
-  return detail.draftDiffers ? "changes" : "published";
+  return workflow.draftDiffers ? "changes" : "published";
 }
 
 /** Each state's label, and the short label that narrow headers show. */
@@ -51,12 +125,19 @@ export const PUBLISH_LABELS: Readonly<Record<PublishState, { label: string; shor
   published: { label: "Published", short: "Published" },
 };
 
+/** A kind of record a manual field can name; Run now shows a picker for it. */
+export type RecordKind = "company" | "contact" | "deal" | "field";
+
 /** One field a manual run asks for (spec 4.5). */
 export interface ManualField {
   readonly name: string;
+  /** What the form shows: "Company" for `company_id`. */
+  readonly label: string;
   readonly type: "string" | "number" | "boolean";
   readonly description: string;
   readonly required: boolean;
+  /** The record whose ID the field holds; null for plain text. */
+  readonly record: RecordKind | null;
 }
 
 const ManualFields = Schema.Struct({
@@ -68,17 +149,47 @@ const ManualFields = Schema.Struct({
       required: Schema.Boolean,
     }),
   ),
+  subject: Schema.optional(
+    Schema.NullOr(Schema.Struct({ kind: Schema.String, from: Schema.String })),
+  ),
 });
 
 const decodeManual = Schema.decodeUnknownOption(ManualFields);
 
+const RECORD_KINDS: readonly RecordKind[] = ["company", "contact", "deal", "field"];
+
+const isRecordKind = (kind: string): kind is RecordKind =>
+  RECORD_KINDS.some((each) => each === kind);
+
+/** The record a field holds: the run's subject, else a name such as `company_id`. */
+export function recordKindOf(
+  name: string,
+  subject: { readonly kind: string; readonly from: string } | null | undefined,
+): RecordKind | null {
+  if (subject?.from === name && isRecordKind(subject.kind)) return subject.kind;
+
+  const kind = /^(company|contact|deal|field)_id$/.exec(name)?.[1];
+
+  return kind && isRecordKind(kind) ? kind : null;
+}
+
+/** A field name in words: `company_id` is "Company", `refill` is "Refill". */
+export function manualLabel(name: string): string {
+  const words = name.replace(/_id$/, "").split("_").filter(Boolean).join(" ");
+
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+}
+
 /** The fields Run now asks for before a manual run; empty when it asks for nothing. */
-export function manualFields(
-  definition: Pick<WorkflowDetail["definition"], "manual">,
-): readonly ManualField[] {
+export function manualFields(definition: Pick<WorkflowGraph, "manual">): readonly ManualField[] {
   return Option.match(decodeManual(definition.manual), {
     onNone: () => [],
-    onSome: (config) => config.input,
+    onSome: (config) =>
+      config.input.map((field) => ({
+        ...field,
+        label: manualLabel(field.name),
+        record: field.type === "string" ? recordKindOf(field.name, config.subject) : null,
+      })),
   });
 }
 
@@ -123,12 +234,12 @@ export function manualInput(fields: readonly ManualField[], values: ManualValues
  * (spec 8.2). A workflow with manual input can run: Run now asks for it first (spec 4.5).
  */
 export function runNowBlock(
-  detail: Pick<WorkflowDetail, "status" | "activeRevision">,
+  workflow: Pick<EditorWorkflow, "status" | "activeVersionId">,
   live: boolean,
 ): string | null {
-  if (detail.status === "archived") return "Archived workflows do not run.";
+  if (workflow.status === "archived") return "Archived workflows do not run.";
 
-  if (detail.activeRevision === null) return "Publish the workflow before you run it.";
+  if (workflow.activeVersionId === null) return "Publish the workflow before you run it.";
 
   if (live) return "A run is already going. Wait for it to end.";
 
@@ -154,12 +265,12 @@ export function statusActions(status: WorkflowStatusKey): StatusAction[] {
 
 /** The preset banner (spec 8.7), when a newer preset version exists. */
 export function presetBanner(
-  detail: Pick<WorkflowDetail, "system" | "presetUpdate">,
+  workflow: Pick<EditorWorkflow, "system" | "presetUpdate">,
 ): { lead: string; detail: string } | null {
-  if (!detail.system || detail.presetUpdate === null) return null;
+  if (!workflow.system || workflow.presetUpdate === null) return null;
 
   return {
-    lead: `Version ${detail.presetUpdate} of this system workflow is available.`,
+    lead: `Version ${workflow.presetUpdate} of this system workflow is available.`,
     detail: "Your copy has changes, so it stays as it is until you reset it.",
   };
 }
@@ -375,19 +486,23 @@ const decodeNotFound = Schema.decodeUnknownOption(NotFoundOutput);
 
 const decodeBatch = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 
-type OpenedStep = WorkflowRunDetail["steps"][number];
-
 /**
- * An `each` step's batches from the opened run: one row per batch ("Batch 2 · 10 records"), and
- * the records the batches could not find (the fill's "Not found" group, spec 9.1).
+ * An `each` step's batches from the run's synced batches: one row per batch ("Batch 2 · 10
+ * records"), in batch order, and the records the batches could not find (the fill's "Not found"
+ * group, spec 9.1).
  */
 export interface StepItems {
   readonly items: StepItemView[];
   readonly notFound: string[];
 }
 
-export function stepItems(step: Pick<OpenedStep, "items"> | undefined): StepItems {
-  const batches = step?.items ?? [];
+export function stepItems(
+  rows: readonly Pick<WorkflowRunItemRow, "node_key" | "index" | "status" | "items" | "output">[],
+  stepKey: string,
+): StepItems {
+  const batches = rows
+    .filter((row) => row.node_key === stepKey)
+    .toSorted((a, b) => a.index - b.index);
 
   const items = batches.map((batch) => {
     const size = Option.match(decodeBatch(batch.items), {
@@ -418,7 +533,7 @@ export function stepItems(step: Pick<OpenedStep, "items"> | undefined): StepItem
 
 /** The publish dialog's summary (spec 8.7). */
 export function publishSummary(
-  detail: Pick<WorkflowDetail, "problems" | "definition">,
+  workflow: Pick<EditorWorkflow, "problems" | "definition">,
   view: Pick<WorkflowView, "nodes">,
 ): PublishSummaryData {
   const writes = new Set<string>();
@@ -432,9 +547,9 @@ export function publishSummary(
     }
 
   return {
-    blockers: detail.problems.map((problem) => problem.message),
-    startsWhen: triggerWords(detail.definition.triggers, {
-      manual: detail.definition.manual !== null,
+    blockers: workflow.problems.map((problem) => problem.message),
+    startsWhen: triggerWords(workflow.definition.triggers, {
+      manual: workflow.definition.manual !== null,
     }),
     steps: view.nodes.map((node) => node.name || node.key),
     writes: [...writes],
@@ -442,10 +557,44 @@ export function publishSummary(
   };
 }
 
+/** One version as the sheet lists it. */
+export interface VersionEntry {
+  readonly id: string;
+  readonly revision: number;
+  /** `member`, `preset` or `preset_reset`. */
+  readonly source: string;
+  readonly publishedByName: string | null;
+  readonly note: string | null;
+  readonly createdAt: string;
+  readonly active: boolean;
+}
+
+/**
+ * A workflow's published versions from the synced rows, newest first: previews are left out, the
+ * active one is the workflow's `active_version_id`, and each publisher's name comes from the
+ * workspace's members (null for one who left, or for a preset).
+ */
+export function versionEntries(
+  rows: readonly WorkflowVersionRow[],
+  workflow: Pick<WorkflowRow, "id" | "active_version_id">,
+  nameOf: (userId: string) => string | null,
+): VersionEntry[] {
+  return rows
+    .filter((row) => row.workflow_id === workflow.id && row.source !== "preview")
+    .toSorted((a, b) => b.revision - a.revision)
+    .map((row) => ({
+      id: row.id,
+      revision: row.revision,
+      source: row.source,
+      publishedByName: row.published_by === null ? null : nameOf(row.published_by),
+      note: row.note,
+      createdAt: row.created_at,
+      active: row.id === workflow.active_version_id,
+    }));
+}
+
 /** Where a version came from, in words. */
-export function versionSource(
-  version: Pick<WorkflowVersionSummary, "source" | "publishedByName">,
-): string {
+export function versionSource(version: Pick<VersionEntry, "source" | "publishedByName">): string {
   switch (version.source) {
     case "preset":
       return "Preset";
@@ -456,8 +605,8 @@ export function versionSource(
   }
 }
 
-/** The versions sheet's rows, newest first as the API sends them. */
-export function versionItems(versions: readonly WorkflowVersionSummary[]): WorkflowVersionItem[] {
+/** The versions sheet's rows, in the order given (newest first). */
+export function versionItems(versions: readonly VersionEntry[]): WorkflowVersionItem[] {
   return versions.map((version) => {
     const item: WorkflowVersionItem = {
       id: version.id,

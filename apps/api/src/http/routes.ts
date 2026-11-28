@@ -37,6 +37,9 @@ import {
   WORKFLOWS_SYNC_PATH,
   WORKFLOW_RUNS_SYNC_PATH,
   WORKFLOW_STEP_ITEMS_SYNC_PATH,
+  WORKFLOW_RUN_ITEMS_SYNC_PATH,
+  WORKFLOW_RUN_STEPS_SYNC_PATH,
+  WORKFLOW_VERSIONS_SYNC_PATH,
   WORKFLOW_STEP_RUNS_SYNC_PATH,
   WORKFLOW_TRIGGERS_SYNC_PATH,
 } from "@crm/core/api";
@@ -93,11 +96,15 @@ import {
   usageCostsSync,
   usageSync,
   contactFactsSync,
+  runIdOf,
+  workflowRunItemsSync,
+  workflowRunStepsSync,
   workflowRunsSync,
   workflowStepItemsSync,
   workflowStepRunsSync,
   workflowsSync,
   workflowTriggersSync,
+  workflowVersionsSync,
   type SyncSpec,
 } from "./sync-proxy.ts";
 
@@ -662,10 +669,14 @@ const syncError = (error: Unauthorized | NoActiveWorkspace) =>
 
 /**
  * Synced tables: each proxy path and the shape it serves for a verified workspace and user.
- * A table needs a migration-free setup only: Electric sets REPLICA IDENTITY FULL itself.
+ * A table needs a migration-free setup only: Electric sets REPLICA IDENTITY FULL itself. A shape
+ * about one record reads its id from the query (`?run=`) and returns null when it is malformed.
  */
 const synced: ReadonlyArray<
-  readonly [HttpRouter.PathInput, (workspaceId: string, userId: string) => SyncSpec]
+  readonly [
+    HttpRouter.PathInput,
+    (workspaceId: string, userId: string, query: URLSearchParams) => SyncSpec | null,
+  ]
 > = [
   [COMPANIES_SYNC_PATH, (workspaceId) => companiesSync(workspaceId)],
   [CONTACTS_SYNC_PATH, (workspaceId) => contactsSync(workspaceId)],
@@ -696,6 +707,23 @@ const synced: ReadonlyArray<
   [WORKFLOW_RUNS_SYNC_PATH, (workspaceId) => workflowRunsSync(workspaceId)],
   [WORKFLOW_STEP_RUNS_SYNC_PATH, (workspaceId) => workflowStepRunsSync(workspaceId)],
   [WORKFLOW_STEP_ITEMS_SYNC_PATH, (workspaceId) => workflowStepItemsSync(workspaceId)],
+  [WORKFLOW_VERSIONS_SYNC_PATH, (workspaceId) => workflowVersionsSync(workspaceId)],
+  [
+    WORKFLOW_RUN_STEPS_SYNC_PATH,
+    (workspaceId, _userId, query) => {
+      const runId = runIdOf(query);
+
+      return runId ? workflowRunStepsSync(workspaceId, runId) : null;
+    },
+  ],
+  [
+    WORKFLOW_RUN_ITEMS_SYNC_PATH,
+    (workspaceId, _userId, query) => {
+      const runId = runIdOf(query);
+
+      return runId ? workflowRunItemsSync(workspaceId, runId) : null;
+    },
+  ],
 ];
 
 /**
@@ -737,7 +765,13 @@ const SyncRoutes = Layer.effectDiscard(
             return syncError(workspace.failure);
           }
 
-          const spec = specFor(workspace.success, session.value.user.id);
+          const spec = specFor(workspace.success, session.value.user.id, query);
+
+          if (!spec)
+            return HttpServerResponse.text("Send ?run= with a workflow run id.", {
+              status: 400,
+              headers: noStore,
+            });
 
           return yield* electric.sync(spec, query, headers).pipe(
             Effect.map(HttpServerResponse.fromWeb),

@@ -18,11 +18,11 @@ import { EVENT_LABELS, isEventType } from "@crm/workflows/events";
 import { Option, Schema } from "effect";
 import type {
   WorkflowRunRow,
+  WorkflowRunStepRow,
   WorkflowStepItemRow,
   WorkflowStepRunRow,
   WorkflowTriggerRow,
 } from "./synced-workflows.ts";
-import type { WorkflowRunDetail } from "./workflows.ts";
 
 /**
  * The workflow view model (spec 8.1, 8.3, 8.8): pure functions from synced rows and API answers
@@ -443,7 +443,7 @@ function stepView(node: GraphNode, options: WorkflowViewOptions): WorkflowStepVi
   };
 }
 
-/** The canvas's graph from the editor's detail (`WorkflowDetail.definition`) or a version. */
+/** The canvas's graph from the synced draft (`draft_graph`) or a version. */
 export function workflowView(
   graph: WorkflowGraph,
   options: WorkflowViewOptions = {},
@@ -465,10 +465,8 @@ const decodeWouldDo = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 
 const decodeWouldDoCall = Schema.decodeUnknownOption(WouldDoCall);
 
-type OpenedStep = WorkflowRunDetail["steps"][number];
-
-/** A step's `would_do`, synced or from the opened run. */
-export type WouldDoSource = WorkflowStepRunRow["would_do"] | OpenedStep["wouldDo"];
+/** A step's synced `would_do`. */
+export type WouldDoSource = WorkflowStepRunRow["would_do"] | null | undefined;
 
 /** A preview's writes in words: each call's summary, or its tool's name. */
 export function wouldDoLines(source: WouldDoSource): string[] | undefined {
@@ -488,31 +486,31 @@ export function wouldDoLines(source: WouldDoSource): string[] | undefined {
   return lines.length === 0 ? undefined : lines;
 }
 
-const json = (value: OpenedStep["output"]) =>
+const json = (value: WorkflowRunStepRow["output"] | undefined) =>
   value === null || value === undefined ? undefined : JSON.stringify(value, null, 2);
 
-/** The parts of an opened run (`runDetailQuery`) that one step shows. */
-function detailOf(detail: WorkflowRunDetail | undefined, key: string) {
-  return detail?.steps.find((step) => step.key === key);
-}
+/**
+ * A step row from the workspace-wide shape, or from the run's own shape
+ * (`workflowRunStepsCollection`), which adds the output and the log.
+ */
+export type RunStepSource = WorkflowStepRunRow &
+  Partial<Pick<WorkflowRunStepRow, "output" | "log">>;
 
 export interface RunViewInput {
   readonly run: WorkflowRunRow;
   /** This run's synced step rows. */
-  readonly steps: readonly WorkflowStepRunRow[];
+  readonly steps: readonly RunStepSource[];
   /** This run's synced batches. */
   readonly items?: readonly WorkflowStepItemRow[];
   /** The graph the run follows, for which steps are agent or `each` steps. */
   readonly nodes: readonly Pick<GraphNode, "key" | "agent" | "each">[];
-  /** The opened run, for outputs, logs and wait times. */
-  readonly detail?: WorkflowRunDetail;
   /** Every synced run of the workspace, for the queue position. */
   readonly runs?: readonly WorkflowRunRow[];
 }
 
 /** One run as the canvas, logs and timeline read it, each step by its key. */
 export function runView(input: RunViewInput): RunView {
-  const { run, detail } = input;
+  const { run } = input;
   const items = input.items ?? [];
 
   const keys = new Set([
@@ -527,14 +525,12 @@ export function runView(input: RunViewInput): RunView {
   for (const key of keys) {
     const row = input.steps.find((step) => step.node_key === key);
     const node = input.nodes.find((candidate) => candidate.key === key);
-    const opened = detailOf(detail, key);
     const state = stepRunState(row, node, run.status);
     const stepItems = items.filter((item) => item.node_key === key);
-    const error = row?.error ?? opened?.error ?? undefined;
-    const wouldDo = wouldDoLines(row?.would_do ?? opened?.wouldDo);
-    const output = json(opened?.output);
-
-    const resumesAt = row?.resume_at ?? opened?.resumeAt ?? null;
+    const error = row?.error ?? undefined;
+    const wouldDo = wouldDoLines(row?.would_do);
+    const output = json(row?.output);
+    const resumesAt = row?.resume_at ?? null;
 
     const view: StepRunView = {
       state,
@@ -554,7 +550,7 @@ export function runView(input: RunViewInput): RunView {
 
     if (wouldDo) view.wouldDo = wouldDo;
 
-    if (opened?.log) view.log = opened.log;
+    if (row?.log) view.log = row.log;
 
     steps[key] = view;
   }
@@ -662,4 +658,31 @@ export function fieldFill(
     live: !ENDED.has(newest.status),
     progress: itemProgress(items.filter((item) => item.run_id === runId)),
   };
+}
+
+/** One run in a record's Workflow runs list. */
+export interface SubjectRun {
+  readonly run: WorkflowRunRow;
+  readonly workflowName: string;
+}
+
+/**
+ * A record's workflow runs from the synced runs, newest first (the record menu's Workflow runs,
+ * spec 8.9): runs whose subject is the record, without previews, each with its workflow's name.
+ */
+export function subjectRuns(
+  runs: readonly WorkflowRunRow[],
+  workflows: readonly { readonly id: string; readonly name: string }[],
+  kind: string,
+  subjectId: string,
+): SubjectRun[] {
+  const names = new Map(workflows.map((workflow) => [workflow.id, workflow.name]));
+
+  return runs
+    .filter(
+      (run) =>
+        run.subject_kind === kind && run.subject_id === subjectId && run.trigger_type !== "preview",
+    )
+    .toSorted((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+    .map((run) => ({ run, workflowName: names.get(run.workflow_id) || "Untitled workflow" }));
 }

@@ -6,7 +6,7 @@ import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
 import chevronRight16 from "@carbon/icons/es/chevron--right/16.js";
 import filter16 from "@carbon/icons/es/filter/16.js";
 import settings16 from "@carbon/icons/es/settings/16.js";
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { Button } from "@crm/ui/components/button";
 import { Checkbox } from "@crm/ui/components/checkbox";
 import {

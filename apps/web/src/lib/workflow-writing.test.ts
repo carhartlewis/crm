@@ -4,6 +4,7 @@ import { writingSteps } from "@crm/ui/patterns/workflow/writing-steps";
 import {
   createWritingStore,
   editsText,
+  revisionShows,
   type ToolPartLike,
   writingCallOf,
   writingCalls,
@@ -127,98 +128,164 @@ describe("reading the agent's edit_workflow calls", () => {
   });
 });
 
-/** A store on a clock the test moves, counting its notifications. */
+/** A store, counting its notifications. */
 function setup() {
-  let now = 1000;
-  const store = createWritingStore({ now: () => now });
+  const store = createWritingStore();
   let notified = 0;
 
   store.subscribe(() => {
     notified += 1;
   });
 
-  return {
-    store,
-    tick: (to: number) => {
-      now = to;
-    },
-    notified: () => notified,
-  };
+  return { store, notified: () => notified };
 }
+
+const streaming = (callId = "call_1") =>
+  part({ callId, state: "streaming", inputText: '{"ops":[', input: undefined });
+
+const landed = (callId = "call_1") => part({ callId, state: "completed", output: { ok: true } });
+
+describe("revisionShows", () => {
+  test("a save has synced once the revision reaches the one it makes", () => {
+    expect(revisionShows(4, 4)).toBe(true);
+    expect(revisionShows(4, 5)).toBe(true);
+    expect(revisionShows(4, 3)).toBe(false);
+    expect(revisionShows(undefined, 4)).toBe(false);
+    expect(revisionShows(4, undefined)).toBe(false);
+  });
+});
 
 describe("the writing store", () => {
   test("calls that had landed before the editor opened are history", () => {
     const { store } = setup();
 
-    const landed = store.report("wfk_1", [
-      { parts: [part({ callId: "old", state: "completed", output: {} })] },
-    ]);
+    store.settle("wfk_1", 5);
+    store.report("wfk_1", [{ parts: [landed("old")] }]);
 
-    expect(landed).toBe(false);
     expect(store.calls("wfk_1")).toEqual([]);
   });
 
-  test("a call writes, lands, and leaves once the saved graph is fetched after it landed", () => {
-    const { store, tick, notified } = setup();
+  test("a call writes, lands, and leaves once the synced revision holds its save", () => {
+    const { store, notified } = setup();
 
     store.report("wfk_1", []);
-    store.report("wfk_1", [
-      { parts: [part({ state: "streaming", inputText: '{"ops":[', input: undefined })] },
-    ]);
+    store.settle("wfk_1", 3);
+    store.report("wfk_1", [{ parts: [streaming()] }]);
 
     expect(store.calls("wfk_1").map((call) => call.state)).toEqual(["writing"]);
 
-    tick(2000);
+    store.report("wfk_1", [{ parts: [landed()] }]);
 
-    const landed = store.report("wfk_1", [
-      { parts: [part({ state: "completed", output: { ok: true } })] },
-    ]);
-
-    expect(landed).toBe(true);
+    // The tool answered, but its row has not synced: the call stays on the canvas.
     expect(store.calls("wfk_1").map((call) => call.state)).toEqual(["landed"]);
 
-    // A fetch that started before the call landed does not have it yet.
-    store.settle("wfk_1", 1500);
+    store.settle("wfk_1", 3);
     expect(store.calls("wfk_1")).toHaveLength(1);
 
-    store.settle("wfk_1", 2500);
+    store.settle("wfk_1", 4);
     expect(store.calls("wfk_1")).toEqual([]);
 
     // The chat still holds the call; reporting it again keeps it off the canvas.
-    const again = store.report("wfk_1", [
-      { parts: [part({ state: "completed", output: { ok: true } })] },
-    ]);
+    store.report("wfk_1", [{ parts: [landed()] }]);
 
-    expect(again).toBe(false);
     expect(store.calls("wfk_1")).toEqual([]);
     expect(notified()).toBe(3);
   });
 
-  test("another draft tool that saves refetches the detail once, and draws nothing", () => {
+  test("a row that syncs before the tool answers settles the call as it lands", () => {
     const { store } = setup();
 
-    const schedule = (patch: Partial<ToolPartLike>) =>
-      part({ callId: "sched", name: "set_schedule", input: { every: "day" }, ...patch });
+    store.report("wfk_1", []);
+    store.settle("wfk_1", 3);
+    store.report("wfk_1", [{ parts: [part({ state: "running" })] }]);
 
-    store.report("wfk_1", [{ parts: [schedule({ callId: "old", state: "completed" })] }]);
+    // The save synced first; the call is still running in the chat.
+    store.settle("wfk_1", 4);
+    expect(store.calls("wfk_1").map((call) => call.state)).toEqual(["written"]);
 
-    expect(store.report("wfk_1", [{ parts: [schedule({ state: "running" })] }])).toBe(false);
-    expect(store.report("wfk_1", [{ parts: [schedule({ state: "completed", output: {} })] }])).toBe(
-      true,
-    );
-    expect(store.report("wfk_1", [{ parts: [schedule({ state: "completed", output: {} })] }])).toBe(
-      false,
-    );
-    expect(
-      store.report("wfk_1", [
-        {
-          parts: [
-            schedule({ callId: "refused", state: "completed", output: { ok: false } }),
-            part({ callId: "read", name: "get_workflow", state: "completed", output: {} }),
-          ],
-        },
-      ]),
-    ).toBe(false);
+    store.report("wfk_1", [{ parts: [landed()] }]);
+    expect(store.calls("wfk_1")).toEqual([]);
+  });
+
+  test("a call in flight when the editor opens never stays, though its save may have synced", () => {
+    const { store } = setup();
+
+    // The page loaded mid-call: the chat shows the call running, and the loaded row (revision 4)
+    // may already hold its save. Nothing else is written after it.
+    store.report("wfk_1", [{ parts: [part({ state: "running" })] }]);
+    store.settle("wfk_1", 4);
+    store.report("wfk_1", [{ parts: [landed()] }]);
+
+    expect(store.calls("wfk_1")).toEqual([]);
+
+    // A later call counts from the revision after, as usual.
+    store.report("wfk_1", [{ parts: [landed(), streaming("b")] }]);
+    store.report("wfk_1", [{ parts: [landed(), landed("b")] }]);
+    expect(store.calls("wfk_1").map((call) => call.id)).toEqual(["b"]);
+
+    store.settle("wfk_1", 5);
+    expect(store.calls("wfk_1")).toEqual([]);
+  });
+
+  test("a call seen before the canvas reports a revision takes the first one it reports", () => {
+    const { store } = setup();
+
+    store.report("wfk_1", []);
+    store.report("wfk_1", [{ parts: [streaming()] }]);
+    store.settle("wfk_1", 0);
+    store.report("wfk_1", [{ parts: [landed()] }]);
+
+    expect(store.calls("wfk_1")).toHaveLength(1);
+
+    store.settle("wfk_1", 1);
+    expect(store.calls("wfk_1")).toEqual([]);
+  });
+
+  test("calls in one turn each wait for their own save, even when the next starts first", () => {
+    const { store } = setup();
+
+    store.report("wfk_1", []);
+    store.settle("wfk_1", 3);
+    store.report("wfk_1", [{ parts: [streaming("a")] }]);
+    store.report("wfk_1", [{ parts: [landed("a")] }]);
+    store.report("wfk_1", [{ parts: [landed("a"), streaming("b")] }]);
+    store.settle("wfk_1", 4);
+
+    expect(store.calls("wfk_1").map((call) => call.id)).toEqual(["b"]);
+
+    store.report("wfk_1", [{ parts: [landed("a"), landed("b")] }]);
+    expect(store.calls("wfk_1").map((call) => call.id)).toEqual(["b"]);
+
+    store.settle("wfk_1", 5);
+    expect(store.calls("wfk_1")).toEqual([]);
+  });
+
+  test("a call first seen landed never stays: it leaves with the next revision or at once", () => {
+    const { store } = setup();
+
+    store.report("wfk_1", []);
+    store.settle("wfk_1", 3);
+    store.report("wfk_1", [{ parts: [landed()] }]);
+
+    expect(store.calls("wfk_1")).toEqual([]);
+  });
+
+  test("a refused call leaves the canvas at once and takes no revision", () => {
+    const { store } = setup();
+
+    store.report("wfk_1", []);
+    store.settle("wfk_1", 3);
+    store.report("wfk_1", [{ parts: [streaming()] }]);
+    store.report("wfk_1", [
+      { parts: [part({ state: "completed", output: { ok: false, code: "invalid" } })] },
+    ]);
+
+    expect(store.calls("wfk_1")).toEqual([]);
+
+    // The next call's save is the next revision.
+    store.report("wfk_1", [{ parts: [streaming("next")] }]);
+    store.report("wfk_1", [{ parts: [landed("next")] }]);
+    store.settle("wfk_1", 4);
     expect(store.calls("wfk_1")).toEqual([]);
   });
 
@@ -238,27 +305,22 @@ describe("the writing store", () => {
     expect(store.calls("other")).toEqual([]);
   });
 
-  test("ref callbacks report on attach and call back when a call lands", () => {
+  test("ref callbacks report and settle on attach, and do nothing on detach", () => {
     const { store } = setup();
     // SAFETY: the ref callbacks only check that a node is attached; they never read it.
     const element = {} as Element;
-    let refetched = 0;
 
-    store.reportRef("wfk_1", [], () => {
-      refetched += 1;
-    })(element);
-    store.reportRef("wfk_1", [{ parts: [part({ state: "completed", output: {} })] }], () => {
-      refetched += 1;
-    })(element);
+    store.reportRef("wfk_1", [])(element);
+    store.settleRef("wfk_1", 2)(element);
+    store.reportRef("wfk_1", [{ parts: [streaming()] }])(element);
+    store.reportRef("wfk_1", [{ parts: [landed()] }])(element);
 
-    expect(refetched).toBe(1);
+    expect(store.calls("wfk_1")).toHaveLength(1);
 
-    store.reportRef("wfk_1", [], () => {
-      refetched += 1;
-    })(null);
-    expect(refetched).toBe(1);
+    store.settleRef("wfk_1", 3)(null);
+    expect(store.calls("wfk_1")).toHaveLength(1);
 
-    store.settleRef("wfk_1", Number.MAX_SAFE_INTEGER)(element);
+    store.settleRef("wfk_1", 3)(element);
     expect(store.calls("wfk_1")).toEqual([]);
 
     store.forget("wfk_1");

@@ -10,7 +10,7 @@ import { isLive } from "@crm/ui/patterns/workflow/run-state";
 import type { WorkflowCanvasControls } from "@crm/ui/patterns/workflow/workflow-canvas";
 import { integrationById } from "@crm/integrations";
 import { eq, useLiveQuery } from "@tanstack/react-db";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { type CSSProperties, Suspense, useCallback, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { connectionLogosQuery } from "../../lib/connections.ts";
@@ -24,24 +24,29 @@ import {
   toHotkey,
 } from "../../lib/shortcuts.ts";
 import {
+  workflowRunItemsCollection,
   workflowRunsCollection,
+  workflowRunStepsCollection,
+  workflowsCollection,
   workflowStepItemsCollection,
   workflowStepRunsCollection,
   workflowTriggersCollection,
+  workflowVersionsCollection,
 } from "../../lib/synced-workflows.ts";
 import { liveRun, runView, workflowStatus, workflowView } from "../../lib/workflow-runs.ts";
 import { useWritingView, writingStore } from "../../lib/workflow-writing.ts";
-import {
-  runDetailQuery,
-  versionsQuery,
-  workflowChatQuery,
-  workflowDetailQuery,
-  workflowKeys,
-} from "../../lib/workflows.ts";
+import { workflowChatQuery, workflowDetailQuery } from "../../lib/workflows.ts";
 import { EditorHeader } from "./editor-header.tsx";
 import { browserWidthStore, layoutParts, useEditorLayout } from "./editor-layout.ts";
 import { EditorLogs } from "./editor-logs.tsx";
-import { presetBanner, runOptions, selectedStep, shownRunId } from "./editor-model.ts";
+import {
+  type EditorWorkflow,
+  editorWorkflow,
+  presetBanner,
+  runOptions,
+  selectedStep,
+  shownRunId,
+} from "./editor-model.ts";
 import { PaneHandle } from "./editor-pane-handle.tsx";
 import { useEditorParams } from "./editor-params.ts";
 import { EditorDetailLazy, preloadStepDetail, WorkflowCanvasLazy } from "./editor-preload.ts";
@@ -92,18 +97,62 @@ function DetailFallback() {
   );
 }
 
+/** The editor before the workflow's row has synced: the page's frame, busy. */
+function EditorFallback() {
+  return (
+    <PageShell contained width="full">
+      <div aria-busy className="flex flex-col gap-3 p-4">
+        <Skeleton className="h-8 w-60" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    </PageShell>
+  );
+}
+
 /**
  * The workflow editor (spec 8.2 to 8.7): the header in the title bar, then the agent chat on the
  * left and the workflow on the right (the canvas, the step detail docked beside it, the logs
  * under it). Below 64rem of its own width the two panes are tabs and the canvas stacks; below
  * 42rem the detail is a bottom sheet (ADR 0039). The view state is in the URL; the pane sizes are
  * in cookies.
+ *
+ * Everything it shows is synced (ADR 0042): the workflow row with its draft graph, its versions,
+ * runs and triggers, and the run on screen with its outputs and logs. An edit by the agent, a
+ * teammate or another tab shows as soon as its row syncs. Only what the server works out per
+ * member (`canEdit`, a newer preset) comes from the detail read.
  */
-export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEditorProps) {
-  const queryClient = useQueryClient();
-  const detailQuery = useSuspenseQuery(workflowDetailQuery(userId, workspaceId, workflowId));
+export function WorkflowEditor(props: WorkflowEditorProps) {
+  const { workflowId, userId, workspaceId } = props;
+  const detail = useSuspenseQuery(workflowDetailQuery(userId, workspaceId, workflowId)).data;
+
+  const row = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ workflow: workflowsCollection(workspaceId) })
+        .where(({ workflow }) => eq(workflow.id, workflowId)),
+  }).data?.[0];
+
+  const versionRows =
+    useLiveQuery({
+      query: (q) =>
+        q
+          .from({ version: workflowVersionsCollection(workspaceId) })
+          .where(({ version }) => eq(version.workflow_id, workflowId)),
+    }).data ?? [];
+
+  // The loader waits for the workflows' first sync, so the row is there unless it is gone.
+  if (!row) return <EditorFallback />;
+
+  return <EditorBody {...props} workflow={editorWorkflow(row, versionRows, detail)} />;
+}
+
+function EditorBody({
+  workflowId,
+  userId,
+  workspaceId,
+  workflow,
+}: WorkflowEditorProps & { readonly workflow: EditorWorkflow }) {
   const chat = useSuspenseQuery(workflowChatQuery(userId, workspaceId, workflowId));
-  const detail = detailQuery.data;
   const target = { userId, workspaceId, id: workflowId };
 
   const [params, setParams] = useEditorParams();
@@ -159,45 +208,30 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
               .where(({ item }) => eq(item.run_id, runId)),
     }).data ?? [];
 
-  const runRow = runRows.find((row) => row.id === runId);
-
-  // The opened run: outputs, logs and batches, which never sync.
-  const opened = useQuery({
-    ...runDetailQuery(userId, workspaceId, workflowId, runId ?? ""),
-    enabled: runId !== null,
+  // The run on screen with its outputs, logs and batch records, live: a running step's log and
+  // output update as they are written. Until its first sync, the workspace's rows show its state.
+  const runSteps = useLiveQuery({
+    query: (q) =>
+      runId === null ? undefined : q.from({ step: workflowRunStepsCollection(workspaceId, runId) }),
   });
 
-  // When a synced step row of the shown run changes, the opened run is behind: read it again.
-  // Another run is not behind: its query reads it for the first time.
-  const openedFor = useRef<{ runId: string; signature: string } | null>(null);
+  const runItems = useLiveQuery({
+    query: (q) =>
+      runId === null ? undefined : q.from({ item: workflowRunItemsCollection(workspaceId, runId) }),
+  });
 
-  const openedSignature = [
-    runRow?.status,
-    ...stepRows.map((row) => `${row.node_key}:${row.status}:${row.finished_at ?? ""}`),
-    ...itemRows.map((row) => `${row.node_key}:${row.index}:${row.status}`),
-  ].join("|");
+  const shownSteps = runSteps.isReady ? (runSteps.data ?? []) : stepRows;
+  const shownItems = runItems.isReady ? (runItems.data ?? []) : itemRows;
+  const batches = runItems.isReady ? (runItems.data ?? []) : [];
 
-  const refreshOpened = (node: HTMLElement | null) => {
-    if (!node || runId === null) return;
-
-    const before = openedFor.current;
-
-    if (before?.runId === runId && before.signature === openedSignature) return;
-
-    openedFor.current = { runId, signature: openedSignature };
-
-    if (before?.runId === runId)
-      void queryClient.invalidateQueries({
-        queryKey: workflowKeys.run(userId, workspaceId, workflowId, runId),
-      });
-  };
+  const runRow = runRows.find((candidate) => candidate.id === runId);
 
   // When the workflow was opened, for the trigger's "Next" line.
   const [openedAt] = useState(Date.now);
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const logos = useQuery(connectionLogosQuery(userId, workspaceId)).data;
 
-  const savedView = workflowView(detail.definition, {
+  const savedView = workflowView(workflow.definition, {
     app: (connectionId) => ({
       name: integrationById(connectionId)?.name ?? connectionId,
       logo: logos?.[connectionId] ?? null,
@@ -212,21 +246,19 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
   const run = runRow
     ? runView({
         run: runRow,
-        steps: stepRows,
-        items: itemRows,
-        nodes: detail.definition.nodes,
-        detail: opened.data,
+        steps: shownSteps,
+        items: shownItems,
+        nodes: workflow.definition.nodes,
         runs: runRows,
       })
     : null;
 
   const now = useSecondClock(run !== null && isLive(run.state));
-  const status = workflowStatus(detail);
+  const status = workflowStatus(workflow);
   const live = liveRun(runRows, workflowId) !== undefined;
 
   const step = selectedStep(view, params.step);
   const detailOpen = step !== undefined;
-  const openedStep = opened.data?.steps.find((candidate) => candidate.key === step?.key);
 
   // The canvas keys work only while no sheet or dialog is open, and while the canvas shows.
   const [create] = useCreateSheet();
@@ -265,8 +297,8 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
     [widthStore, workflowId],
   );
 
-  const banner = presetBanner(detail);
-  const canReset = detail.system && detail.canEdit;
+  const banner = presetBanner(workflow);
+  const canReset = workflow.system && workflow.canEdit;
 
   const select = (id: string | null) => void setParams({ step: id });
 
@@ -279,7 +311,8 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
           workflowId={workflowId}
           step={step}
           run={run?.steps[step.key]}
-          opened={openedStep}
+          batches={batches}
+          revision={workflow.draftRevision}
           tab={params.stepTab}
           onTabChange={(tab) => void setParams({ stepTab: tab })}
           onClose={() => select(null)}
@@ -300,7 +333,7 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
       <EditorHeader
         userId={userId}
         workspaceId={workspaceId}
-        detail={detail}
+        workflow={workflow}
         status={status}
         live={live}
         onRunStarted={() => void setParams({ run: null })}
@@ -309,9 +342,6 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
           setDialog("publish");
         }}
         onVersions={() => void setParams({ versions: "1" })}
-        onVersionsIntent={() =>
-          void queryClient.prefetchQuery(versionsQuery(userId, workspaceId, workflowId))
-        }
         onArchive={() => setDialog("archive")}
       />
       <div className="-mx-(--page-pad) -mb-6 flex min-h-0 flex-1 flex-col md:-mb-10">
@@ -377,7 +407,6 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
             </section>
             {parts.split && <PaneHandle pane="chat" label="Resize the chat" />}
             <section
-              ref={refreshOpened}
               aria-label="Workflow"
               data-slot="workflow-pane"
               hidden={!workflowShown}
@@ -385,7 +414,7 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
             >
               <div className="flex min-h-0 flex-1">
                 <div
-                  ref={writingStore.settleRef(workflowId, detailQuery.dataUpdatedAt)}
+                  ref={writingStore.settleRef(workflowId, workflow.draftRevision)}
                   className="relative min-h-0 min-w-0 flex-1"
                 >
                   {/* A hidden pane has no size to fit; the canvas mounts when it shows. */}
@@ -462,13 +491,15 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
       </Sheet>
       <EditorVersions
         target={target}
-        canRestore={detail.canEdit}
+        activeVersionId={workflow.activeVersionId}
+        canRestore={workflow.canEdit}
         open={params.versions !== null}
         onOpenChange={(open) => void setParams({ versions: open ? "1" : null })}
       />
-      {detail.system && (
+      {workflow.system && (
         <EditorCompare
           target={target}
+          revision={workflow.draftRevision}
           canReset={canReset}
           onReset={() => setDialog("reset")}
           open={params.compare !== null}
@@ -478,7 +509,7 @@ export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEdit
       <EditorPublish
         key={publishKey}
         target={target}
-        detail={detail}
+        workflow={workflow}
         view={view}
         open={dialog === "publish"}
         onOpenChange={(open) => setDialog(open ? "publish" : null)}

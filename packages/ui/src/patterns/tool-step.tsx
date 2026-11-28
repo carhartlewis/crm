@@ -7,7 +7,7 @@ import {
 } from "@crm/ui/components/collapsible";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { DotMatrix } from "@crm/ui/patterns/dot-matrix";
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import type { ReactNode } from "react";
 
 const CheckIcon = carbonIcon(checkmark);

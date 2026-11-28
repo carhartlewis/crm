@@ -3,9 +3,6 @@ import type {
   WorkflowComparison as ComparisonSchema,
   WorkflowDetail,
   WorkflowRunDetail as RunDetailSchema,
-  WorkflowSubjectRun as SubjectRunSchema,
-  WorkflowVersionDetail as VersionDetailSchema,
-  WorkflowVersionSummary as VersionSummarySchema,
 } from "@crm/core/api";
 import { queryOptions } from "@tanstack/react-query";
 import { request } from "./api-fetch.ts";
@@ -13,20 +10,15 @@ import { request } from "./api-fetch.ts";
 /** The answers of the Workflows API (`WorkflowsApi` in `@crm/core/api`). */
 export type WorkflowRunDetail = typeof RunDetailSchema.Type;
 
-export type WorkflowVersionSummary = typeof VersionSummarySchema.Type;
-
-export type WorkflowVersionDetail = typeof VersionDetailSchema.Type;
-
 export type WorkflowComparison = typeof ComparisonSchema.Type;
-
-export type WorkflowSubjectRun = typeof SubjectRunSchema.Type;
 
 export type { WorkflowDetail };
 
 /**
- * Workflow reads that never sync (spec 8.9, ADR 0038): the draft's graph without code, one step's
- * code, a run's outputs and logs, versions, the preset compare and the fill estimate. Light on
- * purpose: route loaders import this module statically. The synced rows and every write are in
+ * Workflow reads that never sync (spec 8.9, ADR 0038, ADR 0042): what the server works out per
+ * member (`canEdit`, a newer preset), one step's code, the preset compare, the chat and the fill
+ * estimate. The draft's graph, versions and run details sync instead. Light on purpose: route
+ * loaders import this module statically. The synced rows and every write are in
  * `synced-workflows.ts`, which loaders import dynamically so TanStack DB stays out of cold entry.
  */
 
@@ -37,24 +29,22 @@ export const workflowKeys = {
     [...workflowKeys.all, userId, workspaceId] as const,
   detail: (userId: string, workspaceId: string, id: string) =>
     [...workflowKeys.workspace(userId, workspaceId), id] as const,
-  stepCode: (userId: string, workspaceId: string, id: string, key: string) =>
-    [...workflowKeys.detail(userId, workspaceId, id), "steps", key] as const,
+  /** Holds the synced draft revision: each draft write reads the code again, under a new key. */
+  stepCode: (userId: string, workspaceId: string, id: string, key: string, revision: number) =>
+    [...workflowKeys.detail(userId, workspaceId, id), "steps", key, revision] as const,
   run: (userId: string, workspaceId: string, id: string, runId: string) =>
     [...workflowKeys.detail(userId, workspaceId, id), "runs", runId] as const,
-  versions: (userId: string, workspaceId: string, id: string) =>
-    [...workflowKeys.detail(userId, workspaceId, id), "versions"] as const,
-  version: (userId: string, workspaceId: string, id: string, versionId: string) =>
-    [...workflowKeys.versions(userId, workspaceId, id), versionId] as const,
-  compare: (userId: string, workspaceId: string, id: string, against: CompareAgainst) =>
-    [...workflowKeys.detail(userId, workspaceId, id), "compare", against] as const,
-  /**
-   * Not under `detail`: a write or a landed agent edit refetches the detail and what hangs off
-   * it, never the chat that is streaming.
-   */
+  /** Holds the synced draft revision, as `stepCode` does. */
+  compare: (
+    userId: string,
+    workspaceId: string,
+    id: string,
+    against: CompareAgainst,
+    revision: number,
+  ) => [...workflowKeys.detail(userId, workspaceId, id), "compare", against, revision] as const,
+  /** Not under `detail`: refreshing the detail never touches the chat that is streaming. */
   chat: (userId: string, workspaceId: string, id: string) =>
     [...workflowKeys.workspace(userId, workspaceId), "chat", id] as const,
-  subjectRuns: (userId: string, workspaceId: string, kind: string, subjectId: string) =>
-    [...workflowKeys.workspace(userId, workspaceId), "subjects", kind, subjectId] as const,
   fillEstimate: (userId: string, workspaceId: string, fieldId: string, refill: boolean) =>
     [...workflowKeys.workspace(userId, workspaceId), "fill", fieldId, refill] as const,
 };
@@ -65,9 +55,10 @@ export type CompareAgainst = "draft" | "active";
 const workflowPath = (id: string) => `/api/workflows/${encodeURIComponent(id)}`;
 
 /**
- * One workflow as the editor opens it: status, rights, publish state and the draft's graph
- * without code (each step has `hasCode`). Refetched on each visit and after each write and
- * landed agent edit; the graph is not synced.
+ * One workflow as the API works it out for the member. The editor reads what never syncs from it:
+ * `canEdit` (the member's role) and `presetUpdate` (the server's preset catalog). Everything else
+ * comes from the synced row; only a row the API has not derived the draft columns for yet
+ * (`draft_revision` 0, ADR 0042) shows this read's draft. Refetched on each visit and after a reset.
  */
 export const workflowDetailQuery = (userId: string, workspaceId: string, id: string) =>
   queryOptions({
@@ -76,10 +67,19 @@ export const workflowDetailQuery = (userId: string, workspaceId: string, id: str
     staleTime: 0,
   });
 
-/** One step's code from the draft, for the Code tab. Null for an agent step. */
-export const stepCodeQuery = (userId: string, workspaceId: string, id: string, key: string) =>
+/**
+ * One step's code from the draft at the synced `revision`, for the Code tab. Null for an agent
+ * step. A draft write moves the revision, so the tab reads the new code without a refetch call.
+ */
+export const stepCodeQuery = (
+  userId: string,
+  workspaceId: string,
+  id: string,
+  key: string,
+  revision: number,
+) =>
   queryOptions({
-    queryKey: workflowKeys.stepCode(userId, workspaceId, id, key),
+    queryKey: workflowKeys.stepCode(userId, workspaceId, id, key, revision),
     queryFn: () =>
       request<{ key: string; code: string | null }>(
         `${workflowPath(id)}/steps/${encodeURIComponent(key)}`,
@@ -88,44 +88,18 @@ export const stepCodeQuery = (userId: string, workspaceId: string, id: string, k
   });
 
 /**
- * One run with what never syncs: its input, and each step's output, log, wait state and `each`
- * batches. Its state moves through the shapes; refetch this when a synced step row changes.
+ * A system workflow's draft (or active version) against its preset: the line diff of Compare, at
+ * the synced draft `revision`.
  */
-export const runDetailQuery = (userId: string, workspaceId: string, id: string, runId: string) =>
-  queryOptions({
-    queryKey: workflowKeys.run(userId, workspaceId, id, runId),
-    queryFn: () =>
-      request<WorkflowRunDetail>(`${workflowPath(id)}/runs/${encodeURIComponent(runId)}`),
-    staleTime: 0,
-  });
-
-/** Published versions, newest first; preview versions are never listed. */
-export const versionsQuery = (userId: string, workspaceId: string, id: string) =>
-  queryOptions({
-    queryKey: workflowKeys.versions(userId, workspaceId, id),
-    queryFn: () => request<readonly WorkflowVersionSummary[]>(`${workflowPath(id)}/versions`),
-  });
-
-/** One version with its graph (no code). Versions never change, so it stays fresh. */
-export const versionQuery = (userId: string, workspaceId: string, id: string, versionId: string) =>
-  queryOptions({
-    queryKey: workflowKeys.version(userId, workspaceId, id, versionId),
-    queryFn: () =>
-      request<WorkflowVersionDetail>(
-        `${workflowPath(id)}/versions/${encodeURIComponent(versionId)}`,
-      ),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-/** A system workflow's draft (or active version) against its preset: the line diff of Compare. */
 export const compareQuery = (
   userId: string,
   workspaceId: string,
   id: string,
-  against: CompareAgainst = "draft",
+  against: CompareAgainst,
+  revision: number,
 ) =>
   queryOptions({
-    queryKey: workflowKeys.compare(userId, workspaceId, id, against),
+    queryKey: workflowKeys.compare(userId, workspaceId, id, against, revision),
     queryFn: () => request<WorkflowComparison>(`${workflowPath(id)}/compare?against=${against}`),
     staleTime: 0,
   });
@@ -138,22 +112,6 @@ export const workflowChatQuery = (userId: string, workspaceId: string, id: strin
   queryOptions({
     queryKey: workflowKeys.chat(userId, workspaceId, id),
     queryFn: () => request<ChatHistory>(`${workflowPath(id)}/chat`),
-    staleTime: 0,
-  });
-
-/** A record's workflow runs, newest first (the record menu's Workflow runs). */
-export const subjectRunsQuery = (
-  userId: string,
-  workspaceId: string,
-  kind: "company" | "contact" | "deal" | "user" | "field",
-  subjectId: string,
-) =>
-  queryOptions({
-    queryKey: workflowKeys.subjectRuns(userId, workspaceId, kind, subjectId),
-    queryFn: () =>
-      request<readonly WorkflowSubjectRun[]>(
-        `/api/workflows/subjects/${encodeURIComponent(kind)}/${encodeURIComponent(subjectId)}/runs`,
-      ),
     staleTime: 0,
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { memo, type ComponentProps, type HTMLAttributes } from "react";
 import { Button } from "@crm/ui/components/button";
 import { Markdown, type ReactiveIslands } from "@crm/ui/components/markdown";

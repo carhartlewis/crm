@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 import { type ReactNode, useCallback } from "react";
 import { type GridSpot, reflowOffsets } from "@crm/ui/lib/grid-reflow";
 

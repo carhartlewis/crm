@@ -100,6 +100,7 @@ function setup(options: { refuse?: WorkflowRunRefused["reason"] } = {}) {
     description: "",
     status: "active",
     draftDefinition: JSON.parse(JSON.stringify(research?.definition)),
+    draftRevision: 1,
     activeVersionId: "wfv_preset",
     suspendedReason: null,
     createdBy: null,
@@ -359,14 +360,31 @@ describe("publish", () => {
     );
 
     expect(
-      await failureOf(context.workflows.publish(ana, id, "First", reviewed.draftVersion)),
+      await failureOf(
+        context.workflows.publish(ana, id, "First", { draftVersion: reviewed.draftVersion }),
+      ),
+    ).toBe("Invalid");
+
+    // The synced revision the editor reads from the shape (ADR 0042) follows the same rule.
+    expect(
+      await failureOf(
+        context.workflows.publish(ana, id, "First", { draftRevision: reviewed.draftRevision }),
+      ),
     ).toBe("Invalid");
 
     const current = await run(context.workflows.get(ana, id));
 
     expect(current.draftVersion).not.toBe(reviewed.draftVersion);
+    expect(current.draftRevision).toBe((reviewed.draftRevision ?? 0) + 1);
     expect(
-      (await run(context.workflows.publish(ana, id, "First", current.draftVersion))).revision,
+      (
+        await run(
+          context.workflows.publish(ana, id, "First", {
+            draftVersion: current.draftVersion,
+            draftRevision: current.draftRevision,
+          }),
+        )
+      ).revision,
     ).toBe(1);
   });
 

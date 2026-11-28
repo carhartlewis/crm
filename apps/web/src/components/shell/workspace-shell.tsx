@@ -3,7 +3,7 @@ import { TooltipProvider } from "@crm/ui/components/tooltip";
 import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
 import { whenIdle } from "@crm/ui/lib/when-idle";
 import { preloadable } from "@crm/ui/lib/preloadable";
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router";
 import { useMutation } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
@@ -25,6 +25,13 @@ export interface WorkspaceShellProps {
 /** The signed-in frame: sidebar, the page, ⌘K and the global shortcuts. */
 export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // The workflow editor needs the whole width: its sidebar is the rail (ADR 0035).
+  const focus = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => match.routeId === "/_authed/_workspace/workflows/$workflowId"),
+  });
+
   const refreshFacts = useMutation(refreshMemoryFactsMutation);
 
   // Opening ⌘K asks the API to refresh stale fact copies; they arrive through sync while you type.
@@ -44,7 +51,7 @@ export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
   return (
     <NuqsAdapter>
       <TooltipProvider>
-        <SidebarProvider>
+        <SidebarProvider focus={focus}>
           <AppSidebar
             userId={userId}
             workspaceId={workspaceId}
@@ -63,7 +70,7 @@ export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
           </SidebarInset>
           <CreateSheets userId={userId} workspaceId={workspaceId} />
           <RecordSheets userId={userId} workspaceId={workspaceId} />
-          <RecordRuns userId={userId} workspaceId={workspaceId} />
+          <RecordRuns workspaceId={workspaceId} />
           <Shortcuts userId={userId} togglePalette={togglePalette} />
           {paletteOpen && (
             <Suspense fallback={null}>

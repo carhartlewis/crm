@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
 /**
  * A 5 by 5 grid of dots that brighten from the center out, for agent work that is running (as in

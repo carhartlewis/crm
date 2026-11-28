@@ -2,7 +2,7 @@ import { Skeleton } from "@crm/ui/components/skeleton";
 import { StepDetail, type StepDetailTab } from "@crm/ui/patterns/workflow/step-detail";
 import type { StepRunView, WorkflowStepView } from "@crm/ui/patterns/workflow/types";
 import { Suspense } from "react";
-import type { WorkflowRunDetail } from "../../lib/workflows.ts";
+import type { WorkflowRunItemRow } from "../../lib/synced-workflows.ts";
 import { stepItems } from "./editor-model.ts";
 import { EditorCodeLazy } from "./editor-preload.ts";
 import { PanelBoundary } from "./panel-boundary.tsx";
@@ -14,8 +14,10 @@ export interface EditorDetailProps {
   readonly step: WorkflowStepView;
   /** The step in the run the canvas shows. */
   readonly run: StepRunView | undefined;
-  /** The step in the opened run: its batches, for an `each` step. */
-  readonly opened: WorkflowRunDetail["steps"][number] | undefined;
+  /** The synced batches of the run on screen, for an `each` step's list. */
+  readonly batches: readonly WorkflowRunItemRow[];
+  /** The synced draft revision, so the Code tab reads the code it is at. */
+  readonly revision: number;
   readonly tab: StepDetailTab;
   readonly onTabChange: (tab: StepDetailTab) => void;
   readonly onClose: () => void;
@@ -32,12 +34,13 @@ export default function EditorDetail({
   workflowId,
   step,
   run,
-  opened,
+  batches,
+  revision,
   tab,
   onTabChange,
   onClose,
 }: EditorDetailProps) {
-  const { items, notFound } = stepItems(opened);
+  const { items, notFound } = stepItems(batches, step.key);
 
   return (
     <StepDetail
@@ -57,6 +60,7 @@ export default function EditorDetail({
               workspaceId={workspaceId}
               workflowId={workflowId}
               stepKey={step.key}
+              revision={revision}
             />
           </Suspense>
         </PanelBoundary>

@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "../../lib/utils";
 import { EntityLogo } from "../../components/entity-logo";
 import { Icon } from "../../components/icon";
 import { STEP_KIND_ICON, soleApp, TRIGGER_ICON } from "./kind-icons";
