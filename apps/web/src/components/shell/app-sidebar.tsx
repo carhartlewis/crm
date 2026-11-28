@@ -1,4 +1,3 @@
-import edit from "@carbon/icons/es/edit/16.js";
 import grid from "@carbon/icons/es/grid/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import { buttonVariants } from "@crm/ui/components/button";
@@ -23,6 +22,7 @@ import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { isSettingsPath } from "../../lib/settings.ts";
 import { shortcuts } from "../../lib/shortcuts.ts";
+import { CompLogo } from "../brand.tsx";
 import { HotkeyTooltip } from "../hotkey-tooltip.tsx";
 import { SettingsNav } from "../settings/settings-nav.tsx";
 import { NavSection } from "./nav-section.tsx";
@@ -31,7 +31,6 @@ import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
 import { TitleBarControls } from "./title-bar.tsx";
 import { WorkspaceMenu } from "./workspace-menu.tsx";
 
-const EditIcon = carbonIcon(edit);
 const SpacesIcon = carbonIcon(grid);
 const ConnectionsIcon = carbonIcon(plug);
 
@@ -87,8 +86,8 @@ export function AppSidebar({ userId, workspaceId, onSearch, onSearchIntent }: Ap
             onPointerEnter={() => prewarmChat()}
             onFocus={() => prewarmChat()}
           >
-            <EditIcon />
-            New chat
+            <CompLogo />
+            Ask CRM
           </Link>
         </HotkeyTooltip>
       </SidebarHeader>

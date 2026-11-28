@@ -81,7 +81,8 @@ export function WorkspaceMenu({ userId }: { userId: string }) {
           <DropdownMenuContent side="top" align="start">
             <DropdownMenuGroup>
               <DropdownMenuLabel>
-                <span className="flex items-center gap-2 py-1">
+                {/* Keeps the menu as wide as the open sidebar's default, also from the icon rail. */}
+                <span className="flex min-w-60 items-center gap-2 py-1">
                   <Avatar>
                     {user?.image && <AvatarImage src={user.image} alt="" />}
                     <AvatarFallback>{initials(user?.name ?? "")}</AvatarFallback>

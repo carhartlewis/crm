@@ -3,59 +3,66 @@ import { cn } from "cn";
 import { BorderBeam } from "@crm/ui/components/border-beam";
 
 /**
- * Every card carries the border beam. It runs while the card has pointer or keyboard
- * interest, so a page of cards stays calm and costs no paint at rest. Card text is chrome and
+ * A card is plain by default. Set `beam` only on a card that holds the action the person should
+ * focus on (as the chat composer does); the beam then runs while the card has pointer or keyboard
+ * interest, so it stays calm and costs no paint at rest. Card text is chrome and
  * not selectable; mark CRM values inside a card (names, emails, amounts) `select-text`. Card text
  * stays on one line and truncates as the card narrows, never wrapping to new lines: the title and
  * description slots do it, and custom lines in a card use `truncate` (with `min-w-0` in flex or
- * grid). `className` lays out the card from the call site (it sits on the beam frame); the card
- * fills it.
+ * grid). `className` lays out the card from the call site (with `beam`, it sits on the beam frame
+ * and the card fills it).
  */
-function Card({
+const cardClassName =
+  "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground select-none **:data-[slot=input]:select-text **:data-[slot=textarea]:select-text ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl";
+
+type CardProps = React.ComponentProps<"div"> & { size?: "default" | "sm"; beam?: boolean };
+
+function Card({ beam = false, ...props }: CardProps) {
+  return beam ? <BeamCard {...props} /> : <PlainCard {...props} />;
+}
+
+function PlainCard({ className, size = "default", ...props }: Omit<CardProps, "beam">) {
+  return (
+    <div data-slot="card" data-size={size} className={cn(cardClassName, className)} {...props} />
+  );
+}
+
+/** Tracks pointer and focus interest so the beam runs only while the card has it. */
+function BeamCard({
   className,
   size = "default",
-  beam = true,
   onPointerEnter,
   onPointerLeave,
   onFocus,
   onBlur,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm"; beam?: boolean }) {
+}: Omit<CardProps, "beam">) {
   const [interest, setInterest] = React.useState(false);
-
-  const card = (
-    <div
-      data-slot="card"
-      data-size={size}
-      className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground select-none **:data-[slot=input]:select-text **:data-[slot=textarea]:select-text ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
-        beam ? "h-full" : className,
-      )}
-      onPointerEnter={(event) => {
-        setInterest(true);
-        onPointerEnter?.(event);
-      }}
-      onPointerLeave={(event) => {
-        setInterest(false);
-        onPointerLeave?.(event);
-      }}
-      onFocus={(event) => {
-        setInterest(true);
-        onFocus?.(event);
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setInterest(false);
-        onBlur?.(event);
-      }}
-      {...props}
-    />
-  );
-
-  if (!beam) return card;
 
   return (
     <BorderBeam active={interest} className={className}>
-      {card}
+      <div
+        data-slot="card"
+        data-size={size}
+        className={cn(cardClassName, "h-full")}
+        onPointerEnter={(event) => {
+          setInterest(true);
+          onPointerEnter?.(event);
+        }}
+        onPointerLeave={(event) => {
+          setInterest(false);
+          onPointerLeave?.(event);
+        }}
+        onFocus={(event) => {
+          setInterest(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setInterest(false);
+          onBlur?.(event);
+        }}
+        {...props}
+      />
     </BorderBeam>
   );
 }

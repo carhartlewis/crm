@@ -10,13 +10,9 @@ export function CompLogo({ className }: { className?: string }) {
   );
 }
 
-/** The agent's mark over an empty chat, wherever a chat starts: the Comp AI logo in a soft circle. */
+/** The agent's mark over an empty chat, wherever a chat starts: the plain Comp AI logo. */
 export function ChatMark() {
-  return (
-    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-      <CompLogo className="size-5" />
-    </span>
-  );
+  return <CompLogo className="size-8 shrink-0 text-foreground" />;
 }
 
 /** App mark: the Comp AI logo on a soft tile. */
