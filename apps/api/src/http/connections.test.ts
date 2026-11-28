@@ -509,10 +509,11 @@ describe("connections", () => {
 
     expect(await response.json()).toEqual(
       Object.fromEntries(
-        [{ id: "google-mail", domain: "google.com" }, ...integrations].map(({ id, domain }) => [
-          id,
-          `https://storage.test/logos/${domain}`,
-        ]),
+        [
+          { id: "google-mail", domain: "google.com" },
+          { id: "@native/slack", domain: "slack.com" },
+          ...integrations,
+        ].map(({ id, domain }) => [id, `https://storage.test/logos/${domain}`]),
       ),
     );
     expect((await get("/api/connections/logos", "session=valid")).status).toBe(403);

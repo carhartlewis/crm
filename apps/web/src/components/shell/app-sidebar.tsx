@@ -1,3 +1,4 @@
+import { SidebarSlackCard } from "../connections/slack-card.tsx";
 import { GoogleMailCard } from "../connections/google-mail-card.tsx";
 import plug from "@carbon/icons/es/plug/16.js";
 import { buttonVariants } from "@crm/ui/components/button";
@@ -138,6 +139,7 @@ function WideContent({
       </SidebarContent>
       <SidebarFooter>
         <GoogleMailCard workspaceId={workspaceId} sidebar={{ userId, workspaceId }} />
+        <SidebarSlackCard userId={userId} workspaceId={workspaceId} />
         {/* Settings has its own Connections row in SettingsNav. */}
         {inSettings ? null : (
           <SidebarMenu>

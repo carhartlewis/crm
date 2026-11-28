@@ -1,23 +1,7 @@
 import { Schema } from "effect";
-import { slackChannel } from "eve/channels/slack";
-import { apiUrl } from "../lib/gateway.ts";
-
-async function lookup(team: string | undefined, user?: string): Promise<Response | null> {
-  const secret = process.env["AGENT_PROXY_SECRET"];
-
-  if (!team || !secret) throw new Error("Missing Slack installation");
-  const url = new URL("/api/agent/slack", apiUrl);
-  url.searchParams.set("team", team);
-
-  if (user) url.searchParams.set("user", user);
-  const res = await fetch(url, { headers: { authorization: "Bearer " + secret } });
-
-  if (res.status === 404) return null;
-
-  if (!res.ok) throw new Error("Slack connection lookup failed");
-
-  return res;
-}
+import { slackRecordLinks } from "../lib/slack-links.ts";
+import { defineSlackRenderer, slackChannel } from "eve/channels/slack";
+import { lookup, slackBotToken } from "../lib/slack-installation.ts";
 
 const decodeCaller = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -28,7 +12,7 @@ const decodeCaller = Schema.decodeUnknownSync(
   }),
 );
 
-const decodeToken = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }));
+const isText = Schema.is(Schema.String);
 
 async function caller(team: string | undefined, user: string | undefined, thread: string) {
   if (!user) return null;
@@ -45,22 +29,38 @@ async function caller(team: string | undefined, user: string | undefined, thread
       authenticator: "slack",
       principalType: "user" as const,
       principalId: person.userId,
-      attributes: { workspaceId: person.workspaceId, permissionMode: "manual" },
+      attributes: {
+        workspaceId: person.workspaceId,
+        crmOrigin: person.origin,
+        permissionMode: "manual",
+      },
     },
-    guidance: `Link each CRM record you identify using its actual tool-returned ID: ${person.origin}/companies?sheet=company:ID, ${person.origin}/contacts?sheet=contact:ID or ${person.origin}/deals?sheet=deal:ID.`,
+    guidance: `This is a native Slack DM. Load slack-replies with eve__skill before responding. For requests to change CRM data, also load slack-actions. Use ${person.origin} as the CRM origin for named record links.`,
   };
 }
 
 export default slackChannel({
   botName: "CRM",
+  renderers: [
+    defineSlackRenderer({
+      events: {
+        "content.completed"(event, ctx, next) {
+          const { kind, phase, value } = event.data;
+          const origin = ctx.session.auth.current?.attributes["crmOrigin"];
+
+          if (kind !== "text" || phase !== "reply" || !isText(value) || !isText(origin))
+            return next();
+
+          return next({
+            ...event,
+            data: { ...event.data, value: slackRecordLinks(value, origin) },
+          });
+        },
+      },
+    }),
+  ],
   credentials: {
-    botToken: async ({ teamId }) => {
-      const response = await lookup(teamId);
-
-      if (!response) throw new Error("Slack installation was disconnected");
-
-      return decodeToken(await response.json()).token;
-    },
+    botToken: ({ teamId }) => slackBotToken(teamId),
   },
   uploadPolicy: "disabled",
   onAppMention: () => null,

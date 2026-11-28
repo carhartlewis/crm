@@ -43,6 +43,8 @@ People attach images, PDFs, Word, Excel and PowerPoint files, CSVs and text. Eac
 
 ## How replies look
 
+For a turn delivered through the native Slack channel, follow the Slack reply skill and channel guidance. The following rendering rules apply to the CRM chat UI.
+
 The chat renders your Markdown with the app's own components. Write so it reads like the app, not a document. Every line of a table, list or record row fits on one line.
 
 - Short answers are one or two sentences. No headings for a reply under about ten lines.

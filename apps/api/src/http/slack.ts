@@ -71,7 +71,7 @@ export const SlackRoutes = Layer.effectDiscard(
       const url = new URL("https://slack.com/oauth/v2/authorize");
       url.search = new URLSearchParams({
         client_id: clientId,
-        scope: "chat:write,im:history",
+        scope: "chat:write,im:history,files:write",
         redirect_uri: callback,
         state,
       }).toString();
@@ -117,7 +117,10 @@ export const SlackRoutes = Layer.effectDiscard(
         const saved = await db.query(
           `INSERT INTO connection(id,user_id,workspace_id,integration,access,credentials,created_at,updated_at)
       SELECT $1,$2,$3,$4,'write',$5,now(),now() FROM member WHERE "userId"=$2 AND "organizationId"=$3
-      ON CONFLICT(workspace_id,user_id,integration) DO UPDATE SET credentials=excluded.credentials,updated_at=now()`,
+      ON CONFLICT(workspace_id,user_id,integration) DO UPDATE SET credentials=excluded.credentials,updated_at=CASE
+        WHEN split_part(connection.credentials,':',1)=split_part(excluded.credentials,':',1)
+         AND split_part(connection.credentials,':',2)=split_part(excluded.credentials,':',2)
+        THEN connection.updated_at ELSE now() END`,
           [
             createId(ID_PREFIXES.connection),
             who.user.id,

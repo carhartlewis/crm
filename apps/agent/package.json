@@ -9,6 +9,7 @@
     "@crm/memory": "workspace:*",
     "@crm/workflows": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
+    "@slack/web-api": "8.5.0",
     "ai": "7.0.183",
     "effect": "4.1.6",
     "eve": "1.5.0",

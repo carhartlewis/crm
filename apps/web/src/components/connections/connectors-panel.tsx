@@ -107,7 +107,9 @@ export function ConnectorsPanel({
         </p>
       ) : (
         <CardGrid>
-          {showSlack && <SlackCard connected={slackConnected} />}
+          {showSlack && (
+            <SlackCard connected={slackConnected} logo={logos?.["@native/slack"] ?? null} />
+          )}
           {showGoogleMail && (
             <GoogleMailCard workspaceId={workspaceId} logo={logos?.["google-mail"] ?? null} />
           )}
