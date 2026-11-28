@@ -61,7 +61,7 @@ const worker = createLayoutWorkerClient(() => {
   };
 });
 
-const layOutOnMainThread = async (documents: readonly LayoutDocument[]) => {
+const layOutOnMainThread = async (documents: readonly LayoutDocument[], signal: AbortSignal) => {
   // Loaded only for this fallback; the library it uses is already in the graph's chunk.
   const { createLayoutRun } = await import("@crm/ui/patterns/memory-graph-layout");
 
@@ -70,6 +70,7 @@ const layOutOnMainThread = async (documents: readonly LayoutDocument[]) => {
     now: () => performance.now(),
     yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 0)),
     budgetMs: SLICE_MS,
+    signal,
   });
 };
 
@@ -147,14 +148,15 @@ const record = (key: readonly unknown[]) => JSON.stringify(key.slice(0, -1));
 
 /**
  * While a new graph's layout query starts, keep showing the same record's previous positions
- * (never another record's).
+ * (never another record's). Never empty ones: an empty graph's (or the not-yet-loaded graph's)
+ * would hand the canvas empty seeds, and it would lay the graph out on the main thread.
  */
 export function keepRecordLayout(
   previous: GraphPositions | undefined,
   previousQuery: { readonly queryKey: readonly unknown[] } | undefined,
   queryKey: readonly unknown[],
 ) {
-  return previousQuery && record(previousQuery.queryKey) === record(queryKey)
+  return previous?.size && previousQuery && record(previousQuery.queryKey) === record(queryKey)
     ? previous
     : undefined;
 }

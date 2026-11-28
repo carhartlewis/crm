@@ -1709,7 +1709,7 @@ index 0000000000000000000000000000000000000000..4a012e220a5e841de731e21a206edd1a
 +  buildGraphNodes
 +};
 diff --git a/dist/memory-graph.cjs b/dist/memory-graph.cjs
-index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03c5053f88 100644
+index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528ab19261d3 100644
 --- a/dist/memory-graph.cjs
 +++ b/dist/memory-graph.cjs
 @@ -914,44 +914,61 @@ class ForceSimulation {
@@ -2031,6 +2031,22 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
 +          clusterKey: cluster?.key ?? null,
 +          clusterColor: memoryColor ?? null,
 +          isDragging: draggingNodeId === mem.id
++        };
++      } else {
++        const memSeed = seedOf(mem.id);
++        const memOffset = getMemoryOrbitOffset(i, memCount, mem.id);
++        memNode = {
++          id: mem.id,
++          type: "memory",
++          x: memSeed?.x ?? docNode.x + memOffset.x,
++          y: memSeed?.y ?? docNode.y + memOffset.y,
++          data: memData,
++          size: 36,
++          borderColor: getMemoryNodeBorderColor(mem, colors, memoryColor),
++          clusterKey: cluster?.key ?? null,
++          clusterColor: memoryColor ?? null,
++          isHovered: false,
++          isDragging: false
          };
 -        const cluster = clusterAssignments.get(mem.id);
 -        const memoryColor = colorMode === "cluster" ? cluster?.color : void 0;
@@ -2059,22 +2075,6 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
 -            isHovered: false,
 -            isDragging: false
 -          };
-+      } else {
-+        const memSeed = seedOf(mem.id);
-+        const memOffset = getMemoryOrbitOffset(i, memCount, mem.id);
-+        memNode = {
-+          id: mem.id,
-+          type: "memory",
-+          x: memSeed?.x ?? docNode.x + memOffset.x,
-+          y: memSeed?.y ?? docNode.y + memOffset.y,
-+          data: memData,
-+          size: 36,
-+          borderColor: getMemoryNodeBorderColor(mem, colors, memoryColor),
-+          clusterKey: cluster?.key ?? null,
-+          clusterColor: memoryColor ?? null,
-+          isHovered: false,
-+          isDragging: false
-+        };
 +        if (!memSeed) {
 +          fresh++;
            if (appendSpatialGrid) {
@@ -2123,19 +2123,24 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
  function useInitialGraphFit({
    documents,
    nodes,
-@@ -1693,6 +1759,11 @@ function useInitialGraphFit({
+@@ -1693,7 +1759,15 @@ function useInitialGraphFit({
        current.userMoved = false;
        current.fitted = false;
      }
+-    if ((width !== current.width || height !== current.height) && !current.userMoved) {
 +    // crm patch: sources that arrive while the camera is untouched come into view as they settle.
 +    const appended = current.fitted && !replaced && [...documentIds].some((id) => !current.documentIds.has(id));
 +    if (appended && !current.userMoved) {
 +      current.following = true;
 +    }
-     if ((width !== current.width || height !== current.height) && !current.userMoved) {
++    // crm patch: a frame that changes size before anyone moves the camera snaps to the new fit;
++    // gliding there read as the graph animating in while the sheet's layout settled.
++    const resized = (width !== current.width || height !== current.height) && !current.userMoved;
++    if (resized) {
        current.following = true;
      }
-@@ -1706,7 +1777,7 @@ function useInitialGraphFit({
+     current.documentIds = documentIds;
+@@ -1706,14 +1780,14 @@ function useInitialGraphFit({
        const viewport = viewportRef.current;
        if (!viewport || !session.current.following) return;
        viewport.setMinZoomForNodes(nodes, width, height);
@@ -2144,7 +2149,34 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
        if (simulationRef?.current?.isActive()) {
          timer2 = setTimeout(fit, 200);
        } else if (!hasMore && !isLoadingMore) {
-@@ -5100,6 +5171,8 @@ function documentIdForNode(node, documents) {
+         session.current.following = false;
+       }
+     };
+-    if (!current.fitted) {
++    if (!current.fitted || resized) {
+       current.fitted = true;
+       fit(false);
+     } else {
+@@ -3450,6 +3524,18 @@ const GraphCanvas = react.memo(function GraphCanvas2({
+       cfg.initialPanY,
+       cfg.initialZoom
+     );
++    // crm patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
++    // instead of starting over at the default zoom after the fit has run.
++    const previous = externalViewportRef?.current ?? viewportRef.current;
++    if (previous) {
++      vp.zoom = previous.zoom;
++      vp.targetZoom = previous.targetZoom;
++      vp.panX = previous.panX;
++      vp.panY = previous.panY;
++      vp.targetPanX = previous.targetPanX;
++      vp.targetPanY = previous.targetPanY;
++      vp.minZoom = previous.minZoom;
++    }
+     viewportRef.current = vp;
+     if (externalViewportRef) {
+       externalViewportRef.current = vp;
+@@ -5100,6 +5186,8 @@ function documentIdForNode(node, documents) {
    return ids.size === 1 && ids.has(sourceId) ? sourceId : null;
  }
  const NO_DOCUMENTS = [];
@@ -2153,7 +2185,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
  function MemoryGraph({
    documents: documentsProp,
    endpoint,
-@@ -5123,7 +5196,9 @@ function MemoryGraph({
+@@ -5123,7 +5211,9 @@ function MemoryGraph({
    labels: labelOverrides,
    layering,
    appearance,
@@ -2164,7 +2196,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
  }) {
    const [fetched, setFetched] = react.useState({});
    react.useEffect(() => {
-@@ -5202,19 +5277,22 @@ function MemoryGraph({
+@@ -5202,19 +5292,22 @@ function MemoryGraph({
      return limited;
    }, [documents, maxNodes]);
    const hasContainerSize = containerSize.width > 0 && containerSize.height > 0;
@@ -2189,7 +2221,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
    react.useLayoutEffect(() => {
      if (nodes.length === 0) {
        simulationRef.current?.destroy();
-@@ -5237,12 +5315,16 @@ function MemoryGraph({
+@@ -5237,12 +5330,16 @@ function MemoryGraph({
      const isAppendOnly = hasPreviousIds && [...previousIds].every((id) => currentIds.has(id));
      if (!simulationRef.current) {
        const sim = new ForceSimulation();
@@ -2207,7 +2239,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
      } else if (idsChanged && isAppendOnly) {
        prevSimIdsRef.current = currentIds;
        simulationRef.current.update(nodes, edges);
-@@ -5276,7 +5358,8 @@ function MemoryGraph({
+@@ -5276,7 +5373,8 @@ function MemoryGraph({
      isLoadingMore,
      hasMore
    });
@@ -2217,7 +2249,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
      const el = containerRef.current;
      if (!el) return;
      const measure = () => {
-@@ -5766,7 +5849,7 @@ function MemoryGraph({
+@@ -5766,7 +5864,7 @@ function MemoryGraph({
                colors,
                edges,
                height: containerSize.height,
@@ -2226,13 +2258,13 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..ad3352c0563d1f2be68530360ace3f03
                nodes,
                onNodeClick: handleNodeClick,
                onNodeDragEnd: handleNodeDragEnd,
-@@ -5851,4 +5934,3 @@ exports.VersionChainIndex = VersionChainIndex;
+@@ -5851,4 +5949,3 @@ exports.VersionChainIndex = VersionChainIndex;
  exports.ViewportState = ViewportState;
  exports.useGraphData = useGraphData;
  exports.useGraphTheme = useGraphTheme;
 -//# sourceMappingURL=memory-graph.cjs.map
 diff --git a/dist/memory-graph.js b/dist/memory-graph.js
-index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee65878f4e9dea 100644
+index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf80dea6705 100644
 --- a/dist/memory-graph.js
 +++ b/dist/memory-graph.js
 @@ -1,1562 +1,42 @@
@@ -3840,19 +3872,24 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
  function useInitialGraphFit({
    documents,
    nodes,
-@@ -1691,6 +175,11 @@ function useInitialGraphFit({
+@@ -1691,7 +175,15 @@ function useInitialGraphFit({
        current.userMoved = false;
        current.fitted = false;
      }
+-    if ((width !== current.width || height !== current.height) && !current.userMoved) {
 +    // crm patch: sources that arrive while the camera is untouched come into view as they settle.
 +    const appended = current.fitted && !replaced && [...documentIds].some((id) => !current.documentIds.has(id));
 +    if (appended && !current.userMoved) {
 +      current.following = true;
 +    }
-     if ((width !== current.width || height !== current.height) && !current.userMoved) {
++    // crm patch: a frame that changes size before anyone moves the camera snaps to the new fit;
++    // gliding there read as the graph animating in while the sheet's layout settled.
++    const resized = (width !== current.width || height !== current.height) && !current.userMoved;
++    if (resized) {
        current.following = true;
      }
-@@ -1704,7 +193,7 @@ function useInitialGraphFit({
+     current.documentIds = documentIds;
+@@ -1704,14 +196,14 @@ function useInitialGraphFit({
        const viewport = viewportRef.current;
        if (!viewport || !session.current.following) return;
        viewport.setMinZoomForNodes(nodes, width, height);
@@ -3861,7 +3898,34 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
        if (simulationRef?.current?.isActive()) {
          timer2 = setTimeout(fit, 200);
        } else if (!hasMore && !isLoadingMore) {
-@@ -5098,6 +3587,8 @@ function documentIdForNode(node, documents) {
+         session.current.following = false;
+       }
+     };
+-    if (!current.fitted) {
++    if (!current.fitted || resized) {
+       current.fitted = true;
+       fit(false);
+     } else {
+@@ -3448,6 +1940,18 @@ const GraphCanvas = memo(function GraphCanvas2({
+       cfg.initialPanY,
+       cfg.initialZoom
+     );
++    // crm patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
++    // instead of starting over at the default zoom after the fit has run.
++    const previous = externalViewportRef?.current ?? viewportRef.current;
++    if (previous) {
++      vp.zoom = previous.zoom;
++      vp.targetZoom = previous.targetZoom;
++      vp.panX = previous.panX;
++      vp.panY = previous.panY;
++      vp.targetPanX = previous.targetPanX;
++      vp.targetPanY = previous.targetPanY;
++      vp.minZoom = previous.minZoom;
++    }
+     viewportRef.current = vp;
+     if (externalViewportRef) {
+       externalViewportRef.current = vp;
+@@ -5098,6 +3602,8 @@ function documentIdForNode(node, documents) {
    return ids.size === 1 && ids.has(sourceId) ? sourceId : null;
  }
  const NO_DOCUMENTS = [];
@@ -3870,7 +3934,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
  function MemoryGraph({
    documents: documentsProp,
    endpoint,
-@@ -5121,7 +3612,9 @@ function MemoryGraph({
+@@ -5121,7 +3627,9 @@ function MemoryGraph({
    labels: labelOverrides,
    layering,
    appearance,
@@ -3881,7 +3945,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
  }) {
    const [fetched, setFetched] = useState({});
    useEffect(() => {
-@@ -5200,19 +3693,22 @@ function MemoryGraph({
+@@ -5200,19 +3708,22 @@ function MemoryGraph({
      return limited;
    }, [documents, maxNodes]);
    const hasContainerSize = containerSize.width > 0 && containerSize.height > 0;
@@ -3906,7 +3970,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
    useLayoutEffect(() => {
      if (nodes.length === 0) {
        simulationRef.current?.destroy();
-@@ -5235,12 +3731,16 @@ function MemoryGraph({
+@@ -5235,12 +3746,16 @@ function MemoryGraph({
      const isAppendOnly = hasPreviousIds && [...previousIds].every((id) => currentIds.has(id));
      if (!simulationRef.current) {
        const sim = new ForceSimulation();
@@ -3924,7 +3988,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
      } else if (idsChanged && isAppendOnly) {
        prevSimIdsRef.current = currentIds;
        simulationRef.current.update(nodes, edges);
-@@ -5274,7 +3774,8 @@ function MemoryGraph({
+@@ -5274,7 +3789,8 @@ function MemoryGraph({
      isLoadingMore,
      hasMore
    });
@@ -3934,7 +3998,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
      const el = containerRef.current;
      if (!el) return;
      const measure = () => {
-@@ -5764,7 +4265,7 @@ function MemoryGraph({
+@@ -5764,7 +4280,7 @@ function MemoryGraph({
                colors,
                edges,
                height: containerSize.height,
@@ -3943,7 +4007,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..ed8d637481eb094b10a3706dc0ee6587
                nodes,
                onNodeClick: handleNodeClick,
                onNodeDragEnd: handleNodeDragEnd,
-@@ -5851,4 +4352,3 @@ export {
+@@ -5851,4 +4367,3 @@ export {
    useGraphData,
    useGraphTheme
  };

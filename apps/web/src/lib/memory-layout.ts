@@ -275,16 +275,20 @@ export interface SliceOptions {
   readonly yieldToMain: () => Promise<void>;
   /** Longest slice, in ms: well inside a frame. */
   readonly budgetMs: number;
+  /** Stops the run between slices (the worker answered first): it rejects. */
+  readonly signal?: AbortSignal;
 }
 
 /** The same layout on the main thread, in slices, for when there's no worker. */
 export async function layOutInSlices(
   documents: readonly LayoutDocument[],
-  { createRun, now, yieldToMain, budgetMs }: SliceOptions,
+  { createRun, now, yieldToMain, budgetMs, signal }: SliceOptions,
 ) {
   const run = createRun(documents);
 
   for (;;) {
+    signal?.throwIfAborted();
+
     const start = now();
 
     if (run.step(() => now() - start >= budgetMs)) return run.positions();
@@ -297,7 +301,11 @@ export async function layOutInSlices(
 export interface ComputeLayoutOptions {
   /** The worker's layout, or null where workers are unavailable. */
   readonly inWorker: ((documents: readonly LayoutDocument[]) => Promise<GraphPositions>) | null;
-  readonly onMainThread: (documents: readonly LayoutDocument[]) => Promise<GraphPositions>;
+  /** The sliced layout; `signal` aborts once another answer won, so it stops taking slices. */
+  readonly onMainThread: (
+    documents: readonly LayoutDocument[],
+    signal: AbortSignal,
+  ) => Promise<GraphPositions>;
   /** How long the worker may take before the main thread starts too. */
   readonly timeoutMs: number;
   /** Resolves after `ms`, unless `signal` aborts first. */
@@ -313,22 +321,22 @@ export function computeLayout(
   documents: readonly LayoutDocument[],
   { inWorker, onMainThread, timeoutMs, wait }: ComputeLayoutOptions,
 ): Promise<GraphPositions | null> {
-  const mainThread = () => onMainThread(documents).catch(() => null);
+  const mainThread = (signal: AbortSignal) => onMainThread(documents, signal).catch(() => null);
 
-  if (!inWorker) return mainThread();
+  if (!inWorker) return mainThread(new AbortController().signal);
 
   return new Promise((resolve) => {
     const timer = new AbortController();
     let fallback: Promise<GraphPositions | null> | undefined;
 
-    // The first answer wins; later ones resolve nothing.
+    // The first answer wins; later ones resolve nothing, and a main-thread run still going stops.
     const finish = (positions: GraphPositions | null) => {
       timer.abort();
       resolve(positions);
     };
 
     const fallBack = () => {
-      fallback ??= mainThread();
+      fallback ??= mainThread(timer.signal);
       void fallback.then(finish);
     };
 

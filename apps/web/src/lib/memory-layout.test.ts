@@ -351,6 +351,46 @@ describe("computeLayout", () => {
     expect(await result).toBe(fromMain);
   });
 
+  test("stops the main-thread slices once the worker answers first", async () => {
+    const { wait, timers } = manualWait();
+    const worker = deferred<GraphPositions>();
+    let slices = 0;
+    let mainSettled = false;
+
+    const result = computeLayout(documents, {
+      inWorker: () => worker.promise,
+      onMainThread: (graph, signal) =>
+        layOutInSlices(graph, {
+          createRun: createLayoutRun,
+          now: () => 0,
+          yieldToMain: async () => {
+            slices += 1;
+            await Bun.sleep(0);
+          },
+          // Every slice runs out after one tick.
+          budgetMs: 0,
+          signal,
+        }).finally(() => {
+          mainSettled = true;
+        }),
+      timeoutMs: 1_500,
+      wait,
+    });
+
+    timers[0]?.fire();
+    await Bun.sleep(1);
+    worker.resolve(fromWorker);
+
+    expect(await result).toBe(fromWorker);
+
+    await Bun.sleep(1);
+    const stoppedAt = slices;
+    await Bun.sleep(5);
+
+    expect(mainSettled).toBe(true);
+    expect(slices).toBe(stoppedAt);
+  });
+
   test("uses the main thread where there is no worker", async () => {
     const { wait, timers } = manualWait();
 
