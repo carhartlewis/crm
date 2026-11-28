@@ -1,10 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { activitiesCollection } from "../../lib/activities.ts";
 import { companiesCollection } from "../../lib/companies.ts";
 import { contactsCollection } from "../../lib/contacts.ts";
 import { dealContactsCollection, dealsCollection } from "../../lib/deals.ts";
-import { workspaceQuery } from "../../lib/session.ts";
+import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 
 /**
  * Live reads of a workspace's synced records. Each hook subscribes to one collection (which
@@ -58,10 +57,10 @@ export interface Member {
 }
 
 /** The workspace's members, for owner names and owner pickers. */
-export function useMembers(userId: string, workspaceId: string) {
-  const { data: workspace } = useQuery(workspaceQuery(userId, workspaceId));
+export function useMembers(_userId: string, workspaceId: string) {
+  const rows = useWorkspaceMembers(workspaceId);
 
-  const members: readonly Member[] = (workspace?.members ?? []).map((member) => ({
+  const members: readonly Member[] = rows.map((member) => ({
     id: member.userId,
     name: member.user.name,
     image: member.user.image ?? null,

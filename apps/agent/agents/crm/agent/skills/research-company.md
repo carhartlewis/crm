@@ -12,7 +12,11 @@ The CRM tracks the company's research status itself; you never set it.
 Load the `crm-tools` skill first if you haven't in this chat: it has each tool's exact
 parameter names.
 
-1. Read the company (`connections__crm__get_company`).
+1. Read the company (`connections__crm__get_company`) and its workspace's `standardFields` from
+   `connections__crm__list_fields` with entity `company`. Choose an allowed industry and country.
+   Pass the country and `city_query` to look up its headquarters city. For Employees, use a
+   sourced count or a range that fits entirely inside one allowed band. Omit unresolved fields
+   and save the rest of the profile.
 2. Look it up: `connections__crm__enrich_company` by its domain (or name), which gives its
    description, industry, headcount, founded year, location and LinkedIn page. Save those
    supported fields immediately with `connections__crm__update_company`. Never overwrite a

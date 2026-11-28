@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { workspaceQuery } from "../../../../lib/session.ts";
 
 /** The workspace's memory graph. The page is in memory.lazy.tsx. */
 export const Route = createFileRoute("/_authed/_workspace/settings/memory")({
-  loader: ({ context: { queryClient, session } }) => {
+  loader: ({ context: { session } }) => {
     const workspaceId = session.session.activeOrganizationId ?? "";
 
     // The graph draws the synced copy (ADR 0037): start its sync while the page chunk loads,
@@ -13,6 +12,8 @@ export const Route = createFileRoute("/_authed/_workspace/settings/memory")({
       .then(({ preloadMemory }) => preloadMemory(workspaceId))
       .catch(() => undefined);
 
-    return queryClient.fetchQuery(workspaceQuery(session.user.id, workspaceId));
+    return import("../../../../lib/workspace-directory.ts").then(({ directoryCollection }) =>
+      directoryCollection(workspaceId).preload(),
+    );
   },
 });

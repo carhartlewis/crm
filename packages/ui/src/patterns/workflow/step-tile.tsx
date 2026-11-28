@@ -11,8 +11,8 @@ const SIZES = {
 } as const;
 
 /**
- * The tile before a step's name: the kind's icon on `bg-muted`, the same for
- * every kind, or the logo of the one connected app the step uses.
+ * The mark before a step's name: the kind's icon on its own, the same for every kind, or the
+ * logo of the one connected app the step uses, framed.
  */
 export function StepTile({
   step,
@@ -29,7 +29,7 @@ export function StepTile({
       className={cn(
         "flex shrink-0 items-center justify-center",
         sizes.box,
-        app ? "bg-background ring-1 ring-foreground/10" : "bg-muted text-foreground",
+        app ? "bg-background ring-1 ring-foreground/10" : "text-muted-foreground",
       )}
       data-slot="workflow-step-tile"
     >
@@ -42,12 +42,12 @@ export function StepTile({
   );
 }
 
-/** The trigger's disc: a round tile with the first trigger's icon. */
+/** The trigger's mark: the first trigger's icon. */
 export function TriggerTile({ kind, size = "sm" }: { kind: TriggerKind; size?: "sm" | "md" }) {
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-muted text-foreground",
+        "flex shrink-0 items-center justify-center rounded-full text-muted-foreground",
         size === "sm" ? "size-6" : "size-7",
       )}
       data-slot="workflow-trigger-tile"

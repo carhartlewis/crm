@@ -113,11 +113,15 @@ export function selectRecordChat(kind: RecordKind, id: string, chatId: string | 
   for (const listener of listeners) listener();
 }
 
+export function selectedRecordChat(kind: RecordKind, id: string) {
+  return selected.get(keyOf(kind, id)) ?? null;
+}
+
 /** The conversation the record's Agent tab shows; null for New conversation. */
 export function useSelectedRecordChat(kind: RecordKind, id: string) {
   return useSyncExternalStore(
     subscribe,
-    () => selected.get(keyOf(kind, id)) ?? null,
+    () => selectedRecordChat(kind, id),
     () => null,
   );
 }

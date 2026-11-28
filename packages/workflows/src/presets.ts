@@ -1,5 +1,6 @@
 import type { TriggerSpec, WorkflowDefinition } from "./definition.ts";
 import { isJsonObject, type JsonValue } from "./json.ts";
+import { syncCalendar, syncConnectedMail, syncGoogleMail } from "./presets/contact-sync.ts";
 import { fillField } from "./presets/fill-field.ts";
 import { researchCompany, researchContact, researchDeal } from "./presets/research.ts";
 import { nextRunAt } from "./schedule.ts";
@@ -31,6 +32,9 @@ export const SYSTEM_PRESETS: readonly WorkflowPreset[] = [
   researchContact,
   researchDeal,
   fillField,
+  syncCalendar,
+  syncConnectedMail,
+  syncGoogleMail,
 ];
 
 export function presetByKey(key: string): WorkflowPreset | null {

@@ -1,8 +1,7 @@
 import { mutationOptions } from "@tanstack/react-query";
 import { toWorkspaceInput, workspaceSlug, type WorkspaceInput } from "@crm/core/workspace";
 import { authClient } from "./auth.ts";
-import { resetAuth } from "./session.ts";
-import { releaseSynced } from "./synced.ts";
+import { resetAuth, workspaceChanged } from "./session.ts";
 
 /**
  * Creates a workspace (a better-auth organization; the server re-validates name and website).
@@ -43,7 +42,7 @@ export const switchWorkspaceMutation = mutationOptions({
 
     if (error) throw new Error(error.message ?? "Couldn't switch workspace");
 
-    await Promise.all([resetAuth(client), releaseSynced(workspaceId)]);
+    await workspaceChanged(client);
   },
 });
 
@@ -59,7 +58,7 @@ export const createAndOpenWorkspaceMutation = mutationOptions({
 
     if (error) throw new Error(error.message ?? "Couldn't open the new workspace");
 
-    await Promise.all([resetAuth(client), releaseSynced(workspace.id)]);
+    await workspaceChanged(client);
 
     return workspace;
   },

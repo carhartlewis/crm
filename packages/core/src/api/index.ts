@@ -1036,6 +1036,17 @@ export const WorkspaceSettings = Schema.Struct({ reporting_currency: Schema.Stri
  */
 export class WorkspaceSettingsApi extends HttpApiGroup.make("workspaceSettings")
   .add(
+    HttpApiEndpoint.put("saveProfile", "/company-fields", {
+      payload: Schema.Struct({
+        workspaceId: Schema.String,
+        key: Schema.Literals(["industry", "employee_count", "city", "country"]),
+        options: Schema.NullOr(Schema.Array(Schema.String)),
+        previous: Schema.NullOr(Schema.Array(Schema.String)),
+        rename: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
+      }),
+      success: TxId,
+      error: RecordErrors,
+    }),
     HttpApiEndpoint.get("get", "/", { success: WorkspaceSettings, error: RecordErrors }),
     HttpApiEndpoint.put("save", "/", {
       payload: WorkspaceSettings,
@@ -1108,10 +1119,13 @@ export class TrackingApi extends HttpApiGroup.make("tracking")
   .add(
     HttpApiEndpoint.get("settings", "/", { success: TrackingSettings, error: TrackingErrors }),
     /** Turns tracking on with a new key; keeps the existing key when it is already on. */
-    HttpApiEndpoint.post("enable", "/", { success: TrackingSettings, error: TrackingErrors }),
+    HttpApiEndpoint.post("enable", "/", {
+      success: Schema.Struct({ ...TrackingSettings.fields, ...TxId.fields }),
+      error: TrackingErrors,
+    }),
     /** Turns tracking off: the key stops working. Stored visits stay. */
     HttpApiEndpoint.delete("disable", "/", {
-      success: HttpApiSchema.NoContent,
+      success: TxId,
       error: TrackingErrors,
     }),
     HttpApiEndpoint.get("company", "/companies/:id", {
@@ -1595,7 +1609,95 @@ export class WorkflowsApi extends HttpApiGroup.make("workflows")
   .middleware(Authentication)
   .prefix("/workflows") {}
 
+export const MailDraftInput = Schema.Struct({
+  to: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  cc: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(100))),
+  subject: Schema.String.check(Schema.isMaxLength(998)),
+  text: Schema.String.check(Schema.isMaxLength(200_000)),
+  record: Schema.optional(
+    Schema.Struct({ kind: Schema.Literals(["company", "contact", "deal"]), id: Schema.String }),
+  ),
+  replyToId: Schema.optional(Schema.String),
+});
+
+export const MailDraftSave = Schema.Struct({
+  ...MailDraftInput.fields,
+  expectedRevision: Schema.optional(Schema.String),
+});
+
+const MailDraftView = Schema.Struct({
+  revision: Schema.String,
+  id: Schema.String,
+  to: Schema.Array(Schema.String),
+  cc: Schema.Array(Schema.String),
+  subject: Schema.String,
+  text: Schema.String,
+  status: Schema.String,
+  recordKind: Schema.NullOr(Schema.String),
+  recordId: Schema.NullOr(Schema.String),
+  replyToId: Schema.NullOr(Schema.String),
+});
+
+const mailErrors = [Invalid, NoActiveWorkspace, NotFound, UpstreamUnavailable];
+
+export class MailApi extends HttpApiGroup.make("mail")
+  .add(
+    HttpApiEndpoint.put("setConnection", "/connection", {
+      payload: Schema.Struct({ connect: Schema.Boolean }),
+      success: Schema.Struct({ ok: Schema.Boolean }),
+      error: mailErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("getMessage", "/messages/:id", {
+      params: { id: Schema.String },
+      success: Schema.Struct({
+        text: Schema.NullOr(Schema.String),
+        html: Schema.NullOr(Schema.String),
+      }),
+      error: mailErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("replyDraft", "/activities/:id/reply-draft", {
+      params: { id: Schema.String },
+      success: Schema.Struct({ id: Schema.String }),
+      error: mailErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("saveDraft", "/drafts/:id", {
+      params: { id: Schema.String },
+      payload: MailDraftSave,
+      success: Schema.Struct({ id: Schema.String, revision: Schema.String }),
+      error: mailErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("getDraft", "/drafts/:id", {
+      params: { id: Schema.String },
+      success: MailDraftView,
+      error: mailErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("send", "/drafts/:id/send", {
+      query: { revision: Schema.optional(Schema.String) },
+      params: { id: Schema.String },
+      success: Schema.Struct({
+        id: Schema.String,
+        gmailMessageId: Schema.String,
+        txid: Schema.optional(Schema.Number),
+        logged: Schema.optional(Schema.Boolean),
+      }),
+      error: mailErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/mail") {}
+
 export class CrmApi extends HttpApi.make("crm")
+  .add(MailApi)
   .add(UsageApi)
   .add(IntelApi)
   .add(FieldsApi)
@@ -1682,6 +1784,13 @@ export const CHAT_SPACE_MEMBERS_SYNC_PATH = "/api/shapes/chat-space-members";
 export const SIDEBAR_SYNC_PATH = "/api/shapes/sidebar";
 
 /** The active workspace's settings row: its reporting currency (same `?workspace=` rule). */
+export const WORKSPACE_DIRECTORY_SYNC_PATH = "/api/shapes/workspace-directory";
+export const DIRECTORY_MEMBERS_SYNC_PATH = "/api/shapes/directory-members";
+export const DIRECTORY_USERS_SYNC_PATH = "/api/shapes/directory-users";
+export const MAILBOX_STATUS_SYNC_PATH = "/api/shapes/mailbox-status";
+export const DRAFT_STATUS_SYNC_PATH = "/api/shapes/draft-status";
+export const COMPANY_VISITS_SYNC_PATH = "/api/shapes/company-visits";
+export const CONTACT_VISITS_SYNC_PATH = "/api/shapes/contact-visits";
 export const WORKSPACE_SETTINGS_SYNC_PATH = "/api/shapes/workspace-settings";
 
 /** Exchange rates: the fetched ones every workspace shares, plus the active workspace's own. */

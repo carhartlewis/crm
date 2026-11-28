@@ -1,3 +1,4 @@
+import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 import { Button } from "@crm/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@crm/ui/components/field";
 import {
@@ -19,7 +20,6 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { workspaceQuery } from "../../lib/session.ts";
 import {
   publishWorkflowMutation,
   resetWorkflowMutation,
@@ -60,10 +60,10 @@ export function EditorVersions({
         .where(({ version }) => eq(version.workflow_id, target.id)),
   });
 
-  const members = useQuery({ ...workspaceQuery(target.userId, target.workspaceId), enabled: open });
+  const members = useWorkspaceMembers(target.workspaceId);
 
   const nameOf = (userId: string) =>
-    members.data?.members.find((member) => member.userId === userId)?.user.name ?? null;
+    members.find((member) => member.userId === userId)?.user.name ?? null;
 
   const entries = versionEntries(
     versions.data ?? [],

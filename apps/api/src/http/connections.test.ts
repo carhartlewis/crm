@@ -1,3 +1,6 @@
+import { MailMessages } from "../services/mail-messages.ts";
+import { MailSender } from "../services/mail-send.ts";
+import { MailDrafts } from "../services/mail-drafts.ts";
 import { noCopies } from "../services/memory-copy.ts";
 import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
@@ -60,6 +63,10 @@ const alice = new SessionUser({
 const FakeAuth = Layer.succeed(
   Auth,
   Auth.of({
+    setMailConnection: async () => {},
+    googleTokens: async () => {
+      throw new Error("Unexpected mail access");
+    },
     handler: async (request) =>
       Response.json({ handledBy: "better-auth", path: new URL(request.url).pathname }),
     session: (headers) => {
@@ -256,6 +263,19 @@ const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
       FakeAuth,
+      Layer.succeed(MailMessages, async () => ({ text: null, html: null })),
+      Layer.succeed(MailSender, async () => ({ ok: false, message: "Unavailable" })),
+      Layer.succeed(MailDrafts, {
+        reply: async () => {
+          throw Error("Unavailable");
+        },
+        get: async () => {
+          throw Error("Unavailable");
+        },
+        save: async () => {
+          throw Error("Unavailable");
+        },
+      }),
       FakeConnections,
       FakeCompanies,
       FakeRecords,
@@ -489,7 +509,10 @@ describe("connections", () => {
 
     expect(await response.json()).toEqual(
       Object.fromEntries(
-        integrations.map(({ id, domain }) => [id, `https://storage.test/logos/${domain}`]),
+        [{ id: "google-mail", domain: "google.com" }, ...integrations].map(({ id, domain }) => [
+          id,
+          `https://storage.test/logos/${domain}`,
+        ]),
       ),
     );
     expect((await get("/api/connections/logos", "session=valid")).status).toBe(403);

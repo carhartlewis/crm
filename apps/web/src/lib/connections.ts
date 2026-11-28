@@ -1,11 +1,15 @@
+import { desktopBridge } from "@crm/core/desktop";
+import { connectionKeys } from "./connection-logos.ts";
 import type { CatalogEntry } from "@crm/core/api";
 import { CONNECTIONS_SYNC_PATH, CUSTOM_CONNECTORS_SYNC_PATH } from "@crm/core/api";
 import { type Access, customIntegration, integrations, type Integration } from "@crm/integrations";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
-import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import { mutationOptions } from "@tanstack/react-query";
 import { request } from "./api-fetch.ts";
 import { isoTimestamp, perWorkspace, syncedWrite } from "./sync-collections.ts";
+
+export { connectionKeys, connectionLogosQuery } from "./connection-logos.ts";
 
 /**
  * Connections and custom connectors sync from Postgres through Electric (ADR 0012), so the page
@@ -175,21 +179,6 @@ export function useConnectionHits(workspaceId: string): readonly ConnectionHit[]
   return connectionHits(catalogOf(custom), connections);
 }
 
-/** Logos are per user and workspace in the key, so one account's cache never serves another. */
-export const connectionKeys = {
-  all: ["connections"] as const,
-  list: (userId: string, workspaceId: string) =>
-    [...connectionKeys.all, userId, workspaceId] as const,
-};
-
-/** Each app's logo URL in our storage, by app id. Logos change rarely: fresh for an hour. */
-export const connectionLogosQuery = (userId: string, workspaceId: string) =>
-  queryOptions({
-    queryKey: [...connectionKeys.list(userId, workspaceId), "logos"] as const,
-    queryFn: () => request<Readonly<Record<string, string | null>>>("/api/connections/logos"),
-    staleTime: 60 * 60 * 1000,
-  });
-
 /**
  * Adds a custom connector for the workspace. Settles once the new connector has synced back, so
  * its card is there when the sheet closes. A logo for it is fetched on the next logos refresh.
@@ -287,3 +276,26 @@ export function outcomeMessage(search: { connected?: string; error?: string }, n
       return { ok: false, text: `${name} could not be connected. Try again.` };
   }
 }
+
+export const slackConnectionMutation = mutationOptions({
+  mutationFn: async (connected: boolean) => {
+    if (connected) {
+      await request("/api/slack/connect", { method: "DELETE" });
+
+      return;
+    }
+
+    if (desktopBridge()) {
+      window.open(
+        new URL("/settings/connections?view=discover&q=Slack", window.location.origin).href,
+        "_blank",
+        "noopener",
+      );
+
+      return;
+    }
+
+    const { url } = await request<{ url: string }>("/api/slack/connect", { method: "POST" });
+    window.location.assign(url);
+  },
+});

@@ -3,7 +3,7 @@ import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { OnboardingShell } from "../../components/onboarding-shell.tsx";
 import { WorkspaceForm } from "../../components/workspaces/workspace-form.tsx";
-import { resetAuth } from "../../lib/session.ts";
+import { workspaceChanged } from "../../lib/session.ts";
 import { createWorkspaceMutation } from "../../lib/workspaces.ts";
 
 export const Route = createLazyFileRoute("/_authed/setup-workspace")({
@@ -17,7 +17,7 @@ function SetupWorkspace() {
   const create = useMutation({
     ...createWorkspaceMutation,
     onSuccess: async () => {
-      await resetAuth(queryClient);
+      await workspaceChanged(queryClient);
       await navigate({ to: "/", replace: true });
     },
     onError: (error) => toast.error(error.message),

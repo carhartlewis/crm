@@ -181,6 +181,8 @@ export function emailDomain(email: string) {
   return email.slice(email.lastIndexOf("@") + 1);
 }
 
+export const MAX_ROLLUP_VISITS = 20_000;
+
 /** What the rollup reads of each stored visit. */
 export interface VisitRow {
   readonly path: string;

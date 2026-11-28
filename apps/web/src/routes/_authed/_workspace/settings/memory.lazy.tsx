@@ -1,8 +1,7 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useWorkspaces } from "../../../../lib/workspace-directory.ts";
 import { createLazyFileRoute } from "@tanstack/react-router";
 import { MemoryActions, MemoryView } from "../../../../components/memory/memory-view.tsx";
 import { SettingsPage } from "../../../../components/settings/settings-page.tsx";
-import { workspaceQuery } from "../../../../lib/session.ts";
 
 export const Route = createLazyFileRoute("/_authed/_workspace/settings/memory")({
   component: WorkspaceMemory,
@@ -15,7 +14,9 @@ export const Route = createLazyFileRoute("/_authed/_workspace/settings/memory")(
 function WorkspaceMemory() {
   const { session } = Route.useRouteContext();
   const workspaceId = session.session.activeOrganizationId ?? "";
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(session.user.id, workspaceId));
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
+
+  if (!workspace) return null;
 
   return (
     <SettingsPage title="Workspace Memory" fill actions={<MemoryActions />}>

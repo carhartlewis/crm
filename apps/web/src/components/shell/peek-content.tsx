@@ -1,10 +1,9 @@
+import { useWorkspaces, useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@crm/ui/components/avatar";
 import { Kbd, KbdGroup } from "@crm/ui/components/kbd";
 import { Separator } from "@crm/ui/components/separator";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { initials } from "../../lib/initials.ts";
 import type { Page } from "../../lib/pages.ts";
-import { workspaceQuery } from "../../lib/session.ts";
 import { shortcutKeys, type Shortcut } from "../../lib/shortcuts.ts";
 
 export interface PeekContentProps {
@@ -19,9 +18,9 @@ export interface PeekContentProps {
  * (see NavLink), so it opens with everything in place. Record counts join this once records
  * sync to the client.
  */
-export default function PeekContent({ page, shortcut, userId, workspaceId }: PeekContentProps) {
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(userId, workspaceId));
-  const members = workspace.members;
+export default function PeekContent({ page, shortcut, workspaceId }: PeekContentProps) {
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
+  const members = useWorkspaceMembers(workspaceId);
   const PageIcon = page.icon;
 
   return (
@@ -49,7 +48,7 @@ export default function PeekContent({ page, shortcut, userId, workspaceId }: Pee
           ))}
         </AvatarGroup>
         <span className="ml-auto text-xs text-muted-foreground">
-          {`${workspace.name} · ${members.length} ${members.length === 1 ? "member" : "members"}`}
+          {`${workspace?.name ?? ""} · ${members.length} ${members.length === 1 ? "member" : "members"}`}
         </span>
       </div>
     </>

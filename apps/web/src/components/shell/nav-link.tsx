@@ -1,3 +1,4 @@
+import { preloadDirectory } from "../../lib/workspace-directory.ts";
 import {
   PreviewCard,
   PreviewCardContent,
@@ -7,11 +8,9 @@ import { SidebarMenuButton, useSidebar } from "@crm/ui/components/sidebar";
 import { Skeleton } from "@crm/ui/components/skeleton";
 import { preloadable } from "@crm/ui/lib/preloadable";
 import { ForesightManager, useForesight } from "@foresightjs/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Suspense, useState, useSyncExternalStore } from "react";
 import type { Page } from "../../lib/pages.ts";
-import { workspaceQuery } from "../../lib/session.ts";
 import { ariaKeyShortcuts, type Shortcut } from "../../lib/shortcuts.ts";
 import { RowShortcut } from "./row-shortcut.tsx";
 import { isReordering, subscribeReordering } from "./reorder.ts";
@@ -37,7 +36,6 @@ export interface NavLinkProps {
  */
 export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLinkProps) {
   const router = useRouter();
-  const queryClient = useQueryClient();
 
   const { elementRef } = useForesight<HTMLAnchorElement>({
     name: `nav:${page.id}`,
@@ -56,7 +54,7 @@ export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLink
 
   const warm = () => {
     void PeekContent.preload();
-    void queryClient.prefetchQuery(workspaceQuery(userId, workspaceId));
+    void preloadDirectory(workspaceId);
   };
 
   return (

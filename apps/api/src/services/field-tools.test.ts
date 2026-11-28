@@ -17,7 +17,10 @@ function setup() {
   });
 
   const fields = makeFields(memory.store);
-  const tools = fieldTools(fields, { userId: "user_alice", workspaceId: "ws_a" });
+
+  const tools = fieldTools(fields, { userId: "user_alice", workspaceId: "ws_a" }, () =>
+    Effect.succeed({ industry: ["Biotechnology"], country: ["US"], city: ["US|Seattle"] }),
+  );
 
   const call = (name: string, args: ToolArgs) => {
     const found = tools.find((entry) => entry.tool.name === name);
@@ -62,8 +65,17 @@ describe("field tools", () => {
 
     expect(JSON.parse(textOf(listed))).toMatchObject({
       entity: "company",
+      standardFields: { industry: ["Biotechnology"], country: ["US"], city: [] },
       fields: [{ key: "seats", brief: "Paid seats.", agentFilled: true }],
     });
+
+    const cities = await call("crm__list_fields", {
+      entity: "company",
+      country: "USA",
+      city_query: "seat",
+    });
+
+    expect(JSON.parse(textOf(cities))).toMatchObject({ standardFields: { city: ["Seattle"] } });
 
     const set = await call("crm__set_field_value", {
       entity: "company",

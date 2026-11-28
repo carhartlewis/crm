@@ -1,3 +1,4 @@
+import { SYSTEM_PRESETS } from "@crm/workflows/presets";
 import { describe, expect, test } from "bun:test";
 import { createMemoryKv } from "@crm/core/kv";
 import type { WorkflowDefinition, WorkflowNode } from "@crm/workflows/definition";
@@ -1285,10 +1286,10 @@ describe("presets", () => {
 
     const first = await env.engine.provisionAll();
 
-    expect(first.created).toBe(8);
+    expect(first.created).toBe(SYSTEM_PRESETS.length * 2);
     expect(await env.engine.provisionAll()).toEqual({ created: 0, updated: 0 });
     expect(await env.engine.provisionWorkspace("ws_2")).toBe(0);
-    expect(await env.engine.provisionWorkspace("ws_3")).toBe(4);
+    expect(await env.engine.provisionWorkspace("ws_3")).toBe(SYSTEM_PRESETS.length);
 
     const research = env.memory
       .workflows()

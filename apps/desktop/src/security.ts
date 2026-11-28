@@ -25,7 +25,7 @@ export function allowsPermission(permission: string, url: string, appOrigin: str
 
 /**
  * CSP for the app origin. Dev allows inline scripts for the Bun dev server's injected
- * bootstrap; packaged builds load only same-origin scripts.
+ * bootstrap and blob scripts for hot updates. Packaged builds load only same-origin scripts.
  */
 export function contentSecurityPolicy(dev: boolean) {
   return [
@@ -33,7 +33,7 @@ export function contentSecurityPolicy(dev: boolean) {
     // 'wasm-unsafe-eval' lets the Markdown renderer (@pierre/words) compile its WebAssembly. It
     // allows WebAssembly compilation only, not eval() or new Function().
     dev
-      ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+      ? "script-src 'self' blob: 'unsafe-inline' 'wasm-unsafe-eval'"
       : "script-src 'self' 'wasm-unsafe-eval'",
     // React `style` props and Base UI positioning set inline styles.
     "style-src 'self' 'unsafe-inline'",
@@ -44,6 +44,7 @@ export function contentSecurityPolicy(dev: boolean) {
     "font-src 'self'",
     dev ? "connect-src 'self' ws://localhost:* wss://localhost:*" : "connect-src 'self'",
     "worker-src 'self' blob:",
+    "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

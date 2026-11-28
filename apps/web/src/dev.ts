@@ -5,9 +5,6 @@ const API_ORIGIN = new URL(Bun.env["CRM_API_URL"] ?? "http://localhost:3001");
 
 const API_START_TIMEOUT_MS = 15_000;
 
-/** Bun's fetch rejects with a SystemError carrying `code`; the API isn't listening yet. */
-const isConnectionRefused = (error: Error) => "code" in error && error.code === "ECONNREFUSED";
-
 /**
  * Same-origin API in dev: forward `/api/*` untouched (cookies, redirects, compression).
  * Turbo starts web and API together and the API comes up a few seconds later (it waits for
@@ -15,11 +12,15 @@ const isConnectionRefused = (error: Error) => "code" in error && error.code === 
  * The client address is forwarded so better-auth can rate-limit per client.
  */
 async function proxyApi(request: Request, server: Bun.Server<undefined>) {
+  // Electric long polls and chat streams can stay quiet beyond Bun’s ten-second default.
+  server.timeout(request, 0);
+
   const url = new URL(request.url);
   const target = new URL(url.pathname + url.search, API_ORIGIN);
   const headers = new Headers(request.headers);
   const body = request.body ? await request.arrayBuffer() : undefined;
-  const deadline = Date.now() + API_START_TIMEOUT_MS;
+  const isSyncRequest = request.method === "GET" && url.pathname.startsWith("/api/shapes/");
+  let deadline: number | undefined;
 
   headers.set("x-forwarded-for", server.requestIP(request)?.address ?? "127.0.0.1");
 
@@ -30,12 +31,23 @@ async function proxyApi(request: Request, server: Bun.Server<undefined>) {
         method: request.method,
         headers,
         body,
+        signal: request.signal,
         redirect: "manual",
         decompress: false,
       });
     } catch (error) {
-      if (!(error instanceof Error) || !isConnectionRefused(error) || Date.now() > deadline)
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+
+      if (!(error instanceof Error) || !("code" in error)) throw error;
+
+      if (error.code !== "ECONNREFUSED" && !(isSyncRequest && error.code === "ECONNRESET"))
         throw error;
+
+      // A watched API can restart well into a long poll. Start the grace period at disconnect.
+      deadline ??= Date.now() + API_START_TIMEOUT_MS;
+
+      if (Date.now() >= deadline) return new Response("API unavailable", { status: 503 });
+
       // oxlint-disable-next-line no-await-in-loop -- backoff between retries.
       await Bun.sleep(250);
     }

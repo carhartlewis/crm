@@ -3,7 +3,7 @@ import { decideCall, PLAN_REASON } from "./call-approval.ts";
 
 function decide(
   toolName: string,
-  hints: { readOnlyHint?: boolean; destructiveHint?: boolean },
+  hints: { readOnlyHint?: boolean; destructiveHint?: boolean; openWorldHint?: boolean },
   permissionMode = "",
 ) {
   return decideCall(
@@ -23,6 +23,7 @@ function decide(
 
 const create = { readOnlyHint: false, destructiveHint: false };
 const forget = { readOnlyHint: false, destructiveHint: true };
+const send = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
 describe("call approval", () => {
   test("Manual asks before changes; reads run", () => {
@@ -39,6 +40,19 @@ describe("call approval", () => {
     expect(decide("superhuman__send_email", {}, "bypass")).toEqual({
       type: "approved",
       reason: "risky",
+    });
+  });
+
+  test("a send that leaves the CRM asks in Manual and Auto, runs marked in Bypass, and Plan refuses it", () => {
+    expect(decide("notes__share_note", send)).toBe("user-approval");
+    expect(decide("notes__share_note", send, "auto")).toBe("user-approval");
+    expect(decide("notes__share_note", send, "bypass")).toEqual({
+      type: "approved",
+      reason: "risky",
+    });
+    expect(decide("notes__share_note", send, "plan")).toEqual({
+      type: "denied",
+      reason: PLAN_REASON,
     });
   });
 

@@ -1,14 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { callKind } from "@crm/core/chat";
 import type { LocalTool } from "@crm/integrations/gateway";
+import { Schema } from "effect";
 import { makeCompanies } from "./Companies.ts";
 import { makeRecords } from "./Records.ts";
 import { createMemoryCompanyStore } from "./record-store-memory.ts";
 import {
   agentContext,
+  answer,
   type CrmDirectory,
   type CrmToolDeps,
   crmTools,
   type DirectoryCompany,
+  tool,
 } from "./crm-tools.ts";
 
 const caller = { userId: "user_ana", workspaceId: "ws_a" };
@@ -22,6 +26,9 @@ const directory: CrmDirectory = {
             name: "Acme",
             domain: "acme.com",
             industry: null,
+            employee_count: null,
+            city: null,
+            country: null,
             location: null,
             description: null,
             ownerName: "Ana",
@@ -498,6 +505,11 @@ describe("the agent's crm-tools skill", () => {
       {
         directory,
         companies: present,
+        mailDb: present,
+        readMail: present,
+        sendMail: present,
+        calendarTokens: present,
+        syncMail: present,
         records: present,
         memory,
         web: present,
@@ -527,6 +539,35 @@ describe("the agent's crm-tools skill", () => {
       .filter((line) => /^[RW] connections__crm__/.test(line));
 
     expect(listed).toEqual(signatures);
+  });
+});
+
+const deliver = {
+  name: "deliver_note",
+  description: "Delivers a note.",
+  readOnly: false,
+  input: Schema.Struct({}),
+};
+
+const ok = async () => answer("ok");
+
+describe("tool annotations", () => {
+  test("a tool that reaches the open world says so, and the agent treats it as risky", () => {
+    const sends = tool({ ...deliver, openWorld: true }, ok).tool;
+
+    expect(sends.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    });
+    expect(callKind(sends.name, sends.annotations)).toBe("risky");
+  });
+
+  test("other tools leave openWorldHint out and stay plain changes", () => {
+    const plain = tool(deliver, ok).tool;
+
+    expect(plain.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
+    expect(callKind(plain.name, plain.annotations)).toBe("change");
   });
 });
 

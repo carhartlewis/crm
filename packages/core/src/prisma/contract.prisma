@@ -32,6 +32,10 @@ model User {
   activities         Activity[] @relation("ActivityAuthor")
   savedViews         SavedView[] @relation("SavedViewOwner")
   usageEvents        UsageEvent[] @relation("UsageEventUser")
+  mailboxes          Mailbox[]
+  ownedEmailMessages EmailMessage[]  @relation("EmailMessageOwner")
+  outboundEmails     OutboundEmail[] @relation("OutboundEmailAuthor")
+  emailNeverLogs     EmailNeverLog[]
 
   @@map("user")
 }
@@ -70,6 +74,8 @@ model Account {
   password              String?
   createdAt             DateTime
   updatedAt             DateTime
+  // `providerId = "google"` only: the account's Gmail sync state (ADR 0041).
+  mailbox               Mailbox?
 
   @@unique([providerId, accountId])
   @@index([userId])
@@ -132,6 +138,11 @@ model Workspace {
   workflowStepItems WorkflowStepItem[]
   workflowDraftCheckpoints WorkflowDraftCheckpoint[]
   workflowChats            WorkflowChat[]
+  mailboxCursors           MailboxCursor[]
+  mailboxMessages          MailboxMessage[]
+  emailMessages            EmailMessage[]
+  outboundEmails           OutboundEmail[]
+  emailNeverLogs           EmailNeverLog[]
 
   @@map("workspace")
 }
@@ -375,6 +386,7 @@ model Activity {
   externalUrl String?   @map("external_url")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+  emailMessages EmailMessage[]
 
   @@unique([workspaceId, emailThreadId])
   @@unique([workspaceId, calendarEventId])
@@ -941,6 +953,8 @@ model ExchangeRate {
 model WorkspaceSetting {
   workspaceId        String    @id @map("workspace_id")
   workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  companyFieldRules String? @map("company_field_rules")
+  mailBodyVisibility String @default("all") @map("mail_body_visibility")
   reportingCurrency  String    @default("USD") @map("reporting_currency")
   // The public key of the website tracking snippet; null until tracking is turned on.
   trackingKey        String?   @unique @map("tracking_key")
@@ -1355,4 +1369,189 @@ model WorkflowChat {
 
   @@unique([workflowId, userId])
   @@map("workflow_chat")
+}
+
+// Gmail (ADR 0040, ADR 0041). Gmail access comes from Google sign-in: its tokens are in
+// better-auth's `account` row, encrypted (`account.encryptOAuthTokens`), never in these tables.
+// There is no Gmail `connection` row. The API is the only writer. None of these tables is synced
+// through Electric yet; a mailbox shape filters by user (it has no workspace) and is released on
+// sign-out. Status columns are text; their values are in `@crm/core/email`.
+
+// The Gmail sync state of one better-auth Google `account` row, 1:1 with it. better-auth links a
+// Google account to one user, so a mailbox has one owner. It logs into every workspace its owner
+// belongs to (ADR 0041).
+
+model Mailbox {
+  // `createId(ID_PREFIXES.mailbox)`.
+  id            String    @id
+  // better-auth's `account.id` (not Google's id, which is `account.account_id`).
+  accountId     String    @unique @map("account_id")
+  account       Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // The account's user, copied so the sync and the shape need no join.
+  userId        String    @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The Google account's primary address, normalised.
+  address       String
+  // Google's stable account id (the id token's `sub`, equal to `account.account_id`).
+  googleSub     String    @unique @map("google_sub")
+  // The scopes the last grant gave. Without `gmail.readonly` the mailbox only sends.
+  grantedScopes String[]  @map("granted_scopes")
+  // Where `history.list` resumes. Null until the first sync.
+  historyId     String?   @map("history_id")
+  // `active`, `needs_reconnect` (the grant was revoked or lost a scope) or `paused`.
+  status        String    @default("active")
+  lastSyncedAt  DateTime? @map("last_synced_at")
+  // The last sync or token failure, in plain words, for the settings page.
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+  cursors       MailboxCursor[]
+  messages      MailboxMessage[]
+  outbound      OutboundEmail[]
+
+  @@index([userId])
+  @@map("mailbox")
+}
+
+// A workspace can pause mailbox sync while the same mailbox keeps syncing elsewhere.
+model MailboxCursor {
+  mailboxId     String    @map("mailbox_id")
+  mailbox       Mailbox   @relation(fields: [mailboxId], references: [id], onDelete: Cascade, index: false)
+  workspaceId   String    @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  historyId     String    @map("history_id")
+  syncedAt      DateTime  @map("synced_at")
+  @@id([mailboxId, workspaceId])
+  @@map("mailbox_cursor")
+}
+
+// One email message in a workspace, stored once however many members' mailboxes hold it. Keyed by
+// its normalised RFC 5322 Message-ID (`normaliseMessageId`). The body is in private storage, not
+// here, and nothing in this row is synced: `GET /api/mail/*` serves it with a visibility check.
+
+model EmailMessage {
+  // `createId(ID_PREFIXES.email_message)`.
+  id             String    @id
+  workspaceId    String    @map("workspace_id")
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // Normalised `<left@right>`.
+  messageId      String    @map("message_id")
+  // `inbound` or `outbound`, seen from the workspace.
+  direction      String
+  fromAddress    String    @map("from_address")
+  toAddresses    String[]  @map("to_addresses")
+  ccAddresses    String[]  @map("cc_addresses")
+  subject        String    @default("")
+  snippet        String?
+  sentAt         DateTime  @map("sent_at")
+  // The member credited with the email (`attributeOwner`). Null when nobody is.
+  ownerUserId    String?   @map("owner_user_id")
+  owner          User?     @relation("EmailMessageOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  // The activity it is logged on. Null when it matched no record.
+  activityId     String?   @map("activity_id")
+  activity       Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  // The body's storage key (`mail/<workspace>/<id>`). Null when bodies are not kept.
+  bodyKey        String?   @map("body_key")
+  hasAttachments Boolean   @default(false) @map("has_attachments")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+  placements     MailboxMessage[]
+  repliesSent    OutboundEmail[] @relation("OutboundEmailParent")
+  sentFrom       OutboundEmail[] @relation("OutboundEmailMessage")
+
+  // Also serves the workspace foreign key. Replies find their parent through it.
+  @@unique([workspaceId, messageId])
+  // The target of `mailbox_message`'s (email message, workspace) foreign key.
+  @@unique([id, workspaceId])
+  @@map("email_message")
+}
+
+// Where a workspace's copy of a message sits in one mailbox: its Gmail message and thread ids.
+// A mailbox logs into each of its owner's workspaces, so one Gmail message has one row per
+// workspace. The foreign key on (email message, workspace) makes the row and its message belong to
+// the same workspace.
+
+model MailboxMessage {
+  mailboxId      String       @map("mailbox_id")
+  mailbox        Mailbox      @relation(fields: [mailboxId], references: [id], onDelete: Cascade, index: false)
+  workspaceId    String       @map("workspace_id")
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  gmailMessageId String       @map("gmail_message_id")
+  gmailThreadId  String       @map("gmail_thread_id")
+  emailMessageId String       @map("email_message_id")
+  emailMessage   EmailMessage @relation(fields: [emailMessageId, workspaceId], references: [id, workspaceId], onDelete: Cascade, index: false)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@id([mailboxId, gmailMessageId, workspaceId])
+  // A message sits in a mailbox once. Also serves the email message foreign key.
+  @@unique([emailMessageId, workspaceId, mailboxId])
+  // A thread's messages in one workspace, for the activity keyed by its Gmail thread id. Also
+  // serves the workspace foreign key.
+  @@index([workspaceId, mailboxId, gmailThreadId], name: "mailbox_message_thread")
+  @@map("mailbox_message")
+}
+
+// An email the CRM sends: a draft, or a send in progress or done. A send records Gmail's message
+// id in the step that marks it `sent`. A send whose result is not known (a crash after Gmail took
+// it) is `unknown` for a person to resolve; it is never retried on its own.
+
+model OutboundEmail {
+  // `createId(ID_PREFIXES.outbound_email)`.
+  id             String        @id
+  workspaceId    String        @map("workspace_id")
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // `draft`, `sending`, `sent`, `failed` or `unknown`.
+  status         String        @default("draft")
+  // The mailbox it sends from. Null for a draft with no mailbox yet, or when the mailbox went.
+  mailboxId      String?       @map("mailbox_id")
+  mailbox        Mailbox?      @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  createdById    String?       @map("created_by_id")
+  createdBy      User?         @relation("OutboundEmailAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  // The record it was written from: `company`, `contact` or `deal`, and its id.
+  recordKind     String?       @map("record_kind")
+  recordId       String?       @map("record_id")
+  toAddresses    String[]      @map("to_addresses")
+  ccAddresses    String[]      @map("cc_addresses")
+  subject        String        @default("")
+  html           String?
+  text           String?
+  // The stored message it replies to; its headers give `In-Reply-To` and `References`.
+  inReplyToId    String?       @map("in_reply_to_id")
+  inReplyTo      EmailMessage? @relation("OutboundEmailParent", fields: [inReplyToId], references: [id], onDelete: SetNull)
+  // From Gmail's send response.
+  gmailMessageId String?       @map("gmail_message_id")
+  gmailThreadId  String?       @map("gmail_thread_id")
+  // The message it became once sent and logged.
+  emailMessageId String?       @map("email_message_id")
+  emailMessage   EmailMessage? @relation("OutboundEmailMessage", fields: [emailMessageId], references: [id], onDelete: SetNull)
+  error          String?
+  sentAt         DateTime?     @map("sent_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @default(now()) @onUpdate(now()) @map("updated_at")
+
+  // A record's sends and drafts. Also serves the workspace foreign key.
+  @@index([workspaceId, recordKind, recordId])
+  @@map("outbound_email")
+}
+
+// Addresses and domains whose mail is never logged: the workspace's list (`user_id` null) and
+// each member's own list. `pattern` is an exact address or `*@domain` (`normaliseNeverLogPattern`).
+
+model EmailNeverLog {
+  // `createId(ID_PREFIXES.email_never_log)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // Null for the workspace list.
+  userId      String?   @map("user_id")
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern     String
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  // A pattern is on each list once. Postgres treats null user ids as distinct, so the workspace
+  // list has its own unique index.
+  @@unique([workspaceId, userId, pattern])
+  @@index([workspaceId, pattern], unique: true, where: sql`user_id IS NULL`, name: "email_never_log_workspace_pattern")
+  @@map("email_never_log")
 }

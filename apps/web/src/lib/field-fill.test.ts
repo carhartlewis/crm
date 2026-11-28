@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   emptyFieldNote,
-  endedBatches,
-  fillBatches,
   fillCounts,
   fillQuestion,
-  fillReadVersion,
-  fillRunQuery,
   fillWords,
   offersRefill,
   showsInHeader,
@@ -72,72 +68,6 @@ describe("fillWords", () => {
       "Stopped · 100 filled",
     );
     expect(fillWords({ status: "failed", skipped_reason: null }, null).text).toBe("Fill failed");
-  });
-});
-
-describe("the run read", () => {
-  test("fetches again each time a batch ends", () => {
-    const items = [
-      { run_id: "wfr_1", status: "succeeded" },
-      { run_id: "wfr_1", status: "running" },
-      { run_id: "wfr_2", status: "failed" },
-    ];
-
-    expect(endedBatches(items, "wfr_1")).toBe(1);
-
-    const run = { id: "wfr_1", workflow_id: "wfk_1" };
-
-    expect(fillRunQuery("u1", "ws1", run, 1).queryKey).not.toEqual(
-      fillRunQuery("u1", "ws1", run, 2).queryKey,
-    );
-  });
-
-  test("reads the run again when the plan lists batches, before any batch ends", () => {
-    const listed = [
-      { run_id: "wfr_1", status: "queued" },
-      { run_id: "wfr_1", status: "queued" },
-    ];
-
-    expect(fillReadVersion([], "wfr_1")).toBe("0:0");
-    expect(fillReadVersion(listed, "wfr_1")).toBe("2:0");
-    expect(fillReadVersion([...listed, { run_id: "wfr_2", status: "succeeded" }], "wfr_1")).toBe(
-      "2:0",
-    );
-    expect(fillReadVersion([{ run_id: "wfr_1", status: "succeeded" }, listed[0]!], "wfr_1")).toBe(
-      "2:1",
-    );
-  });
-
-  test("reads the batches of the fill step only", () => {
-    const batch = {
-      index: 0,
-      status: "succeeded",
-      items: [],
-      output: null,
-      error: null,
-      startedAt: null,
-      finishedAt: null,
-    };
-
-    const step = (key: string, items: (typeof batch)[]) => ({
-      key,
-      name: key,
-      status: "succeeded",
-      output: null,
-      error: null,
-      wouldDo: null,
-      log: null,
-      resumeState: null,
-      resumeAt: null,
-      attempt: 1,
-      sessionId: null,
-      startedAt: null,
-      finishedAt: null,
-      items,
-    });
-
-    expect(fillBatches({ steps: [step("plan", []), step("fill", [batch])] })).toEqual([batch]);
-    expect(fillBatches(undefined)).toEqual([]);
   });
 });
 

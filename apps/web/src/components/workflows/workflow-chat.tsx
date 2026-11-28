@@ -1,3 +1,4 @@
+import { ArtifactPane } from "../chat/artifact-pane.tsx";
 import {
   Conversation,
   ConversationContent,
@@ -123,85 +124,94 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
   const report = writingStore.reportRef(workflowId, agent.messages);
 
   return (
-    <div ref={report} className="flex min-h-0 flex-1 flex-col" data-slot="workflow-chat">
-      <Conversation className="min-h-0 flex-1">
-        <ConversationContent className="mx-auto w-full max-w-3xl">
-          {agent.messages.length === 0 && agent.status !== "resuming" ? (
-            <ConversationEmptyState
-              icon={<ChatMark />}
-              title="What should this workflow do?"
-              description="Say what starts it and what it does. The agent writes the steps and tests them."
+    <ArtifactPane
+      messages={agent.messages}
+      onAsk={async (text) => {
+        await send.mutateAsync(text);
+      }}
+    >
+      <div ref={report} className="flex min-h-0 flex-1 flex-col" data-slot="workflow-chat">
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="mx-auto w-full max-w-3xl">
+            {agent.messages.length === 0 && agent.status !== "resuming" ? (
+              <ConversationEmptyState
+                icon={<ChatMark />}
+                title="What should this workflow do?"
+                description="Say what starts it and what it does. The agent writes the steps and tests them."
+              />
+            ) : (
+              agent.messages.map((message) => {
+                const text = messageText(message);
+
+                return (
+                  <ChatMessage
+                    key={message.id}
+                    message={message}
+                    summary={summaries.get(message.id)}
+                    onAnswer={answer}
+                    onAsk={(ask) => send.mutate(ask)}
+                    actions={{
+                      copy: text ? () => void copyText(text) : undefined,
+                      retry: undefined,
+                      edit: undefined,
+                      branch: undefined,
+                    }}
+                  />
+                );
+              })
+            )}
+            {working && !visiblyWorking && waiting.length === 0 && !question && (
+              <ThinkingIndicator />
+            )}
+            {agent.error && (
+              <p role="alert" className="text-sm text-pretty text-foreground">
+                {agent.error.message}
+              </p>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
+          {question && (
+            <QuestionPrompt
+              key={question.interactionId}
+              question={question.prompt}
+              title={
+                questions.length > 1
+                  ? `Question ${questionNumber} of ${questions.length}`
+                  : question.title
+              }
+              options={question.options}
+              onAnswer={(optionId) => answer(question.interactionId, optionId)}
             />
-          ) : (
-            agent.messages.map((message) => {
-              const text = messageText(message);
-
-              return (
-                <ChatMessage
-                  key={message.id}
-                  message={message}
-                  summary={summaries.get(message.id)}
-                  onAnswer={answer}
-                  onAsk={(ask) => send.mutate(ask)}
-                  actions={{
-                    copy: text ? () => void copyText(text) : undefined,
-                    retry: undefined,
-                    edit: undefined,
-                    branch: undefined,
-                  }}
-                />
-              );
-            })
           )}
-          {working && !visiblyWorking && waiting.length === 0 && !question && <ThinkingIndicator />}
-          {agent.error && (
-            <p role="alert" className="text-sm text-pretty text-foreground">
-              {agent.error.message}
-            </p>
+          {approvalItems.length > 0 && (
+            <ApprovalCard
+              title={
+                approvalItems.length === 1
+                  ? "The agent wants to make a change"
+                  : `The agent wants to make ${approvalItems.length} changes`
+              }
+              description="Approve to let it go ahead, or deny and tell it what to do instead."
+              items={approvalItems}
+              disabled={respond.isPending}
+              onApprove={(ids) => decide(ids, "approve")}
+              onDeny={(ids) => decide(ids, "deny")}
+            />
           )}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
-        {question && (
-          <QuestionPrompt
-            key={question.interactionId}
-            question={question.prompt}
-            title={
-              questions.length > 1
-                ? `Question ${questionNumber} of ${questions.length}`
-                : question.title
-            }
-            options={question.options}
-            onAnswer={(optionId) => answer(question.interactionId, optionId)}
-          />
-        )}
-        {approvalItems.length > 0 && (
-          <ApprovalCard
-            title={
-              approvalItems.length === 1
-                ? "The agent wants to make a change"
-                : `The agent wants to make ${approvalItems.length} changes`
-            }
-            description="Approve to let it go ahead, or deny and tell it what to do instead."
-            items={approvalItems}
-            disabled={respond.isPending}
-            onApprove={(ids) => decide(ids, "approve")}
-            onDeny={(ids) => decide(ids, "deny")}
-          />
-        )}
-        <Composer
-          status={working ? "streaming" : "ready"}
-          disabled={agent.status === "resuming"}
-          placeholder="Ask for a change"
-          onSend={(text, files) => {
-            if (files.length > 0) toast.info("Files can't be sent to the workflow agent yet.");
+          <Composer
+            status={working ? "streaming" : "ready"}
+            disabled={agent.status === "resuming"}
+            placeholder="Ask for a change"
+            onSend={(text, files) => {
+              if (files.length > 0) toast.info("Files can't be sent to the workflow agent yet.");
 
-            if (text) send.mutate(text);
-          }}
-          onStop={() => stop.mutate()}
-        />
+              if (text) send.mutate(text);
+            }}
+            onStop={() => stop.mutate()}
+          />
+        </div>
       </div>
-    </div>
+    </ArtifactPane>
   );
 }

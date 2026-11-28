@@ -1,4 +1,5 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
+import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../../components/badge";
 import { BorderBeam } from "../../components/border-beam";
@@ -13,7 +14,14 @@ import { RunIcon, RunMark } from "./run-mark";
 import { RUN_STATE, runWord } from "./run-state";
 import { firstErrorLine, stepErrorText } from "./step-error";
 import { StepTile, TriggerTile } from "./step-tile";
-import type { NodeRunState, StepGrant, StepRunView, TriggerView, WorkflowStepView } from "./types";
+import type {
+  NodeRunState,
+  StepGrant,
+  StepRunView,
+  StepWriting,
+  TriggerView,
+  WorkflowStepView,
+} from "./types";
 import { WritingPill } from "./writing";
 
 // One step of the workflow as a card (spec 8.3), and the trigger as a
@@ -217,17 +225,31 @@ export function stepAriaLabel(data: StepNodeData): string {
   });
 }
 
+/** States in which a step is doing work right now. */
+const WORKING: ReadonlySet<NodeRunState> = new Set(["running", "agent_working", "each_running"]);
+
+/** The card's beam runs while the agent writes the step, while it runs, or under the pointer. */
+export function stepBeamActive(
+  writing: StepWriting["phase"] | undefined,
+  state: NodeRunState,
+  hovered: boolean,
+): boolean {
+  return writing === "adding" || writing === "editing" || WORKING.has(state) || hovered;
+}
+
 /** A step card. */
 export function StepNodeView({ data, selected }: NodeProps<StepNode>) {
   const { step, state, run, reveal, onRevealed } = data;
   const writing = step.writing?.phase;
   const beam = writing === "adding" || writing === "editing";
+  // Only this card renders when the pointer comes and goes.
+  const [hovered, setHovered] = useState(false);
   const faded = RUN_STATE[state].faded || (data.afterSkip && state === "not_run");
 
   const card = (
     <div
       className={cn(
-        "relative overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 select-none",
+        "relative overflow-hidden rounded-xl border border-border bg-card text-card-foreground select-none",
         faded && "opacity-50",
       )}
       data-selected={selected || undefined}
@@ -247,6 +269,8 @@ export function StepNodeView({ data, selected }: NodeProps<StepNode>) {
     <div
       className={cn("relative w-75", reveal !== undefined && "animate-enter")}
       data-slot="workflow-node"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       onAnimationEnd={
         reveal === undefined
           ? undefined
@@ -257,7 +281,9 @@ export function StepNodeView({ data, selected }: NodeProps<StepNode>) {
       }
       style={reveal === undefined ? undefined : { animationDelay: reveal }}
     >
-      {beam ? <BorderBeam size="md">{card}</BorderBeam> : card}
+      <BorderBeam active={stepBeamActive(writing, state, hovered)} size="md">
+        {card}
+      </BorderBeam>
       {beam && writing ? <WritingPill phase={writing} /> : null}
       <ErrorLine run={run} state={state} />
     </div>

@@ -5,8 +5,6 @@ import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
 import { PageShell } from "@crm/ui/patterns/page-shell";
 import { StatusBanner } from "@crm/ui/patterns/status-banner";
 import { VisuallyHidden } from "@crm/ui/patterns/visually-hidden";
-import { useSecondClock } from "@crm/ui/patterns/workflow/clock";
-import { isLive } from "@crm/ui/patterns/workflow/run-state";
 import type { WorkflowCanvasControls } from "@crm/ui/patterns/workflow/workflow-canvas";
 import { integrationById } from "@crm/integrations";
 import { eq, useLiveQuery } from "@tanstack/react-db";
@@ -253,7 +251,6 @@ function EditorBody({
       })
     : null;
 
-  const now = useSecondClock(run !== null && isLive(run.state));
   const status = workflowStatus(workflow);
   const live = liveRun(runRows, workflowId) !== undefined;
 
@@ -276,6 +273,20 @@ function EditorBody({
   const keysEnabled = !overlay && workflowShown;
 
   const controls = useRef<WorkflowCanvasControls>(null);
+
+  // Refit after the dock takes or releases space, keeping the live canvas and its focus.
+  const fitAfterDockChange = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+
+    const fit = () => controls.current?.fit();
+    const frame = requestAnimationFrame(fit);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      requestAnimationFrame(fit);
+    };
+  }, []);
+
   const zoomKeys = { enabled: keysEnabled, preventDefault: true };
 
   useHotkeys(toHotkey(shortcuts.zoomIn), () => controls.current?.zoomIn(), zoomKeys, [keysEnabled]);
@@ -336,7 +347,9 @@ function EditorBody({
         workflow={workflow}
         status={status}
         live={live}
-        onRunStarted={() => void setParams({ run: null })}
+        onRunStarted={() => {
+          if (params.run !== null) void setParams({ run: null });
+        }}
         onPublish={() => {
           setPublishKey((key) => key + 1);
           setDialog("publish");
@@ -422,8 +435,6 @@ function EditorBody({
                     <PanelBoundary what="the canvas" resetKey={workflowId}>
                       <Suspense fallback={<CanvasFallback />}>
                         <WorkflowCanvasLazy
-                          // The canvas fits again when the detail opens or closes beside it.
-                          key={detailOpen && parts.dockDetail ? "with-detail" : "alone"}
                           view={view}
                           run={run}
                           selectedId={params.step}
@@ -449,7 +460,10 @@ function EditorBody({
                 {detailOpen && parts.dockDetail && (
                   <>
                     <PaneHandle pane="detail" label="Resize the step detail" />
-                    <div className="min-h-0 w-(--workflow-detail-width) shrink-0">
+                    <div
+                      ref={fitAfterDockChange}
+                      className="min-h-0 w-(--workflow-detail-width) shrink-0"
+                    >
                       {detailPanel}
                     </div>
                   </>
@@ -458,8 +472,6 @@ function EditorBody({
               <PaneHandle pane="logs" label="Resize the logs" />
               <div className="h-(--workflow-logs-height) max-h-7/10 min-h-0 shrink-0 overflow-hidden">
                 <EditorLogs
-                  // Clear view belongs to one run.
-                  key={runId ?? "none"}
                   run={run}
                   view={view}
                   runs={runOptions(runRows, timeZone)}
@@ -469,7 +481,6 @@ function EditorBody({
                   onLogViewChange={(logs) => void setParams({ logs })}
                   selectedId={params.step}
                   onSelect={select}
-                  now={now}
                 />
               </div>
             </section>

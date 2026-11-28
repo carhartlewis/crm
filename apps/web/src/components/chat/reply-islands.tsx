@@ -1,5 +1,6 @@
 import { contactName, dealStage, formatMoney } from "@crm/core/records";
 import { MessageResponse } from "@crm/ui/components/ai-elements/message";
+import { EntityLogo } from "@crm/ui/components/entity-logo";
 import type { ReactiveIslands } from "@crm/ui/components/markdown";
 import { RecordChip, RecordList, type RecordListItem } from "@crm/ui/patterns/record-list";
 import { useLiveQuery } from "@tanstack/react-db";
@@ -159,15 +160,17 @@ export function MentionChip({
         ? deal?.name
         : contact && contactName(contact);
 
-  const icon = !mark ? undefined : contact ? (
-    <ContactAvatar contact={contact} size="xs" />
-  ) : company ? (
-    <CompanyLogo company={company} size="xs" />
-  ) : undefined;
-
   const text = label ?? syncedName ?? fallback;
 
   if (!text) return null;
+
+  const icon = !mark ? undefined : contact ? (
+    <ContactAvatar contact={contact} size="xs" />
+  ) : kind === "contact" ? (
+    <EntityLogo kind="contact" name={text} size="xs" src={null} />
+  ) : company ? (
+    <CompanyLogo company={company} size="xs" />
+  ) : undefined;
 
   return <RecordChip icon={icon} label={text} onOpen={() => void openRecord(kind, id)} />;
 }

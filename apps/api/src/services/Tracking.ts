@@ -41,8 +41,8 @@ type MemberCall<A> = Effect.Effect<A, NoActiveWorkspace | NotFound>;
 
 export interface TrackingService {
   readonly settings: (actor: Actor) => MemberCall<{ key: string | null }>;
-  readonly enable: (actor: Actor) => MemberCall<{ key: string | null }>;
-  readonly disable: (actor: Actor) => MemberCall<void>;
+  readonly enable: (actor: Actor) => MemberCall<{ key: string | null; txid: number }>;
+  readonly disable: (actor: Actor) => MemberCall<{ txid: number }>;
   readonly activity: (
     actor: Actor,
     kind: "company" | "contact",
@@ -109,22 +109,15 @@ export function makeTracking(
     enable: (actor) =>
       Effect.gen(function* () {
         const workspaceId = yield* workspaceOf(actor);
-        const existing = yield* run("read key", () => store.trackingKey(workspaceId));
 
-        if (existing) return { key: existing };
-
-        const key = createTrackingKey();
-
-        yield* run("set key", () => store.setTrackingKey(workspaceId, key));
-
-        return { key };
+        return yield* run("set key", () => store.setTrackingKey(workspaceId, createTrackingKey()));
       }),
 
     disable: (actor) =>
       Effect.gen(function* () {
         const workspaceId = yield* workspaceOf(actor);
 
-        yield* run("clear key", () => store.setTrackingKey(workspaceId, null));
+        return yield* run("clear key", () => store.setTrackingKey(workspaceId, null));
       }),
 
     activity: (actor, kind, id) =>

@@ -170,7 +170,7 @@ export interface SkillItem {
 }
 
 /**
- * Synced rows with authors' names from the workspace's members (`workspaceQuery`). An author
+ * Synced rows with authors' names from the workspace's synced members. An author
  * who has left the workspace shows without a name.
  */
 export function toSkillItem(skill: Skill, names: ReadonlyMap<string, string>): SkillItem {

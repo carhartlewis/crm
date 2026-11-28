@@ -17,7 +17,7 @@ export const settingsGroups = [
     label: "Workspace",
     pages: [
       { to: "/settings", label: "General", icon: carbonIcon(building) },
-      { to: "/settings/fields", label: "Fields", icon: carbonIcon(list) },
+      { to: "/settings/fields", label: "Workspace Fields", icon: carbonIcon(list) },
       { to: "/settings/memory", label: "Workspace Memory", icon: carbonIcon(book) },
       { to: "/settings/skills", label: "Workspace Skills", icon: carbonIcon(toolKit) },
       { to: "/settings/usage", label: "Usage", icon: carbonIcon(receipt) },

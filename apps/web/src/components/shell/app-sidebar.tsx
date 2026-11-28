@@ -1,3 +1,4 @@
+import { GoogleMailCard } from "../connections/google-mail-card.tsx";
 import plug from "@carbon/icons/es/plug/16.js";
 import { buttonVariants } from "@crm/ui/components/button";
 import { carbonIcon } from "@crm/ui/components/icon";
@@ -136,6 +137,7 @@ function WideContent({
         )}
       </SidebarContent>
       <SidebarFooter>
+        <GoogleMailCard workspaceId={workspaceId} sidebar={{ userId, workspaceId }} />
         {/* Settings has its own Connections row in SettingsNav. */}
         {inSettings ? null : (
           <SidebarMenu>
@@ -147,7 +149,7 @@ function WideContent({
             </SidebarMenuItem>
           </SidebarMenu>
         )}
-        <WorkspaceMenu userId={userId} />
+        <WorkspaceMenu workspaceId={workspaceId} />
       </SidebarFooter>
     </SidebarView>
   );
@@ -218,7 +220,7 @@ function RailContent({
             </SidebarMenuItem>
           </SidebarMenu>
         )}
-        <WorkspaceMenu userId={userId} />
+        <WorkspaceMenu workspaceId={workspaceId} />
       </SidebarFooter>
     </SidebarView>
   );

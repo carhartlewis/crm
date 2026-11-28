@@ -12,6 +12,7 @@ interface CompanyRow {
   name: string;
   domain: string | null;
   industry: string | null;
+  employee_count: string | null;
   city: string | null;
   country: string | null;
   description: string | null;
@@ -31,6 +32,9 @@ const toCompany = (row: CompanyRow): DirectoryCompany => ({
   name: row.name,
   domain: row.domain,
   industry: row.industry,
+  employee_count: row.employee_count,
+  city: row.city,
+  country: row.country,
   location: [row.city, row.country].filter(Boolean).join(", ") || null,
   description: row.description,
   ownerName: row.owner_name,
@@ -44,7 +48,7 @@ const toCompany = (row: CompanyRow): DirectoryCompany => ({
 
 const OPEN_STAGES = "('demo_booked','qualified_to_buy','decision_maker_bought_in','contract_sent')";
 
-const COMPANY_COLUMNS = `c.id, c.name, c.domain, c.industry, c.city, c.country, c.description, u.name AS owner_name,
+const COMPANY_COLUMNS = `c.id, c.name, c.domain, c.industry, c.employee_count, c.city, c.country, c.description, u.name AS owner_name,
   (SELECT count(*) FROM contact x WHERE x.company_id = c.id AND x.archived_at IS NULL) AS contacts,
   (SELECT count(*) FROM deal d WHERE d.company_id = c.id AND d.archived_at IS NULL AND d.stage IN ${OPEN_STAGES}) AS open_deals,
   c.last_activity_at, c.created_at, c.archived_at, c.enriched_at

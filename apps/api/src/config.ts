@@ -13,6 +13,8 @@ export const AppConfig = Config.all({
   ),
   authUrl: Config.URL("BETTER_AUTH_URL"),
   webOrigin: Config.URL("WEB_ORIGIN"),
+  slackClientId: Config.option(Config.NonEmptyString("SLACK_CLIENT_ID")),
+  slackClientSecret: Config.option(Config.Redacted("SLACK_CLIENT_SECRET")),
   googleClientId: Config.NonEmptyString("GOOGLE_CLIENT_ID"),
   googleClientSecret: Config.Redacted("GOOGLE_CLIENT_SECRET"),
   // Electric is reached only by the shape proxy; it must never be exposed to browsers.

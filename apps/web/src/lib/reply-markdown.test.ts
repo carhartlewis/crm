@@ -64,6 +64,14 @@ describe("tidyReply", () => {
     );
   });
 
+  test("a nickname before the contact's given name stays in the chip", () => {
+    const touched = [{ kind: "contact" as const, id: "ctc_m", name: "Maximilian Tagher" }];
+
+    expect(tidyReply("This is **Max (Maximilian) Tagher**.", companies, touched)).toBe(
+      'This is :contact[Max (Maximilian) Tagher]{record="ctc_m"}.',
+    );
+  });
+
   test("a touched name inside code, a link, a word or a fence, or one already mentioned, stays", () => {
     const touched = [{ kind: "company" as const, id: "com_m", name: "Mercury" }];
 

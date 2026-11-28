@@ -44,7 +44,7 @@ export function RunInputDialog({ open, onOpenChange, ...form }: RunInputDialogPr
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        {open && <RunInputForm {...form} onCancel={() => onOpenChange(false)} />}
+        <RunInputForm {...form} onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

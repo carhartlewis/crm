@@ -888,3 +888,10 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     opacity: 0.5;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Freeze the beam's rotation while allowing its opacity to settle. */
+  [data-beam][data-continuous][data-active] {
+    animation-play-state: paused, running !important;
+  }
+}

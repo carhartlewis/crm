@@ -76,7 +76,9 @@ describe("tracking settings", () => {
     const first = await run(tracking.enable(member));
 
     expect(first.key).toMatch(/^trk_/);
-    expect(await run(tracking.enable(member))).toEqual(first);
+    const second = await run(tracking.enable(member));
+    expect(second.key).toBe(first.key);
+    expect(second.txid).toBeGreaterThan(first.txid);
 
     await run(tracking.disable(member));
 

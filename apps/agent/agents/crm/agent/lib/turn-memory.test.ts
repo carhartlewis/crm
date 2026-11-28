@@ -46,6 +46,32 @@ describe("sent emails", () => {
     ]);
   });
 
+  test("a CRM send passes the confirmed email to Jev", () => {
+    const email = {
+      to: ["person@example.test"],
+      subject: "Plan",
+      text: "We agreed to meet next week.",
+    };
+
+    const toolName = "connections__crm__send_email";
+    const content = [{ type: "text", text: JSON.stringify({ sent: true, sentEmail: email }) }];
+    expect(
+      sentEmails([
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolName,
+              toolCallId: "sent",
+              output: { type: "json", value: { content } },
+            },
+          ],
+        },
+      ]),
+    ).toEqual([{ to: email.to, subject: email.subject, body: email.text }]);
+  });
+
   test("recognise send tools, not drafts or reads", () => {
     expect(isSendEmailTool("connections__gmail__reply")).toBe(true);
     expect(isSendEmailTool("connections__superhuman__send_email")).toBe(true);

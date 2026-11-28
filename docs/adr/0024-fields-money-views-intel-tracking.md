@@ -1,6 +1,8 @@
 # 0024: Custom fields, reporting currency, saved views, contact intel and website tracking
 
-**Status:** accepted (2026-11). Extends [0023](0023-contacts-deals-and-activity.md).
+**Status:** accepted (2026-11). Extends [0023](0023-contacts-deals-and-activity.md). The mail
+part of "Mail and calendar history" is superseded by [0040](0040-gmail-sync-behind-the-api.md):
+the API syncs Gmail and matches exact addresses, and the agent judges meaning.
 
 ## Context
 

@@ -1,3 +1,6 @@
+import { setMailConnection } from "./mail-connection.ts";
+import { googleConnectionState, type MailboxGrant } from "@crm/core/email";
+import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { SessionUser } from "@crm/core/api";
 import { createAuth } from "@crm/core/auth";
 import { registerAgentClient, WORKSPACE_CLAIM } from "@crm/core/auth/mcp";
@@ -68,6 +71,11 @@ export function agentTokenFits(
 }
 
 export interface AuthService {
+  readonly setMailConnection: (userId: string, connect: boolean) => Promise<void>;
+  readonly googleTokens: (
+    userId: string,
+    accountId: string,
+  ) => Promise<{ accessToken: string; idToken?: string | undefined }>;
   /** better-auth's Web handler for `/api/auth/*` and its `/.well-known/*` discovery documents. */
   readonly handler: (request: Request) => Promise<Response>;
   /** Resolves the session from request headers (cookie). `None` when signed out. */
@@ -134,6 +142,33 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
         google: {
           clientId: config.googleClientId,
           clientSecret: Redacted.value(config.googleClientSecret),
+        },
+        async onGoogleAccount(grant) {
+          await pool.query(
+            `INSERT INTO mailbox (id,account_id,user_id,address,google_sub,granted_scopes,status)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)
+             ON CONFLICT (account_id) DO UPDATE SET address=EXCLUDED.address,
+             granted_scopes=EXCLUDED.granted_scopes, updated_at=now(), last_error=NULL,
+             status=CASE WHEN mailbox.status IN ('paused','disconnected') THEN mailbox.status ELSE EXCLUDED.status END`,
+            [
+              createId(ID_PREFIXES.mailbox),
+              grant.accountId,
+              grant.userId,
+              grant.address,
+              grant.googleSub,
+              grant.grantedScopes,
+              grant.hasRefreshToken ? "active" : "needs_reconnect",
+            ],
+          );
+        },
+        async getGoogleConnection(userId) {
+          const { rows } = await pool.query<MailboxGrant>(
+            `SELECT status, granted_scopes AS "grantedScopes" FROM mailbox
+             WHERE user_id=$1 ORDER BY updated_at DESC, id`,
+            [userId],
+          );
+
+          return googleConnectionState(rows);
         },
         images,
         mcp: {
@@ -298,7 +333,18 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
           Effect.tapError((error) => Effect.logError("desktop sign-in callback failed", error)),
         );
 
-      return Auth.of({ handler: auth.handler, session, protectMcp, desktopStart, desktopFinish });
+      const googleTokens: AuthService["googleTokens"] = (userId, accountId) =>
+        auth.api.getAccessToken({ body: { userId, accountId } });
+
+      return Auth.of({
+        setMailConnection: (userId, connect) => setMailConnection(pool, userId, connect),
+        googleTokens,
+        handler: auth.handler,
+        session,
+        protectMcp,
+        desktopStart,
+        desktopFinish,
+      });
     }),
   ).pipe(
     Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer, WorkflowEvents.layer]),

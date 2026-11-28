@@ -32,6 +32,19 @@ export interface DealContactRow {
 
 /** Row operations inside one transaction. Every write and read is scoped by workspace. */
 export interface RecordTx {
+  companyProfiles(workspaceId: string): Promise<
+    readonly {
+      id: string;
+      industry: string | null;
+      employeeCount: string | null;
+      country: string | null;
+      city: string | null;
+    }[]
+  >;
+  renameIndustry(workspaceId: string, previous: string, next: string): Promise<void>;
+  profileRules(workspaceId: string): Promise<string | null>;
+  canManageProfile(workspaceId: string, userId: string): Promise<boolean>;
+  saveProfileRules(workspaceId: string, rules: string): Promise<void>;
   isMember(workspaceId: string, userId: string): Promise<boolean>;
   /** Whether any row has this id, in any workspace: ids are never reused. */
   exists(table: RecordTable, id: string): Promise<boolean>;
@@ -133,6 +146,29 @@ function recordTx(tx: DbTx): RecordTx {
   const dealContacts = collection(orm.DealContact);
 
   return {
+    companyProfiles: async (workspaceId) =>
+      orm.Company.where({ workspaceId })
+        .select("id", "industry", "employeeCount", "country", "city")
+        .all(),
+    renameIndustry: async (workspaceId, previous, next) => {
+      await orm.Company.where({ workspaceId, industry: previous }).updateAndCount({
+        industry: next,
+        updatedAt: new Date(),
+      });
+    },
+    profileRules: async (workspaceId) =>
+      (await orm.WorkspaceSetting.where({ workspaceId }).first())?.companyFieldRules ?? null,
+    canManageProfile: async (workspaceId, userId) => {
+      const role = (await orm.Member.where({ organizationId: workspaceId, userId }).first())?.role;
+
+      return role === "owner" || role === "admin";
+    },
+    saveProfileRules: async (workspaceId, companyFieldRules) => {
+      await orm.WorkspaceSetting.upsert({
+        create: { workspaceId, companyFieldRules },
+        update: { companyFieldRules, updatedAt: new Date() },
+      });
+    },
     isMember: async (workspaceId, userId) =>
       (await orm.Member.where({ organizationId: workspaceId, userId }).first()) !== null,
     exists: async (table, id) => (await tables[table].where({ id }).first()) !== null,

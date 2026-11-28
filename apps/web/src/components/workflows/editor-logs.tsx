@@ -1,4 +1,5 @@
-import { runDetail as runWordDetail } from "@crm/ui/patterns/workflow/run-state";
+import { useSecondClock } from "@crm/ui/patterns/workflow/clock";
+import { isLive, runDetail as runWordDetail } from "@crm/ui/patterns/workflow/run-state";
 import type { RunView, WorkflowView } from "@crm/ui/patterns/workflow/types";
 import { type WorkflowLogView, WorkflowLogs } from "@crm/ui/patterns/workflow/workflow-logs";
 import type { WorkflowRunOption } from "@crm/ui/patterns/workflow/types";
@@ -16,14 +17,12 @@ export interface EditorLogsProps {
   readonly onLogViewChange: (view: WorkflowLogView) => void;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
-  /** The shared second clock, for live words. */
-  readonly now: number;
 }
 
 /**
  * The logs dock (spec 8.6): the shown run's waterfall or its lines, the run picker and collapse.
  * The dock's height and collapsed state live in cookies (`pane-resize.ts`); the view and the run
- * are in the URL. Clear view hides the lines so far; remount it (`key`) for another run.
+ * are in the URL. Clear view hides the lines so far for the selected run.
  */
 export function EditorLogs({
   run,
@@ -35,11 +34,12 @@ export function EditorLogs({
   onLogViewChange,
   selectedId,
   onSelect,
-  now,
 }: EditorLogsProps) {
   const collapsed = useLogsCollapsed();
   // Clear view: lines up to this moment are hidden. Not linkable, so not in the URL.
-  const [clearedAt, setClearedAt] = useState<string | null>(null);
+  const [clear, setClear] = useState<{ runId: string | null; at: string } | null>(null);
+  const clearedAt = clear?.runId === runId ? clear.at : null;
+  const now = useSecondClock(run !== null && isLive(run.state));
 
   const entries = run
     ? logEntries(run, view).filter((entry) => clearedAt === null || entry.at > clearedAt)
@@ -64,7 +64,7 @@ export function EditorLogs({
       onRunChange={onRunChange}
       collapsed={collapsed}
       onToggle={() => paneStore.setCollapsed(!collapsed)}
-      onClear={() => setClearedAt(new Date().toISOString())}
+      onClear={() => setClear({ runId, at: new Date().toISOString() })}
       timeline={clearedAt === null ? timeline : null}
       steps={view.nodes}
       selectedId={selectedId}

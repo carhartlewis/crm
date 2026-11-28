@@ -22,6 +22,7 @@ export type Activity = {
     readonly to?: string;
     readonly reason?: string;
     /** Email threads the agent logged (ADR 0024). */
+    readonly googleMail?: boolean;
     readonly messages?: number;
     readonly lastReplyAt?: string | null;
     /** Calendar events the agent logged. */

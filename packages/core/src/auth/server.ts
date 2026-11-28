@@ -1,10 +1,18 @@
 import { APIError, betterAuth, type AuthContext, type BetterAuthOptions } from "better-auth";
+import { decryptOAuthToken } from "better-auth/oauth2";
 import { customSession } from "better-auth/plugins/custom-session";
 import { organization } from "better-auth/plugins/organization";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
+import {
+  GOOGLE_CALENDAR_READ_SCOPE,
+  GMAIL_SCOPES,
+  type googleConnectionState,
+  parseScopes,
+} from "../email/access.ts";
 import type { Kv } from "../kv/index.ts";
 import type { ImageCache } from "../storage/index.ts";
 import { desktopHandoff } from "./desktop-handoff.ts";
+import { idTokenEmail } from "./google-account.ts";
 import { mcpPlugins, type McpAuthOptions } from "./mcp.ts";
 import {
   isWorkspaceLogo,
@@ -60,12 +68,42 @@ export interface AuthDependencies {
    * response: the API records the `member.joined` workflow event. Must not throw.
    */
   onMemberJoined?: (workspaceId: string, userId: string) => void;
+  /**
+   * Runs after a Google sign-in or link writes the member's `account` row: the API keeps the
+   * mailbox (ADR 0041) in step with the grant. Failures only log; they never block sign-in.
+   */
+  getGoogleConnection?: (userId: string) => Promise<ReturnType<typeof googleConnectionState>>;
+  onGoogleAccount?: (grant: GoogleGrant) => Promise<void>;
 }
 
 export interface GoogleClient {
   clientId: string;
   clientSecret: string;
+  /**
+   * Scopes Google sign-in asks for on top of `openid email profile`. Defaults to Gmail send and
+   * read (ADR 0041). Granular consent can drop them; sign-in still works.
+   */
+  scopes?: readonly string[];
 }
+
+/** A Google grant as the API needs it for the mailbox. Holds no tokens. */
+export interface GoogleGrant {
+  /** better-auth's `account.id`. */
+  readonly accountId: string;
+  readonly userId: string;
+  /** Google's stable account id (`sub`). */
+  readonly googleSub: string;
+  /** The Google account's address (the id token's `email`, else the user's). */
+  readonly address: string;
+  /** What the person granted, from Google's tokeninfo (else better-auth's stored scopes). */
+  readonly grantedScopes: readonly string[];
+  /** Whether the row holds a refresh token, so the CRM can act when the person is away. */
+  readonly hasRefreshToken: boolean;
+}
+
+export { createGoogleAccountStore, idTokenEmail } from "./google-account.ts";
+
+export type { GoogleAccount, GoogleAccountStore, GoogleTokenUpdate } from "./google-account.ts";
 
 interface WorkspaceFields {
   name?: string;
@@ -224,9 +262,12 @@ async function googlePicture(
   fetchImpl: NonNullable<AuthDependencies["fetch"]>,
 ) {
   const accounts = await context.internalAdapter.findAccounts(userId);
-  const accessToken = accounts.find((account) => account.providerId === "google")?.accessToken;
+  const stored = accounts.find((account) => account.providerId === "google")?.accessToken;
 
-  if (!accessToken) return null;
+  if (!stored) return null;
+
+  // Encrypted at rest (`account.encryptOAuthTokens`); older plain rows pass through unchanged.
+  const accessToken = await decryptOAuthToken(stored, context);
 
   const response = await fetchImpl("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${accessToken}` },
@@ -253,6 +294,98 @@ async function cacheSignInImagesSafely(
   }
 }
 
+const decodeTokenInfo = Schema.decodeUnknownOption(
+  Schema.Struct({ scope: Schema.optional(Schema.String) }),
+);
+
+/**
+ * The scopes an access token really carries, from Google's tokeninfo. better-auth updates its
+ * stored `scope` only on a link, not on a later sign-in, and granular consent can drop scopes,
+ * so the stored value can be wrong. `null` when Google does not answer.
+ */
+async function grantedScopes(
+  accessToken: string,
+  fetchImpl: NonNullable<AuthDependencies["fetch"]>,
+): Promise<string[] | null> {
+  const response = await fetchImpl("https://oauth2.googleapis.com/tokeninfo", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ access_token: accessToken }),
+    signal: AbortSignal.timeout(5000),
+  });
+
+  if (!response.ok) return null;
+
+  const scope = Option.getOrUndefined(decodeTokenInfo(await response.json()))?.scope;
+
+  return scope === undefined ? null : parseScopes(scope);
+}
+
+interface StoredGoogleAccount {
+  id: string;
+  userId: string;
+  providerId: string;
+  accountId: string;
+  accessToken?: string | null;
+  refreshToken?: string | null;
+  idToken?: string | null;
+  scope?: string | null;
+}
+
+/** The grant behind a Google `account` row that better-auth just wrote. */
+export async function googleGrant(
+  context: AuthContext,
+  account: StoredGoogleAccount,
+  fetchImpl: NonNullable<AuthDependencies["fetch"]> = fetch,
+): Promise<GoogleGrant | null> {
+  if (account.providerId !== "google") return null;
+
+  const accessToken = account.accessToken
+    ? await decryptOAuthToken(account.accessToken, context)
+    : null;
+
+  const fromGoogle = accessToken
+    ? await grantedScopes(accessToken, fetchImpl).catch(() => null)
+    : null;
+
+  const scopes = fromGoogle ?? parseScopes(account.scope);
+
+  const address =
+    idTokenEmail(account.idToken) ??
+    (await context.internalAdapter.findUserById(account.userId))?.email ??
+    null;
+
+  if (!address) return null;
+
+  return {
+    accountId: account.id,
+    userId: account.userId,
+    googleSub: account.accountId,
+    address: address.toLowerCase(),
+    grantedScopes: scopes,
+    hasRefreshToken: Boolean(account.refreshToken),
+  };
+}
+
+/** Hands a new or renewed Google grant to the API. Never throws: sign-in must not fail on it. */
+async function reportGoogleGrant(
+  deps: AuthDependencies,
+  context: AuthContext,
+  account: StoredGoogleAccount,
+) {
+  const { onGoogleAccount } = deps;
+
+  if (!onGoogleAccount || account.providerId !== "google") return;
+
+  try {
+    const grant = await googleGrant(context, account, deps.fetch);
+
+    if (grant) await onGoogleAccount(grant);
+  } catch (error) {
+    context.logger.warn("Couldn't update the mailbox after Google sign-in", error);
+  }
+}
+
 const decodeActiveWorkspace = Schema.decodeUnknownSync(
   Schema.Struct({ activeOrganizationId: Schema.optional(Schema.NullOr(Schema.String)) }),
 );
@@ -262,15 +395,31 @@ const decodeActiveWorkspace = Schema.decodeUnknownSync(
  * cache, so revocation is immediate) and also persisted in Postgres to survive a cache flush.
  */
 export function createAuth(deps: AuthDependencies) {
-  return betterAuth({
+  const auth = betterAuth({
     appName: "CRM",
+    // Only the API uses Google credentials, including for unattended mailbox sync.
+    disabledPaths: ["/get-access-token", "/refresh-token"],
     database: deps.database,
     secondaryStorage: authStorage(deps.kv),
     secret: deps.secret,
     baseURL: deps.baseURL,
     trustedOrigins: deps.trustedOrigins,
     socialProviders: {
-      google: { ...deps.google, prompt: "select_account" },
+      google: {
+        clientId: deps.google.clientId,
+        clientSecret: deps.google.clientSecret,
+        // Gmail send and read come with sign-in (ADR 0041). Offline access with consent, so Google
+        // always returns a refresh token; select_account so a person with two Google accounts
+        // picks one.
+        scope: [...(deps.google.scopes ?? [...GMAIL_SCOPES, GOOGLE_CALENDAR_READ_SCOPE])],
+        accessType: "offline",
+        prompt: "select_account consent",
+      },
+    },
+    account: {
+      // Google tokens can read and send mail: they are encrypted at rest. Read them through
+      // `createGoogleAccountStore` or better-auth's `getAccessToken`, never from the row.
+      encryptOAuthTokens: true,
     },
     session: {
       storeSessionInDatabase: true,
@@ -284,6 +433,24 @@ export function createAuth(deps: AuthDependencies) {
       ipAddress: { ipAddressHeaders: ["x-crm-client-ip"] },
     },
     databaseHooks: {
+      // Keeps the mailbox in step with each Google grant: a first sign-in, a later sign-in with
+      // new tokens, or a link that asks for the Gmail scopes again (ADR 0041).
+      account: {
+        create: {
+          after: async (account, context) => {
+            const hookContext = context?.context;
+
+            if (hookContext) await reportGoogleGrant(deps, hookContext, account);
+          },
+        },
+        update: {
+          after: async (account, context) => {
+            const hookContext = context?.context;
+
+            if (hookContext && account) await reportGoogleGrant(deps, hookContext, account);
+          },
+        },
+      },
       session: {
         create: {
           // Sign-in lands in the user's most recently joined workspace, so workspace-scoped
@@ -331,9 +498,15 @@ export function createAuth(deps: AuthDependencies) {
       // The agent's tokens for the connections gateway at /api/mcp.
       ...mcpPlugins(deps.mcp),
       // Server facts the web app needs on every page ride on the session it already loads.
-      customSession(async (data) => ({ ...data, memoryEnabled: deps.memoryEnabled ?? false })),
+      customSession(async (data) => ({
+        ...data,
+        memoryEnabled: deps.memoryEnabled ?? false,
+        ...(await deps.getGoogleConnection?.(data.user.id)),
+      })),
     ],
   });
+
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

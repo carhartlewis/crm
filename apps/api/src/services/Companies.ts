@@ -1,4 +1,15 @@
 import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import {
+  type ProfileKey,
+  type ProfileRules,
+  profileOptions,
+  profileKeys,
+  profileLabels,
+  readProfileRules,
+  resolveProfile,
+  validateOptions,
+  countryCode,
+} from "@crm/core/company-profile";
 import { Context, Effect, Layer } from "effect";
 import {
   authorizeWorkspace,
@@ -11,7 +22,12 @@ import { Images } from "./Images.ts";
 import { Memory } from "./Memory.ts";
 import { WorkflowEvents } from "./WorkflowEvents.ts";
 import { Postgres } from "./Postgres.ts";
-import { prismaRecordStore, type RecordPatch, type RecordStore } from "./record-store.ts";
+import {
+  prismaRecordStore,
+  type RecordPatch,
+  type RecordStore,
+  type RecordTx,
+} from "./record-store.ts";
 import {
   type Actor,
   archivedField,
@@ -26,9 +42,22 @@ import {
   writer,
 } from "./record-writes.ts";
 
+const invalid = (message: string) => ({ ok: false, error: new Invalid({ message }) }) as const;
+
 export type { Actor } from "./record-writes.ts";
 
 export interface CompaniesService {
+  readonly profileRules: (actor: Actor) => Effect.Effect<ProfileRules, NoActiveWorkspace>;
+  readonly saveProfile: (
+    actor: Actor,
+    input: {
+      workspaceId: string;
+      key: ProfileKey;
+      options: readonly string[] | null;
+      previous: readonly string[] | null;
+      rename?: { readonly from: string; readonly to: string } | undefined;
+    },
+  ) => Effect.Effect<TxId, Invalid | NoActiveWorkspace>;
   /** The verified workspace for the shape proxy; `requested` must equal the active workspace. */
   readonly workspaceFor: (
     actor: Actor,
@@ -70,11 +99,89 @@ export interface CompanyEvents {
   readonly removed?: (workspaceId: string, companyId: string) => void;
 }
 
+/** Run once under the workspace settings lock. Unknown historical values stay on the record. */
+async function normalizeExistingProfiles(tx: RecordTx, workspaceId: string) {
+  for (const row of await tx.companyProfiles(workspaceId)) {
+    const patch: RecordPatch = {};
+
+    for (const key of profileKeys) {
+      const column = key === "employee_count" ? "employeeCount" : key;
+      const raw = row[column];
+
+      if (!raw) continue;
+      const value = resolveProfile(key, raw, {}, row.country);
+
+      if (value && value !== raw) patch[column] = value;
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- These updates share one database transaction.
+    if (Object.keys(patch).length) await tx.update("company", workspaceId, row.id, patch);
+  }
+}
+
 /** The companies use cases over an injected store. */
 export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): CompaniesService {
   const write = writer(store);
 
   return {
+    profileRules: (actor) =>
+      Effect.gen(function* () {
+        const workspace = actor.activeWorkspaceId;
+
+        if (!workspace)
+          return yield* new NoActiveWorkspace({ message: "Choose a workspace first" });
+
+        const { result } = yield* run("read company field rules", () =>
+          store.transact(async (tx) =>
+            (await tx.isMember(workspace, actor.userId))
+              ? readProfileRules(await tx.profileRules(workspace))
+              : null,
+          ),
+        );
+
+        if (!result) return yield* new NoActiveWorkspace({ message: "Choose a workspace first" });
+
+        return result;
+      }),
+    saveProfile: (actor, input) =>
+      write<Invalid>(actor, "configure company field", async (workspace, tx) => {
+        if (
+          workspace !== input.workspaceId ||
+          !(await tx.canManageProfile(workspace, actor.userId))
+        )
+          return invalid("Only workspace admins and owners can configure company fields.");
+        await tx.lock("company-fields:" + workspace);
+        const stored = await tx.profileRules(workspace);
+        const rules = readProfileRules(stored);
+        const oldIndustries = profileOptions("industry", rules);
+
+        if (JSON.stringify(rules[input.key] ?? null) !== JSON.stringify(input.previous))
+          return invalid("These options changed. Reopen the editor and try again.");
+
+        if (input.options === null) delete rules[input.key];
+        else {
+          const checked = validateOptions(input.key, input.options);
+
+          if (!checked.ok) return invalid(checked.message);
+          rules[input.key] = checked.value;
+        }
+
+        if (
+          input.rename &&
+          (input.key !== "industry" ||
+            !oldIndustries.includes(input.rename.from) ||
+            !rules.industry?.includes(input.rename.to) ||
+            rules.industry.includes(input.rename.from))
+        )
+          return invalid("Choose an existing industry and a replacement name.");
+
+        if (stored === null) await normalizeExistingProfiles(tx, workspace);
+
+        if (input.rename) await tx.renameIndustry(workspace, input.rename.from, input.rename.to);
+        await tx.saveProfileRules(workspace, JSON.stringify(rules));
+
+        return done;
+      }),
     workspaceFor: Effect.fn("Companies.workspaceFor")(function* (actor, requested) {
       const isMember =
         actor.activeWorkspaceId !== null && actor.activeWorkspaceId === requested
@@ -157,9 +264,48 @@ export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): C
       const domainChanged = patch.value["domain"] !== undefined;
 
       return write<NotFound | Invalid>(actor, "update company", async (workspaceId, tx) => {
+        const profileChanged = profileKeys.some((key) => key in patch.value);
+
+        if (profileChanged) await tx.lock("company-fields:" + workspaceId);
         const current = await tx.get("company", workspaceId, parsedId.value);
 
         if (!current) return { ok: false, error: notFound("Company") };
+
+        const normalized = { ...patch.value };
+
+        if (profileChanged) {
+          const rules = readProfileRules(await tx.profileRules(workspaceId));
+
+          const previousCountry = countryCode(String(current["country"] ?? ""));
+
+          const country = "country" in normalized ? normalized["country"] : previousCountry;
+
+          for (const key of profileKeys) {
+            const raw = normalized[key];
+
+            if (!raw) continue;
+            const value = resolveProfile(key, raw, rules, country);
+
+            if (!value)
+              return {
+                ok: false,
+                error: new Invalid({
+                  message:
+                    key === "city"
+                      ? "Choose a city in the headquarters country."
+                      : "Choose an allowed " + profileLabels[key].toLowerCase() + " value.",
+                }),
+              };
+            normalized[key] = value;
+          }
+
+          if (
+            "country" in normalized &&
+            !("city" in normalized) &&
+            previousCountry !== normalized["country"]
+          )
+            normalized["city"] = null;
+        }
 
         const primary = patch.value["primary_contact_id"];
 
@@ -184,7 +330,7 @@ export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): C
         const sameDomain = current["domain"] === patch.value["domain"];
 
         const changes: RecordPatch = {
-          ...toFields(patch.value),
+          ...toFields(normalized),
           ...archivedField(archived),
         };
 
@@ -329,6 +475,24 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
       const store = prismaRecordStore(yield* Database);
       const pool = yield* Postgres;
 
+      yield* Effect.forkScoped(
+        run("normalize historical company profiles", async () => {
+          const { rows } = await pool.query<{ workspace_id: string }>(
+            `SELECT DISTINCT c.workspace_id FROM company c LEFT JOIN workspace_setting s ON s.workspace_id=c.workspace_id WHERE s.company_field_rules IS NULL AND (c.country IS NOT NULL OR c.city IS NOT NULL OR c.employee_count IS NOT NULL OR c.industry IS NOT NULL)`,
+          );
+
+          for (const { workspace_id: workspace } of rows) {
+            // oxlint-disable-next-line no-await-in-loop -- Bound database load to one workspace at a time.
+            await store.transact(async (tx) => {
+              await tx.lock("company-fields:" + workspace);
+
+              if ((await tx.profileRules(workspace)) !== null) return;
+              await normalizeExistingProfiles(tx, workspace);
+              await tx.saveProfileRules(workspace, "{}");
+            });
+          }
+        }),
+      );
       void backfillCompanyLogos(
         async () =>
           (

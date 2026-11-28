@@ -6,7 +6,7 @@ import play from "@carbon/icons/es/play/16.js";
 import recentlyViewed from "@carbon/icons/es/recently-viewed/16.js";
 import warning from "@carbon/icons/es/warning/16.js";
 import { Badge } from "@crm/ui/components/badge";
-import { Button } from "@crm/ui/components/button";
+import { Button, buttonVariants } from "@crm/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,16 +67,21 @@ export interface EditorHeaderProps {
   readonly onArchive: () => void;
 }
 
-/** A disabled control in a tooltip that says why: the span takes the pointer the button drops. */
+/**
+ * A control in a tooltip that says why it is disabled: the span takes the pointer the button
+ * drops. The span and tooltip always render, so the button never remounts (and the header never
+ * jumps) when the reason comes and goes, as it does when a run starts and ends.
+ */
 function Why({ reason, children }: { reason: string | null; children: ReactElement }) {
-  if (reason === null) return children;
-
   return (
-    <Tooltip>
+    <Tooltip disabled={reason === null}>
       <TooltipTrigger
         render={
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a disabled button takes no focus; the wrapper keeps its reason reachable by keyboard.
-          <span className="inline-flex" tabIndex={0} aria-label={reason} />
+          <span
+            className="inline-flex"
+            tabIndex={reason === null ? undefined : 0}
+            aria-label={reason ?? undefined}
+          />
         }
       >
         {children}
@@ -112,7 +117,7 @@ function StatusWord({ status, reason }: { status: WorkflowStatus; reason: string
     <Tooltip>
       <TooltipTrigger
         render={
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the reason is in a tooltip; focus lets a keyboard reach it.
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can focus the status to read the suspension reason.
           <span className={`app-region-no-drag ${className}`} tabIndex={0} />
         }
       >
@@ -174,15 +179,17 @@ export function EditorHeader({
     <WorkspacePageHeader>
       <PageShellHeading>
         <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <Link
+            to="/workflows"
             aria-label="Back to Workflows"
-            className="group/back app-region-no-drag"
-            render={<Link to="/workflows" />}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "icon-sm",
+              className: "group/back app-region-no-drag",
+            })}
           >
             <BackIcon className="transition-transform group-hover/back:-translate-x-0.5" />
-          </Button>
+          </Link>
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
             <Link
               to="/workflows"

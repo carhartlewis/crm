@@ -1,71 +1,58 @@
-import type { TrackingSettings } from "@crm/core/api";
-import type { WebsiteActivity } from "@crm/core/tracking";
-import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
-import { request, send } from "./api-fetch.ts";
-
-/**
- * Website tracking: the workspace's snippet key and each record's website activity. Not synced:
- * the activity is a rollup of many visits, read on demand.
- */
-export const trackingKeys = {
-  all: ["tracking"] as const,
-  workspace: (userId: string, workspaceId: string) =>
-    [...trackingKeys.all, userId, workspaceId] as const,
-  settings: (userId: string, workspaceId: string) =>
-    [...trackingKeys.workspace(userId, workspaceId), "settings"] as const,
-  activity: (userId: string, workspaceId: string, kind: ActivityKind, id: string) =>
-    [...trackingKeys.workspace(userId, workspaceId), kind, id] as const,
-};
+import { COMPANY_VISITS_SYNC_PATH, CONTACT_VISITS_SYNC_PATH } from "@crm/core/api";
+import { MAX_ROLLUP_VISITS, websiteRollup } from "@crm/core/tracking";
+import { useLiveQuery } from "@tanstack/react-db";
+import { mutationOptions } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { syncedWrite } from "./sync-collections.ts";
+import { workspaceSettingsCollection } from "./money.ts";
+import { readRecord } from "./read-only-collection.ts";
 
 export type ActivityKind = "company" | "contact";
 
-type Settings = typeof TrackingSettings.Type;
+type Visit = {
+  id: string;
+  path: string;
+  referrer: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  occurred_at: string;
+};
 
-export const trackingSettingsQuery = (userId: string, workspaceId: string) =>
-  queryOptions({
-    queryKey: trackingKeys.settings(userId, workspaceId),
-    queryFn: () => request<Settings>("/api/tracking"),
+const visits = {
+  company: readRecord<Visit>("company-visits", COMPANY_VISITS_SYNC_PATH, "record"),
+  contact: readRecord<Visit>("contact-visits", CONTACT_VISITS_SYNC_PATH, "record"),
+};
+
+export function useWebsiteActivity(workspaceId: string, kind: ActivityKind, id: string) {
+  const { data } = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ visit: visits[kind](workspaceId, id) })
+        .orderBy(({ visit }) => visit.occurred_at, "desc")
+        .limit(MAX_ROLLUP_VISITS),
   });
 
-/** A company's or contact's website activity; `null` when it has no visits. */
-export const websiteActivityQuery = (
-  userId: string,
-  workspaceId: string,
-  kind: ActivityKind,
-  id: string,
-) =>
-  queryOptions({
-    queryKey: trackingKeys.activity(userId, workspaceId, kind, id),
-    queryFn: () =>
-      request<WebsiteActivity | null>(
-        `/api/tracking/${kind === "company" ? "companies" : "contacts"}/${encodeURIComponent(id)}`,
+  return useMemo(
+    () =>
+      websiteRollup(
+        (data ?? []).map((row) => ({
+          path: row.path,
+          referrer: row.referrer,
+          utmSource: row.utm_source,
+          utmMedium: row.utm_medium,
+          utmCampaign: row.utm_campaign,
+          occurredAt: new Date(row.occurred_at),
+        })),
       ),
-    staleTime: 60_000,
-  });
+    [data],
+  );
+}
 
-/** Turns tracking on (or returns the key it already has). */
-export const enableTrackingMutation = (
-  queryClient: QueryClient,
-  userId: string,
-  workspaceId: string,
-) =>
+export const trackingMutation = (workspaceId: string, method: "POST" | "DELETE") =>
   mutationOptions({
-    mutationKey: ["tracking", "enable"],
-    mutationFn: () => request<Settings>("/api/tracking", { method: "POST" }),
-    onSuccess: (settings) =>
-      queryClient.setQueryData(trackingKeys.settings(userId, workspaceId), settings),
-  });
-
-export const disableTrackingMutation = (
-  queryClient: QueryClient,
-  userId: string,
-  workspaceId: string,
-) =>
-  mutationOptions({
-    mutationKey: ["tracking", "disable"],
     mutationFn: async () => {
-      await send("/api/tracking", { method: "DELETE" });
+      const { txid } = await syncedWrite("/api/tracking", method);
+      await workspaceSettingsCollection(workspaceId).utils.awaitTxId(txid);
     },
-    onSuccess: () =>
-      queryClient.setQueryData(trackingKeys.settings(userId, workspaceId), { key: null }),
   });

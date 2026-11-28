@@ -20,6 +20,7 @@ const entityLogoVariants = cva(
         person: "",
       },
     },
+    compoundVariants: [{ kind: "contact", size: "xs", className: "text-[9px] text-foreground" }],
     defaultVariants: { size: "default", kind: "company" },
   },
 );

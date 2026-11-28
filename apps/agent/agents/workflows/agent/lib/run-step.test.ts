@@ -29,6 +29,9 @@ function fakeSandbox(answer: (command: string, files: Map<string, string>) => nu
   const steps: string[] = [];
 
   const sandbox: StepSandbox = {
+    spawn() {
+      throw new Error("Unexpected local step");
+    },
     async run({ command }) {
       steps.push(`run ${command.split(" ")[0]}`);
       const exitCode = answer(command, files);
@@ -55,6 +58,59 @@ function fakeSandbox(answer: (command: string, files: Map<string, string>) => nu
 }
 
 describe("runStep", () => {
+  test("a loopback API receives the sandbox SDK call through the agent with step-only authorization", async () => {
+    const calls: string[][] = [];
+
+    const api = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        calls.push([
+          request.method,
+          new URL(request.url).pathname,
+          request.headers.get("authorization") ?? "",
+          request.headers.get("x-crm-preview") ?? "",
+          await request.text(),
+        ]);
+
+        return Response.json({ ok: true, output: "sample" });
+      },
+    });
+
+    const { sandbox, steps, files } = fakeSandbox(() => 0);
+    const body = JSON.stringify({ seq: 1, tool: "get_company", input: { id: "sample" } });
+    let reply = "";
+
+    const spawn: StepSandbox["spawn"] = async (command) => {
+      expect(command.stdin).toBe(true);
+      expect(command.env?.["CRM_STEP_STDIO"]).toBe("1");
+      expect(files.get("/work/load/in.json")).not.toContain(input.token);
+
+      return {
+        stdout: new Blob([body + "\n"]).stream(),
+        stderr: new Blob([]).stream(),
+        stdin: new WritableStream({
+          write(chunk) {
+            reply += new TextDecoder().decode(chunk);
+          },
+        }),
+        wait: async () => ({ exitCode: 0 }),
+        kill: async () => undefined,
+      };
+    };
+
+    try {
+      await runStep({ ...sandbox, spawn }, { ...input, apiUrl: api.url.origin }, "// runner");
+      expect(steps[0]).toBe('policy "deny-all"');
+      expect(calls).toEqual([
+        ["POST", "/api/agent/workflows/step-tool", "Bearer crm1.secret", "1", body],
+      ]);
+      expect(JSON.parse(reply)).toEqual([200, JSON.stringify({ ok: true, output: "sample" })]);
+    } finally {
+      await api.stop(true);
+    }
+  });
+
   test("opens only the API host, then writes the files and returns the runner's envelope", async () => {
     const { sandbox, files, steps } = fakeSandbox((command, current) => {
       if (command.includes("bun ")) {

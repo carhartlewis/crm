@@ -272,6 +272,8 @@ export function SearchDetail({
   options,
   none,
   placeholder,
+  fallbackLabel,
+  maxResults,
   onSave,
   field = false,
 }: {
@@ -280,11 +282,23 @@ export function SearchDetail({
   options: readonly ChoiceOption[];
   none?: string;
   placeholder: string;
+  fallbackLabel?: string | undefined;
+  maxResults?: number;
   /** In a form: drawn like an input (`SelectField`), not a quiet property value. */
   field?: boolean;
   onSave: (value: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const visible = maxResults
+    ? options
+        .filter((option) =>
+          (option.label + " " + option.value).toLowerCase().includes(search.trim().toLowerCase()),
+        )
+        .slice(0, maxResults)
+    : options;
+
   const current = options.find((option) => option.value === value);
 
   const choose = (next: string | null) => {
@@ -294,7 +308,13 @@ export function SearchDetail({
   };
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover
+      onOpenChange={(next) => {
+        setOpen(next);
+        setSearch("");
+      }}
+      open={open}
+    >
       <PopoverTrigger
         render={
           field ? (
@@ -307,13 +327,13 @@ export function SearchDetail({
         {field && !current ? null : (
           <>
             {current?.mark}
-            <span className="truncate">{current?.label ?? <EmptyCellDash />}</span>
+            <span className="truncate">{current?.label ?? fallbackLabel ?? <EmptyCellDash />}</span>
           </>
         )}
       </PopoverTrigger>
       <PopoverContent align="start" flush>
-        <Command>
-          <CommandInput placeholder={placeholder} />
+        <Command shouldFilter={!maxResults}>
+          <CommandInput placeholder={placeholder} onValueChange={setSearch} />
           <CommandList>
             <CommandEmpty>Nothing matches.</CommandEmpty>
             <CommandGroup>
@@ -322,7 +342,7 @@ export function SearchDetail({
                   <span className="text-muted-foreground">{none}</span>
                 </CommandItem>
               ) : null}
-              {options.map((option) => (
+              {visible.map((option) => (
                 <CommandItem
                   key={option.value}
                   onSelect={() => choose(option.value)}

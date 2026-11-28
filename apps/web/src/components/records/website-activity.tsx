@@ -1,7 +1,6 @@
 import { EntitySection } from "@crm/ui/patterns/entity-sheet";
-import { useQuery } from "@tanstack/react-query";
 import { relativeTime } from "../../lib/record-format.ts";
-import { type ActivityKind, websiteActivityQuery } from "../../lib/tracking.ts";
+import { type ActivityKind, useWebsiteActivity } from "../../lib/tracking.ts";
 import { DetailList, DetailRow, StaticDetail } from "./detail-fields.tsx";
 
 /**
@@ -9,7 +8,6 @@ import { DetailList, DetailRow, StaticDetail } from "./detail-fields.tsx";
  * from the tracking snippet. Shows only once the record has visits.
  */
 export function WebsiteActivity({
-  userId,
   workspaceId,
   kind,
   id,
@@ -19,7 +17,7 @@ export function WebsiteActivity({
   kind: ActivityKind;
   id: string;
 }) {
-  const { data: activity } = useQuery(websiteActivityQuery(userId, workspaceId, kind, id));
+  const activity = useWebsiteActivity(workspaceId, kind, id);
 
   if (!activity) return null;
 

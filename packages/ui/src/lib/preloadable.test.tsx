@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { renderToString } from "react-dom/server";
+import { Suspense } from "react";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { preloadable } from "@crm/ui/lib/preloadable";
 
 function Greeting({ name }: { name: string }) {
@@ -19,6 +20,29 @@ describe("preloadable", () => {
     await Promise.all([Lazy.preload(), Lazy.preload()]);
     await Lazy.preload();
 
+    expect(loads).toBe(1);
+  });
+
+  test("a cold render suspends and resumes on the same chunk", async () => {
+    const deferred = Promise.withResolvers<{ default: typeof Greeting }>();
+    let loads = 0;
+
+    const Lazy = preloadable(() => {
+      loads += 1;
+
+      return deferred.promise;
+    });
+
+    const stream = await renderToReadableStream(
+      <Suspense fallback={<p>Waiting</p>}>
+        <Lazy name="Ada" />
+      </Suspense>,
+    );
+
+    deferred.resolve({ default: Greeting });
+    await stream.allReady;
+
+    expect(await new Response(stream).text()).toContain("Hello Ada");
     expect(loads).toBe(1);
   });
 

@@ -15,10 +15,29 @@ import { BorderBeam } from "@crm/ui/components/border-beam";
 const cardClassName =
   "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground select-none **:data-[slot=input]:select-text **:data-[slot=textarea]:select-text ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl";
 
-type CardProps = React.ComponentProps<"div"> & { size?: "default" | "sm"; beam?: boolean };
+type CardProps = React.ComponentProps<"div"> & {
+  size?: "default" | "sm";
+  beam?: boolean | "continuous";
+};
 
 function Card({ beam = false, ...props }: CardProps) {
-  return beam ? <BeamCard {...props} /> : <PlainCard {...props} />;
+  return beam ? (
+    <BeamCard continuous={beam === "continuous"} {...props} />
+  ) : (
+    <PlainCard {...props} />
+  );
+}
+
+export function StackedCard(props: CardProps) {
+  return (
+    <div className="relative isolate mt-2">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-2 inset-y-0 -z-10 -translate-y-1.5 rounded-xl border bg-muted"
+      />
+      <Card {...props} />
+    </div>
+  );
 }
 
 function PlainCard({ className, size = "default", ...props }: Omit<CardProps, "beam">) {
@@ -27,8 +46,9 @@ function PlainCard({ className, size = "default", ...props }: Omit<CardProps, "b
   );
 }
 
-/** Tracks pointer and focus interest so the beam runs only while the card has it. */
+/** Ordinary beam cards follow pointer and focus. A continuous beam stays active at rest. */
 function BeamCard({
+  continuous,
   className,
   size = "default",
   onPointerEnter,
@@ -36,15 +56,20 @@ function BeamCard({
   onFocus,
   onBlur,
   ...props
-}: Omit<CardProps, "beam">) {
+}: Omit<CardProps, "beam"> & { continuous: boolean }) {
   const [interest, setInterest] = React.useState(false);
 
   return (
-    <BorderBeam active={interest} className={className}>
+    <BorderBeam
+      active={continuous || interest}
+      duration={continuous ? 6 : undefined}
+      data-continuous={continuous || undefined}
+      className={className}
+    >
       <div
         data-slot="card"
         data-size={size}
-        className={cn(cardClassName, "h-full")}
+        className={cn(cardClassName, "h-full border border-border ring-0")}
         onPointerEnter={(event) => {
           setInterest(true);
           onPointerEnter?.(event);

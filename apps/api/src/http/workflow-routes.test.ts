@@ -35,6 +35,10 @@ const sessions = new Map<string, SessionInfo>([
 const FakeAuth = Layer.succeed(
   Auth,
   Auth.of({
+    setMailConnection: async () => {},
+    googleTokens: async () => {
+      throw new Error("Unexpected mail access");
+    },
     handler: async () => new Response(null, { status: 404 }),
     session: (headers) =>
       Effect.succeed(Option.fromNullishOr(sessions.get(headers.get("cookie") ?? ""))),

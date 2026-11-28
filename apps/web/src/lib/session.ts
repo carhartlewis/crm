@@ -1,3 +1,4 @@
+import { request } from "./api-fetch.ts";
 import { desktopBridge } from "@crm/core/desktop";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { authClient } from "./auth.ts";
@@ -11,8 +12,6 @@ export const authKeys = {
   all: ["auth"] as const,
   session: () => [...authKeys.all, "session"] as const,
   workspaces: (userId: string) => [...authKeys.all, "workspaces", userId] as const,
-  workspace: (userId: string, workspaceId: string) =>
-    [...authKeys.all, "workspace", userId, workspaceId] as const,
 };
 
 export const sessionQuery = queryOptions({
@@ -49,24 +48,17 @@ export const workspacesQuery = (userId: string) =>
     },
   });
 
-/** A workspace with its members, for peeks and the workspace menu. */
-export const workspaceQuery = (userId: string, workspaceId: string) =>
-  queryOptions({
-    queryKey: authKeys.workspace(userId, workspaceId),
-    queryFn: async () => {
-      const { data, error } = await authClient.organization.getFullOrganization({
-        query: { organizationId: workspaceId },
-      });
+export const WORKSPACE_CHANGED_KEY = "crm:workspace-change";
 
-      if (error || !data) throw new Error(error?.message ?? "Couldn't load the workspace");
-
-      return data;
-    },
-  });
-
-/** Drops cached auth state after a workspace change or sign-in elsewhere. */
 export function resetAuth(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: authKeys.all });
+}
+
+/** Sibling tabs share the session cookie. Each reloads its own session after a switch. */
+export function workspaceChanged(client: QueryClient) {
+  localStorage.setItem(WORKSPACE_CHANGED_KEY, crypto.randomUUID());
+
+  return resetAuth(client);
 }
 
 /** Only same-origin paths survive a `?redirect=`, so sign-in can't be used as an open redirect. */
@@ -82,29 +74,55 @@ export function safeRedirect(value: string | undefined) {
  * redeemed with the PKCE verifier only this app holds, and the refetched session moves the page
  * on (SessionWatcher → the _guest guard). So success means "leaving", not "done".
  */
+async function startGoogleSignIn(
+  { returnTo }: { returnTo: string },
+  { client }: { client: QueryClient },
+) {
+  const desktop = desktopBridge();
+
+  if (!desktop) {
+    const { error } = await authClient.signIn.social({
+      provider: "google",
+      callbackURL: new URL(returnTo, window.location.origin).href,
+      errorCallbackURL: new URL("/sign-in", window.location.origin).href,
+    });
+
+    if (error) throw new Error(error.message ?? "Couldn't start Google sign-in");
+
+    return;
+  }
+
+  const handoff = await desktop.signInWithGoogle();
+  const { error } = await authClient.$fetch("/desktop/redeem", { method: "POST", body: handoff });
+
+  if (error) throw new Error(error.message ?? "Sign-in could not be completed");
+
+  await resetAuth(client);
+}
+
 export const signInMutation = mutationOptions({
   mutationKey: [...authKeys.all, "sign-in"],
-  mutationFn: async ({ returnTo }: { returnTo: string }, { client }) => {
-    const desktop = desktopBridge();
+  mutationFn: startGoogleSignIn,
+});
 
-    if (!desktop) {
-      const { error } = await authClient.signIn.social({
-        provider: "google",
-        callbackURL: new URL(returnTo, window.location.origin).href,
-        errorCallbackURL: new URL("/sign-in", window.location.origin).href,
-      });
+export const disconnectMailMutation = mutationOptions({
+  mutationFn: async (_: void, { client }) => {
+    await request("/api/mail/connection", {
+      method: "PUT",
+      body: JSON.stringify({ connect: false }),
+    });
+    await client.invalidateQueries({ queryKey: sessionQuery.queryKey });
+  },
+});
 
-      if (error) throw new Error(error.message ?? "Couldn't start Google sign-in");
+export const connectMailMutation = mutationOptions({
+  mutationFn: async ({ returnTo }: { returnTo: string }, context) => {
+    await request("/api/mail/connection", {
+      method: "PUT",
+      body: JSON.stringify({ connect: true }),
+    });
 
-      return;
-    }
-
-    const handoff = await desktop.signInWithGoogle();
-    const { error } = await authClient.$fetch("/desktop/redeem", { method: "POST", body: handoff });
-
-    if (error) throw new Error(error.message ?? "Sign-in could not be completed");
-
-    await resetAuth(client);
+    return startGoogleSignIn({ returnTo }, context);
   },
 });
 

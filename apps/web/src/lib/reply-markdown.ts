@@ -142,14 +142,27 @@ const NO_RECORDS: readonly MentionableRecord[] = [];
 const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A record's name alone, bold or not, never inside a longer word. */
-const namePattern = (name: string) =>
-  new RegExp(`(?<![\\p{L}\\p{N}_])(\\*\\*|__)?${escapeRegExp(name)}\\1(?![\\p{L}\\p{N}_])`, "iu");
+function namePattern(name: string, kind: MentionableRecord["kind"]) {
+  const exact = escapeRegExp(name);
+  const split = name.indexOf(" ");
+
+  // A reply may introduce a contact as "Max (Maximilian) Tagher".
+  const alias =
+    kind === "contact" && split > 0
+      ? `|[\\p{L}\\p{M}'’-]+ \\(${escapeRegExp(name.slice(0, split))}\\)${escapeRegExp(name.slice(split))}`
+      : "";
+
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])(\\*\\*|__)?(${exact}${alias})\\1(?![\\p{L}\\p{N}_])`,
+    "iu",
+  );
+}
 
 /**
  * Replaces the first match of `pattern` in `line` outside protected spans, or returns null when
  * there is none.
  */
-function replaceOutside(line: string, pattern: RegExp, replacement: string) {
+function replaceOutside(line: string, pattern: RegExp, replacement: (label: string) => string) {
   let start = 0;
 
   for (const span of [...line.matchAll(PROTECTED), null]) {
@@ -159,7 +172,7 @@ function replaceOutside(line: string, pattern: RegExp, replacement: string) {
     if (match) {
       const at = start + match.index;
 
-      return `${line.slice(0, at)}${replacement}${line.slice(at + match[0].length)}`;
+      return `${line.slice(0, at)}${replacement(match[2] ?? match[0])}${line.slice(at + match[0].length)}`;
     }
 
     if (span) start = end + span[0].length;
@@ -189,8 +202,8 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
   let out = [...lines];
 
   for (const record of named) {
-    const pattern = namePattern(record.name);
-    const mention = `:${record.kind}[${record.name}]{record="${record.id}"}`;
+    const pattern = namePattern(record.name, record.kind);
+    const mention = (label: string) => `:${record.kind}[${label}]{record="${record.id}"}`;
     let done = false;
 
     out = proseLines(out, (line) => {

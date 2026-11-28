@@ -55,6 +55,9 @@ export const Route = createFileRoute("/_authed/_workspace/settings/connections")
     void queryClient.prefetchQuery(connections.connectionLogosQuery(session.user.id, workspaceId));
 
     await Promise.all([
+      import("../../../../lib/mail-status.ts").then(({ mailboxCollection }) =>
+        mailboxCollection(workspaceId).preload(),
+      ),
       connections.connectionsCollection(workspaceId).preload(),
       connections.customConnectorsCollection(workspaceId).preload(),
     ]);

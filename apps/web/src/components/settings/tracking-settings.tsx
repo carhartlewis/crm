@@ -1,16 +1,14 @@
+import { useLiveSuspenseQuery } from "@tanstack/react-db";
+import { workspaceSettingsCollection } from "../../lib/money.ts";
 import copy16 from "@carbon/icons/es/copy/16.js";
 import { trackingSnippet } from "@crm/core/tracking";
 import { Button } from "@crm/ui/components/button";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { Input } from "@crm/ui/components/input";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { toast } from "sonner";
-import {
-  disableTrackingMutation,
-  enableTrackingMutation,
-  trackingSettingsQuery,
-} from "../../lib/tracking.ts";
+import { trackingMutation } from "../../lib/tracking.ts";
 import { SettingsCard } from "./settings-card.tsx";
 
 const CopyIcon = carbonIcon(copy16);
@@ -30,22 +28,25 @@ export function TrackingSettings(props: Props) {
   );
 }
 
-function TrackingCard({ userId, workspaceId }: Props) {
-  const queryClient = useQueryClient();
-  const { data: settings } = useSuspenseQuery(trackingSettingsQuery(userId, workspaceId));
+function TrackingCard({ workspaceId }: Props) {
+  const { data } = useLiveSuspenseQuery({
+    query: (q) => q.from({ settings: workspaceSettingsCollection(workspaceId) }),
+  });
+
+  const key = data[0]?.tracking_key;
 
   const enable = useMutation({
-    ...enableTrackingMutation(queryClient, userId, workspaceId),
+    ...trackingMutation(workspaceId, "POST"),
     onError: (error) => toast.error(error.message),
   });
 
   const disable = useMutation({
-    ...disableTrackingMutation(queryClient, userId, workspaceId),
+    ...trackingMutation(workspaceId, "DELETE"),
     onSuccess: () => toast.success("Website tracking is off"),
     onError: (error) => toast.error(error.message),
   });
 
-  const snippet = settings.key ? trackingSnippet(window.location.origin, settings.key) : null;
+  const snippet = key ? trackingSnippet(window.location.origin, key) : null;
 
   const copySnippet = useMutation({
     mutationFn: (text: string) => navigator.clipboard.writeText(text),

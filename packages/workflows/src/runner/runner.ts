@@ -16,6 +16,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { format } from "node:util";
 import {
   DEFAULT_RETRY_WAITS_MS,
@@ -345,8 +346,38 @@ function stepLog(...args: unknown[]) {
   console.log(...args);
 }
 
+// Eve carries local gateway calls on the command streams while sandbox egress stays closed.
+const gatewayWrite = process.stdout.write.bind(process.stdout);
+const localGateway = process.env["CRM_STEP_STDIO"] === "1";
+
+function stdioGateway() {
+  const replies = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  let tail = Promise.resolve();
+
+  return (body: string) => {
+    const call = tail.then(async () => {
+      gatewayWrite(body + "\n");
+      const reply = await replies.next();
+
+      if (reply.done) throw new Error("The local step gateway closed.");
+
+      const [status, text]: [number, string] = JSON.parse(reply.value);
+
+      return new Response(text, { status });
+    });
+
+    tail = call.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    return call;
+  };
+}
+
 function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
   let seq = 0;
+  const relay = localGateway ? stdioGateway() : null;
 
   // Made once, before the step's code runs, so that code cannot change how the token is sent.
   const authorization = `Bearer ${input.token ?? ""}`;
@@ -377,12 +408,14 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
     const body = JSON.stringify(request);
 
     const send = () =>
-      sendRequest(url, {
-        method: "POST",
-        headers,
-        body,
-        signal: timeoutSignal(TOOL_CALL_TIMEOUT_MS),
-      });
+      relay
+        ? relay(body)
+        : sendRequest(url, {
+            method: "POST",
+            headers,
+            body,
+            signal: timeoutSignal(TOOL_CALL_TIMEOUT_MS),
+          });
 
     let response: Response;
     let parsed: unknown;

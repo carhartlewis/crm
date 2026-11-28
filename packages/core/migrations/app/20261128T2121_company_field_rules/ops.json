@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.workspace_setting.company_field_rules",
+    "label": "Add column \"company_field_rules\" to \"workspace_setting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "company_field_rules",
+        "table": "workspace_setting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"company_field_rules\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "company_field_rules"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"company_field_rules\" on \"workspace_setting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"company_field_rules\"",
+        "sql": "ALTER TABLE \"public\".\"workspace_setting\" ADD COLUMN \"company_field_rules\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"company_field_rules\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "company_field_rules"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"company_field_rules\" on \"workspace_setting\""
+        }
+      },
+      {
+        "description": "verify column \"company_field_rules\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "company_field_rules",
+          "text"
+        ]
+      }
+    ]
+  }
+]

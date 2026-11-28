@@ -28,6 +28,43 @@ const CSP = contentSecurityPolicy(!app.isPackaged);
 // Chromium net errors worth retrying while the dev server starts: refused, reset, not reachable.
 const RETRYABLE_LOAD_ERRORS = new Set([-102, -101, -105, -106, -109, -118]);
 
+// macOS may deliver a universal link before Electron is ready to create a window.
+let pendingLink: string | undefined;
+
+function openUniversalLink(url: string) {
+  if (!isAppUrl(url, WEB_URL.origin)) return;
+  const target = new URL(url);
+
+  if (
+    target.protocol !== "https:" ||
+    !["/companies", "/contacts", "/deals"].includes(target.pathname)
+  )
+    return;
+  pendingLink = target.href;
+
+  if (!window) {
+    if (app.isReady()) focusWindow();
+
+    return;
+  }
+
+  void window.loadURL(pendingLink);
+  pendingLink = undefined;
+  focusWindow();
+}
+
+app.on("open-url", (event, url) => {
+  event.preventDefault();
+  openUniversalLink(url);
+});
+
+app.on("continue-activity", (event, type, _info, details) => {
+  if (type === "NSUserActivityTypeBrowsingWeb" && details.webpageURL) {
+    event.preventDefault();
+    openUniversalLink(details.webpageURL);
+  }
+});
+
 let window: BrowserWindow | null = null;
 let inFlightSignIn: Promise<DesktopHandoff> | null = null;
 
@@ -126,7 +163,8 @@ function createWindow() {
     attempt = 0;
   });
 
-  void win.loadURL(WEB_URL.href);
+  void win.loadURL(pendingLink ?? WEB_URL.href);
+  pendingLink = undefined;
   win.on("closed", () => {
     window = null;
   });
@@ -203,7 +241,7 @@ async function launch() {
   // Open the connection to the app origin (it also serves /api) before the window exists, so
   // the first document request skips DNS, TCP and TLS setup.
   session.defaultSession.preconnect({ url: WEB_URL.origin, numSockets: 2 });
-  window = createWindow();
+  window ??= createWindow();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) window = createWindow();

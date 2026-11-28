@@ -1,0 +1,273 @@
+[
+  {
+    "id": "table.mailbox_cursor",
+    "label": "Create table \"mailbox_cursor\"",
+    "summary": "Creates table \"mailbox_cursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "mailbox_cursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"mailbox_cursor\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mailbox_cursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"mailbox_cursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"mailbox_cursor\"",
+        "sql": "CREATE TABLE \"public\".\"mailbox_cursor\" (\n  \"history_id\" text NOT NULL,\n  \"mailbox_id\" text NOT NULL,\n  \"synced_at\" timestamptz(3) NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"mailbox_id\", \"workspace_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"mailbox_cursor\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"mailbox_cursor\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"mailbox_cursor\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.workspace_setting.mail_body_visibility",
+    "label": "Add column \"mail_body_visibility\" to \"workspace_setting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "mail_body_visibility",
+        "table": "workspace_setting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"mail_body_visibility\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "mail_body_visibility"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"mail_body_visibility\" on \"workspace_setting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"mail_body_visibility\"",
+        "sql": "ALTER TABLE \"public\".\"workspace_setting\" ADD COLUMN \"mail_body_visibility\" text DEFAULT 'all' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"mail_body_visibility\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "mail_body_visibility"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"mail_body_visibility\" on \"workspace_setting\""
+        }
+      },
+      {
+        "description": "verify column \"mail_body_visibility\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "mail_body_visibility",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"mail_body_visibility\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "workspace_setting",
+          "mail_body_visibility",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.mailbox_cursor.mailbox_cursor_workspace_id_idx_90a9f461",
+    "label": "Create index \"mailbox_cursor_workspace_id_idx_90a9f461\" on \"mailbox_cursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mailbox_cursor_workspace_id_idx_90a9f461",
+        "table": "mailbox_cursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mailbox_cursor_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mailbox_cursor_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"mailbox_cursor_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mailbox_cursor_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"mailbox_cursor_workspace_id_idx_90a9f461\" ON \"public\".\"mailbox_cursor\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mailbox_cursor_workspace_id_idx_90a9f461\" exists on \"mailbox_cursor\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"mailbox_cursor_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"mailbox_cursor\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.mailbox_cursor.mailbox_cursor_mailbox_id_fkey",
+    "label": "Add foreign key \"mailbox_cursor_mailbox_id_fkey\" on \"mailbox_cursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "mailbox_cursor_mailbox_id_fkey",
+        "table": "mailbox_cursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"mailbox_cursor_mailbox_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mailbox_cursor_mailbox_id_fkey",
+          "public",
+          "\"public\".\"mailbox_cursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"mailbox_cursor_mailbox_id_fkey\" on \"mailbox_cursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"mailbox_cursor_mailbox_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"mailbox_cursor\"\nADD CONSTRAINT \"mailbox_cursor_mailbox_id_fkey\"\nFOREIGN KEY (\"mailbox_id\")\nREFERENCES \"public\".\"mailbox\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"mailbox_cursor_mailbox_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "mailbox_cursor_mailbox_id_fkey",
+          "public",
+          "\"public\".\"mailbox_cursor\"",
+          "f",
+          "[\"mailbox_id\"]",
+          "\"public\".\"mailbox\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.mailbox_cursor.mailbox_cursor_workspace_id_fkey",
+    "label": "Add foreign key \"mailbox_cursor_workspace_id_fkey\" on \"mailbox_cursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "mailbox_cursor_workspace_id_fkey",
+        "table": "mailbox_cursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"mailbox_cursor_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mailbox_cursor_workspace_id_fkey",
+          "public",
+          "\"public\".\"mailbox_cursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"mailbox_cursor_workspace_id_fkey\" on \"mailbox_cursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"mailbox_cursor_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"mailbox_cursor\"\nADD CONSTRAINT \"mailbox_cursor_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"mailbox_cursor_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "mailbox_cursor_workspace_id_fkey",
+          "public",
+          "\"public\".\"mailbox_cursor\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

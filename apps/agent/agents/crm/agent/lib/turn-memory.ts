@@ -91,6 +91,37 @@ const Failed = z
   .transform((output) => output.type.startsWith("error") || output.type === "execution-denied")
   .catch(false);
 
+// The gateway wraps the successful send receipt in an MCP text result. Previews,
+// retries and unlogged sends carry no sentEmail.
+const Receipt = z.object({ sent: z.literal(true), sentEmail: SentEmailInput });
+
+const receiptText = z
+  .string()
+  .transform((text, ctx) => {
+    try {
+      const parsed: unknown = JSON.parse(text);
+
+      return parsed;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Invalid receipt" });
+
+      return z.NEVER;
+    }
+  })
+  .pipe(Receipt);
+
+const receiptValue = z.union([
+  Receipt,
+  z
+    .object({ content: z.array(z.object({ text: receiptText })).min(1) })
+    .transform((result) => result.content[0]!.text),
+]);
+
+const receipt = z
+  .object({ type: z.literal("json"), value: receiptValue })
+  .transform((result) => result.value.sentEmail)
+  .catch(null);
+
 /** One message part. Fields with another type than expected read as missing. */
 const Part = z.object({
   type: optionalText,
@@ -98,7 +129,7 @@ const Part = z.object({
   toolCallId: optionalText,
   toolName: optionalText,
   input: SentEmailInput,
-  output: Failed,
+  output: z.unknown().optional(),
 });
 
 type Part = z.infer<typeof Part>;
@@ -137,7 +168,13 @@ function sentEmailCalls(messages: readonly TurnMessage[]): ReadonlyMap<string, S
 
       if (part.type === "tool-call") {
         if (part.input) calls.set(id, part.input);
-      } else if (part.type === "tool-result" && !part.output) {
+      } else if (part.type === "tool-result" && !Failed.parse(part.output)) {
+        if (/^(?:connections__)?crm__(send_email|reply_email)$/.test(part.toolName ?? "")) {
+          const delivered = receipt.parse(part.output);
+
+          if (delivered) calls.set(id, delivered);
+        }
+
         succeeded.add(id);
       }
     }

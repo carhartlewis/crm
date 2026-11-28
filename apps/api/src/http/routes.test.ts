@@ -1,3 +1,6 @@
+import { MailMessages } from "../services/mail-messages.ts";
+import { MailSender } from "../services/mail-send.ts";
+import { MailDrafts } from "../services/mail-drafts.ts";
 import { noCopies } from "../services/memory-copy.ts";
 import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
@@ -67,6 +70,10 @@ const sessions = new Map<string, SessionInfo>([
 const FakeAuth = Layer.succeed(
   Auth,
   Auth.of({
+    setMailConnection: async () => {},
+    googleTokens: async () => {
+      throw new Error("Unexpected mail access");
+    },
     handler: async (request) =>
       Response.json({ handledBy: "better-auth", path: new URL(request.url).pathname }),
     session: (headers) => {
@@ -198,6 +205,19 @@ const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
       FakeAuth,
+      Layer.succeed(MailMessages, async () => ({ text: null, html: null })),
+      Layer.succeed(MailSender, async () => ({ ok: false, message: "Unavailable" })),
+      Layer.succeed(MailDrafts, {
+        reply: async () => {
+          throw Error("Unavailable");
+        },
+        get: async () => {
+          throw Error("Unavailable");
+        },
+        save: async () => {
+          throw Error("Unavailable");
+        },
+      }),
       FakeCompanies,
       FakeRecords,
       Layer.succeed(Fields, makeFields(fieldsMemory.store)),
@@ -475,6 +495,50 @@ describe("companies shape proxy", () => {
       (await get(`${path}?workspace=ws_a&offset=0_0&handle=gone`, "session=valid")).status,
     ).toBe(409);
     expect((await get(`${path}?workspace=ws_a&offset=boom`, "session=valid")).status).toBe(502);
+  });
+});
+
+describe("live directory, mailbox, drafts and website activity", () => {
+  test("binds directory and mail metadata to the caller and visits to the selected record", async () => {
+    const company = createId(ID_PREFIXES.company);
+
+    const checks = [
+      ["workspace-directory", "workspace", "id,name,website,logo"],
+      ["directory-users", "user", "id,name,image"],
+      ["mailbox-status", "mailbox", "id,status,updated_at,granted_scopes"],
+      ["draft-status", "outbound_email", "id,status,updated_at"],
+      [
+        "company-visits",
+        "website_visit",
+        "id,path,referrer,utm_source,utm_medium,utm_campaign,occurred_at",
+      ],
+    ] as const;
+
+    for (const [path, table, columns] of checks) {
+      // oxlint-disable-next-line no-await-in-loop -- inspect the captured request for each route in turn.
+      const response = await get(
+        `/api/shapes/${path}?workspace=ws_a&record=${company}&offset=-1`,
+        "session=valid",
+      );
+
+      expect(response.status).toBe(200);
+
+      const params = electricCalls.at(-1)?.searchParams;
+
+      expect(params?.get("table")).toBe(table);
+      expect(params?.get("columns")).toBe(columns);
+
+      const userScoped = path === "workspace-directory" || path === "mailbox-status";
+      expect(params?.get("params[1]")).toBe(userScoped ? "user_1" : "ws_a");
+
+      if (path === "draft-status") expect(params?.get("params[2]")).toBe("user_1");
+
+      if (path === "company-visits") expect(params?.get("params[2]")).toBe(company);
+    }
+
+    expect(
+      (await get("/api/shapes/contact-visits?workspace=ws_a&offset=-1", "session=valid")).status,
+    ).toBe(400);
   });
 });
 

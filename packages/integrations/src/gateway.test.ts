@@ -89,7 +89,21 @@ describe("gateway", () => {
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
       "notes__delete_note",
       "notes__search_notes",
+      "notes__share_note",
     ]);
+  });
+
+  test("keeps the server's annotations, so the agent sees a send that leaves the CRM", async () => {
+    const { connect } = setup("write");
+    const client = await connect();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.find((tool) => tool.name === "notes__share_note")?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    });
   });
 
   test("calls the upstream tool with the caller's arguments", async () => {

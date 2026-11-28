@@ -567,6 +567,7 @@ export default function ContactSheet({
         {
           id: "agent",
           label: "Agent",
+          onIntent: () => agent.warm(),
           content: current ? (
             <RecordAgentTab
               key={current.id}

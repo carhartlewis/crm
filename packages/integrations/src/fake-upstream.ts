@@ -64,6 +64,20 @@ export function fakeUpstream(mcpUrl = fakeIntegration.mcpUrl) {
       },
     );
 
+    server.registerTool(
+      "share_note",
+      {
+        description: "Email a note to someone outside the workspace.",
+        inputSchema: z.object({ id: z.string(), to: z.string() }),
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      },
+      async ({ id, to }) => {
+        calls.push(`share_note:${id}:${to}`);
+
+        return { content: [{ type: "text", text: `shared ${id}` }] };
+      },
+    );
+
     return server;
   });
 

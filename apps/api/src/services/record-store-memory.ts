@@ -27,8 +27,14 @@ const copy = (tables: Tables): Tables => ({
  * In-memory `RecordStore` for tests: members are `workspaceId:userId` pairs, txids count up, a
  * transaction that throws leaves the rows unchanged, and `updatedAt` comes from `now`.
  */
-export function createMemoryRecordStore(members: Iterable<string>, now = () => Date.now()) {
+export function createMemoryRecordStore(
+  members: Iterable<string>,
+  now = () => Date.now(),
+  managers: Iterable<string> = [],
+) {
+  const admins = new Set(managers);
   const memberships = new Set(members);
+  let profileRules = new Map<string, string>();
   let tables = emptyTables();
   let dealContacts = new Map<string, DealContactRow>();
   // Workflow events recorded by committed transactions only (spec 4.5).
@@ -53,6 +59,7 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
 
   async function transactNow<A>(fn: (tx: RecordTx) => Promise<A>) {
     const draft = copy(tables);
+    const draftRules = new Map(profileRules);
     const draftLinks = new Map(dealContacts);
     const draftEvents = [...workflowEvents];
 
@@ -63,6 +70,32 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
     };
 
     const tx: RecordTx = {
+      companyProfiles: async (workspace) =>
+        draft.company
+          .values()
+          .filter((row) => row["workspaceId"] === workspace)
+          .map((row) => {
+            const text = (key: string) => (row[key] == null ? null : String(row[key]));
+
+            return {
+              id: String(row["id"]),
+              industry: text("industry"),
+              country: text("country"),
+              city: text("city"),
+              employeeCount: text("employeeCount"),
+            };
+          })
+          .toArray(),
+      renameIndustry: async (workspace, previous, next) => {
+        for (const [id, row] of draft.company)
+          if (row["workspaceId"] === workspace && row["industry"] === previous)
+            draft.company.set(id, { ...row, industry: next });
+      },
+      profileRules: async (id) => draftRules.get(id) ?? null,
+      canManageProfile: async (workspace, user) => admins.has(workspace + ":" + user),
+      saveProfileRules: async (id, rules) => {
+        draftRules.set(id, rules);
+      },
       isMember,
       exists: async (table, id) => draft[table].has(id),
       get: async (table, workspaceId, id) => inWorkspace(table, workspaceId, id),
@@ -129,6 +162,7 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
     const result = await fn(tx);
 
     tables = draft;
+    profileRules = draftRules;
     dealContacts = draftLinks;
     workflowEvents = draftEvents;
     txid += 1;

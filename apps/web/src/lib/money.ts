@@ -14,6 +14,8 @@ import { isoTimestamp, perWorkspace, syncedWrite } from "./sync-collections.ts";
 /** The workspace's settings row as Electric syncs it (made on first save). */
 export type WorkspaceSetting = {
   readonly workspace_id: string;
+  readonly tracking_key?: string | null;
+  readonly company_field_rules?: string | null;
   readonly reporting_currency: string;
   /** What the workspace pays on top of lookup costs, in basis points (ADR 0027). */
   readonly usage_markup_bps?: number;

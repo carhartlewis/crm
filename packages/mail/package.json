@@ -1,0 +1,23 @@
+{
+  "name": "@crm/mail",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./google-oauth": "./src/google-oauth.ts",
+    "./gmail": "./src/gmail.ts",
+    "./mime": "./src/mime.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "check-types": "bun check --no-script --project tsconfig.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@crm/typescript-config": "workspace:*",
+    "@types/bun": "1.4.5"
+  }
+}

@@ -18,6 +18,7 @@ const EDITOR_TOOLS = [
   "list_tools",
   "pause_workflow",
   "preview_run",
+  "publish_artifact",
   "publish_workflow",
   "read_step",
   "rename",

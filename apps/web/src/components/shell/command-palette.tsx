@@ -1,3 +1,4 @@
+import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import add from "@carbon/icons/es/add/16.js";
 import book from "@carbon/icons/es/book/16.js";
 import chat from "@carbon/icons/es/chat/16.js";
@@ -43,7 +44,7 @@ import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
 import { useVisibleChats } from "../../lib/visible-chats.ts";
 import { workflowsCollection } from "../../lib/synced-workflows.ts";
-import { sessionQuery, signOutMutation, workspacesQuery } from "../../lib/session.ts";
+import { sessionQuery, signOutMutation } from "../../lib/session.ts";
 import { settingsGroups, type SettingsPath } from "../../lib/settings.ts";
 import { pinnedShortcut, shortcutKeys, shortcuts, type Shortcut } from "../../lib/shortcuts.ts";
 import { switchWorkspaceMutation } from "../../lib/workspaces.ts";
@@ -143,8 +144,7 @@ function bySection(commands: readonly PaletteCommand[]) {
 
 /**
  * ⌘K. Its chunk is preloaded when the shell is idle, so the keyboard opens it at once (and,
- * being keyboard-initiated, without animation). Workspaces come from the cache the route guards
- * filled and refresh every 30 s while it's open. The current page's commands come first.
+ * being keyboard-initiated, without animation). Workspaces come from the synced directory. The current page's commands come first.
  */
 export default function CommandPalette({
   open,
@@ -161,10 +161,7 @@ export default function CommandPalette({
   const current = useRouterState({ select: (state) => pageForPath(state.location.pathname) });
   const { data: session } = useQuery(sessionQuery);
 
-  const { data: workspaces = [] } = useQuery({
-    ...workspacesQuery(userId),
-    refetchInterval: open ? 30_000 : false,
-  });
+  const workspaces = useWorkspaces(workspaceId);
 
   const switchWorkspace = useMutation({
     ...switchWorkspaceMutation,

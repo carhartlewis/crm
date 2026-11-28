@@ -1,13 +1,9 @@
 import { Option, Schema } from "effect";
-import { queryOptions } from "@tanstack/react-query";
-import { request } from "./api-fetch.ts";
-import type { WorkflowRunRow, WorkflowStepItemRow } from "./synced-workflows.ts";
-import { type WorkflowRunDetail, workflowKeys } from "./workflows.ts";
+import type { WorkflowRunRow, WorkflowRunItemRow } from "./synced-workflows.ts";
 
 /**
  * "Fill the rest" in the field menu and the column header (spec 9.1): the words for a fill's
- * progress and result, and when to offer "Fill again with the new brief". Pure, apart from the
- * run read; the run and its batches arrive through Electric, the record counts through the run.
+ * progress and result, and when to offer "Fill again with the new brief". The run and its batch results arrive through Electric.
  */
 
 /** The `fill-field` workflow's `each` step: one batch of records per agent session. */
@@ -15,57 +11,7 @@ export const FILL_STEP = "fill";
 
 const ENDED = new Set(["succeeded", "failed", "canceled"]);
 
-/** How many batches of a run have ended: the key that makes the run read fetch again. */
-export function endedBatches(
-  items: readonly Pick<WorkflowStepItemRow, "run_id" | "status">[],
-  runId: string,
-) {
-  return items.filter((item) => item.run_id === runId && ENDED.has(item.status)).length;
-}
-
-/**
- * The version of a fill's batches: how many the plan has listed, and how many have ended. The run
- * read fetches again when it changes, so the total shows as soon as the plan lists the batches,
- * not only after the first batch ends.
- */
-export function fillReadVersion(
-  items: readonly Pick<WorkflowStepItemRow, "run_id" | "status">[],
-  runId: string,
-) {
-  const listed = items.filter((item) => item.run_id === runId).length;
-
-  return `${listed}:${endedBatches(items, runId)}`;
-}
-
-/**
- * The fill run with its batches' records and answers. Its key holds the batches' version
- * (`fillReadVersion`), so it fetches again when the plan lists batches and each time one ends
- * (the batches sync; the records and answers do not).
- */
-export const fillRunQuery = (
-  userId: string,
-  workspaceId: string,
-  run: Pick<WorkflowRunRow, "id" | "workflow_id">,
-  version: string | number,
-) =>
-  queryOptions({
-    queryKey: [
-      ...workflowKeys.run(userId, workspaceId, run.workflow_id, run.id),
-      "fill",
-      version,
-    ] as const,
-    queryFn: () =>
-      request<WorkflowRunDetail>(
-        `/api/workflows/${encodeURIComponent(run.workflow_id)}/runs/${encodeURIComponent(run.id)}`,
-      ),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-/** One batch of the run read: its record ids and the agent's answer. */
-export type FillBatch = Pick<
-  WorkflowRunDetail["steps"][number]["items"][number],
-  "status" | "items" | "output"
->;
+export type FillBatch = Pick<WorkflowRunItemRow, "status" | "items" | "output">;
 
 const BatchAnswer = Schema.Struct({
   filled: Schema.optional(Schema.Number),
@@ -117,11 +63,6 @@ export function fillCounts(batches: readonly FillBatch[]): FillCounts {
   }
 
   return { total, done, filled, notFound, failed };
-}
-
-/** The `fill` step's batches in a run read, or none before the plan has listed them. */
-export function fillBatches(detail: Pick<WorkflowRunDetail, "steps"> | undefined) {
-  return detail?.steps.find((step) => step.key === FILL_STEP)?.items ?? [];
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;

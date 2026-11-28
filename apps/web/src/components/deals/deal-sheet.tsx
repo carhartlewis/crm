@@ -469,6 +469,7 @@ export default function DealSheet({
         {
           id: "agent",
           label: "Agent",
+          onIntent: () => agent.warm(),
           content: current ? (
             <RecordAgentTab
               key={current.id}

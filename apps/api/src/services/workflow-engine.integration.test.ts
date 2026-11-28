@@ -8,7 +8,7 @@ import { createRedisSlots } from "./workflow-slots.ts";
 import type { StepReply } from "./workflow-step-client.ts";
 import { pgWorkflowStore } from "./workflow-store-pg.ts";
 import type { JsonObject } from "@crm/workflows/json";
-import { presetByKey, updatePlan } from "@crm/workflows/presets";
+import { SYSTEM_PRESETS, presetByKey, updatePlan } from "@crm/workflows/presets";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { derivedDraft } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
@@ -156,7 +156,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       workspaceId,
     ]);
 
-    expect(await engine.provisionWorkspace(workspaceId)).toBe(4);
+    expect(await engine.provisionWorkspace(workspaceId)).toBe(SYSTEM_PRESETS.length);
     expect(await engine.provisionWorkspace(workspaceId)).toBe(0);
 
     await store.recordEvents([

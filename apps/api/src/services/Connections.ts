@@ -373,21 +373,23 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
 
       const entries = yield* run("logos", () =>
         Promise.all(
-          apps.map(async (app): Promise<[string, string | null]> => {
-            const cached = await kv.get(logoKey(app.domain));
+          [{ id: "google-mail", domain: "google.com" }, ...apps].map(
+            async (app): Promise<[string, string | null]> => {
+              const cached = await kv.get(logoKey(app.domain));
 
-            if (cached !== null) return [app.id, cached === "" ? null : cached];
+              if (cached !== null) return [app.id, cached === "" ? null : cached];
 
-            const url = await deps.logo(`https://${app.domain}`).catch(() => null);
+              const url = await deps.logo(`https://${app.domain}`).catch(() => null);
 
-            await kv.set(
-              logoKey(app.domain),
-              url ?? "",
-              url ? LOGO_TTL_SECONDS : LOGO_MISS_TTL_SECONDS,
-            );
+              await kv.set(
+                logoKey(app.domain),
+                url ?? "",
+                url ? LOGO_TTL_SECONDS : LOGO_MISS_TTL_SECONDS,
+              );
 
-            return [app.id, url];
-          }),
+              return [app.id, url];
+            },
+          ),
         ),
       );
 

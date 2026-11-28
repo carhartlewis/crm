@@ -1,7 +1,8 @@
 # 0033: One permission mode per person
 
 **Status:** accepted (2026-11). Changes the mode rule in
-[0019](0019-chat-permission-modes.md).
+[0019](0019-chat-permission-modes.md). Open-world calls are risky in every mode
+([0040](0040-gmail-sync-behind-the-api.md)).
 
 ## Context
 

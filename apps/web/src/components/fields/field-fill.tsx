@@ -6,17 +6,15 @@ import {
   DropdownMenuSeparator,
 } from "@crm/ui/components/dropdown-menu";
 import { ConfirmDialog } from "@crm/ui/patterns/confirm-dialog";
-import { useLiveQuery } from "@tanstack/react-db";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { eq, useLiveQuery } from "@tanstack/react-db";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  fillBatches,
+  FILL_STEP,
   fillCounts,
   fillQuestion,
-  fillReadVersion,
-  fillRunQuery,
   fillWords,
   offersRefill,
   showsInHeader,
@@ -26,6 +24,7 @@ import type { FieldDefinition } from "../../lib/fields.ts";
 import {
   cancelRunMutation,
   startFillMutation,
+  workflowRunItemsCollection,
   workflowRunsCollection,
   workflowStepItemsCollection,
   workflowsCollection,
@@ -39,7 +38,7 @@ import { type FillEstimate, fillDecision, fillEstimateQuery } from "../../lib/wo
  * "Fill the rest" (spec 9.1): the cost check before a fill starts, the confirm above 50 records,
  * the live status in the field menu and the column header, Stop, "Not found" and "Fill again
  * with the new brief". The fill is a run of the `fill-field` system workflow; its run and batches
- * arrive through Electric, and the record counts through the run read.
+ * arrive through Electric, including the per-record results.
  */
 
 interface FillScope {
@@ -48,7 +47,7 @@ interface FillScope {
 }
 
 /** A field's newest fill and its words, live. Null when the field was never filled. */
-export function useFieldFillStatus({ userId, workspaceId }: FillScope, fieldId: string) {
+export function useFieldFillStatus({ workspaceId }: FillScope, fieldId: string) {
   const runs = useLiveQuery({
     query: (q) => q.from({ run: workflowRunsCollection(workspaceId) }),
   });
@@ -58,17 +57,18 @@ export function useFieldFillStatus({ userId, workspaceId }: FillScope, fieldId: 
   });
 
   const fill = fieldFill(runs.data ?? [], items.data ?? [], fieldId);
-  const version = fill ? fillReadVersion(items.data ?? [], fill.run.id) : "";
 
-  const detail = useQuery({
-    ...fillRunQuery(userId, workspaceId, fill?.run ?? { id: "", workflow_id: "" }, version),
-    enabled: fill !== null,
-    placeholderData: keepPreviousData,
+  const batches = useLiveQuery({
+    query: (q) =>
+      fill
+        ? q
+            .from({ batch: workflowRunItemsCollection(workspaceId, fill.run.id) })
+            .where(({ batch }) => eq(batch.node_key, FILL_STEP))
+        : undefined,
   });
 
   if (!fill) return null;
-
-  const counts = detail.data?.id === fill.run.id ? fillCounts(fillBatches(detail.data)) : null;
+  const counts = batches.isReady ? fillCounts(batches.data ?? []) : null;
 
   return { run: fill.run, words: fillWords(fill.run, counts) };
 }

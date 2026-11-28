@@ -1,11 +1,12 @@
-import add from "@carbon/icons/es/add/16.js";
+import { SlackCard } from "./slack-card.tsx";
+import { ConnectorMenuTrigger, ConnectorStatus } from "./connector-controls.tsx";
+import { ConnectorLogo } from "./connector-logo.tsx";
+import { GoogleMailCard } from "./google-mail-card.tsx";
 import checkmarkOutline from "@carbon/icons/es/checkmark--outline/16.js";
-import checkmark from "@carbon/icons/es/checkmark/16.js";
 import type { CatalogEntry } from "@crm/core/api";
 import type { Access } from "@crm/integrations";
 import { desktopBridge } from "@crm/core/desktop";
 import { Badge } from "@crm/ui/components/badge";
-import { Button } from "@crm/ui/components/button";
 import { Card } from "@crm/ui/components/card";
 import { CardGrid } from "@crm/ui/patterns/card-grid";
 import {
@@ -17,7 +18,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@crm/ui/components/dropdown-menu";
 import { carbonIcon } from "@crm/ui/components/icon";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -35,9 +35,7 @@ import {
   setAccessMutation,
 } from "../../lib/connections.ts";
 
-const AddIcon = carbonIcon(add);
 const VerifiedIcon = carbonIcon(checkmarkOutline);
-const CheckIcon = carbonIcon(checkmark);
 
 const accessHints: Record<Access, string> = {
   read: "Look things up",
@@ -61,6 +59,7 @@ export function ConnectorsPanel({
   catalog,
   connections,
   customConnectors,
+  hasGoogleMail,
   userId,
   workspaceId,
   view,
@@ -69,6 +68,7 @@ export function ConnectorsPanel({
   catalog: readonly CatalogEntry[];
   connections: readonly Connection[];
   customConnectors: readonly CustomConnector[];
+  hasGoogleMail: boolean;
   userId: string;
   workspaceId: string;
   view: "yours" | "discover";
@@ -79,6 +79,15 @@ export function ConnectorsPanel({
   const { data: logos } = useQuery(connectionLogosQuery(userId, workspaceId));
   const needle = query.trim().toLowerCase();
 
+  const slackConnected = byIntegration.has("@native/slack");
+
+  const showSlack =
+    (view === "discover" || slackConnected) && "slack crm direct messages".includes(needle);
+
+  const showGoogleMail =
+    (view === "discover" || hasGoogleMail) &&
+    "google mail gmail google calendar send and sync email meetings".includes(needle);
+
   const shown = catalog.filter(
     (integration) =>
       (view === "discover" || byIntegration.has(integration.id)) &&
@@ -87,10 +96,10 @@ export function ConnectorsPanel({
 
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeading count={shown.length}>
+      <SectionHeading count={shown.length + Number(showGoogleMail) + Number(showSlack)}>
         {view === "yours" ? "Connected" : "All connectors"}
       </SectionHeading>
-      {shown.length === 0 ? (
+      {!showSlack && !showGoogleMail && shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {needle
             ? `No connectors match “${query.trim()}”.`
@@ -98,6 +107,10 @@ export function ConnectorsPanel({
         </p>
       ) : (
         <CardGrid>
+          {showSlack && <SlackCard connected={slackConnected} />}
+          {showGoogleMail && (
+            <GoogleMailCard workspaceId={workspaceId} logo={logos?.["google-mail"] ?? null} />
+          )}
           {shown.map((integration) => (
             <IntegrationCard
               key={integration.id}
@@ -174,15 +187,7 @@ function IntegrationCard({
   return (
     <Card>
       <div className="flex items-start gap-4 px-5 py-1">
-        <div className="size-10 shrink-0 overflow-hidden rounded-lg">
-          {logo ? (
-            <img src={logo} alt="" width={40} height={40} className="size-full object-cover" />
-          ) : (
-            <span className="flex size-full items-center justify-center bg-muted font-medium text-muted-foreground">
-              {integration.name.slice(0, 1)}
-            </span>
-          )}
-        </div>
+        <ConnectorLogo logo={logo} name={integration.name} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 className="flex min-w-0 items-center gap-1.5 text-base font-medium">
             <span className="min-w-0 truncate">{integration.name}</span>
@@ -195,10 +200,7 @@ function IntegrationCard({
           <p className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">
             {connection && access ? (
               <>
-                <Badge variant="secondary" className="shrink-0">
-                  <CheckIcon />
-                  Installed
-                </Badge>
+                <ConnectorStatus installed />
                 <span aria-hidden className="shrink-0">
                   ·
                 </span>
@@ -210,10 +212,7 @@ function IntegrationCard({
             ) : (
               // Same line shape as an added card, so a grid of both reads evenly.
               <>
-                <Badge variant="outline" className="shrink-0">
-                  <AddIcon />
-                  Not installed
-                </Badge>
+                <ConnectorStatus installed={false} />
                 <span aria-hidden className="shrink-0">
                   ·
                 </span>
@@ -224,18 +223,11 @@ function IntegrationCard({
         </div>
         {connection && access ? (
           <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="success"
-                  size="icon"
-                  aria-label={`${integration.name} settings`}
-                  loading={setAccess.isPending || disconnect.isPending}
-                />
-              }
-            >
-              <CheckIcon />
-            </DropdownMenuTrigger>
+            <ConnectorMenuTrigger
+              installed
+              name={integration.name}
+              loading={setAccess.isPending || disconnect.isPending}
+            />
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Access</DropdownMenuLabel>
@@ -267,22 +259,15 @@ function IntegrationCard({
           <DropdownMenu>
             {/* On the web, success means the page is leaving for the app's sign-in: keep the
                 spinner. The desktop app stays put while the system browser signs in. */}
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  aria-label={`Connect ${integration.name}`}
-                  loading={
-                    connect.isPending ||
-                    removeConnector.isPending ||
-                    (connect.isSuccess && !desktopBridge())
-                  }
-                />
+            <ConnectorMenuTrigger
+              installed={false}
+              name={integration.name}
+              loading={
+                connect.isPending ||
+                removeConnector.isPending ||
+                (connect.isSuccess && !desktopBridge())
               }
-            >
-              <AddIcon />
-            </DropdownMenuTrigger>
+            />
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Connect {integration.name}</DropdownMenuLabel>

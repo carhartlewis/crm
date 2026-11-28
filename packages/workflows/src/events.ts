@@ -13,6 +13,7 @@ export const EVENT_TYPES = [
   "company.researched",
   "contact.researched",
   "deal.researched",
+  "mailbox.sync_due",
   "member.joined",
   "field.filled",
 ] as const;
@@ -32,6 +33,7 @@ export const EVENT_SUBJECTS: Readonly<Record<EventType, SubjectKind>> = {
   "company.researched": "company",
   "contact.researched": "contact",
   "deal.researched": "deal",
+  "mailbox.sync_due": "user",
   "member.joined": "user",
   "field.filled": "field",
 };
@@ -45,6 +47,7 @@ export const EVENT_LABELS: Readonly<Record<EventType, string>> = {
   "company.researched": "When a company is researched",
   "contact.researched": "When a contact is researched",
   "deal.researched": "When a deal is researched",
+  "mailbox.sync_due": "When a mailbox is due to sync",
   "member.joined": "When someone joins the workspace",
   "field.filled": "When a field is filled",
 };

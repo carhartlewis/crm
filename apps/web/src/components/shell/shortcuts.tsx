@@ -45,12 +45,13 @@ export function Shortcuts({
 
   // Create sheets open from any page, but not while typing: in a field, ⌥⇧C/P/D still type
   // their characters (Ç, ∏, Î). Held keys repeat, so one press opens one sheet.
-  const create = (kind: "company" | "contact" | "deal") => (event: KeyboardEvent) => {
+  const create = (kind: "company" | "contact" | "deal" | "email") => (event: KeyboardEvent) => {
     if (!event.repeat) void setCreate(kind);
   };
 
   useHotkeys(toHotkey(shortcuts.newCompany), create("company"), OUTSIDE_TEXT, [setCreate]);
   useHotkeys(toHotkey(shortcuts.newContact), create("contact"), OUTSIDE_TEXT, [setCreate]);
+  useHotkeys(toHotkey(shortcuts.newEmail), create("email"), OUTSIDE_TEXT, [setCreate]);
   useHotkeys(toHotkey(shortcuts.newDeal), create("deal"), OUTSIDE_TEXT, [setCreate]);
   useHotkeys(toHotkey(shortcuts.newChat), () => void router.navigate({ to: "/" }), OUTSIDE_TEXT, [
     router,

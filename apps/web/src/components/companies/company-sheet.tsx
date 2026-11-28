@@ -1,3 +1,11 @@
+import {
+  countryName,
+  profileOptions,
+  profileLabels,
+  resolveProfile,
+  type ProfileKey,
+} from "@crm/core/company-profile";
+import { useProfileRules } from "../../lib/company-profile.ts";
 import renew16 from "@carbon/icons/es/renew/16.js";
 import search16 from "@carbon/icons/es/search/16.js";
 import { COMPANY_FIELDS, type FieldSpec, formatMoney, pipelineSummary } from "@crm/core/records";
@@ -37,6 +45,7 @@ import {
   DetailList,
   DetailRow,
   ProseDetail,
+  SearchDetail,
   TextDetail,
 } from "../records/detail-fields.tsx";
 import { CompanyLogo, MemberAvatar, MARK_SIZE } from "../records/record-visuals.tsx";
@@ -83,6 +92,7 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
   const { contacts } = useContacts(workspaceId);
   const { deals } = useDeals(workspaceId);
   const { members, memberOf, nameOf } = useMembers(userId, workspaceId);
+  const profileRules = useProfileRules(workspaceId);
   const reporting = useReportingCurrency(workspaceId);
   const openRecord = useOpenRecord();
   const openCreate = useOpenCreate();
@@ -172,6 +182,38 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
         />
       </DetailRow>
     ) : null;
+
+  const profile = (key: ProfileKey) => {
+    if (!current) return null;
+    const raw = current[key];
+    const value = raw ? (resolveProfile(key, raw, profileRules, current.country) ?? raw) : null;
+
+    const options = profileOptions(key, profileRules, current.country).map((option) => ({
+      value: option,
+      label: key === "country" ? countryName(option) : option,
+    }));
+
+    return (
+      <DetailRow label={profileLabels[key]}>
+        <SearchDetail
+          label={profileLabels[key]}
+          value={value}
+          maxResults={80}
+          fallbackLabel={raw ? raw + " (review)" : undefined}
+          options={options}
+          none="Clear"
+          placeholder={
+            key === "city" && !current.country
+              ? "Choose a country first"
+              : "Search " + profileLabels[key].toLowerCase()
+          }
+          onSave={(next) =>
+            set(key === "country" ? { country: next, city: null } : { [key]: next })
+          }
+        />
+      </DetailRow>
+    );
+  };
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -353,11 +395,11 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
                     {text("domain")}
                     {text("phone")}
                     {text("email")}
-                    {text("industry")}
-                    {text("employee_count")}
+                    {profile("industry")}
+                    {profile("employee_count")}
                     {text("founded_year")}
-                    {text("city")}
-                    {text("country")}
+                    {profile("country")}
+                    {profile("city")}
                     <DetailRow label="Owner">
                       <ChoiceDetail
                         label="Owner"
@@ -452,6 +494,7 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
         {
           id: "agent",
           label: "Agent",
+          onIntent: () => agent.warm(),
           content: current ? (
             <RecordAgentTab
               key={current.id}

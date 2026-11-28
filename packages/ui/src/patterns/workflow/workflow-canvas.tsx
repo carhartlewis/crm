@@ -536,8 +536,7 @@ function EmptyCanvas() {
 
 /**
  * The workflow's steps as a graph. Load it with `preloadable()` in the editor's
- * chunk; it never belongs in cold entry. Remount it (`key="with-detail" | "alone"`)
- * when the detail panel opens or closes, so it fits again; keyboard focus moves to the new frame.
+ * chunk; it never belongs in cold entry. The editor refits it when the detail dock changes width.
  */
 export function WorkflowCanvas(props: WorkflowCanvasProps) {
   return (

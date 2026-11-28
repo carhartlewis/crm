@@ -1,3 +1,4 @@
+import { useMailState } from "../../../../lib/mail-status.ts";
 import add from "@carbon/icons/es/add/16.js";
 import { Button } from "@crm/ui/components/button";
 import { carbonIcon } from "@crm/ui/components/icon";
@@ -54,10 +55,17 @@ function Connections() {
   });
 
   const catalog = catalogOf(custom);
+  const mailState = useMailState(workspaceId)?.mailState;
+
+  const hasGoogleMail =
+    mailState === "connected" ||
+    mailState === "read_only" ||
+    mailState === "paused" ||
+    mailState === "needs_reconnect";
 
   // Without a `?view=`, nothing connected opens on Discover. Decided from what you had on
   // arrival, so removing your last one doesn't swap the view out from under you.
-  const [emptyOnArrival] = useState(() => connections.length === 0);
+  const [emptyOnArrival] = useState(() => connections.length === 0 && !hasGoogleMail);
   const view = chosenView ?? (emptyOnArrival ? "discover" : "yours");
 
   const returned = search.connected ?? search.app ?? "";
@@ -98,6 +106,7 @@ function Connections() {
       />
       <ConnectorsPanel
         catalog={catalog}
+        hasGoogleMail={hasGoogleMail}
         connections={connections}
         customConnectors={custom}
         userId={session.user.id}

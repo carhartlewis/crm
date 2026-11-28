@@ -72,7 +72,14 @@ W connections__crm__write_contact_brief(contact_id, narrative, current_role?, te
 W connections__crm__write_deal_brief(deal_id, narrative, why_now?, needs?, buying_group?, competitors?, risks?, open_questions?, next_steps?, sources?)
 W connections__crm__log_email(thread_id, subject, summary?, occurred_at, messages?, last_reply_at?, contact_id?, company_id?, deal_id?, external_url?)
 W connections__crm__log_meeting(event_id, subject, summary?, occurred_at, duration_minutes?, attendees?, contact_id?, company_id?, deal_id?, external_url?)
-R connections__crm__list_fields(entity, record_id?)
+R connections__crm__list_calendar_events(start, end, pageToken?)
+W connections__crm__sync_google_mail(owner?)
+R connections__crm__get_email_thread(threadId)
+W connections__crm__send_email(draftId)
+W connections__crm__reply_email(draftId)
+R connections__crm__search_email(query?, recordId?, limit?)
+W connections__crm__draft_email(to, cc?, subject, text, record?, replyToId?)
+R connections__crm__list_fields(entity, record_id?, country?, city_query?)
 W connections__crm__set_field_value(entity?, field, record_id, value, replace_member_value?)
 ```
 

@@ -310,7 +310,7 @@ export function intelTools(
       {
         name: "log_email",
         description:
-          "Log an email thread from the member's connected mail on a contact, company or deal. One activity per thread: logging the same `thread_id` again updates it. `summary` keeps the member's and the other side's own words (a quote or a close paraphrase of what was asked or agreed); never invent or embellish.",
+          "Use crm__sync_google_mail for Google Mail. Log a thread from another connected mail app on a contact, company or deal. One activity per thread: logging the same `thread_id` again updates it. `summary` keeps the member's and the other side's own words (a quote or a close paraphrase of what was asked or agreed); never invent or embellish.",
         readOnly: false,
         input: Schema.Struct({
           thread_id: Schema.String.annotate({ description: "The mail app's thread id." }),
@@ -323,8 +323,16 @@ export function intelTools(
           external_url: Text("A link that opens the thread in the mail app."),
         }),
       },
-      (input) =>
-        run(
+      async (input) => {
+        if (
+          input.external_url &&
+          URL.canParse(input.external_url) &&
+          new URL(input.external_url).hostname === "mail.google.com"
+        ) {
+          return refuse("Use crm__sync_google_mail to log Google Mail conversations.");
+        }
+
+        return run(
           intel.logEmail(actor, {
             threadId: input.thread_id,
             subject: input.subject,
@@ -335,7 +343,8 @@ export function intelTools(
             externalUrl: input.external_url,
             ...links(input),
           }),
-        ),
+        );
+      },
     ),
     tool(
       {

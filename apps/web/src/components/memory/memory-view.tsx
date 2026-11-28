@@ -1,3 +1,4 @@
+import { storeSourceId } from "@crm/core/memory";
 import add from "@carbon/icons/es/add/16.js";
 import { MEMORY_CORE_ID } from "@crm/core/api";
 import { Button } from "@crm/ui/components/button";
@@ -262,6 +263,7 @@ function SyncedMemoryView({
             workspaceId={workspaceId}
             target={target}
             source={open ?? null}
+            row={rows.sources.find((source) => storeSourceId(source.id) === open?.id)}
             onClose={() => void setState({ source: null })}
           />
         </Suspense>

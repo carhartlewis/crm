@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build", "transit", "routes"],
-      "env": ["RENDERER"],
+      "env": ["RENDERER", "APPLE_APPLICATION_IDENTIFIER"],
       "outputs": ["dist/**"]
     },
     "dev": {

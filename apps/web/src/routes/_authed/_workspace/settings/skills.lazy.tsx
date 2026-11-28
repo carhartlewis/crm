@@ -1,3 +1,4 @@
+import { useWorkspaceMembers } from "../../../../lib/workspace-directory.ts";
 import add from "@carbon/icons/es/add/16.js";
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
 import edit from "@carbon/icons/es/edit/16.js";
@@ -14,7 +15,6 @@ import { carbonIcon } from "@crm/ui/components/icon";
 import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
 import { ListSearch } from "@crm/ui/patterns/data-table/list-search";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
-import { useQuery } from "@tanstack/react-query";
 import { createLazyFileRoute, useLocation } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,7 +26,6 @@ import {
 } from "../../../../components/connections/create-skill-sheet.tsx";
 import { SkillsPanel } from "../../../../components/connections/skills-panel.tsx";
 import { SettingsPage } from "../../../../components/settings/settings-page.tsx";
-import { workspaceQuery } from "../../../../lib/session.ts";
 import { skillsCollection, toSkillItem } from "../../../../lib/skills.ts";
 
 export const Route = createLazyFileRoute("/_authed/_workspace/settings/skills")({
@@ -91,8 +90,8 @@ function WorkspaceSkills() {
   });
 
   // Authors' names come from the workspace's members, which the shell already loads.
-  const { data: workspace } = useQuery(workspaceQuery(session.user.id, workspaceId));
-  const names = new Map(workspace?.members.map((member) => [member.userId, member.user.name]));
+  const members = useWorkspaceMembers(workspaceId);
+  const names = new Map(members.map((member) => [member.userId, member.user.name]));
   const skills = skillData.map((skill) => toSkillItem(skill, names));
 
   // Without a `?view=`, a workspace with no skills opens on Discover. Decided from what it had on

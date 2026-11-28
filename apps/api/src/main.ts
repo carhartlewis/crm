@@ -1,3 +1,7 @@
+import { SlackRoutes } from "./http/slack.ts";
+import { MailMessages } from "./services/mail-messages.ts";
+import { MailSender } from "./services/mail-send.ts";
+import { MailDrafts } from "./services/mail-drafts.ts";
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
@@ -31,9 +35,12 @@ const Server = Layer.unwrap(
 
     const Cors = HttpRouter.cors({ allowedOrigins: [config.webOrigin.origin], credentials: true });
 
-    return HttpRouter.serve(Layer.mergeAll(Routes, Cors)).pipe(
+    return HttpRouter.serve(Layer.mergeAll(Routes, SlackRoutes, Cors)).pipe(
       Layer.provide([
         Auth.layer,
+        MailDrafts.layer,
+        MailMessages.layer,
+        MailSender.layer,
         Companies.layer,
         Records.layer,
         Intel.layer,

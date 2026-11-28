@@ -1,10 +1,9 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useWorkspaces } from "../../../../lib/workspace-directory.ts";
 import { createLazyFileRoute } from "@tanstack/react-router";
 import { CurrencySettings } from "../../../../components/settings/currency-settings.tsx";
 import { SettingsPage } from "../../../../components/settings/settings-page.tsx";
 import { TrackingSettings } from "../../../../components/settings/tracking-settings.tsx";
 import { WorkspaceSettings } from "../../../../components/settings/workspace-settings.tsx";
-import { workspaceQuery } from "../../../../lib/session.ts";
 
 export const Route = createLazyFileRoute("/_authed/_workspace/settings/")({
   component: WorkspaceGeneral,
@@ -14,7 +13,9 @@ export const Route = createLazyFileRoute("/_authed/_workspace/settings/")({
 function WorkspaceGeneral() {
   const { session } = Route.useRouteContext();
   const workspaceId = session.session.activeOrganizationId ?? "";
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(session.user.id, workspaceId));
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
+
+  if (!workspace) return null;
 
   return (
     <SettingsPage title="General">

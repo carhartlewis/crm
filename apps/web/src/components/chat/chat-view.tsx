@@ -1,3 +1,5 @@
+import { publishedArtifact } from "./artifact.ts";
+import { ArtifactPane, ArtifactButton } from "./artifact-pane.tsx";
 import {
   Conversation,
   ConversationContent,
@@ -412,95 +414,104 @@ export function ChatView({
     respond.mutate(ids.map((interactionId) => ({ interactionId, optionId })));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <Conversation className="min-h-0 flex-1">
-        <ConversationContent className="mx-auto w-full max-w-3xl">
-          {agent.messages.length === 0 &&
-          agent.status !== "resuming" &&
-          firstMessage === undefined ? (
-            <ConversationEmptyState
-              icon={<ChatMark />}
-              title="What's on your mind?"
-              description="Ask about a company, draft an email, or work through an idea."
-            />
-          ) : (
-            agent.messages.map((message) => (
-              <ChatMessage
-                key={message.id}
-                message={message}
-                summary={summaries.get(message.id)}
-                onAnswer={answer}
-                onAsk={(text) => send.mutate({ text })}
-                actions={messageActions(message)}
+    <ArtifactPane
+      messages={agent.messages}
+      onAsk={async (text) => {
+        await send.mutateAsync({ text });
+      }}
+    >
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="mx-auto w-full max-w-3xl">
+            {agent.messages.length === 0 &&
+            agent.status !== "resuming" &&
+            firstMessage === undefined ? (
+              <ConversationEmptyState
+                icon={<ChatMark />}
+                title="What's on your mind?"
+                description="Ask about a company, draft an email, or work through an idea."
               />
-            ))
+            ) : (
+              agent.messages.map((message) => (
+                <ChatMessage
+                  key={message.id}
+                  message={message}
+                  summary={summaries.get(message.id)}
+                  onAnswer={answer}
+                  onAsk={(text) => send.mutate({ text })}
+                  actions={messageActions(message)}
+                />
+              ))
+            )}
+            {working && !visiblyWorking && waiting.length === 0 && !question && (
+              <ThinkingIndicator />
+            )}
+            {chatCost > 0 && !working ? (
+              <p className="text-xs text-muted-foreground tabular-nums select-none">
+                Lookups in this chat · {formatUsage(chatCost)}
+              </p>
+            ) : null}
+            {agent.error && (
+              <p role="alert" className="text-sm text-pretty text-destructive">
+                {agent.error.message}
+              </p>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
+          {planReady && !question && (
+            <div className="flex justify-end">
+              <Button size="sm" loading={runPlan.isPending} onClick={() => runPlan.mutate()}>
+                Run plan
+              </Button>
+            </div>
           )}
-          {working && !visiblyWorking && waiting.length === 0 && !question && <ThinkingIndicator />}
-          {chatCost > 0 && !working ? (
-            <p className="text-xs text-muted-foreground tabular-nums select-none">
-              Lookups in this chat · {formatUsage(chatCost)}
-            </p>
-          ) : null}
-          {agent.error && (
-            <p role="alert" className="text-sm text-pretty text-destructive">
-              {agent.error.message}
-            </p>
-          )}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
-        {planReady && !question && (
-          <div className="flex justify-end">
-            <Button size="sm" loading={runPlan.isPending} onClick={() => runPlan.mutate()}>
-              Run plan
-            </Button>
-          </div>
-        )}
-        {question && (
-          <QuestionPrompt
-            key={question.interactionId}
-            question={question.prompt}
-            title={
-              questions.length > 1
-                ? `Question ${questionNumber} of ${questions.length}`
-                : question.title
-            }
-            options={question.options}
-            onAnswer={(optionId) => answer(question.interactionId, optionId)}
-          />
-        )}
-        {approvalItems.length > 0 && (
-          <ApprovalCard
-            title={
-              approvalItems.length === 1
-                ? "The assistant wants to make a change"
-                : `The assistant wants to make ${approvalItems.length} changes`
-            }
-            description="Approve to run them, or change the chat's mode so it asks less."
-            items={approvalItems}
-            disabled={respond.isPending}
-            onApprove={(ids) => decide(ids, "approve")}
-            onDeny={(ids) => decide(ids, "deny")}
-          />
-        )}
-        <Composer
-          focusOnMount
-          fieldRef={field}
-          status={working ? "streaming" : "ready"}
-          disabled={agent.status === "resuming"}
-          onSend={(text, files) => send.mutate({ text, files })}
-          commands={commands}
-          onStop={() => stop.mutate()}
-          tools={
-            <PermissionModeMenu
-              value={permissionMode}
-              onChange={(mode) => void onPermissionModeChange(mode).catch(() => undefined)}
+          {question && (
+            <QuestionPrompt
+              key={question.interactionId}
+              question={question.prompt}
+              title={
+                questions.length > 1
+                  ? `Question ${questionNumber} of ${questions.length}`
+                  : question.title
+              }
+              options={question.options}
+              onAnswer={(optionId) => answer(question.interactionId, optionId)}
             />
-          }
-        />
+          )}
+          {approvalItems.length > 0 && (
+            <ApprovalCard
+              title={
+                approvalItems.length === 1
+                  ? "The assistant wants to make a change"
+                  : `The assistant wants to make ${approvalItems.length} changes`
+              }
+              description="Approve to run them, or change the chat's mode so it asks less."
+              items={approvalItems}
+              disabled={respond.isPending}
+              onApprove={(ids) => decide(ids, "approve")}
+              onDeny={(ids) => decide(ids, "deny")}
+            />
+          )}
+          <Composer
+            focusOnMount
+            fieldRef={field}
+            status={working ? "streaming" : "ready"}
+            disabled={agent.status === "resuming"}
+            onSend={(text, files) => send.mutate({ text, files })}
+            commands={commands}
+            onStop={() => stop.mutate()}
+            tools={
+              <PermissionModeMenu
+                value={permissionMode}
+                onChange={(mode) => void onPermissionModeChange(mode).catch(() => undefined)}
+              />
+            }
+          />
+        </div>
       </div>
-    </div>
+    </ArtifactPane>
   );
 }
 
@@ -738,6 +749,11 @@ function ToolCalls({
 
   if (!first) return null;
 
+  const artifacts = calls.map(publishedArtifact);
+
+  if (artifacts.every((a) => a !== null))
+    return artifacts.map((a) => <ArtifactButton key={a.id} path={a.path} title={a.title} />);
+
   if (calls.length === 1) {
     return (
       <ToolCall
@@ -804,8 +820,6 @@ function ToolCall({
   const usage = callUsage(part);
   const cost = usage ? callUsageLabel(usage) : undefined;
   // A record the call wrote or read shows as its name, from the call's answer, not the reply.
-  // The name opens the record, but its logo shows only in the reply, the turn's latest view, so
-  // one record doesn't show the same chip on every step and again in the answer.
   const record = callRecord(part);
 
   const detail = record ? (
@@ -814,7 +828,7 @@ function ToolCall({
       id={record.id}
       kind={record.kind}
       label={record.name}
-      mark={false}
+      mark={record.kind === "contact"}
     />
   ) : (
     stepDetail(part)

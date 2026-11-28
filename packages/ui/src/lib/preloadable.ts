@@ -9,31 +9,50 @@ import { createElement, use, type ComponentType } from "react";
  *   <button onPointerEnter={Settings.preload}>Settings</button>
  */
 export function preloadable<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
-  let Loaded: ComponentType<P> | undefined;
-  let pending: Promise<ComponentType<P>> | undefined;
+  type Component = ComponentType<P>;
 
-  const preload = () => {
-    if (pending) return pending;
-
-    const loading = load().then((module) => {
-      Loaded = module.default;
-
-      return Loaded;
-    });
-
-    // A failed load is forgotten, so the next preload or render (an error boundary's retry)
-    // loads the chunk again.
-    loading.catch(() => {
-      if (pending === loading) pending = undefined;
-    });
-
-    pending = loading;
-
-    return loading;
+  type Chunk = Promise<Component> & {
+    status: "pending" | "fulfilled" | "rejected";
+    value?: Component;
+    reason?: unknown;
   };
 
+  let chunk: Chunk | undefined;
+
+  function loadChunk(): Chunk {
+    const promise = load().then((module) => module.default);
+    const result: Chunk = Object.assign(promise, { status: "pending" as const });
+
+    // React reads these fields synchronously, including when a hover finished loading the
+    // component before its first render. A cold render reads the same promise on its retry.
+    void promise.then(
+      (component) => {
+        result.value = component;
+        result.status = "fulfilled";
+
+        return component;
+      },
+      (error) => {
+        result.reason = error;
+        result.status = "rejected";
+      },
+    );
+
+    return result;
+  }
+
+  function preload() {
+    if (!chunk || chunk.status === "rejected") chunk = loadChunk();
+
+    return chunk;
+  }
+
   function Preloadable(props: P) {
-    return createElement(Loaded ?? use(preload()), props);
+    chunk ??= loadChunk();
+
+    const promise: Promise<Component> = chunk;
+
+    return createElement(use(promise), props);
   }
 
   return Object.assign(Preloadable, { preload });

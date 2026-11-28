@@ -1,3 +1,4 @@
+import { readableScopes } from "./mail-sync.ts";
 import { mintAgentToken } from "@crm/core/auth/agent-token";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { RedisClient } from "bun";
@@ -157,6 +158,28 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
               },
               scheduleTick: async () => {
                 await engine.scheduleTick();
+
+                const { rows } = await pool.query<{ workspaceId: string; owner: string }>(
+                  `SELECT w.workspace_id AS "workspaceId", b.user_id AS owner
+                  FROM workflow w JOIN workflow_trigger t ON t.workflow_id=w.id AND t.type='event' AND t.enabled AND t.config->>'event'='mailbox.sync_due'
+                  JOIN member m ON m."organizationId"=w.workspace_id JOIN mailbox b ON b.user_id=m."userId"
+                  LEFT JOIN mailbox_cursor c ON c.mailbox_id=b.id AND c.workspace_id=w.workspace_id
+                  WHERE w.preset_key='sync-google-mail' AND w.status='active' AND w.suspended_reason IS NULL
+                    AND b.status='active' AND b.granted_scopes && $1 AND (c.synced_at IS NULL OR c.synced_at<now()-interval '60 seconds')
+                    AND NOT EXISTS(SELECT 1 FROM workflow_event e WHERE e.workspace_id=w.workspace_id AND e.type='mailbox.sync_due' AND e.subject_id=b.user_id AND e.processed_at IS NULL)
+                    AND NOT EXISTS(SELECT 1 FROM workflow_run r WHERE r.workflow_id=w.id AND r.subject_id=b.user_id AND r.status IN ('queued','running','waiting'))
+                  GROUP BY w.workspace_id,b.user_id ORDER BY min(c.synced_at) NULLS FIRST,w.workspace_id,b.user_id LIMIT 200`,
+                  [readableScopes],
+                );
+
+                await events.recordNow(
+                  rows.map(({ workspaceId, owner }) => ({
+                    workspaceId,
+                    type: "mailbox.sync_due",
+                    subjectId: owner,
+                    actorUserId: owner,
+                  })),
+                );
               },
               reap: async () => {
                 await engine.reap();

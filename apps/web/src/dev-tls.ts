@@ -70,6 +70,7 @@ export function serveHttp2Front(options: { port: number; cert: DevCert; inner: U
         method: request.method,
         headers,
         body: request.body,
+        signal: request.signal,
         redirect: "manual",
         decompress: false,
       });

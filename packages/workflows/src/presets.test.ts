@@ -37,12 +37,15 @@ const preset = (key: string): WorkflowPreset => {
 };
 
 describe("SYSTEM_PRESETS", () => {
-  test("ships the three research presets and fill-field", () => {
+  test("ships research, field, and contact sync workflows", () => {
     expect(SYSTEM_PRESETS.map((entry) => [entry.key, entry.concurrency])).toEqual([
       ["research-company", 25],
       ["research-contact", 10],
       ["research-deal", 2],
       ["fill-field", 3],
+      ["sync-calendar", 2],
+      ["sync-connected-mail", 2],
+      ["sync-google-mail", 2],
     ]);
   });
 

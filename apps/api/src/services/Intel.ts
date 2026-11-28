@@ -422,6 +422,43 @@ const ref = (
       }
     : null;
 
+/** Writes a thread or event on an already-authorized workspace transaction. */
+export async function upsertActivityInTx(
+  tx: IntelTx,
+  workspaceId: string,
+  userId: string,
+  key: SyncKey,
+  keyValue: string,
+  activity: Omit<LoggedActivity, "companyId" | "contactId" | "dealId">,
+  refs: Pick<LoggedActivity, "companyId" | "contactId" | "dealId">,
+  now: Date,
+) {
+  const linked = await linkedRecords(tx, workspaceId, refs);
+
+  if (!linked.ok) return linked;
+
+  const row: LoggedActivity = { ...activity, ...linked.value };
+  const existing = await tx.activityBy(workspaceId, key, keyValue);
+  const id = existing ?? createId(ID_PREFIXES.activity);
+
+  if (existing) {
+    await tx.updateActivity(workspaceId, existing, row);
+  } else {
+    await tx.insertActivity({
+      ...row,
+      id,
+      workspaceId,
+      createdById: userId,
+      emailThreadId: key === "emailThreadId" ? keyValue : null,
+      calendarEventId: key === "calendarEventId" ? keyValue : null,
+    });
+  }
+
+  await touchAll(tx, workspaceId, linked.value, row.occurredAt, now);
+
+  return ok({ id, created: existing === null });
+}
+
 export function makeIntel(store: IntelStore, deps: IntelDependencies = {}): IntelService {
   const now = deps.now ?? (() => new Date());
 
@@ -463,32 +500,9 @@ export function makeIntel(store: IntelStore, deps: IntelDependencies = {}): Inte
     activity: Omit<LoggedActivity, "companyId" | "contactId" | "dealId">,
     refs: { companyId: string | null; contactId: string | null; dealId: string | null },
   ) =>
-    write(actor, `log ${activity.type}`, async (workspaceId, tx) => {
-      const linked = await linkedRecords(tx, workspaceId, refs);
-
-      if (!linked.ok) return linked;
-
-      const row: LoggedActivity = { ...activity, ...linked.value };
-      const existing = await tx.activityBy(workspaceId, key, keyValue);
-      const id = existing ?? createId(ID_PREFIXES.activity);
-
-      if (existing) {
-        await tx.updateActivity(workspaceId, existing, row);
-      } else {
-        await tx.insertActivity({
-          ...row,
-          id,
-          workspaceId,
-          createdById: actor.userId,
-          emailThreadId: key === "emailThreadId" ? keyValue : null,
-          calendarEventId: key === "calendarEventId" ? keyValue : null,
-        });
-      }
-
-      await touchAll(tx, workspaceId, linked.value, row.occurredAt, now());
-
-      return ok({ id, created: existing === null });
-    });
+    write(actor, `log ${activity.type}`, (workspaceId, tx) =>
+      upsertActivityInTx(tx, workspaceId, actor.userId, key, keyValue, activity, refs, now()),
+    );
 
   return {
     recordFact: (actor, input) => {

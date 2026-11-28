@@ -1,3 +1,4 @@
+import { readOnly, readRecord } from "./read-only-collection.ts";
 import {
   WORKFLOW_RUN_ITEMS_SYNC_PATH,
   WORKFLOW_RUN_STEPS_SYNC_PATH,
@@ -11,11 +12,9 @@ import {
 } from "@crm/core/api";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import type { JsonValue } from "@crm/workflows/json";
-import { electricCollectionOptions } from "@tanstack/electric-db-collection";
-import { createCollection } from "@tanstack/react-db";
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 import { request } from "./api-fetch.ts";
-import { checkedTxid, isoTimestamp, perRecord, perWorkspace } from "./sync-collections.ts";
+import { checkedTxid } from "./sync-collections.ts";
 import { workflowKeys } from "./workflows.ts";
 
 /**
@@ -174,27 +173,6 @@ export type WorkflowRunItemRow = WorkflowStepItemRow & {
   readonly output: JsonValue | null;
 };
 
-/** How long a run's details keep syncing after nothing shows them. */
-const RUN_DETAIL_GC_MS = 15_000;
-
-/** A read-only synced collection per workspace, with the workspace in the shape URL. */
-function readOnly<R extends { readonly id: string }>(name: string, path: string) {
-  return perWorkspace((workspaceId: string) =>
-    createCollection(
-      electricCollectionOptions<R>({
-        id: `${name}:${workspaceId}`,
-        getKey: (row) => row.id,
-        // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- TanStack DB's option name (an Electric "shape").
-        shapeOptions: {
-          url: new URL(path, window.location.origin).href,
-          params: { workspace: workspaceId },
-          parser: { timestamptz: isoTimestamp },
-        },
-      }),
-    ),
-  );
-}
-
 export const workflowsCollection = readOnly<WorkflowRow>("workflows", WORKFLOWS_SYNC_PATH);
 
 export const workflowTriggersCollection = readOnly<WorkflowTriggerRow>(
@@ -222,38 +200,21 @@ export const workflowVersionsCollection = readOnly<WorkflowVersionRow>(
   WORKFLOW_VERSIONS_SYNC_PATH,
 );
 
-/** A read-only synced collection of one run's rows, created when the run shows. */
-function perRun<R extends { readonly id: string }>(name: string, path: string) {
-  return perRecord((workspaceId: string, runId: string) =>
-    createCollection(
-      electricCollectionOptions<R>({
-        id: `${name}:${workspaceId}:${runId}`,
-        getKey: (row) => row.id,
-        gcTime: RUN_DETAIL_GC_MS,
-        // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- TanStack DB's option name (an Electric "shape").
-        shapeOptions: {
-          url: new URL(path, window.location.origin).href,
-          params: { workspace: workspaceId, run: runId },
-          parser: { timestamptz: isoTimestamp },
-        },
-      }),
-    ),
-  );
-}
-
 /**
  * Every step of one run with its output, log and wait state, live while the run shows (the
  * editor's canvas, logs and detail panel). Stops syncing shortly after nothing reads it.
  */
-export const workflowRunStepsCollection = perRun<WorkflowRunStepRow>(
+export const workflowRunStepsCollection = readRecord<WorkflowRunStepRow>(
   "workflow-run-steps",
   WORKFLOW_RUN_STEPS_SYNC_PATH,
+  "run",
 );
 
 /** Every batch of one run's `each` steps with its records and answer, as above. */
-export const workflowRunItemsCollection = perRun<WorkflowRunItemRow>(
+export const workflowRunItemsCollection = readRecord<WorkflowRunItemRow>(
   "workflow-run-items",
   WORKFLOW_RUN_ITEMS_SYNC_PATH,
+  "run",
 );
 
 export type WorkflowsCollection = ReturnType<typeof workflowsCollection>;

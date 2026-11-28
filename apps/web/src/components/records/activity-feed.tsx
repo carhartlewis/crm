@@ -1,3 +1,6 @@
+import { parseAsString, useQueryStates } from "nuqs";
+import { replyDraftMutation } from "../../lib/mail.ts";
+import { useOpenCreate } from "../../lib/create-sheet.ts";
 import arrowRight16 from "@carbon/icons/es/arrow--right/16.js";
 import userMultiple16 from "@carbon/icons/es/user--multiple/16.js";
 import chat16 from "@carbon/icons/es/chat/16.js";
@@ -93,6 +96,15 @@ export function ActivityFeed({
   onSync?: () => void;
   syncing?: boolean;
 }) {
+  const [, setCompose] = useQueryStates({ create: parseAsString, draft: parseAsString });
+
+  const reply = useMutation({
+    ...replyDraftMutation,
+    onSuccess: ({ id }) => void setCompose({ create: "email", draft: id }),
+    onError: (error) => toast.error(error.message),
+  });
+
+  const openCreate = useOpenCreate();
   const collection = activitiesCollection(workspaceId);
 
   const all = useActivities(workspaceId)
@@ -155,6 +167,7 @@ export function ActivityFeed({
           patch: { completed_at: done ? new Date().toISOString() : null },
         })
       }
+      onReply={() => reply.mutate(activity.id)}
       onOpenDeal={(id) => openRecord("deal", id)}
       onRemove={() => remove.mutate(activity.id)}
     />
@@ -199,6 +212,22 @@ export function ActivityFeed({
               </button>
             ))}
           </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void openCreate(
+                "email",
+                target.contactId
+                  ? `contact:${target.contactId}`
+                  : target.dealId
+                    ? `deal:${target.dealId}`
+                    : `company:${target.companyId}`,
+              )
+            }
+          >
+            Compose email
+          </Button>
           {onSync ? (
             <Button
               className="shrink-0"
@@ -340,12 +369,14 @@ function ActivityRow({
   author,
   dealName,
   onComplete,
+  onReply,
   onOpenDeal,
   onRemove,
 }: {
   activity: Activity;
   author: string | null;
   dealName: string | null;
+  onReply: () => void;
   onComplete: (done: boolean) => void;
   onOpenDeal: (id: string) => void;
   onRemove: () => void;
@@ -421,6 +452,11 @@ function ActivityRow({
             {detail}
           </p>
         ))}
+        {activity.meta?.googleMail ? (
+          <Button size="sm" variant="ghost" onClick={onReply}>
+            Reply
+          </Button>
+        ) : null}
         {synced || activity.external_url ? (
           <div className="flex min-w-0 flex-wrap items-center gap-3 text-muted-foreground">
             {synced ? <span className="tabular-nums">{synced}</span> : null}

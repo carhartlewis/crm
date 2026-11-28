@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { authClient } from "../../../lib/auth.ts";
-import { resetAuth, workspacesQuery } from "../../../lib/session.ts";
+import { sessionQuery, workspaceChanged, workspacesQuery } from "../../../lib/session.ts";
 
 /**
  * Routes that need a workspace live under this pathless layout. Users without one go to setup;
@@ -21,12 +21,17 @@ export const Route = createFileRoute("/_authed/_workspace")({
     if (active)
       void import("../../../lib/chats.ts").then(({ preloadChats }) => preloadChats(active));
 
-    if (active) return;
+    if (active) return { session };
 
     const { error } = await authClient.organization.setActive({ organizationId: first.id });
 
     if (error) throw new Error(error.message ?? "Couldn't open your workspace");
 
-    await resetAuth(queryClient);
+    await workspaceChanged(queryClient);
+    const current = await queryClient.fetchQuery(sessionQuery);
+
+    if (!current) throw redirect({ to: "/sign-in", replace: true });
+
+    return { session: current };
   },
 });

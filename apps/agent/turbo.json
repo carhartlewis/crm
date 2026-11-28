@@ -7,7 +7,7 @@
       "outputs": [".eve/**", ".vercel/output/**", "agents/*/.eve/**", "agents/*/.output/**"]
     },
     "dev": {
-      "env": ["CRM_API_URL", "REDIS_URL", "AGENT_PROXY_SECRET"],
+      "env": ["CRM_API_URL", "REDIS_URL", "SLACK_SIGNING_SECRET", "AGENT_PROXY_SECRET"],
       "with": ["@crm/api#dev"]
     }
   }

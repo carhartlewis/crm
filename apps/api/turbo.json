@@ -11,6 +11,8 @@
         "BETTER_AUTH_SECRET",
         "BETTER_AUTH_URL",
         "WEB_ORIGIN",
+        "SLACK_CLIENT_ID",
+        "SLACK_CLIENT_SECRET",
         "GOOGLE_CLIENT_ID",
         "GOOGLE_CLIENT_SECRET",
         "ELECTRIC_URL",

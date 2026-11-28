@@ -16,7 +16,12 @@ export function isoTimestamp(value: string) {
 }
 
 /** A JSON write body: the fields an endpoint in `@crm/core/api` accepts. */
-export type WriteBody = Readonly<Record<string, string | boolean | null | undefined>>;
+export type WriteBody = Readonly<
+  Record<
+    string,
+    string | Readonly<Record<string, string>> | readonly string[] | boolean | null | undefined
+  >
+>;
 
 /** What every synced write answers: its txid, and the new row's id for creates. */
 export interface SyncedWrite {
@@ -74,9 +79,9 @@ export async function syncedWrite(
  * One collection per workspace, created on first use, so switching workspace never shows another
  * workspace's rows. Registers with `releaseSynced`: a switch stops the others, sign-out all.
  */
-export function perWorkspace<C extends { cleanup(): Promise<void> }>(
-  create: (workspaceId: string) => C,
-) {
+export function perWorkspace<
+  C extends { cleanup(options?: { dependents?: boolean }): Promise<void> },
+>(create: (workspaceId: string) => C) {
   const collections = new Map<string, C>();
 
   registerSynced(async (keep) => {
@@ -84,7 +89,7 @@ export function perWorkspace<C extends { cleanup(): Promise<void> }>(
 
     for (const [workspaceId] of released) collections.delete(workspaceId);
 
-    await Promise.all(released.map(([, collection]) => collection.cleanup()));
+    await Promise.all(released.map(([, collection]) => collection.cleanup({ dependents: true })));
   });
 
   return (workspaceId: string): C => {
@@ -101,7 +106,7 @@ export function perWorkspace<C extends { cleanup(): Promise<void> }>(
 
 /** The part of a collection `perRecord` watches: it forgets one that garbage collection cleaned up. */
 export interface RecordCollection {
-  cleanup(): Promise<void>;
+  cleanup(options?: { dependents?: boolean }): Promise<void>;
   on(event: "status:cleaned-up", callback: () => void): () => void;
 }
 
@@ -121,7 +126,7 @@ export function perRecord<C extends RecordCollection>(
 
     for (const [key] of released) collections.delete(key);
 
-    await Promise.all(released.map(([, entry]) => entry.collection.cleanup()));
+    await Promise.all(released.map(([, entry]) => entry.collection.cleanup({ dependents: true })));
   });
 
   return (workspaceId: string, recordId: string): C => {

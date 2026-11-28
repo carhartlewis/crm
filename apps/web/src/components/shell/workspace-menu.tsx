@@ -1,3 +1,4 @@
+import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import add from "@carbon/icons/es/add/16.js";
 import arrowsHorizontal from "@carbon/icons/es/arrows--horizontal/16.js";
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
@@ -28,7 +29,7 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { initials } from "../../lib/initials.ts";
-import { sessionQuery, signOutMutation, workspacesQuery } from "../../lib/session.ts";
+import { sessionQuery, signOutMutation } from "../../lib/session.ts";
 import { switchWorkspaceMutation } from "../../lib/workspaces.ts";
 
 const SwitchIcon = carbonIcon(arrowsHorizontal);
@@ -47,9 +48,9 @@ const THEMES = [
 ] as const;
 
 /** The sidebar footer: who you are, which workspace you're in, and the way out. */
-export function WorkspaceMenu({ userId }: { userId: string }) {
+export function WorkspaceMenu({ workspaceId }: { workspaceId: string }) {
   const { data: session } = useSuspenseQuery(sessionQuery);
-  const { data: workspaces } = useSuspenseQuery(workspacesQuery(userId));
+  const workspaces = useWorkspaces(workspaceId);
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const activeId = session?.session.activeOrganizationId;

@@ -57,6 +57,7 @@ describe("companies", () => {
       env.companies.update(alice, id, {
         industry: " Software ",
         city: "San Francisco",
+        country: "USA",
         email: "Hello@Northwind.io",
         domain: "northwind.dev",
       }),
@@ -474,4 +475,76 @@ describe("activities", () => {
       ),
     ).toBe("Invalid");
   });
+});
+
+test("workspace profile rules govern old records, manual edits and agent writes", async () => {
+  const memory = createMemoryRecordStore(
+    ["ws_a:user_alice", "ws_a:member", "ws_b:user_bob"],
+    Date.now,
+    ["ws_a:user_alice"],
+  );
+
+  const companies = makeCompanies(memory.store);
+  const id = createId("com");
+  memory.table("company").set(id, {
+    id,
+    workspaceId: "ws_a",
+    industry: "software",
+    country: "USA",
+    employeeCount: "73",
+    city: "Unlisted village",
+  });
+
+  const config = {
+    workspaceId: "ws_a",
+    key: "industry" as const,
+    options: ["Enterprise software"],
+    previous: null,
+    rename: { from: "Software", to: "Enterprise software" },
+  };
+
+  expect(await outcome(companies.saveProfile({ ...alice, userId: "member" }, config))).toBe(
+    "Invalid",
+  );
+  expect(await outcome(companies.saveProfile(bob, config))).toBe("Invalid");
+  await run(companies.saveProfile(alice, config));
+  expect(memory.rows().get(id)).toMatchObject({
+    country: "US",
+    city: "Unlisted village",
+    industry: "Enterprise software",
+    employeeCount: "51-200",
+  });
+  expect(await outcome(companies.saveProfile(alice, config))).toBe("Invalid");
+  expect(
+    await outcome(companies.update(alice, id, { industry: "Software", city: "Seattle" })),
+  ).toBe("Invalid");
+  expect(memory.rows().get(id)?.["city"]).toBe("Unlisted village");
+  expect(await outcome(companies.update(alice, id, { employee_count: "40-80" }))).toBe("Invalid");
+  await run(companies.update(alice, id, { industry: "enterprise software", city: "Seattle" }));
+  expect(await outcome(companies.update(alice, id, { country: "UK", city: "Seattle" }))).toBe(
+    "Invalid",
+  );
+  await run(companies.update(alice, id, { country: "UK" }));
+  expect(memory.rows().get(id)).toMatchObject({ country: "GB", city: null });
+  await run(
+    companies.saveProfile(alice, {
+      workspaceId: "ws_a",
+      key: "employee_count",
+      options: ["0-99", "100+"],
+      previous: null,
+    }),
+  );
+  await run(companies.update(alice, id, { employee_count: "78" }));
+  expect(memory.rows().get(id)?.["employeeCount"]).toBe("0-99");
+  expect(
+    await outcome(
+      companies.saveProfile(alice, {
+        workspaceId: "ws_a",
+        key: "employee_count",
+        options: ["0-100", "100+"],
+        previous: ["0-99", "100+"],
+      }),
+    ),
+  ).toBe("Invalid");
+  expect(await run(companies.profileRules(bob))).toEqual({});
 });

@@ -124,6 +124,40 @@ describe("permission modes", () => {
     expect(callDecision("bypass", kind)).toBe("run_flagged");
   });
 
+  test("a change that reaches the open world asks in Manual and Auto, runs marked in Bypass, and Plan refuses it", () => {
+    const send = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+    const kind = callKind("deliver_message", send);
+
+    expect(kind).toBe("risky");
+    expect(callDecision("manual", kind)).toBe("ask");
+    expect(callDecision("auto", kind)).toBe("ask");
+    expect(callDecision("bypass", kind)).toBe("run_flagged");
+    expect(callDecision("plan", kind)).toBe("refuse");
+  });
+
+  test("a read that reaches the open world is still a read", () => {
+    const kind = callKind("read_web_page", { readOnlyHint: true, openWorldHint: true });
+
+    expect(kind).toBe("read");
+
+    for (const mode of ["plan", "manual", "auto", "bypass"] as const) {
+      expect(callDecision(mode, kind)).toBe("run");
+    }
+  });
+
+  test("openWorldHint false or missing leaves a plain change a change", () => {
+    expect(
+      callKind("create_company", {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      }),
+    ).toBe("change");
+    expect(callKind("create_company", { readOnlyHint: false, destructiveHint: false })).toBe(
+      "change",
+    );
+  });
+
   test("names beat annotations, and missing annotations are risky", () => {
     expect(callKind("send_email", { readOnlyHint: true })).toBe("risky");
     expect(callKind("get_api_keys", { readOnlyHint: true })).toBe("risky");

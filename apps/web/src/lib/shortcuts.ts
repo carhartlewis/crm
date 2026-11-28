@@ -22,6 +22,7 @@ export const shortcuts = {
   // Create sheets, from any page (outside text fields): ⌥⇧ plus the kind's letter. ⌥ is the
   // app's own modifier (⌥0, ⌥1–⌥9), and browsers reserve no ⌥⇧ letters, unlike ⌘⇧C (inspect).
   newCompany: { code: "KeyC", alt: true, shift: true },
+  newEmail: { code: "KeyE", alt: true, shift: true },
   newContact: { code: "KeyP", alt: true, shift: true },
   newDeal: { code: "KeyD", alt: true, shift: true },
   // New workflow opens its composer page (`/workflows/new`), from any page.

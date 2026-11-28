@@ -36,6 +36,7 @@ import { relativeTime } from "../../lib/record-format.ts";
 import {
   AGENT_TAB_COPY,
   type AgentPrompt,
+  selectedRecordChat,
   selectRecordChat,
   useSelectedRecordChat,
 } from "../../lib/record-agent.ts";
@@ -83,14 +84,24 @@ export function useRecordChat({ kind, recordId, userId, workspaceId }: RecordCha
       record: { kind, id: recordId },
     });
 
-  return { start, ask };
+  function warm(chatId?: string) {
+    if (!recordId) return;
+
+    const id =
+      chatId ??
+      selectedRecordChat(kind, recordId) ??
+      recordChats(chatsCollection(workspaceId).toArray, recordId)[0]?.id;
+
+    if (id)
+      void queryClient.prefetchQuery({ ...chatHistoryQuery(userId, id), staleTime: Infinity });
+  }
+
+  return { start, ask, warm };
 }
 
 /** The record's chats, newest first; they also show in Recents. */
-function useRecordChats(workspaceId: string, recordId: string) {
-  const chats = useLiveQuery(() => chatsCollection(workspaceId));
-
-  return (chats.data ?? [])
+function recordChats(chats: readonly Chat[], recordId: string) {
+  return chats
     .filter((chat) => chat.record_id === recordId)
     .toSorted((left, right) => right.last_message_at.localeCompare(left.last_message_at));
 }
@@ -104,12 +115,13 @@ export type RecordAgentTabProps = RecordChatTarget;
 export function RecordAgentTab(target: RecordAgentTabProps) {
   const { kind, recordId, userId, workspaceId } = target;
   const copy = AGENT_TAB_COPY[kind];
-  const chats = useRecordChats(workspaceId, recordId);
+  const synced = useLiveQuery(() => chatsCollection(workspaceId));
+  const chats = recordChats(synced.data ?? [], recordId);
   const selectedId = useSelectedRecordChat(kind, recordId);
   const current = chats.find((chat) => chat.id === selectedId) ?? null;
   // A chat just started is selected before its synced row arrives.
   const openId = current?.id ?? selectedId;
-  const { start, ask } = useRecordChat(target);
+  const { start, ask, warm } = useRecordChat(target);
   const busy = start.isPending;
 
   const send = (text: string, files: readonly Attachment[] = []) =>
@@ -118,7 +130,11 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center border-b px-2 select-none">
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (open && chats[0]) warm(chats[0].id);
+          }}
+        >
           <DropdownMenuTrigger
             render={
               <Button className="min-w-0 flex-1 justify-between" size="sm" variant="ghost">
@@ -138,6 +154,8 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
             {chats.map((chat) => (
               <DropdownMenuItem
                 key={chat.id}
+                onPointerEnter={() => warm(chat.id)}
+                onFocus={() => warm(chat.id)}
                 onClick={() => selectRecordChat(kind, recordId, chat.id)}
               >
                 <span className="min-w-0 flex-1 truncate">{chat.title}</span>

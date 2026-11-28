@@ -1,5 +1,5 @@
+import { CompanyProfileSettings } from "./company-profile-settings.tsx";
 import add16 from "@carbon/icons/es/add/16.js";
-import document16 from "@carbon/icons/es/document/16.js";
 import draggable16 from "@carbon/icons/es/draggable/16.js";
 import overflow16 from "@carbon/icons/es/overflow-menu--vertical/16.js";
 import {
@@ -8,12 +8,10 @@ import {
   type FieldEntity,
   fieldKey,
   fieldTypeLabel,
-  STANDARD_FIELDS,
   SUGGESTED_FIELDS,
   type SuggestedField,
 } from "@crm/core/fields";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { Badge } from "@crm/ui/components/badge";
 import { Button } from "@crm/ui/components/button";
 import {
   Dialog,
@@ -41,7 +39,6 @@ import { haptic } from "../../lib/haptics.ts";
 import { moveItem } from "../../lib/pinned-order.ts";
 import { emptyFieldNote } from "../../lib/field-fill.ts";
 import { useCompanies, useContacts, useDeals } from "../records/use-crm.ts";
-import { SettingsCard } from "../settings/settings-card.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { reorderable } from "../shell/reorder.ts";
 import { FieldFillMenuItems, useFillPress } from "./field-fill.tsx";
@@ -49,7 +46,6 @@ import { FieldSheet } from "./field-sheet.tsx";
 import { useEntityFields, useFieldValues } from "./use-fields.ts";
 
 const AddIcon = carbonIcon(add16);
-const DocumentIcon = carbonIcon(document16);
 const DragIcon = carbonIcon(draggable16);
 const MoreIcon = carbonIcon(overflow16);
 
@@ -206,7 +202,7 @@ export function FieldsSettings({ userId, workspaceId, entity, onEntity }: Fields
   };
 
   return (
-    <SettingsPage actions={actions} title="Fields">
+    <SettingsPage actions={actions} title="Workspace Fields">
       <Tabs onValueChange={(next: FieldEntity) => onEntity(next)} value={entity}>
         <TabsList aria-label="Record kind">
           {FIELD_ENTITIES.map((kind) => (
@@ -217,42 +213,24 @@ export function FieldsSettings({ userId, workspaceId, entity, onEntity }: Fields
         </TabsList>
       </Tabs>
 
-      <SettingsCard
-        description={`Shown on every ${names.one}'s sheet in this order. Drag to reorder.`}
-        headerAction={
-          fields.length > 0 ? (
-            <Button onClick={() => void setEditing("new")} size="sm" variant="outline">
-              <AddIcon />
-              New field
-            </Button>
-          ) : undefined
-        }
-        title="Custom fields"
-      >
+      {entity === "company" ? (
+        <FieldsSection title="Standard fields">
+          <CompanyProfileSettings key={workspaceId} workspaceId={workspaceId} userId={userId} />
+        </FieldsSection>
+      ) : null}
+
+      <FieldsSection title="Custom fields">
         {fields.length === 0 ? (
-          <div className="flex min-w-0 items-center gap-3 rounded-lg border border-dashed px-3 py-3">
-            <DocumentIcon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              No custom fields yet. Your agents research and fill the ones you add.
-            </span>
-            <Button onClick={() => void setEditing("new")} size="sm" variant="outline">
-              <AddIcon />
-              New field
-            </Button>
-          </div>
+          <p className="py-3 text-sm text-muted-foreground">No custom fields yet.</p>
         ) : (
-          <div className="-my-2 flex flex-col" ref={listRef}>
+          <div className="flex flex-col" ref={listRef}>
             {fields.map((field, index) => (
               <div
-                className="group/row flex min-w-0 items-center gap-3 border-b bg-card py-2 last:border-b-0"
+                className="group/row flex min-h-12 min-w-0 items-center gap-4 border-b bg-background py-2 last:border-b-0"
                 data-field-id={field.id}
                 data-reorder-item
                 key={field.id}
               >
-                <DragIcon
-                  aria-hidden
-                  className="size-4 shrink-0 cursor-grab text-muted-foreground"
-                />
                 <button
                   className="flex min-w-0 flex-1 flex-col items-start text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   onClick={() => void setEditing(field.id)}
@@ -274,64 +252,76 @@ export function FieldsSettings({ userId, workspaceId, entity, onEntity }: Fields
                 <span className="shrink-0 text-muted-foreground tabular-nums">
                   {`${filledCount(field.id)} of ${recordCount} filled`}
                 </span>
-                <TypeBadge>{fieldTypeLabel(field.type)}</TypeBadge>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        aria-label={`Actions for ${field.label}`}
-                        size="icon-sm"
-                        variant="ghost"
-                      />
-                    }
-                  >
-                    <MoreIcon />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <FieldFillMenuItems
-                      empty={recordCount - filledCount(field.id)}
-                      field={field}
-                      filled={filledCount(field.id)}
-                      onFill={fill.press}
-                      pending={fill.pending}
-                      userId={userId}
-                      workspaceId={workspaceId}
-                    />
-                    <DropdownMenuItem onClick={() => void setEditing(field.id)}>
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem disabled={index === 0} onClick={() => move(index, index - 1)}>
-                      Move up
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={index === fields.length - 1}
-                      onClick={() => move(index, index + 1)}
+                <span className="text-sm text-muted-foreground">{fieldTypeLabel(field.type)}</span>
+                <div className="flex w-16 shrink-0 items-center justify-between">
+                  <DragIcon
+                    aria-hidden
+                    className="size-4 shrink-0 cursor-grab text-muted-foreground"
+                  />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          aria-label={`Actions for ${field.label}`}
+                          size="icon-sm"
+                          variant="ghost"
+                        />
+                      }
                     >
-                      Move down
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setArchiving(field)} variant="destructive">
-                      Archive
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      <MoreIcon />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <FieldFillMenuItems
+                        empty={recordCount - filledCount(field.id)}
+                        field={field}
+                        filled={filledCount(field.id)}
+                        onFill={fill.press}
+                        pending={fill.pending}
+                        userId={userId}
+                        workspaceId={workspaceId}
+                      />
+                      <DropdownMenuItem onClick={() => void setEditing(field.id)}>
+                        Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={index === 0}
+                        onClick={() => move(index, index - 1)}
+                      >
+                        Move up
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={index === fields.length - 1}
+                        onClick={() => move(index, index + 1)}
+                      >
+                        Move down
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setArchiving(field)} variant="destructive">
+                        Archive
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
             ))}
           </div>
         )}
-      </SettingsCard>
+      </FieldsSection>
 
       {suggested.length > 0 ? (
-        <SettingsCard description="Common fields, ready for your agents to fill." title="Suggested">
-          <ul className="-my-2 flex flex-col">
+        <FieldsSection title="Suggested fields">
+          <ul className="flex flex-col">
             {suggested.map((template) => (
               <li
-                className="flex min-w-0 items-center gap-3 border-b py-2 last:border-b-0"
+                className="flex min-h-12 min-w-0 items-center gap-4 border-b py-2 last:border-b-0"
                 key={template.label}
               >
                 <span className="min-w-0 flex-1 truncate">{template.label}</span>
-                <TypeBadge>{fieldTypeLabel(template.type)}</TypeBadge>
+                <span className="text-sm text-muted-foreground">
+                  {fieldTypeLabel(template.type)}
+                </span>
                 <Button
+                  className="w-16"
                   disabled={create.isPending}
                   onClick={() => create.mutate(template)}
                   size="sm"
@@ -342,30 +332,21 @@ export function FieldsSettings({ userId, workspaceId, entity, onEntity }: Fields
               </li>
             ))}
           </ul>
-        </SettingsCard>
+        </FieldsSection>
       ) : null}
 
-      <SettingsCard description={`Every ${names.one} has these.`} title="Standard fields">
-        <div className="flex flex-wrap gap-1.5">
-          {STANDARD_FIELDS[entity].map((label) => (
-            <Badge key={label} variant="outline">
-              {label}
-            </Badge>
-          ))}
-        </div>
-      </SettingsCard>
-
       {archived.length > 0 ? (
-        <SettingsCard description="Hidden everywhere. Their values are kept." title="Archived">
-          <ul className="-my-2 flex flex-col">
+        <FieldsSection title="Archived fields">
+          <ul className="flex flex-col">
             {archived.map((field) => (
               <li
-                className="flex min-w-0 items-center gap-3 border-b py-2 last:border-b-0"
+                className="flex min-h-12 min-w-0 items-center gap-4 border-b py-2 last:border-b-0"
                 key={field.id}
               >
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{field.label}</span>
-                <TypeBadge>{fieldTypeLabel(field.type)}</TypeBadge>
+                <span className="text-sm text-muted-foreground">{fieldTypeLabel(field.type)}</span>
                 <Button
+                  className="w-16"
                   onClick={() => archive.mutate({ id: field.id, archived: false })}
                   size="sm"
                   variant="outline"
@@ -375,7 +356,7 @@ export function FieldsSettings({ userId, workspaceId, entity, onEntity }: Fields
               </li>
             ))}
           </ul>
-        </SettingsCard>
+        </FieldsSection>
       ) : null}
 
       {editing ? (
@@ -437,11 +418,11 @@ function useRecordCount(workspaceId: string, entity: FieldEntity) {
   return rows.filter((row) => !row.archived_at).length;
 }
 
-/** A field type in a small mono chip, as the design shows it. */
-function TypeBadge({ children }: { children: ReactNode }) {
+function FieldsSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Badge className="shrink-0" variant="secondary">
+    <section className="min-w-0">
+      <h2 className="border-b pb-2 text-sm font-medium">{title}</h2>
       {children}
-    </Badge>
+    </section>
   );
 }

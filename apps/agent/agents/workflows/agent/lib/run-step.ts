@@ -1,3 +1,5 @@
+import type { SandboxSession } from "eve/sandbox";
+import { needsLocalGateway, runWithLocalGateway } from "./local-step-gateway.ts";
 import { z } from "zod";
 
 /**
@@ -106,7 +108,7 @@ export interface RunStepOutput {
 }
 
 /** The part of eve's sandbox handle a step run uses. */
-export interface StepSandbox {
+export interface StepSandbox extends Pick<SandboxSession, "spawn"> {
   run(options: {
     command: string;
     workingDirectory?: string;
@@ -206,7 +208,9 @@ export async function runStep(
 
   // Before any step code runs: the sandbox reaches the API and nothing else (spec 5.2). The
   // template opens with `deny-all`, so a failure here leaves the sandbox closed.
-  await sandbox.setNetworkPolicy(stepNetworkPolicy(input.apiUrl));
+  const local = needsLocalGateway(input.apiUrl);
+
+  await sandbox.setNetworkPolicy(local ? "deny-all" : stepNetworkPolicy(input.apiUrl));
 
   // The prepared template makes these folders. A sandbox made without it (a new template that
   // failed to prepare) gets them here; `install -d` changes nothing when they exist.
@@ -231,7 +235,8 @@ export async function runStep(
       preview: input.preview,
       inputs: input.inputs,
       grants: input.grants,
-      token: input.token,
+      // The local relay supplies the real step token outside the sandbox.
+      token: local ? "local-gateway" : input.token,
       apiUrl: input.apiUrl,
     }),
   });
@@ -246,12 +251,16 @@ export async function runStep(
       throw new Error("The sandbox took too long to start; the step did not run.");
     }
 
-    const result = await sandbox.run({
+    const command = {
       command: `timeout -k ${KILL_AFTER_SECONDS} ${limit} bun ${RUNNER_PATH} ${paths.step} ${paths.input} ${paths.output}`,
       workingDirectory: paths.dir,
       // A little past the command's own limit, so `timeout` reports it first.
       signal: AbortSignal.timeout((limit + KILL_AFTER_SECONDS + SIGNAL_MARGIN_SECONDS) * 1000),
-    });
+    };
+
+    const result = local
+      ? await runWithLocalGateway(sandbox, command, input)
+      : await sandbox.run(command);
 
     const envelope = parseEnvelope(await sandbox.readTextFile({ path: paths.output }));
 

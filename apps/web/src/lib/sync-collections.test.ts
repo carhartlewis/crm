@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isoTimestamp, perRecord } from "./sync-collections.ts";
+import { isoTimestamp, perRecord, perWorkspace } from "./sync-collections.ts";
 import { releaseSynced } from "./synced.ts";
 
 /** A collection that garbage collection can clean up, counting cleanups. */
@@ -11,7 +11,9 @@ function fakeCollection(name: string) {
     name,
     cleanups: () => cleanups,
     gc: () => cleanedUp?.(),
-    cleanup: async () => {
+    cleanup: async (options?: { dependents?: boolean }) => {
+      if (!options?.dependents) throw new Error("A live query still reads this collection");
+
       cleanups += 1;
     },
     on: (_event: "status:cleaned-up", callback: () => void) => {
@@ -83,4 +85,13 @@ describe("perRecord", () => {
 
     expect(kept.cleanups()).toBe(1);
   });
+});
+
+test("leaving a workspace releases the collection with its mounted live queries", async () => {
+  const collection = perWorkspace(fakeCollection);
+  const first = collection("previous");
+  const current = collection("current");
+  await releaseSynced("current");
+  expect(first.cleanups()).toBe(1);
+  expect(current.cleanups()).toBe(0);
 });

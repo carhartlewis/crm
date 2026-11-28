@@ -44,10 +44,15 @@ export const ID_PREFIXES = {
   // Not a table: personal folders live in the `sidebar` row (ADR 0018), with ids of this scheme.
   folder: "fld",
   usage_event: "use",
+  mailbox: "mbx",
+  email_message: "eml",
+  outbound_email: "out",
+  email_never_log: "enl",
 } as const;
 
 /** Tables whose ids are not ours to make, and why. */
 export const ID_EXEMPTIONS = {
+  mailbox_cursor: "One history checkpoint per mailbox and workspace.",
   user: "managed by better-auth",
   session: "managed by better-auth",
   account: "managed by better-auth",
@@ -69,6 +74,7 @@ export const ID_EXEMPTIONS = {
   deal_contact: "a join row keyed by (deal_id, contact_id)",
   workspace_setting: "one row per workspace, keyed by workspace_id",
   contact_brief: "one row per contact, keyed by contact_id",
+  mailbox_message: "a join row keyed by (mailbox_id, gmail_message_id, workspace_id)",
 } as const;
 
 export type IdPrefix = (typeof ID_PREFIXES)[keyof typeof ID_PREFIXES];

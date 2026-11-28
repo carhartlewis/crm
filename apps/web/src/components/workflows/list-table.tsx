@@ -52,7 +52,7 @@ const WarningIcon = carbonIcon(warning16);
 
 type Facet = "status";
 
-type Column = "name" | "triggers" | "status" | "lastRun" | "nextRun" | "failures";
+type Column = "name" | "system" | "triggers" | "status" | "lastRun" | "nextRun" | "failures";
 
 const SEARCH_PARAMS = createListSearchParams<never, Facet>({
   defaultSort: "name",
@@ -109,16 +109,15 @@ function workflowColumns(now: number): DataTableColumn<WorkflowListRow, Column>[
       header: "Workflow",
       sortable: true,
       hideable: false,
-      cell: (row) => (
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate font-medium select-text">{row.name}</span>
-          {row.system ? (
-            <Badge className="shrink-0" variant="outline">
-              System
-            </Badge>
-          ) : null}
-        </span>
-      ),
+      cell: (row) => <span className="block truncate font-medium select-text">{row.name}</span>,
+    },
+    {
+      id: "system",
+      kind: "status",
+      header: <span className="sr-only">System</span>,
+      label: "System",
+      // An empty fragment leaves this indicator blank instead of invoking the table’s missing-value dash.
+      cell: (row) => (row.system ? <Badge variant="outline">System</Badge> : <></>),
     },
     {
       id: "triggers",

@@ -27,13 +27,17 @@ export const router = createRouter({
   defaultPreloadDelay: 50,
   defaultPreloadStaleTime: 0,
   // Route changes cross-fade (styled in @crm/ui globals.css, reduced-motion aware), except
-  // between chats: the composer stays in place and only the conversation changes.
-  defaultViewTransition: {
-    types: ({ fromLocation, toLocation }) =>
-      fromLocation && isChatPath(fromLocation.pathname) && isChatPath(toLocation.pathname)
-        ? false
-        : [],
-  },
+  // between chats (the composer stays in place and only the conversation changes) and when only
+  // the search changes: nuqs view state (?sheet=, ?step=, ?run=) must never fade the page.
+  defaultViewTransition: typeof CSS !== "undefined" &&
+    CSS.supports("selector(:active-view-transition-type(a))") && {
+      types: ({ fromLocation, toLocation }) =>
+        fromLocation &&
+        (fromLocation.pathname === toLocation.pathname ||
+          (isChatPath(fromLocation.pathname) && isChatPath(toLocation.pathname)))
+          ? false
+          : [],
+    },
   defaultErrorComponent: RouteError,
   defaultPendingComponent: RoutePending,
   defaultNotFoundComponent: RouteNotFound,

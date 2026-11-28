@@ -17,6 +17,12 @@ const Entity = Schema.String.annotate({ description: "company, contact, deal" })
 /** The tools the presets call, with input schemas copied from crm-tools.ts and field-tools.ts. */
 const TOOLS: SdkTool[] = [
   {
+    name: "sync_google_mail",
+    description: "Sync mailbox history.",
+    readOnly: false,
+    inputSchema: jsonSchemaOf(Schema.Struct({ owner: Schema.optional(Schema.String) })),
+  },
+  {
     name: "get_company",
     description: "One company in the CRM.",
     readOnly: true,
@@ -196,10 +202,10 @@ describe("sdkTypes", () => {
       });
 
       expect(result.code).not.toBe(0);
-      expect(result.output).toContain('line="2"');
-      expect(result.output).toContain('line="3"');
-      expect(result.output).toContain('line="4"');
-      expect(result.output).not.toContain('line="5"');
+      expect(result.output).toMatch(/line="2"|bad\.ts\(2,/);
+      expect(result.output).toMatch(/line="3"|bad\.ts\(3,/);
+      expect(result.output).toMatch(/line="4"|bad\.ts\(4,/);
+      expect(result.output).not.toMatch(/line="5"|bad\.ts\(5,/);
     }, 30_000);
   });
 });

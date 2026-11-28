@@ -1,6 +1,10 @@
+import { MailMessages } from "../services/mail-messages.ts";
+import { MailSender } from "../services/mail-send.ts";
+import { MailDrafts } from "../services/mail-drafts.ts";
 import {
   ACTIVITIES_SYNC_PATH,
   AgentUnavailable,
+  UpstreamUnavailable,
   CHAT_SPACE_MEMBERS_SYNC_PATH,
   CHAT_SPACES_SYNC_PATH,
   CHATS_SYNC_PATH,
@@ -24,6 +28,13 @@ import {
   MEMORY_FACTS_SYNC_PATH,
   MEMORY_SOURCES_SYNC_PATH,
   SIDEBAR_SYNC_PATH,
+  WORKSPACE_DIRECTORY_SYNC_PATH,
+  DIRECTORY_MEMBERS_SYNC_PATH,
+  DIRECTORY_USERS_SYNC_PATH,
+  MAILBOX_STATUS_SYNC_PATH,
+  DRAFT_STATUS_SYNC_PATH,
+  COMPANY_VISITS_SYNC_PATH,
+  CONTACT_VISITS_SYNC_PATH,
   WORKSPACE_SETTINGS_SYNC_PATH,
   EXCHANGE_RATES_SYNC_PATH,
   SAVED_VIEWS_SYNC_PATH,
@@ -90,6 +101,7 @@ import {
   memorySourcesSync,
   sidebarSync,
   workspaceSettingsSync,
+  recordVisitsSync,
   exchangeRatesSync,
   savedViewsSync,
   contactBriefsSync,
@@ -147,6 +159,81 @@ const actor = Effect.gen(function* () {
 
   return { userId: user.id, activeWorkspaceId: session.activeWorkspaceId } satisfies Actor;
 });
+
+const mailCaller = Effect.gen(function* () {
+  const { userId, activeWorkspaceId } = yield* actor;
+
+  if (!activeWorkspaceId)
+    return yield* Effect.fail(new NoActiveWorkspace({ message: "Select a workspace." }));
+
+  return { userId, workspaceId: activeWorkspaceId };
+});
+
+function mailRequest<A>(call: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: call,
+    catch: (cause) =>
+      cause instanceof Invalid || cause instanceof NotFound
+        ? cause
+        : new UpstreamUnavailable({
+            message: "Google Mail is unavailable. Check the draft status before retrying.",
+          }),
+  });
+}
+
+const MailHandlers = HttpApiBuilder.group(
+  CrmApi,
+  "mail",
+  Effect.fn(function* (handlers) {
+    const auth = yield* Auth;
+    const readMessage = yield* MailMessages;
+    const drafts = yield* MailDrafts;
+    const send = yield* MailSender;
+
+    return handlers
+      .handle("setConnection", ({ payload }) =>
+        Effect.gen(function* () {
+          const { userId } = yield* mailCaller;
+          yield* Effect.tryPromise({
+            try: () => auth.setMailConnection(userId, payload.connect),
+            catch: () =>
+              new UpstreamUnavailable({ message: "Could not update your Google Mail connection." }),
+          });
+
+          return { ok: true };
+        }),
+      )
+      .handle("getMessage", ({ params }) =>
+        Effect.flatMap(mailCaller, (caller) => mailRequest(() => readMessage(caller, params.id))),
+      )
+      .handle("replyDraft", ({ params }) =>
+        Effect.flatMap(mailCaller, (caller) => mailRequest(() => drafts.reply(caller, params.id))),
+      )
+      .handle("saveDraft", ({ params, payload }) =>
+        Effect.flatMap(mailCaller, (caller) =>
+          mailRequest(() => drafts.save(caller, params.id, payload)),
+        ),
+      )
+      .handle("getDraft", ({ params }) =>
+        Effect.flatMap(mailCaller, (caller) => mailRequest(() => drafts.get(caller, params.id))),
+      )
+      .handle("send", ({ params, query }) =>
+        Effect.gen(function* () {
+          const caller = yield* mailCaller;
+          const result = yield* mailRequest(() => send(caller, params.id, false, query.revision));
+
+          if (!result.ok) return yield* Effect.fail(new Invalid({ message: result.message }));
+
+          return {
+            id: result.id,
+            gmailMessageId: result.gmailMessageId,
+            txid: result.txid,
+            logged: result.logged,
+          };
+        }),
+      );
+  }),
+);
 
 const CompaniesHandlers = HttpApiBuilder.group(
   CrmApi,
@@ -435,8 +522,12 @@ const SidebarHandlers = HttpApiBuilder.group(CrmApi, "sidebar", (handlers) =>
 const WorkspaceSettingsHandlers = HttpApiBuilder.group(CrmApi, "workspaceSettings", (handlers) =>
   Effect.gen(function* () {
     const money = yield* Money;
+    const companies = yield* Companies;
 
     return handlers
+      .handle("saveProfile", ({ payload }) =>
+        Effect.flatMap(actor, (who) => companies.saveProfile(who, payload)),
+      )
       .handle("get", () => Effect.flatMap(actor, money.settings))
       .handle("save", ({ payload }) =>
         Effect.flatMap(actor, (who) => money.saveSettings(who, payload)),
@@ -594,6 +685,7 @@ const ApiRoutes = HttpApiBuilder.layer(CrmApi).pipe(
     IntelHandlers,
     SystemHandlers,
     AccountHandlers,
+    MailHandlers,
     CompaniesHandlers,
     ContactsHandlers,
     DealsHandlers,
@@ -678,6 +770,59 @@ const synced: ReadonlyArray<
     (workspaceId: string, userId: string, query: URLSearchParams) => SyncSpec | null,
   ]
 > = [
+  [
+    WORKSPACE_DIRECTORY_SYNC_PATH,
+    (_workspace, user) => ({
+      table: "workspace",
+      where: 'id IN (SELECT "organizationId" FROM member WHERE "userId" = $1)',
+      params: [user],
+      columns: ["id", "name", "website", "logo"],
+    }),
+  ],
+  [
+    DIRECTORY_MEMBERS_SYNC_PATH,
+    (workspace) => ({
+      table: "member",
+      where: '"organizationId" = $1',
+      params: [workspace],
+      columns: ["id", '"userId"', "role"],
+    }),
+  ],
+  [
+    DIRECTORY_USERS_SYNC_PATH,
+    (workspace) => ({
+      table: "user",
+      where: 'id IN (SELECT "userId" FROM member WHERE "organizationId" = $1)',
+      params: [workspace],
+      columns: ["id", "name", "image"],
+    }),
+  ],
+  [
+    MAILBOX_STATUS_SYNC_PATH,
+    (_workspace, user) => ({
+      table: "mailbox",
+      where: "user_id = $1",
+      params: [user],
+      columns: ["id", "status", "updated_at", "granted_scopes"],
+    }),
+  ],
+  [
+    DRAFT_STATUS_SYNC_PATH,
+    (workspace, user) => ({
+      table: "outbound_email",
+      where: "workspace_id = $1 AND created_by_id = $2",
+      params: [workspace, user],
+      columns: ["id", "status", "updated_at"],
+    }),
+  ],
+  [
+    COMPANY_VISITS_SYNC_PATH,
+    (workspace, _user, query) => recordVisitsSync(workspace, "company", query),
+  ],
+  [
+    CONTACT_VISITS_SYNC_PATH,
+    (workspace, _user, query) => recordVisitsSync(workspace, "contact", query),
+  ],
   [COMPANIES_SYNC_PATH, (workspaceId) => companiesSync(workspaceId)],
   [CONTACTS_SYNC_PATH, (workspaceId) => contactsSync(workspaceId)],
   [DEALS_SYNC_PATH, (workspaceId) => dealsSync(workspaceId)],
@@ -768,7 +913,7 @@ const SyncRoutes = Layer.effectDiscard(
           const spec = specFor(workspace.success, session.value.user.id, query);
 
           if (!spec)
-            return HttpServerResponse.text("Send ?run= with a workflow run id.", {
+            return HttpServerResponse.text("Send a valid record ID for this subscription.", {
               status: 400,
               headers: noStore,
             });

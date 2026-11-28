@@ -16,7 +16,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Open pipeline**: The sum of open deals' amounts in the reporting currency (USD); deals in other currencies are counted apart.
 
-**Activity**: A note, call, email, meeting or task logged on a company, contact or deal (table `activity`), plus the stage changes the CRM writes. A task can be due and done.
+**Activity**: A note, call, email, meeting or task logged on a company, contact or deal (table `activity`), plus the stage changes the CRM writes. A task can be due and done. An email activity holds metadata only; its bodies are served by the API (ADR 0040).
 
 **Shape**: An ElectricSQL stream of the rows of one table that match a filter. The API proxy fixes each shape to the active workspace (ADR 0012).
 
@@ -55,6 +55,14 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 **Integration**: An app a user can connect, such as Granola or Superhuman: one entry in the `@crm/integrations` catalog, backed by the app's remote MCP server.
 
 **Connection**: A user's link to an integration in one workspace, with an access level. Its OAuth tokens stay in the API, encrypted.
+
+**Mailbox**: The Gmail sync state of a member's Google sign-in account (one address), one per Google account, owned by that account's user. It holds the sync position (`history_id`), the scopes Google granted and a status (`active`, `needs_reconnect`, `paused`). It logs into every workspace its owner belongs to. Its tokens stay encrypted in better-auth's `account` row (ADR 0040, ADR 0041).
+
+**Conversation**: An email thread logged as one email activity. It starts from a Gmail thread id in the mailbox that logged it first; a message that has, or replies to, a stored Message-ID joins the same conversation. A key across mailboxes is not built yet (ADR 0040).
+
+**Mail sync**: The API's poll of each mailbox's Gmail history. It logs a message only on an exact address match with a contact, or a reply to a stored message, and stores each message once per workspace by its RFC Message-ID. The agent decides what the mail means (ADR 0040).
+
+**Open-world call**: A tool call that acts outside the CRM, such as sending an email (`openWorldHint: true`). If it is not read-only, it is risky in every permission mode: Manual and Auto ask, Bypass runs it flagged and Plan refuses it (ADR 0040).
 
 **Access level**: `read` (only the app's read-only tools) or `write` (all its tools). Chosen per connection; nothing is configured per app.
 

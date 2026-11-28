@@ -1,3 +1,7 @@
+import { Auth, type AuthService } from "./Auth.ts";
+import { calendarTool } from "./google-calendar.ts";
+import { MailSync, type makeMailSync } from "./mail-sync.ts";
+import { MailMessages, type mailMessages } from "./mail-messages.ts";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { DEAL_STAGES, LOGGED_ACTIVITY_TYPES } from "@crm/core/records";
 import type { LocalTool } from "@crm/integrations/gateway";
@@ -20,6 +24,9 @@ import { factSubject } from "./fact-subject.ts";
 import { Fields, type FieldsService } from "./Fields.ts";
 import { fieldTools } from "./field-tools.ts";
 import { Intel, type IntelService } from "./Intel.ts";
+import { MailSender, type makeMailSender } from "./mail-send.ts";
+import { mailTools } from "./mail-tools.ts";
+import type { Pool } from "pg";
 import { intelTools } from "./intel-tools.ts";
 import { type AgentResult, Memory, type MemoryService } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
@@ -44,6 +51,9 @@ export interface DirectoryCompany {
   readonly name: string;
   readonly domain: string | null;
   readonly industry: string | null;
+  readonly employee_count: string | null;
+  readonly city: string | null;
+  readonly country: string | null;
   readonly location: string | null;
   readonly description: string | null;
   readonly ownerName: string | null;
@@ -175,6 +185,11 @@ export async function agentContext(
 }
 
 export interface CrmToolDeps {
+  readonly calendarTokens?: AuthService["googleTokens"];
+  readonly syncMail?: ReturnType<typeof makeMailSync>;
+  readonly readMail?: ReturnType<typeof mailMessages>;
+  readonly sendMail?: ReturnType<typeof makeMailSender>;
+  readonly mailDb?: Pick<Pool, "query">;
   readonly directory: CrmDirectory;
   readonly companies: CompaniesService;
   readonly records: RecordsService;
@@ -363,6 +378,8 @@ export function tool<S extends Schema.Top & { readonly DecodingServices: never }
     readonly description: string;
     readonly readOnly: boolean;
     readonly destructive?: boolean;
+    /** The tool reaches people outside the CRM, such as a sent email; such a change is risky. */
+    readonly openWorld?: boolean;
     readonly input: S;
   },
   call: (input: S["Type"]) => Promise<ToolResult>,
@@ -388,16 +405,21 @@ export function tool<S extends Schema.Top & { readonly DecodingServices: never }
     return unknown.length > 0 ? `Unknown parameters: ${unknown.join(", ")}. ${takes}` : takes;
   };
 
+  const hints = {
+    readOnlyHint: definition.readOnly,
+    destructiveHint: definition.destructive ?? false,
+  };
+
+  const annotations =
+    definition.openWorld === undefined ? hints : { ...hints, openWorldHint: definition.openWorld };
+
   return {
     tool: {
       name: `crm__${definition.name}`,
       description: definition.description,
       // SAFETY: a Struct schema's JSON Schema document is an object schema.
       inputSchema: { ...document.schema, type: "object" } as LocalTool["tool"]["inputSchema"],
-      annotations: {
-        readOnlyHint: definition.readOnly,
-        destructiveHint: definition.destructive ?? false,
-      },
+      annotations,
     },
     call: async (args) => {
       const input = decode(args);
@@ -588,11 +610,13 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
           domain: Text("Website domain, such as acme.com."),
           website: Text("Full website URL."),
           description: Text("What the company does, in a few sentences."),
-          industry: Text("Industry, such as Software or Healthcare."),
+          industry: Text("One of the industry options from crm__list_fields."),
           employee_count: Text("Headcount as a source states it, such as 15 or 51-200."),
           founded_year: Text("The year it was founded, such as 2019."),
-          city: Text("City of the headquarters."),
-          country: Text("Country of the headquarters."),
+          city: Text(
+            "Headquarters city in the selected country. Use crm__list_fields with country and city_query.",
+          ),
+          country: Text("Headquarters country code from crm__list_fields."),
           phone: Text("Main phone number."),
           email: Text("General contact email."),
           linkedin_url: Text("LinkedIn page URL."),
@@ -980,7 +1004,13 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
       async (input) => fromAgent(await deps.memory.forget(caller, input), { forgotten: true }),
     ),
     ...(deps.intel ? intelTools(deps.intel, caller, deps.memory) : []),
-    ...(deps.fields ? fieldTools(deps.fields, caller) : []),
+    ...(deps.calendarTokens && deps.mailDb
+      ? [calendarTool(deps.mailDb, caller, deps.calendarTokens)]
+      : []),
+    ...(deps.mailDb
+      ? mailTools(deps.mailDb, caller, deps.sendMail, deps.readMail, deps.syncMail)
+      : []),
+    ...(deps.fields ? fieldTools(deps.fields, caller, deps.companies.profileRules) : []),
     // A workflow's own steps and agent sessions never start other workflows.
     ...(deps.startWorkflow && caller.origin !== "workflow"
       ? workflowTools(deps.startWorkflow, caller)
@@ -1014,6 +1044,11 @@ export class CrmTools extends Context.Service<
       );
 
       const deps: CrmToolDeps = {
+        mailDb: pool,
+        calendarTokens: (yield* Auth).googleTokens,
+        sendMail: yield* MailSender,
+        readMail: yield* MailMessages,
+        syncMail: yield* MailSync,
         directory,
         startWorkflow: Option.isSome(editor)
           ? async (caller, input) => {
@@ -1068,6 +1103,10 @@ export class CrmTools extends Context.Service<
   ).pipe(
     Layer.provide([
       Postgres.layer,
+      MailSender.layer,
+      MailMessages.layer,
+      MailSync.layer,
+      Auth.layer,
       Companies.layer,
       Records.layer,
       Memory.layer,

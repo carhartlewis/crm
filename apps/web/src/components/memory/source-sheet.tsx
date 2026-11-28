@@ -1,3 +1,4 @@
+import type { MemorySourceRow } from "../../lib/memory-sources.ts";
 import type { MemoryGraph } from "@crm/core/api";
 import { Markdown } from "@crm/ui/components/markdown";
 import { DataTable, type DataTableColumn } from "@crm/ui/patterns/data-table/data-table";
@@ -87,6 +88,7 @@ export default function SourceSheet({
   workspaceId,
   target,
   source,
+  row,
   onClose,
 }: {
   userId: string;
@@ -94,13 +96,14 @@ export default function SourceSheet({
   target: MemoryTarget;
   /** The open source from the graph, or null when none is open. */
   source: Source | null;
+  row: MemorySourceRow | undefined;
   onClose: () => void;
 }) {
   const [tab, setTab] = useQueryState("sourceTab", parseAsStringLiteral(TABS).withDefault("facts"));
 
   const detail = useQuery({
     ...memorySourceQuery(userId, workspaceId, target, source?.id ?? ""),
-    enabled: source !== null,
+    enabled: row !== undefined && tab === "text",
   });
 
   const forget = useMutation({
@@ -119,7 +122,7 @@ export default function SourceSheet({
   });
 
   const facts = (source?.memories ?? []).filter((fact) => fact.isLatest && !fact.isForgotten);
-  const status = detail.data ? STATUS[detail.data.status] : null;
+  const status = row ? STATUS[row.status] : null;
 
   const list = useListTable({
     tableId: "source-facts",
@@ -153,7 +156,7 @@ export default function SourceSheet({
         source ? (
           <RecordHeader
             // The graph's core shows the record's name; the sheet names the source itself.
-            title={detail.data?.title ?? source.title ?? "Untitled source"}
+            title={row?.title ?? source.title ?? "Untitled source"}
             menu={[
               {
                 id: "delete",
@@ -202,7 +205,7 @@ export default function SourceSheet({
               {
                 kind: "property",
                 label: "Type",
-                value: sourceKindLabel(detail.data?.kind ?? source.documentType),
+                value: sourceKindLabel(row?.kind ?? source.documentType),
               },
               {
                 kind: "status",

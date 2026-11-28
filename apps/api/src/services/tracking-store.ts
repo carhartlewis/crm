@@ -1,5 +1,6 @@
+import { transactWithTxid } from "./txid.ts";
 import type { Db } from "@crm/core/db";
-import type { VisitRow } from "@crm/core/tracking";
+import { MAX_ROLLUP_VISITS, type VisitRow } from "@crm/core/tracking";
 
 /** A visit to store: the visit's columns plus the record it was matched to, if any. */
 export interface NewVisit {
@@ -36,7 +37,10 @@ export interface TrackingStore {
   isMember(workspaceId: string, userId: string): Promise<boolean>;
   trackingKey(workspaceId: string): Promise<string | null>;
   /** Sets or clears the key; touches only `tracking_key` of the workspace's settings row. */
-  setTrackingKey(workspaceId: string, key: string | null): Promise<void>;
+  setTrackingKey(
+    workspaceId: string,
+    key: string | null,
+  ): Promise<{ key: string | null; txid: number }>;
   workspaceForKey(key: string): Promise<string | null>;
   recordExists(table: "company" | "contact", workspaceId: string, id: string): Promise<boolean>;
   /** The contact with this (lowercase) email, preferring one that isn't archived. */
@@ -53,9 +57,6 @@ export interface TrackingStore {
   visits(workspaceId: string, target: VisitTarget): Promise<readonly VisitRow[]>;
 }
 
-/** A record's visits read for its rollup: plenty for counts, bounded per request. */
-export const MAX_ROLLUP_VISITS = 20_000;
-
 export function prismaTrackingStore(db: Db): TrackingStore {
   const orm = db.orm.public;
 
@@ -65,12 +66,26 @@ export function prismaTrackingStore(db: Db): TrackingStore {
     trackingKey: async (workspaceId) =>
       (await orm.WorkspaceSetting.where({ workspaceId }).first())?.trackingKey ?? null,
     setTrackingKey: async (workspaceId, key) => {
-      const now = new Date();
+      const { result, txid } = await transactWithTxid(db, async (tx) => {
+        const [row] = await tx.query(
+          tx.raw.sql`
+          INSERT INTO workspace_setting (workspace_id, tracking_key, updated_at)
+          VALUES (${workspaceId}, NULLIF(${key ?? ""}::text, ''), now())
+          ON CONFLICT (workspace_id) DO UPDATE SET tracking_key =
+            CASE WHEN EXCLUDED.tracking_key IS NULL THEN NULL
+                 ELSE COALESCE(workspace_setting.tracking_key, EXCLUDED.tracking_key) END,
+            updated_at = clock_timestamp()
+          RETURNING COALESCE(tracking_key, '') AS key`
+            .returnsRow({ key: "pg/text@1" })
+            .build(),
+        );
 
-      await orm.WorkspaceSetting.upsert({
-        create: { workspaceId, trackingKey: key, updatedAt: now },
-        update: { trackingKey: key, updatedAt: now },
+        if (!row) throw new Error("Tracking settings were not saved");
+
+        return row.key || null;
       });
+
+      return { key: result, txid };
     },
     workspaceForKey: async (key) =>
       (await orm.WorkspaceSetting.where({ trackingKey: key }).first())?.workspaceId ?? null,

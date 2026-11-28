@@ -13,7 +13,12 @@ function WorkspaceLayout() {
   const workspaceId = current?.session.activeOrganizationId;
 
   // The guard above activates a workspace before render; this only waits out a refetch.
-  if (!workspaceId) return null;
+  if (
+    !workspaceId ||
+    session.session.activeOrganizationId !== workspaceId ||
+    current.user.id !== session.user.id
+  )
+    return null;
 
   return <WorkspaceShell userId={session.user.id} workspaceId={workspaceId} />;
 }

@@ -1,4 +1,6 @@
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/core/fields";
+import { profileOptions } from "@crm/core/company-profile";
+import type { CompaniesService } from "./Companies.ts";
 import type { LocalTool } from "@crm/integrations/gateway";
 import { Effect, Schema } from "effect";
 import { run, tool } from "./crm-tools.ts";
@@ -19,22 +21,52 @@ const RecordId = Schema.String.annotate({
 
 const TYPE_HELP = FIELD_TYPES.map((type) => type.id).join(", ");
 
-export function fieldTools(fields: FieldsService, caller: AgentCaller): readonly LocalTool[] {
+export function fieldTools(
+  fields: FieldsService,
+  caller: AgentCaller,
+  getRules: CompaniesService["profileRules"],
+): readonly LocalTool[] {
   const actor = { userId: caller.userId, activeWorkspaceId: caller.workspaceId };
 
   return [
     tool(
       {
         name: "list_fields",
-        description: `The workspace's custom fields for companies, contacts or deals: key, label, type (${TYPE_HELP}), whether you may fill it (agentFilled), the brief that says what counts as an answer, and a select field's options. Pass record_id to see that record's current values and who set them.`,
+        description: `The workspace's custom fields for companies, contacts or deals: key, label, type (${TYPE_HELP}), whether you may fill it (agentFilled), the brief that says what counts as an answer, and a select field's options. For companies, standardFields lists values for update_company. Supply country to list its cities and optionally city_query to narrow the list. Pass record_id to see that record's current values and who set them.`,
         readOnly: true,
-        input: Schema.Struct({ entity: Entity, record_id: Schema.optional(RecordId) }),
+        input: Schema.Struct({
+          entity: Entity,
+          record_id: Schema.optional(RecordId),
+          country: Schema.optional(Schema.String),
+          city_query: Schema.optional(Schema.String),
+        }),
       },
       (input) =>
         run(
-          fields
-            .agentList(actor, input.entity, input.record_id)
-            .pipe(Effect.map((list) => ({ entity: input.entity, fields: list }))),
+          fields.agentList(actor, input.entity, input.record_id).pipe(
+            Effect.flatMap((list) =>
+              Effect.gen(function* () {
+                if (input.entity !== "company") return { entity: input.entity, fields: list };
+                const rules = yield* getRules(actor);
+
+                const cities = profileOptions("city", rules, input.country).filter((city) =>
+                  city.toLowerCase().includes(input.city_query?.toLowerCase() ?? ""),
+                );
+
+                return {
+                  entity: input.entity,
+                  fields: list,
+                  standardFields: {
+                    industry: profileOptions("industry", rules),
+                    employee_count: profileOptions("employee_count", rules),
+                    country: profileOptions("country", rules),
+                    city: cities.slice(0, 100),
+                    moreCities: cities.length > 100,
+                  },
+                };
+              }),
+            ),
+          ),
         ),
     ),
     tool(

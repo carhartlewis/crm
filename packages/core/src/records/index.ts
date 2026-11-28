@@ -259,6 +259,10 @@ export function currencyField(input: string | null): FieldResult<string> {
  * (`user`, `company`) hold an id the API checks against the workspace.
  */
 export type FieldKind =
+  | "industry"
+  | "employee-band"
+  | "city"
+  | "country"
   | "title"
   | "text"
   | "prose"
@@ -290,10 +294,16 @@ export const COMPANY_FIELDS = [
   { column: "website", label: "Website", kind: "url", placeholder: "https://acme.com" },
   { column: "phone", label: "Phone", kind: "phone" },
   { column: "email", label: "Email", kind: "email" },
-  { column: "industry", label: "Industry", kind: "text" },
-  { column: "city", label: "City", kind: "text" },
-  { column: "country", label: "Country", kind: "text" },
-  { column: "employee_count", label: "Employees", kind: "text", placeholder: "51-200", max: 40 },
+  { column: "industry", label: "Industry", kind: "industry" },
+  { column: "city", label: "City", kind: "city" },
+  { column: "country", label: "Country", kind: "country" },
+  {
+    column: "employee_count",
+    label: "Employees",
+    kind: "employee-band",
+    placeholder: "51-200",
+    max: 40,
+  },
   { column: "founded_year", label: "Founded", kind: "text", placeholder: "2019", max: 12 },
   { column: "owner_id", label: "Owner", kind: "user" },
   { column: "description", label: "About", kind: "prose" },
@@ -356,6 +366,12 @@ export function normalizeField(spec: FieldSpec, input: string | null): FieldResu
   switch (spec.kind) {
     case "title":
       return requiredText(input ?? "", spec.label);
+    // Company profile membership depends on the active workspace and the record's country.
+    // Check the input length here; Companies.update resolves it inside the write transaction.
+    case "industry":
+    case "employee-band":
+    case "city":
+    case "country":
     case "text":
       return optionalText(input, spec.max);
     case "prose":

@@ -64,7 +64,7 @@ export function RecordList({
 
 /**
  * A record named in a sentence or a table cell: its mark (a logo or avatar), then its name in
- * medium weight, underlined on hover; opens it.
+ * medium weight. The button opens the record.
  */
 export function RecordChip({
   label,
@@ -80,9 +80,11 @@ export function RecordChip({
       type="button"
       data-slot="record-chip"
       onClick={onOpen}
-      className="inline-flex items-baseline gap-1.5 font-medium text-foreground underline decoration-transparent underline-offset-3 transition-colors outline-none select-text hover:decoration-current focus-visible:decoration-current"
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-ring"
     >
-      {icon && <span className="inline-flex shrink-0 self-center">{icon}</span>}
+      {icon && (
+        <span className="inline-flex size-4 shrink-0 items-center justify-center">{icon}</span>
+      )}
       {label}
     </button>
   );

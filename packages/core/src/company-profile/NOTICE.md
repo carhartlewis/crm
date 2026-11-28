@@ -1,0 +1,1 @@
+Country names, city names, and administrative regions are derived from the [GeoNames countryInfo, cities15000 and admin1CodesASCII datasets](https://download.geonames.org/export/dump/), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The lists group cities by country and qualify duplicate names with their region.

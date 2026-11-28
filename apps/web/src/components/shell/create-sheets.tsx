@@ -11,18 +11,21 @@ export const CreateContactSheet = preloadable(() => import("../contacts/create-c
 
 export const CreateDealSheet = preloadable(() => import("../deals/create-deal-sheet.tsx"));
 
+const MailComposer = preloadable(() => import("../mail/composer.tsx"));
+
 /** Every create sheet, mounted once in the shell so hotkeys open them from any page. */
 export function CreateSheets({ userId, workspaceId }: { userId: string; workspaceId: string }) {
-  const [{ create: kind }, set] = useQueryStates({
+  const [{ create: kind, draft, createFor }, set] = useQueryStates({
     create: parseAsStringLiteral(CREATE_KINDS),
     createFor: parseAsString,
+    draft: parseAsString,
   });
 
   // Closing clears the record a new contact or deal was for, too.
   const sheet = (open: boolean) => ({
     open,
     onOpenChange: (next: boolean) => {
-      if (!next) void set({ create: null, createFor: null });
+      if (!next) void set({ create: null, createFor: null, draft: null });
     },
     userId,
     workspaceId,
@@ -31,6 +34,15 @@ export function CreateSheets({ userId, workspaceId }: { userId: string; workspac
   // Kept mounted (closed) so a sheet animates out instead of vanishing.
   return (
     <Suspense fallback={null}>
+      {kind === "email" && (
+        <MailComposer
+          workspaceId={workspaceId}
+          userId={userId}
+          draftId={draft}
+          createFor={createFor}
+          onClose={() => void set({ create: null, draft: null, createFor: null })}
+        />
+      )}
       <CreateCompanySheet {...sheet(kind === "company")} />
       <CreateContactSheet {...sheet(kind === "contact")} />
       <CreateDealSheet {...sheet(kind === "deal")} />

@@ -1,0 +1,32 @@
+{
+  "display_information": {
+    "name": "CRM",
+    "description": "Ask CRM about your workspace and approve changes in Slack.",
+    "background_color": "#171717"
+  },
+  "features": {
+    "app_home": {
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
+    "bot_user": {
+      "display_name": "CRM",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "redirect_urls": ["https://localhost:3000/api/slack/callback"],
+    "scopes": {
+      "bot": ["chat:write", "im:history"]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": ["message.im"]
+    },
+    "interactivity": {
+      "is_enabled": true
+    },
+    "socket_mode_enabled": true
+  }
+}

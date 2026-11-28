@@ -307,6 +307,8 @@ export type CallKind = "read" | "change" | "risky";
 export interface CallHints {
   readonly readOnlyHint?: boolean;
   readonly destructiveHint?: boolean;
+  /** The tool reaches people or systems outside the CRM, such as a sent email. */
+  readonly openWorldHint?: boolean;
 }
 
 /**
@@ -322,12 +324,16 @@ const CHANGING_NAME =
 
 /**
  * The kind of a call from its bare tool name and its annotations. A tool that doesn't say it only
- * reads is risky unless it says it isn't destructive, as MCP defines.
+ * reads is risky unless it says it isn't destructive, as MCP defines. A change that reaches the
+ * open world (it sends mail or posts outside the CRM) is risky: it can't be taken back, so Auto
+ * asks before it too.
  */
 export function callKind(toolName: string, hints: CallHints | undefined): CallKind {
   if (SENSITIVE_NAME.test(toolName)) return "risky";
 
   if (hints?.readOnlyHint === true) return CHANGING_NAME.test(toolName) ? "risky" : "read";
+
+  if (hints?.openWorldHint === true) return "risky";
 
   if (hints?.readOnlyHint === false && hints.destructiveHint === false) return "change";
 

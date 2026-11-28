@@ -324,12 +324,36 @@ export function contactBriefsSync(workspaceId: string): SyncSpec {
  * One workspace's settings row: its reporting currency (ADR 0024). The tracking key is left to
  * the tracking screen.
  */
+export function recordVisitsSync(
+  workspace: string,
+  kind: "company" | "contact",
+  query: URLSearchParams,
+): SyncSpec | null {
+  const id = query.get("record");
+
+  if (!id || !isRecordId(ID_PREFIXES[kind], id)) return null;
+
+  return {
+    table: "website_visit",
+    where: `workspace_id = $1 AND ${kind}_id = $2`,
+    params: [workspace, id],
+    columns: ["id", "path", "referrer", "utm_source", "utm_medium", "utm_campaign", "occurred_at"],
+  };
+}
+
 export function workspaceSettingsSync(workspaceId: string): SyncSpec {
   return {
     table: "workspace_setting",
     where: "workspace_id = $1",
     params: [workspaceId],
-    columns: ["workspace_id", "reporting_currency", "usage_markup_bps", "updated_at"],
+    columns: [
+      "workspace_id",
+      "reporting_currency",
+      "company_field_rules",
+      "tracking_key",
+      "usage_markup_bps",
+      "updated_at",
+    ],
   };
 }
 

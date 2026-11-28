@@ -45,7 +45,7 @@ describe("desktop security policy", () => {
     expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).toContain("object-src 'none'");
     expect(contentSecurityPolicy(true)).toContain(
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+      "script-src 'self' blob: 'unsafe-inline' 'wasm-unsafe-eval'",
     );
   });
 

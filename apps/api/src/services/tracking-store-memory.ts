@@ -26,11 +26,16 @@ export function createMemoryTrackingStore(seed: {
   const companies = [...(seed.companies ?? [])];
   const visits: NewVisit[] = [];
 
+  let txid = 0;
+
   const store: TrackingStore = {
     isMember: async (workspaceId, userId) => members.has(`${workspaceId}:${userId}`),
     trackingKey: async (workspaceId) => keys.get(workspaceId) ?? null,
     setTrackingKey: async (workspaceId, key) => {
-      keys.set(workspaceId, key);
+      const saved = key === null ? null : (keys.get(workspaceId) ?? key);
+      keys.set(workspaceId, saved);
+
+      return { key: saved, txid: ++txid };
     },
     workspaceForKey: async (key) => [...keys].find(([, value]) => value === key)?.[0] ?? null,
     recordExists: async (table, workspaceId, id) =>

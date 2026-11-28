@@ -1,6 +1,6 @@
 import { USAGE_EXPORT_PATH } from "@crm/core/api";
 import { formatUsage, usageMonthLabel } from "@crm/core/usage";
-import { Button } from "@crm/ui/components/button";
+import { Button, buttonVariants } from "@crm/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,17 +69,13 @@ export function UsageSettings({
   );
 
   const exportCsv = (
-    <Button
-      size="sm"
-      variant="outline"
-      render={
-        <a href={`${USAGE_EXPORT_PATH}?month=${month}`} download>
-          Export CSV
-        </a>
-      }
+    <a
+      className={buttonVariants({ size: "sm", variant: "outline" })}
+      href={`${USAGE_EXPORT_PATH}?month=${month}`}
+      download
     >
       Export CSV
-    </Button>
+    </a>
   );
 
   return (

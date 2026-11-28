@@ -29,6 +29,24 @@ if (!result.success) {
   process.exit(1);
 }
 
+const appleAppId = Bun.env["APPLE_APPLICATION_IDENTIFIER"];
+
+if (appleAppId) {
+  await Bun.write(
+    join(outdir, ".well-known/apple-app-site-association"),
+    JSON.stringify({
+      applinks: {
+        details: [
+          {
+            appIDs: [appleAppId],
+            components: ["/companies", "/contacts", "/deals"].map((path) => ({ "/": path })),
+          },
+        ],
+      },
+    }),
+  );
+}
+
 const read = (file: string) => readFileSync(join(outdir, file), "utf8");
 const report = checkBudgets(read("index.html"), read);
 

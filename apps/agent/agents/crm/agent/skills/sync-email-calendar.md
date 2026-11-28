@@ -1,19 +1,39 @@
 ---
-description: Use when asked to sync, log or catch up on email and calendar history with a CRM contact, company or deal, or when a chat asks to "Sync email & calendar" for a record.
+description: Use when asked to sync, log or catch up on email and calendar history with a CRM contact, company or deal, to review recent meetings for potential CRM contacts, or to sync email and calendar for a record.
 ---
 
 # Sync email and calendar into the CRM
 
 Log the member's real email threads and calendar events with CRM contacts as activity, so the
 record's Activity tab and "We know them" show them. Work only from the member's connected apps on
-the `connections` connection: a mail app (such as Superhuman, Gmail or a custom mail connector) and
-a calendar or meeting app (such as Google Calendar or Granola). If neither is connected, say in one
-line that they can connect one on the Connections page, and stop.
+the `connections` connection: a mail app (such as Superhuman or a custom mail connector) and
+a connected calendar or meeting app such as Granola.
 
 Load the `crm-tools` skill first if you haven't in this chat: it has each tool's exact
 parameter names.
 
-## Steps
+Google Mail sync runs as a system workflow. For a manual refresh use
+`connections__crm__sync_google_mail`. Search logged messages with `connections__crm__search_email`
+and read a thread with `connections__crm__get_email_thread`. Use the third-party mail steps below
+only for other mail apps. When a workflow asks for calendar alone, use only the calendar steps.
+
+## Review meetings for potential contacts
+
+When asked who to add from a date range, start with the meetings. Call `connections__crm__list_calendar_events` for the requested range in the member’s timezone. Follow every nextPageToken. For other sources use `eve__search` to discover
+connected tools for listing calendar events and searching meetings or Granola notes by date.
+Inspect the returned signatures and invoke a matching read tool through `eve__tool`. Follow
+pagination for the requested period. A meeting-notes source covers only recorded meetings, so
+name that source in the answer.
+
+Compare external attendees against CRM contacts by email. Recommend missing people with the
+meeting that supports each suggestion. Flag ambiguous names. A request for recommendations
+ends with the shortlist. Create contacts only when the member asks.
+
+If discovery returns no matching tool, say which source you looked for. If a read fails, report
+the error it returned. An empty result means the source returned no meetings for that period.
+Only claim a calendar search after calling a calendar read tool. Google Mail and Calendar share one connection. Suggest Update Google permissions only when the tool reports missing Calendar read access. If the API is disabled, direct the Google Cloud project administrator to enable the Google Calendar API.
+
+## Sync activity for known records
 
 1. Find the people. For a company, list its contacts (`connections__crm__list_contacts` with its
    `companyId`); for a deal, read it and list its company's contacts; for a contact, read them.
