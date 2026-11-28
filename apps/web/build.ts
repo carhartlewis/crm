@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { checkBudgets } from "./bundler/budget.ts";
 import { appPlugins, rendererFromEnv } from "./bundler/plugins.ts";
+import { workerPlugin } from "./bundler/worker-plugin.ts";
 
 const renderer = rendererFromEnv(Bun.env["RENDERER"]);
 
@@ -20,7 +21,7 @@ const result = await Bun.build({
   sourcemap: "linked",
   // Fonts and images as hashed files; inlining them as data URLs bloats first-view CSS.
   loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-  plugins: [tailwind, ...appPlugins(renderer)],
+  plugins: [tailwind, workerPlugin(true), ...appPlugins(renderer)],
 });
 
 if (!result.success) {

@@ -1,7 +1,6 @@
 import add from "@carbon/icons/es/add/16.js";
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import folderIcon from "@carbon/icons/es/folder/16.js";
-import logout from "@carbon/icons/es/logout/16.js";
 import pinGlyph from "@carbon/icons/es/pin/16.js";
 import pinFilled from "@carbon/icons/es/pin--filled/16.js";
 import { chatTitleError, folderNameError, parsePinKey, type PinKind, pinKey } from "@crm/core/chat";
@@ -21,23 +20,16 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
 } from "@crm/ui/components/sidebar";
-import { SpaceDot } from "@crm/ui/components/space-dot";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
-import { toast } from "sonner";
-import {
-  type Chat,
-  type ChatSpace,
-  leaveSpaceMutation,
-  updateChatMutation,
-} from "../../lib/chats.ts";
+import { type Chat, updateChatMutation } from "../../lib/chats.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { isPageId, pageById, pageForPath } from "../../lib/pages.ts";
 import { ariaKeyShortcuts, pinnedShortcut } from "../../lib/shortcuts.ts";
 import { folderOf, moveToFolder, pinAt, recentChats } from "../../lib/sidebar-layout.ts";
-import { type ChatMenuRequest, MenuIcon, spaceColor } from "../chat/chat-menu.tsx";
+import { type ChatMenuRequest, MenuIcon } from "../chat/chat-menu.tsx";
 import { NameDialog } from "../chat/name-dialog.tsx";
 import { type ChatsApi, editLayoutAt, reorderPinnedAt, useChats } from "../chat/use-chats.ts";
 import type { SidebarSection } from "../../lib/sidebar-sections.ts";
@@ -51,7 +43,6 @@ const ChevronIcon = carbonIcon(chevronRight);
 const FolderIcon = carbonIcon(folderIcon);
 const PinIcon = carbonIcon(pinGlyph);
 const PinnedIcon = carbonIcon(pinFilled);
-const LeaveIcon = carbonIcon(logout);
 
 type Dialog =
   | ChatMenuRequest
@@ -64,8 +55,8 @@ interface NavProps {
 }
 
 /**
- * The chat part of the sidebar (ADR 0018): Pinned (pages, spaces and chats in one order),
- * Spaces, Folders and Recents. Loaded as its own chunk with the synced chats; until then the
+ * The chat part of the sidebar (ADR 0018, ADR 0034): Pinned (pages and chats in one order),
+ * Folders and Recents. Loaded as its own chunk with the synced chats; until then the
  * shell shows the pinned pages alone.
  */
 export default function ChatNav({ userId, workspaceId }: NavProps) {
@@ -75,24 +66,13 @@ export default function ChatNav({ userId, workspaceId }: NavProps) {
 
   const rowProps = { api, userId, workspaceId, pathname, onRequest: setDialog };
 
-  const moveChat = useMutation({
-    ...updateChatMutation,
-    onError: (error) => toast.error(error.message),
-  }).mutate;
-
-  // Drag a chat from Recents or a folder onto Pinned, a folder or a joined space, a haptic tick
-  // per target. Edits read the current layout at the drop, so this callback stays stable.
+  // Drag a chat from Recents or a folder onto Pinned, a folder or a place in Recents, a haptic
+  // tick per target. Edits read the current layout at the drop, so this callback stays stable.
   const dragRef = useCallback(
     (root: HTMLDivElement | null) =>
       chatDragDrop({
         onTargetChange: haptic,
         onDrop: (chatId, drop) => {
-          if (drop.kind === "space") {
-            moveChat({ workspaceId, id: chatId, spaceId: drop.id });
-
-            return;
-          }
-
           editLayoutAt(workspaceId, userId, (layout) => {
             if (drop.kind === "pinned") {
               return {
@@ -114,7 +94,7 @@ export default function ChatNav({ userId, workspaceId }: NavProps) {
           });
         },
       })(root),
-    [workspaceId, userId, moveChat],
+    [workspaceId, userId],
   );
 
   // ⌥1–⌥9 run through Pinned's pages, then on through the pinned chats.
@@ -142,7 +122,6 @@ export default function ChatNav({ userId, workspaceId }: NavProps) {
         takesChats={!pinnedChats}
         {...rowProps}
       />
-      <PinGroup label="Spaces" section="spaces" kinds={["space"]} {...rowProps} />
       <PinGroup
         label="Pinned chats"
         section="pinned-chats"
@@ -176,7 +155,7 @@ interface PinGroupProps extends RowProps {
   readonly section: SidebarSection;
   /** False keeps the section always open (Pinned's pages). */
   readonly collapsible?: boolean;
-  /** Which pins this group shows: pages in Pinned, spaces in Spaces, chats in Pinned chats. */
+  /** Which pins this group shows: pages in Pinned, chats in Pinned chats. */
   readonly kinds: readonly PinKind[];
   /** The ⌥ number before this group's first row; no hotkeys when absent. */
   readonly hotkeyOffset?: number;
@@ -185,8 +164,7 @@ interface PinGroupProps extends RowProps {
 }
 
 /**
- * A group of pins in the user's one pinned order: Pinned (pages), Spaces (pinned spaces) or
- * Pinned chats. Drag to reorder within the group, a haptic tick per slot; ⌥1–⌥9 open the first
+ * A group of pins in the user's one pinned order: Pinned (pages) or Pinned chats. Drag to reorder within the group, a haptic tick per slot; ⌥1–⌥9 open the first
  * nine of Pinned and Pinned chats.
  */
 function PinGroup({
@@ -204,7 +182,7 @@ function PinGroup({
 }: PinGroupProps) {
   const shown = new Set(kinds);
 
-  // Pins whose chat or space is gone (deleted, or not synced yet) are skipped, not shown empty.
+  // Pins whose chat is gone (deleted, or not synced yet) are skipped, not shown empty.
   const visible = api.layout.pinned.flatMap((key, index) => {
     const entry = parsePinKey(key);
 
@@ -212,9 +190,7 @@ function PinGroup({
 
     if (entry.kind === "page") return isPageId(entry.id) ? [{ key, index, pin: entry }] : [];
 
-    if (entry.kind === "chat") return api.chatById(entry.id) ? [{ key, index, pin: entry }] : [];
-
-    return api.spaces.some((space) => space.id === entry.id) ? [{ key, index, pin: entry }] : [];
+    return api.chatById(entry.id) ? [{ key, index, pin: entry }] : [];
   });
 
   const activePage = pageForPath(pathname)?.id;
@@ -262,30 +238,12 @@ function PinGroup({
             );
           }
 
-          const chat = item.kind === "chat" ? api.chatById(item.id) : undefined;
+          const chat = api.chatById(item.id);
 
-          if (chat) {
-            return (
-              <ChatRow
-                key={key}
-                chat={chat}
-                shortcutIndex={shortcutIndex}
-                pinIndex={pinIndex}
-                api={api}
-                userId={userId}
-                workspaceId={workspaceId}
-                pathname={pathname}
-                onRequest={onRequest}
-              />
-            );
-          }
-
-          const space = api.spaces.find((entry) => entry.id === item.id);
-
-          return space ? (
-            <SpaceRow
+          return chat ? (
+            <ChatRow
               key={key}
-              space={space}
+              chat={chat}
               shortcutIndex={shortcutIndex}
               pinIndex={pinIndex}
               api={api}
@@ -398,7 +356,7 @@ function FoldersGroup({ api, userId, workspaceId, pathname, onRequest }: RowProp
 }
 
 function RecentsGroup({ api, userId, workspaceId, pathname, onRequest }: RowProps) {
-  const recents = recentChats(api.chats, api.layout, userId, api.joinedSpaceIds);
+  const recents = recentChats(api.chats, api.layout, userId);
 
   if (recents.length === 0) return null;
 
@@ -434,7 +392,7 @@ function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
   const shortcut = shortcutIndex === undefined ? undefined : pinnedShortcut(shortcutIndex);
   const key = pinKey("chat", chat.id);
   const pinned = props.api.layout.pinned.includes(key);
-  // An unpinned chat drags onto Pinned, a folder or a space (chat-drag.ts); a pinned one reorders.
+  // An unpinned chat drags onto Pinned, a folder or Recents (chat-drag.ts); a pinned one reorders.
   const draggable = pinIndex === undefined;
 
   return (
@@ -442,7 +400,6 @@ function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
       data-reorder-item={draggable ? undefined : true}
       data-pin-index={pinIndex}
       data-drag-chat={draggable ? chat.id : undefined}
-      data-chat-space={draggable ? (chat.space_id ?? "") : undefined}
       data-chat-folder={
         draggable ? (folderOf(props.api.layout.folders, chat.id)?.id ?? "") : undefined
       }
@@ -462,7 +419,7 @@ function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
         {/* One line: the hover icons take the end of the row, so the hotkey isn't shown here. */}
         <span className="min-w-0 flex-1 truncate">{chat.title}</span>
       </SidebarMenuButton>
-      {/* As for spaces: pin or unpin on hover; the chat's other actions are in its page header. */}
+      {/* Pin or unpin on hover; the chat's other actions are in its page header. */}
       <SidebarMenuAction
         showOnHover
         aria-label={pinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
@@ -474,67 +431,7 @@ function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
   );
 }
 
-interface SpaceRowProps extends RowProps {
-  readonly space: ChatSpace;
-  readonly shortcutIndex?: number;
-  readonly pinIndex?: number;
-}
-
-function SpaceRow({ space, shortcutIndex, pinIndex, ...props }: SpaceRowProps) {
-  const { api, workspaceId, userId } = props;
-  const shortcut = shortcutIndex === undefined ? undefined : pinnedShortcut(shortcutIndex);
-  const joined = api.joinedSpaceIds.has(space.id);
-
-  const leave = useMutation({
-    ...leaveSpaceMutation,
-    onError: (error) => toast.error(error.message),
-  });
-
-  // As in Glass: a pinned space shows Unpin and Leave on hover; its other actions are on its page.
-  // A joined space takes chats dropped on it (chat-drag.ts).
-  return (
-    <SidebarMenuItem
-      data-reorder-item={pinIndex === undefined ? undefined : true}
-      data-pin-index={pinIndex}
-      data-drop-space={joined ? space.id : undefined}
-    >
-      <SidebarMenuButton
-        isActive={props.pathname === `/spaces/${space.id}`}
-        aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
-        render={
-          <Link
-            to="/spaces/$spaceId"
-            params={{ spaceId: space.id }}
-            draggable={false}
-            viewTransition={false}
-          />
-        }
-      >
-        <SpaceDot color={spaceColor(space.color)} />
-        <span className="min-w-0 flex-1 truncate">{space.name}</span>
-      </SidebarMenuButton>
-      <SidebarMenuAction
-        showOnHover
-        className={joined ? "right-7" : undefined}
-        aria-label={`Unpin ${space.name}`}
-        onClick={() => api.togglePin(pinKey("space", space.id))}
-      >
-        <PinnedIcon />
-      </SidebarMenuAction>
-      {joined && (
-        <SidebarMenuAction
-          showOnHover
-          aria-label={`Leave ${space.name}`}
-          onClick={() => leave.mutate({ workspaceId, userId, spaceId: space.id })}
-        >
-          <LeaveIcon />
-        </SidebarMenuAction>
-      )}
-    </SidebarMenuItem>
-  );
-}
-
-/** The name dialogs the sidebar opens: rename a chat, a folder or a space; make one. */
+/** The name dialogs the sidebar opens: rename a chat or a folder; make a folder. */
 function ChatDialogs({
   dialog,
   api,

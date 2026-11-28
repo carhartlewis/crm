@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The sidebar's sections, each opened and closed from its label. */
-export type SidebarSection = "pinned" | "spaces" | "pinned-chats" | "folders" | "recents";
+export type SidebarSection = "pinned" | "pinned-chats" | "folders" | "recents";
 
 /**
  * Which sections a person closed, on this device: a view preference like the sidebar's own open

@@ -7,7 +7,7 @@ import {
 } from "supermemory";
 import { z } from "zod";
 import { type MemoryStore, MemoryStoreError } from "./store.ts";
-import { MEMORY_SOURCE_KINDS, type MemoryFact } from "./types.ts";
+import { MEMORY_SOURCE_KINDS, type MemoryFact, type SourceStatus } from "./types.ts";
 
 /**
  * Supermemory v5 (https://supermemory.ai) as the memory store. Adapted from comp-neo's
@@ -39,6 +39,13 @@ function toFact(raw: RawFact): MemoryFact {
 
 /** A document's `kind` metadata; anything else (older documents, typos) reads as no kind. */
 const SourceKind = z.enum(MEMORY_SOURCE_KINDS).nullable().catch(null);
+
+/** A document is done once it is read and its facts have settled ("dreaming" is done). */
+function statusOf(system: { status: string; dreamingStatus: string }): SourceStatus {
+  if (system.status === "failed") return "failed";
+
+  return system.status === "done" && system.dreamingStatus === "done" ? "done" : "processing";
+}
 
 function toEntry(item: { id: string; memory: string }) {
   return { factId: item.id, text: item.memory };
@@ -135,22 +142,13 @@ export function createSupermemoryStore(options: {
           client.list(namespace, "documents", { limit, sort: "updatedAt", order: "desc" }),
         );
 
-        return response.documents.map((document) => {
-          const { status, dreamingStatus, updatedAt } = document.system;
-
-          return {
-            sourceId: document.id,
-            kind: SourceKind.parse(document.metadata["kind"] ?? null),
-            title: document.title ?? String(document.metadata["title"] ?? "Untitled"),
-            status:
-              status === "failed"
-                ? "failed"
-                : status === "done" && dreamingStatus === "done"
-                  ? "done"
-                  : "processing",
-            updatedAt,
-          };
-        });
+        return response.documents.map((document) => ({
+          sourceId: document.id,
+          kind: SourceKind.parse(document.metadata["kind"] ?? null),
+          title: document.title ?? String(document.metadata["title"] ?? "Untitled"),
+          status: statusOf(document.system),
+          updatedAt: document.system.updatedAt,
+        }));
       } catch (error) {
         if (error instanceof MemoryStoreError && error.kind === "not_found") return [];
 
@@ -161,21 +159,15 @@ export function createSupermemoryStore(options: {
     async getSource(namespace, sourceId) {
       try {
         const document = await call(() => client.documents.get(namespace, sourceId, {}));
-        const { status, dreamingStatus, createdAt, updatedAt } = document.system;
 
         return {
           sourceId: document.id,
           kind: SourceKind.parse(document.metadata["kind"] ?? null),
           title: document.title ?? String(document.metadata["title"] ?? "Untitled"),
-          status:
-            status === "failed"
-              ? "failed"
-              : status === "done" && dreamingStatus === "done"
-                ? "done"
-                : "processing",
+          status: statusOf(document.system),
           content: document.content ?? "",
-          createdAt,
-          updatedAt,
+          createdAt: document.system.createdAt,
+          updatedAt: document.system.updatedAt,
         };
       } catch (error) {
         if (error instanceof MemoryStoreError && error.kind === "not_found") return null;
@@ -257,6 +249,7 @@ export function createSupermemoryStore(options: {
               kind: SourceKind.parse(document.metadata["kind"] ?? null),
               title: document.title ?? String(document.metadata["title"] ?? "Untitled"),
               summary: document.summary,
+              status: statusOf(document.system),
               createdAt: document.system.createdAt,
               updatedAt: document.system.updatedAt,
               facts: (full?.memories ?? []).map((raw) =>

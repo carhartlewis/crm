@@ -5,8 +5,7 @@ export type ChatDrop =
   | { readonly kind: "pinned"; readonly index: number }
   /** Recents, in this order of chat ids (the dragged one in its new place). */
   | { readonly kind: "recent"; readonly order: readonly string[] }
-  | { readonly kind: "folder"; readonly id: string }
-  | { readonly kind: "space"; readonly id: string };
+  | { readonly kind: "folder"; readonly id: string };
 
 export interface PinSlot {
   /** The row's place in the whole pinned order. */
@@ -37,7 +36,7 @@ export function sameDrop(a: ChatDrop | null, b: ChatDrop | null) {
 
   if (a.kind === "recent") return b.kind === "recent" && a.order.join() === b.order.join();
 
-  return b.kind === a.kind && b.id === a.id;
+  return b.kind === "folder" && b.id === a.id;
 }
 
 export interface ChatDragOptions {
@@ -49,10 +48,10 @@ export interface ChatDragOptions {
 
 /**
  * Data attributes the sidebar puts on its rows:
- * - `data-drag-chat="<id>"` (with `data-chat-space` and `data-chat-folder`): a chat to drag.
+ * - `data-drag-chat="<id>"` (with `data-chat-folder`): a chat to drag.
  * - `data-drop-pinned`: the Pinned list; its rows carry `data-pin-index`.
  * - `data-drop-recents`: the Recents list; its rows are the chats it shows, in order.
- * - `data-drop-folder="<id>"`, `data-drop-space="<id>"`: rows a chat can be dropped on.
+ * - `data-drop-folder="<id>"`: rows a chat can be dropped on.
  */
 const SOURCE = "[data-drag-chat]";
 const DRAG_THRESHOLD = 4;
@@ -68,7 +67,6 @@ interface Press {
 
 interface Drag {
   readonly chatId: string;
-  readonly spaceId: string;
   readonly folderId: string;
   readonly ghost: HTMLElement;
   drop: ChatDrop | null;
@@ -76,7 +74,7 @@ interface Drag {
 }
 
 /**
- * Drag a chat from Recents or a folder onto Pinned (between pins), a folder, or a joined space.
+ * Drag a chat from Recents or a folder onto Pinned (between pins), a folder, or a place in Recents.
  * Mouse and pen only. While dragging there are zero React renders: a copy of the row follows the
  * pointer, the target row or the slot line is marked through data attributes, and each new
  * target ticks. Escape or a drop outside a target puts it back. A press that never moves stays
@@ -115,13 +113,6 @@ export function chatDragDrop({ onTargetChange, onDrop }: ChatDragOptions) {
         return folderId === current.folderId
           ? null
           : [{ kind: "folder", id: folderId }, folder, "on"];
-      }
-
-      const space = under.closest<HTMLElement>("[data-drop-space]");
-      const spaceId = space?.dataset["dropSpace"];
-
-      if (space && spaceId) {
-        return spaceId === current.spaceId ? null : [{ kind: "space", id: spaceId }, space, "on"];
       }
 
       const recents = under.closest<HTMLElement>("[data-drop-recents]");
@@ -213,7 +204,6 @@ export function chatDragDrop({ onTargetChange, onDrop }: ChatDragOptions) {
 
       return {
         chatId,
-        spaceId: current.row.dataset["chatSpace"] ?? "",
         folderId: current.row.dataset["chatFolder"] ?? "",
         ghost,
         drop: null,

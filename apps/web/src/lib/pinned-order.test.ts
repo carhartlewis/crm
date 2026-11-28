@@ -29,11 +29,20 @@ describe("normalizeOrder", () => {
     ]);
   });
 
-  test("keeps pinned chats and spaces in place", () => {
+  test("keeps pinned chats in place", () => {
     const chat = "chat:cht_0123456789ABCDEFGHIJKLMN";
 
     expect(normalizeOrder([chat, "page:contacts"])).toEqual([
       chat,
+      "page:contacts",
+      "page:deals",
+      "page:workflows",
+      "page:companies",
+    ]);
+  });
+
+  test("drops pins of kinds the sidebar no longer shows", () => {
+    expect(normalizeOrder(["space:spc_0123456789ABCDEFGHIJKLMN", "page:contacts"])).toEqual([
       "page:contacts",
       "page:deals",
       "page:workflows",

@@ -6,9 +6,8 @@ import { forgetChat, moveToFolder, pinAt, recentChats, togglePin } from "./sideb
 const chat = () => createId(ID_PREFIXES.chat);
 const folder = () => createId(ID_PREFIXES.folder);
 
-const row = (id: string, by: string, at: string, space: string | null = null) => ({
+const row = (id: string, by: string, at: string) => ({
   id,
-  space_id: space,
   created_by_id: by,
   last_message_at: at,
 });
@@ -87,23 +86,6 @@ describe("sidebar layout", () => {
     );
 
     expect(recents.map((item) => item.id)).toEqual([newer, older]);
-  });
-
-  test("Recents also holds teammates' chats in spaces you joined", () => {
-    const joined = chat();
-    const other = chat();
-
-    const recents = recentChats(
-      [
-        row(joined, "them", "2026-11-26T13:00:00Z", "spc_joined"),
-        row(other, "them", "2026-11-26T14:00:00Z", "spc_other"),
-      ],
-      { pinned: [], folders: [], recent: [] },
-      "me",
-      new Set(["spc_joined"]),
-    );
-
-    expect(recents.map((item) => item.id)).toEqual([joined]);
   });
 
   test("a chat dropped between pins lands in that slot, and moves if already pinned", () => {

@@ -23,7 +23,7 @@ export interface NameDialogProps {
   readonly onClose: () => void;
 }
 
-/** One name field in a dialog: rename a chat, or name a new folder or space. */
+/** One name field in a dialog: rename a chat or a folder, or name a new folder. */
 export function NameDialog({
   title,
   description,

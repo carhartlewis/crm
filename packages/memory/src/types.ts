@@ -70,11 +70,14 @@ export interface FactPage {
   readonly nextCursor: string | null;
 }
 
+/** Whether the store has finished reading a source and extracting its facts. */
+export type SourceStatus = "processing" | "done" | "failed";
+
 export interface SourceSummary {
   readonly sourceId: string;
   readonly kind: MemorySourceKind | null;
   readonly title: string;
-  readonly status: "processing" | "done" | "failed";
+  readonly status: SourceStatus;
   readonly updatedAt: string;
 }
 
@@ -84,6 +87,7 @@ export interface GraphSource {
   readonly kind: MemorySourceKind | null;
   readonly title: string;
   readonly summary: string | null;
+  readonly status: SourceStatus;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly facts: readonly (MemoryFact & {

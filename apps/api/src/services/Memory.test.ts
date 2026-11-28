@@ -7,15 +7,17 @@ import {
   UpstreamUnavailable,
 } from "@crm/core/api";
 import type { BrandResearch } from "@crm/core/brand";
-import { memoryNamespace } from "@crm/memory";
+import { type MemoryStore, memoryNamespace } from "@crm/memory";
 import { createInMemoryStore } from "@crm/memory/testing";
-import { createMemoryKv } from "@crm/core/kv";
-import { Effect } from "effect";
+import { createMemoryKv, type Kv } from "@crm/core/kv";
+import { Effect, Exit } from "effect";
 import { makeMemory, toMemoryGraph } from "./Memory.ts";
 import { createMemoryDirectory } from "./memory-directory-memory.ts";
 import { createMemoryFactMirror } from "./memory-mirror-memory.ts";
 
-const now = () => new Date("2026-11-26T12:00:00Z");
+const START = Date.parse("2026-11-26T12:00:00Z");
+
+const now = () => new Date(START);
 
 const CONTACT = "ctc_wile00000000000000000000";
 
@@ -44,15 +46,98 @@ function ns(workspaceId: string, companyId?: string) {
   );
 }
 
-function setup(options: { store?: boolean } = {}) {
+/**
+ * Counts each store call, and can hold a method's answer (read before the hold) until a test
+ * lets it go, to race a read against a write.
+ */
+function counting(store: MemoryStore) {
+  type Method = Exclude<keyof MemoryStore, "name">;
+
+  const calls = new Map<Method, number>();
+  const holds = new Map<Method, Promise<void>>();
+
+  const track = async <A>(method: Method, work: () => Promise<A>) => {
+    calls.set(method, (calls.get(method) ?? 0) + 1);
+
+    const answer = await work();
+
+    await holds.get(method);
+
+    return answer;
+  };
+
+  const counted: MemoryStore = {
+    name: store.name,
+    describeNamespace: (...args) =>
+      track("describeNamespace", () => store.describeNamespace(...args)),
+    putSource: (...args) => track("putSource", () => store.putSource(...args)),
+    deleteSource: (...args) => track("deleteSource", () => store.deleteSource(...args)),
+    listSources: (...args) => track("listSources", () => store.listSources(...args)),
+    getSource: (...args) => track("getSource", () => store.getSource(...args)),
+    listFacts: (...args) => track("listFacts", () => store.listFacts(...args)),
+    search: (...args) => track("search", () => store.search(...args)),
+    profile: (...args) => track("profile", () => store.profile(...args)),
+    forgetFacts: (...args) => track("forgetFacts", () => store.forgetFacts(...args)),
+    graph: (...args) => track("graph", () => store.graph(...args)),
+    deleteNamespace: (...args) => track("deleteNamespace", () => store.deleteNamespace(...args)),
+  };
+
+  return {
+    counted,
+    calls: (method: Method) => calls.get(method) ?? 0,
+    /** Holds `method`'s answers until the returned function is called. */
+    hold(method: Method) {
+      const held = Promise.withResolvers<void>();
+
+      holds.set(method, held.promise);
+
+      return () => {
+        holds.delete(method);
+        held.resolve();
+      };
+    },
+  };
+}
+
+/** A Kv that is down: every call fails. */
+const downKv: Kv = {
+  get: () => Promise.reject(new Error("down")),
+  set: () => Promise.reject(new Error("down")),
+  take: () => Promise.reject(new Error("down")),
+  increment: () => Promise.reject(new Error("down")),
+  delete: () => Promise.reject(new Error("down")),
+};
+
+function setup(options: { store?: boolean; kv?: Kv; mirrorDown?: boolean } = {}) {
+  let time = START;
+  const clock = { now: () => new Date(time), advance: (ms: number) => (time += ms) };
   const store = createInMemoryStore({ now });
+  const calls = counting(store);
   const researched: string[] = [];
   const copy = createMemoryFactMirror();
-  const kv = createMemoryKv();
+  const kv = options.kv ?? createMemoryKv(() => time);
+
+  const companies = [
+    {
+      id: "com_acme00000000000000000000",
+      workspaceId: "ws1",
+      name: "Acme",
+      domain: "acme.test",
+    },
+    { id: "com_beta00000000000000000000", workspaceId: "ws1", name: "Beta Labs", domain: null },
+    {
+      id: "com_other0000000000000000000",
+      workspaceId: "ws2",
+      name: "Acme",
+      domain: "acme.test",
+    },
+  ];
 
   const memory = makeMemory({
-    store: options.store === false ? null : store,
-    mirror: copy.mirror,
+    store: options.store === false ? null : calls.counted,
+    mirror: options.mirrorDown
+      ? { ...copy.mirror, remove: () => Promise.reject(new Error("down")) }
+      : copy.mirror,
     kv,
     researcher: {
       research: async (website) => {
@@ -67,21 +152,7 @@ function setup(options: { store?: boolean } = {}) {
         { id: "ws1", name: "Roadrunner Inc", website: "https://acme.test" },
         { id: "ws2", name: "Other", website: "https://other.test" },
       ],
-      companies: [
-        {
-          id: "com_acme00000000000000000000",
-          workspaceId: "ws1",
-          name: "Acme",
-          domain: "acme.test",
-        },
-        { id: "com_beta00000000000000000000", workspaceId: "ws1", name: "Beta Labs", domain: null },
-        {
-          id: "com_other0000000000000000000",
-          workspaceId: "ws2",
-          name: "Acme",
-          domain: "acme.test",
-        },
-      ],
+      companies,
       contacts: [
         {
           id: CONTACT,
@@ -95,11 +166,11 @@ function setup(options: { store?: boolean } = {}) {
       users: { alice: "Alice" },
     }),
     prefix: "test",
-    now,
+    now: clock.now,
     log: () => {},
   });
 
-  return { memory, store, researched, copy, kv };
+  return { memory, store, researched, copy, kv, calls, clock, companies };
 }
 
 const alice = { userId: "alice", activeWorkspaceId: "ws1" };
@@ -340,6 +411,7 @@ const graphSource = (sourceId: string, facts: ReturnType<typeof graphFact>[]) =>
   kind: "member_note" as const,
   title: sourceId,
   summary: null,
+  status: "done" as const,
   createdAt: sourceId === "research" ? "2026-11-01T00:00:00Z" : "2026-11-03T00:00:00Z",
   updatedAt: "2026-11-03T00:00:00Z",
   facts,
@@ -805,5 +877,351 @@ describe("the fact copy ⌘K searches", () => {
     );
 
     expect(outsider).toBeInstanceOf(NoActiveWorkspace);
+  });
+});
+
+describe("cached graph and knowledge reads", () => {
+  const caller = { userId: "alice", workspaceId: "ws1" };
+
+  type Setup = ReturnType<typeof setup>;
+
+  type Target = { companyId?: string; contactId?: string; dealId?: string };
+
+  const reads = [
+    {
+      read: "graph",
+      method: "graph",
+      run: (ctx: Setup, target: Target) => Effect.runPromise(ctx.memory.graph(alice, target)),
+    },
+    {
+      read: "knowledge",
+      method: "profile",
+      run: (ctx: Setup, target: Target) => Effect.runPromise(ctx.memory.knowledge(alice, target)),
+    },
+    {
+      read: "the agent's knowledge",
+      method: "profile",
+      run: async (ctx: Setup, target: Target) => {
+        const result = await ctx.memory.agent.knowledge(caller, target);
+
+        if (!result.ok) throw new Error(result.message);
+
+        return result.value;
+      },
+    },
+  ] as const;
+
+  /** The first fact and source of a record's memory, read from the store itself. */
+  async function seeded(ctx: Setup, target: Target) {
+    await Effect.runPromise(ctx.memory.addNote(alice, { ...target, text: "Seed fact." }));
+
+    const subject = target.dealId
+      ? { type: "deal" as const, dealId: target.dealId }
+      : { type: "company" as const, companyId: target.companyId ?? "" };
+
+    const space = memoryNamespace("test", "ws1", subject);
+    const [source] = await ctx.store.graph(space, 10);
+
+    return { space, sourceId: source?.sourceId ?? "", factId: source?.facts[0]?.id ?? "" };
+  }
+
+  const writers: readonly {
+    writer: string;
+    target: Target;
+    write: (ctx: Setup, seed: { sourceId: string; factId: string }) => Promise<void>;
+  }[] = [
+    {
+      writer: "a member's note",
+      target: { companyId: ACME },
+      write: async (ctx) => {
+        await Effect.runPromise(
+          ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }),
+        );
+      },
+    },
+    {
+      writer: "a member forgetting a fact",
+      target: { companyId: ACME },
+      write: async (ctx, seed) => {
+        await Effect.runPromise(ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }));
+      },
+    },
+    {
+      writer: "the agent remembering",
+      target: { companyId: ACME },
+      write: async (ctx) => {
+        await ctx.memory.agent.remember(caller, {
+          kind: "agent_fact",
+          companyId: ACME,
+          text: "Renews in March.",
+        });
+      },
+    },
+    {
+      writer: "the agent remembering a correction",
+      target: { companyId: ACME },
+      write: async (ctx, seed) => {
+        await ctx.memory.agent.remember(caller, {
+          kind: "agent_fact",
+          companyId: ACME,
+          text: "Renews in May.",
+          replaces: seed.factId,
+        });
+      },
+    },
+    {
+      writer: "the agent forgetting a fact",
+      target: { companyId: ACME },
+      write: async (ctx, seed) => {
+        await ctx.memory.agent.forget(caller, { companyId: ACME, factId: seed.factId });
+      },
+    },
+    {
+      writer: "the agent's research",
+      target: { dealId: DEAL },
+      write: async (ctx) => {
+        await ctx.memory.agent.research(caller, { dealId: DEAL, content: "Needs rockets." });
+      },
+    },
+    {
+      writer: "deleting a source",
+      target: { companyId: ACME },
+      write: async (ctx, seed) => {
+        await Effect.runPromise(
+          ctx.memory.deleteSource(alice, { companyId: ACME, id: seed.sourceId }),
+        );
+      },
+    },
+    {
+      writer: "website research",
+      target: { companyId: ACME },
+      write: async (ctx) => {
+        await ctx.memory.researchCompany("ws1", ACME);
+      },
+    },
+    {
+      writer: "removing the company",
+      target: { companyId: ACME },
+      write: async (ctx) => {
+        await ctx.memory.companyRemoved("ws1", ACME);
+      },
+    },
+  ];
+
+  describe.each(reads)("$read", ({ run, method }) => {
+    test.each(writers)("is read once, then again after $writer", async ({ target, write }) => {
+      const ctx = setup();
+      const seed = await seeded(ctx, target);
+      const before = await run(ctx, target);
+
+      expect(await run(ctx, target)).toEqual(before);
+      expect(ctx.calls.calls(method)).toBe(1);
+
+      await write(ctx, seed);
+
+      const after = await run(ctx, target);
+
+      expect(ctx.calls.calls(method)).toBe(2);
+      expect(after).not.toEqual(before);
+    });
+  });
+
+  test("a forgotten fact shows as forgotten in the graph at once", async () => {
+    const ctx = setup();
+    const seed = await seeded(ctx, { companyId: ACME });
+
+    await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+    await Effect.runPromise(ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }));
+
+    const graph = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+
+    const fact = graph.documents
+      .flatMap((document) => document.memories)
+      .find((memory) => memory.id === seed.factId);
+
+    expect(fact?.isForgotten).toBe(true);
+  });
+
+  test("a forgotten fact shows as forgotten even when dropping it from the copy fails", async () => {
+    const ctx = setup({ mirrorDown: true });
+    const seed = await seeded(ctx, { companyId: ACME });
+
+    await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+
+    const forgot = await Effect.runPromiseExit(
+      ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }),
+    );
+
+    expect(Exit.isFailure(forgot)).toBe(true);
+
+    const graph = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+
+    const fact = graph.documents
+      .flatMap((document) => document.memories)
+      .find((memory) => memory.id === seed.factId);
+
+    expect(fact?.isForgotten).toBe(true);
+  });
+
+  test.each(reads)("$read is not cached while a source is still being read", async (read) => {
+    const ctx = setup();
+    const seed = await seeded(ctx, { companyId: ACME });
+
+    ctx.store.markProcessing(seed.space, seed.sourceId);
+
+    await read.run(ctx, { companyId: ACME });
+    await read.run(ctx, { companyId: ACME });
+
+    expect(ctx.calls.calls(read.method)).toBe(2);
+
+    ctx.store.settle(seed.space, seed.sourceId);
+
+    await read.run(ctx, { companyId: ACME });
+    await read.run(ctx, { companyId: ACME });
+
+    expect(ctx.calls.calls(read.method)).toBe(3);
+  });
+
+  test("a renamed record's graph shows the new name from the cached sources", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, { companyId: ACME });
+
+    const before = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+
+    ctx.companies[0] = { ...ctx.companies[0]!, name: "Acme Corp" };
+
+    const after = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
+
+    expect(before.documents[0]?.title).toBe("Acme");
+    expect(after.documents[0]?.title).toBe("Acme Corp");
+    expect(ctx.calls.calls("graph")).toBe(1);
+  });
+
+  test.each(reads)(
+    "an older cached $read is served at once and reloaded once behind it",
+    async (read) => {
+      const ctx = setup();
+      const seed = await seeded(ctx, { companyId: ACME });
+
+      const before = await read.run(ctx, { companyId: ACME });
+
+      // Written behind the service's back: only a reload finds it.
+      await ctx.store.putSource(seed.space, {
+        sourceId: "outside",
+        workspaceId: "ws1",
+        kind: "member_note",
+        title: "Outside",
+        content: "Found on reload.",
+        supportingContext: "",
+      });
+      ctx.clock.advance(61_000);
+
+      const release = ctx.calls.hold(read.method);
+
+      expect(await read.run(ctx, { companyId: ACME })).toEqual(before);
+      expect(await read.run(ctx, { companyId: ACME })).toEqual(before);
+      expect(ctx.calls.calls(read.method)).toBe(2);
+
+      release();
+      await Bun.sleep(5);
+
+      expect(JSON.stringify(await read.run(ctx, { companyId: ACME }))).toContain(
+        "Found on reload.",
+      );
+      expect(ctx.calls.calls(read.method)).toBe(2);
+    },
+  );
+
+  test.each(reads)("$read is loaded again after an hour", async (read) => {
+    const ctx = setup();
+
+    await seeded(ctx, { companyId: ACME });
+    await read.run(ctx, { companyId: ACME });
+    ctx.clock.advance(60 * 60 * 1000 + 1);
+    await read.run(ctx, { companyId: ACME });
+
+    expect(ctx.calls.calls(read.method)).toBe(2);
+  });
+
+  test.each(reads)("a $read load that races a write is not kept", async (read) => {
+    const ctx = setup();
+
+    await seeded(ctx, { companyId: ACME });
+
+    const release = ctx.calls.hold(read.method);
+    const racing = read.run(ctx, { companyId: ACME });
+
+    await eventually(() => ctx.calls.calls(read.method) === 1);
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
+    release();
+
+    expect(JSON.stringify(await racing)).not.toContain("Uses Postgres.");
+    expect(JSON.stringify(await read.run(ctx, { companyId: ACME }))).toContain("Uses Postgres.");
+    expect(ctx.calls.calls(read.method)).toBe(2);
+
+    await read.run(ctx, { companyId: ACME });
+
+    expect(ctx.calls.calls(read.method)).toBe(2);
+  });
+
+  test.each([
+    {
+      read: "graph",
+      method: "graph" as const,
+      run: (ctx: Setup, actor: typeof alice) => Effect.runPromise(ctx.memory.graph(actor, {})),
+    },
+    {
+      read: "knowledge",
+      method: "profile" as const,
+      run: (ctx: Setup, actor: typeof alice) => Effect.runPromise(ctx.memory.knowledge(actor, {})),
+    },
+  ])("workspaces never share a cached $read", async ({ method, run }) => {
+    const ctx = setup();
+    const mallory = { userId: "mallory", activeWorkspaceId: "ws2" };
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { text: "Roadrunner fact." }));
+    await Effect.runPromise(ctx.memory.addNote(mallory, { text: "Other fact." }));
+
+    const own = JSON.stringify(await run(ctx, alice));
+    const other = JSON.stringify(await run(ctx, mallory));
+
+    expect(own).toContain("Roadrunner fact.");
+    expect(own).not.toContain("Other fact.");
+    expect(other).toContain("Other fact.");
+    expect(other).not.toContain("Roadrunner fact.");
+    expect(ctx.calls.calls(method)).toBe(2);
+  });
+
+  test("with the Kv down, reads come from the store", async () => {
+    const ctx = setup({ kv: downKv });
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { text: "We close deals in Q4." }));
+
+    const first = await Effect.runPromise(ctx.memory.graph(alice, {}));
+    const second = await Effect.runPromise(ctx.memory.graph(alice, {}));
+    const knowledge = await Effect.runPromise(ctx.memory.knowledge(alice, {}));
+
+    expect(second).toEqual(first);
+    expect(first.totals.sources).toBe(1);
+    expect(knowledge.facts.map((fact) => fact.text)).toEqual(["We close deals in Q4."]);
+    expect(ctx.calls.calls("graph")).toBe(2);
+  });
+
+  test("a write while a copy is made leaves the copy stale", async () => {
+    const ctx = setup();
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Seed fact." }));
+
+    const release = ctx.calls.hold("listSources");
+
+    await Effect.runPromise(ctx.memory.refresh(alice));
+    await eventually(() => ctx.calls.calls("listSources") >= 1);
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
+    release();
+    await eventually(() => ctx.copy.rows().length >= 1);
+    await Bun.sleep(5);
+
+    expect(await ctx.kv.get(`memory:fresh:${ns("ws1", ACME)}`)).toBeNull();
   });
 });

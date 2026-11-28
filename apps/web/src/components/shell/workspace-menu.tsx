@@ -70,7 +70,10 @@ export function WorkspaceMenu({ userId }: { userId: string }) {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton />}>
+          <DropdownMenuTrigger
+            // Named in a tooltip on the icon rail, where only the logo shows.
+            render={<SidebarMenuButton tooltip={active?.name} />}
+          >
             <Avatar size="sm">
               {active?.logo && <AvatarImage src={active.logo} alt="" />}
               <AvatarFallback>{initials(active?.name ?? "")}</AvatarFallback>

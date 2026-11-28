@@ -22,7 +22,7 @@ export function Shortcuts({
 }) {
   const router = useRouter();
   const { toggleSidebar } = useSidebar();
-  // ⌥1–⌥9 follow the sidebar: Pinned's pages, then Pinned chats. Pinned spaces have no hotkeys.
+  // ⌥1–⌥9 follow the sidebar: Pinned's pages, then Pinned chats.
   const pins = usePinnedOrder(userId);
 
   const order = [
@@ -62,8 +62,6 @@ export function Shortcuts({
 
       if (pin?.kind === "chat") {
         void router.navigate({ to: "/chats/$chatId", params: { chatId: pin.id } });
-      } else if (pin?.kind === "space") {
-        void router.navigate({ to: "/spaces/$spaceId", params: { spaceId: pin.id } });
       } else if (pin && isPageId(pin.id)) {
         void router.navigate({ to: pageById(pin.id).to });
       }

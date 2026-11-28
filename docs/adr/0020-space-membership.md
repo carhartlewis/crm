@@ -1,7 +1,8 @@
 # 0020: Space membership
 
 **Status:** accepted (2026-11). Supersedes the "who sees a chat" and sidebar parts of
-[0018](0018-chats-spaces-and-folders.md).
+[0018](0018-chats-spaces-and-folders.md). The UI parts are superseded by
+[0034](0034-remove-spaces-from-the-app.md): the web app no longer shows, makes or joins spaces.
 
 ## Context
 

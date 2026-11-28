@@ -12,7 +12,7 @@ import { settingsGroups } from "../../lib/settings.ts";
 
 const BackIcon = carbonIcon(arrowLeft);
 
-/** The sidebar while you're in settings: the way back, then each group's pages. */
+/** The sidebar while you're in settings: the way back, then each group's pages (named in tooltips on the icon rail). */
 export function SettingsNav() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
@@ -21,7 +21,7 @@ export function SettingsNav() {
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton render={<Link to="/" />}>
+            <SidebarMenuButton tooltip="Back to app" render={<Link to="/" />}>
               <BackIcon />
               <span>Back to app</span>
             </SidebarMenuButton>
@@ -37,7 +37,11 @@ export function SettingsNav() {
 
               return (
                 <SidebarMenuItem key={page.to}>
-                  <SidebarMenuButton isActive={pathname === page.to} render={<Link to={page.to} />}>
+                  <SidebarMenuButton
+                    isActive={pathname === page.to}
+                    tooltip={page.label}
+                    render={<Link to={page.to} />}
+                  >
                     <Icon />
                     <span>{page.label}</span>
                   </SidebarMenuButton>

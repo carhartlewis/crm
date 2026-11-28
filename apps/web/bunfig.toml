@@ -1,2 +1,2 @@
 [serve.static]
-plugins = ["bun-plugin-tailwind", "./bundler/compiler-plugin.ts", "./bundler/redact-plugin.ts"]
+plugins = ["bun-plugin-tailwind", "./bundler/worker-plugin.ts", "./bundler/compiler-plugin.ts", "./bundler/redact-plugin.ts"]

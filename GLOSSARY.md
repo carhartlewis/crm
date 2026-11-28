@@ -46,7 +46,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Onboarding shell**: The full-window layout for sign-in, setup and route-level states: shader backdrop, app mark, title, content.
 
-**Pinned**: The sidebar group with the workspace's pages (Companies, Contacts, Deals, Workflows), plus the spaces and chats a user pinned, in one order per user (the `sidebar` row, ADR 0018). Each user orders it by dragging; ⌥1–⌥9 open the first nine.
+**Pinned**: The sidebar group with the workspace's pages (Companies, Contacts, Deals, Workflows), plus the chats a user pinned, in one order per user (the `sidebar` row, ADR 0018). Each user orders it by dragging; ⌥1–⌥9 open the first nine.
 
 **Peek**: The card that opens when you hover or focus a pinned page: what it holds, its shortcut, and the workspace's members. Its code and data load on hover, before it opens.
 
@@ -78,17 +78,17 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@crm/memory/jev` decide what is kept.
 
-**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it, or shared in a space (ADR 0018).
+**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it. Older chats can be in a space (ADR 0018, ADR 0034).
 
-**New chat**: The page at `/`: the composer and a space picker. It replaced Home.
+**New chat**: The page at `/`: the composer. It replaced Home. New chats are private.
 
-**Space**: A shared place for chats (table `chat_space`), with a name, description and colour. Everyone in the workspace can find and join it; its chats are seen by its members (ADR 0020). **Private** is not a space row: it is the chats only you see.
+**Space**: A shared place for chats (table `chat_space`), with a name, description and colour; its chats are seen by its members (ADR 0020). The web app no longer shows, makes or joins spaces, and new chats are private (ADR 0034). Only the API and the schema keep spaces, until a follow-up removes them.
 
-**Space member**: Someone who joined a space (`chat_space_member`). Joining shows the space's chats and adds them to Recents; leaving hides them.
+**Space member**: Someone who joined a space (`chat_space_member`). The API still lets members see the space's chats; the web app has no way to join or leave (ADR 0034).
 
 **Folder**: A personal group of chats in the sidebar. Kept in the user's `sidebar` row; teammates never see it.
 
-**Recents**: The sidebar list of the chats you started and the chats in spaces you joined, that are not pinned and not in a folder, newest message first.
+**Recents**: The sidebar list of the chats you started that are not pinned and not in a folder, newest message first (ADR 0034).
 
 **Prewarmed session**: An eve session the API creates before the first message and keeps in Redis for 10 minutes, so a new chat answers sooner.
 

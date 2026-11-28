@@ -1,5 +1,4 @@
 import { Button } from "@crm/ui/components/button";
-import { SpaceDot } from "@crm/ui/components/space-dot";
 import {
   PageShell,
   PageShellActions,
@@ -13,7 +12,6 @@ import {
   ChatMenu,
   type ChatMenuRequest,
   MenuIcon,
-  spaceColor,
 } from "../../../../components/chat/chat-menu.tsx";
 import { ChatView } from "../../../../components/chat/chat-view.tsx";
 import { NameDialog } from "../../../../components/chat/name-dialog.tsx";
@@ -53,7 +51,6 @@ function ChatPage() {
   );
 
   const chat = api.chatById(chatId);
-  const space = api.spaces.find((item) => item.id === chat?.space_id);
   const [dialog, setDialog] = useState<ChatMenuRequest | null>(null);
 
   const rename = useMutation({
@@ -64,7 +61,7 @@ function ChatPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  // "New chat from here": the same space and mode, the earlier conversation as its first message.
+  // "New chat from here": the same mode, the earlier conversation as its first message.
   const branch = useMutation({
     ...startChatMutation,
     onSuccess: ({ id, sessionId }, { text }) => {
@@ -82,10 +79,6 @@ function ChatPage() {
           <PageShellTitle className="select-text">{chat?.title ?? "Chat"}</PageShellTitle>
         </PageShellHeading>
         <PageShellActions>
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground select-none">
-            <SpaceDot color={space ? spaceColor(space.color) : "private"} />
-            {space?.name ?? "Private"}
-          </span>
           {chat && (
             <ChatMenu
               chat={chat}
@@ -127,7 +120,6 @@ function ChatPage() {
             userId,
             text: branchMessage(title, transcript),
             title: `${title} (continued)`,
-            spaceId: chat?.space_id ?? null,
             permissionMode: isPermissionMode(mode) ? mode : "manual",
           });
         }}

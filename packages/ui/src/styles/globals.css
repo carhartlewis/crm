@@ -268,6 +268,30 @@
 }
 
 /* Page header: title on the left, actions on the right. */
+/*
+ * A page title row's leading controls (sidebar toggle, search, back, forward: four 28px icon
+ * buttons 2px apart) plus the row's 12px gap. The page keeps this clear on both sides while they
+ * show (page-shell.tsx).
+ */
+:root {
+  --page-leading: 8.125rem;
+}
+
+/* The page's side padding (page-shell.tsx); its title row bleeds the border to the edges with it. */
+[data-slot="page-shell"] {
+  --page-pad: calc(var(--spacing) * 4);
+}
+
+@media (width >= 48rem) {
+  [data-slot="page-shell"] {
+    --page-pad: calc(var(--spacing) * 8);
+  }
+
+  [data-slot="page-shell"]:has([data-slot="page-shell-leading"]) {
+    --page-pad: calc(var(--spacing) * 8 + var(--page-leading));
+  }
+}
+
 @utility grid-cols-page-header {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -295,9 +319,12 @@
   --drawer-content-height: calc(100dvh - 6rem);
 }
 
-/* A wide record sheet fills the window beside the sidebar, up to `--container-record`. */
+/*
+ * A wide record sheet covers the page from its title's x to the window's edge (8px in), up to
+ * `--container-record`, so the sidebar and the page header's controls stay in view.
+ */
 @utility w-record-fit {
-  width: min(var(--container-record), calc(100vw - var(--workspace-sidebar-width, 3rem) - 0.5rem));
+  width: min(var(--container-record), calc(100vw - var(--workspace-page-start, 3rem) - 0.5rem));
 }
 
 /*
@@ -809,29 +836,6 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   [data-slot="sheet-content"] {
     translate: none !important;
   }
-}
-
-/* Chat space colours (ADR 0018): mid-tone, so one set reads in both themes. */
-[data-slot="space-dot"] {
-  background: #8a8a8a;
-}
-[data-slot="space-dot"][data-color="private"] {
-  background: var(--muted-foreground);
-}
-[data-slot="space-dot"][data-color="blue"] {
-  background: #4f8ff0;
-}
-[data-slot="space-dot"][data-color="orange"] {
-  background: #f2994a;
-}
-[data-slot="space-dot"][data-color="green"] {
-  background: #3fb27f;
-}
-[data-slot="space-dot"][data-color="purple"] {
-  background: #9b6cf0;
-}
-[data-slot="space-dot"][data-color="pink"] {
-  background: #ec8fb8;
 }
 
 /* DotMatrix (@crm/ui/patterns/dot-matrix): dots brighten in rings from the center out (the

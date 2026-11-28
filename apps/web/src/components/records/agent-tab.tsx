@@ -79,7 +79,6 @@ export function useRecordChat({ kind, recordId, userId, workspaceId }: RecordCha
       text: prompt.text,
       title: prompt.title,
       files,
-      spaceId: null,
       permissionMode: lastPermissionMode(userId, chatsCollection(workspaceId).toArray),
       record: { kind, id: recordId },
     });

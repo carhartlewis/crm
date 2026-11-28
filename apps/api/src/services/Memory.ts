@@ -1,10 +1,11 @@
 import {
   Invalid,
-  type Knowledge,
+  Knowledge,
   type MemoryGraph,
   type MemorySourceDetail,
   type MemoryHit,
   MEMORY_CORE_ID,
+  MemorySourceKind,
   NoActiveWorkspace,
   NotFound,
   UpstreamUnavailable,
@@ -29,7 +30,7 @@ import {
 } from "@crm/memory";
 import type { CompanyRecall, Recall } from "@crm/memory/recall";
 import { createSupermemoryStore } from "@crm/memory/supermemory";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
 import type { Actor } from "./Companies.ts";
 import { Brand } from "./Brand.ts";
@@ -210,6 +211,61 @@ const REFRESH_CONCURRENCY = 2;
 
 const freshKey = (ns: string) => `memory:fresh:${ns}`;
 
+/**
+ * Graph and knowledge reads are cached under the memory's generation, which every write moves
+ * on, so a write is never followed by an older answer. A hit older than CACHE_SOFT_MS is served
+ * and reloaded behind it.
+ */
+const CACHE_SECONDS = 60 * 60;
+const CACHE_SOFT_MS = 60_000;
+
+/** Outlives anything cached under it. */
+const GENERATION_SECONDS = 7 * 24 * 60 * 60;
+
+const generationKey = (ns: string) => `memory:gen:${ns}`;
+
+type CachedRead = "graph" | "knowledge";
+
+const cacheKey = (read: CachedRead, ns: string, generation: number) =>
+  `memory:${read}:${ns}:${generation}`;
+
+const SourceStatus = Schema.Literals(["processing", "done", "failed"]);
+
+const GraphSourceRow = Schema.Struct({
+  sourceId: Schema.String,
+  kind: Schema.NullOr(MemorySourceKind),
+  title: Schema.String,
+  summary: Schema.NullOr(Schema.String),
+  status: SourceStatus,
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+  facts: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      text: Schema.String,
+      version: Schema.Number,
+      isLatest: Schema.Boolean,
+      isStatic: Schema.Boolean,
+      isInference: Schema.Boolean,
+      isForgotten: Schema.Boolean,
+      createdAt: Schema.String,
+      updatedAt: Schema.String,
+    }),
+  ),
+});
+
+const cached = <S extends Schema.Top>(value: S) =>
+  Schema.fromJsonString(Schema.Struct({ at: Schema.Number, value }));
+
+// The graph is cached as the store's sources, so the core's title (a rename) is always current.
+const decodeCachedGraph = Schema.decodeUnknownOption(cached(Schema.Array(GraphSourceRow)));
+
+const decodeCachedKnowledge = Schema.decodeUnknownOption(cached(Knowledge));
+
+/** Nothing is cached while a source is still being read: its facts are still arriving. */
+const allRead = (sources: readonly { readonly status: string }[]) =>
+  sources.every((source) => source.status !== "processing");
+
 /** Every fact of a memory, newest first, up to MIRROR_LIMIT: one page after another. */
 async function allFacts(
   memory: MemoryStore,
@@ -223,6 +279,43 @@ async function allFacts(
   return page.nextCursor !== null && facts.length < MIRROR_LIMIT
     ? allFacts(memory, ns, page.nextCursor, facts)
     : facts.slice(0, MIRROR_LIMIT);
+}
+
+/** A memory as its Knowledge tab shows it: three store reads. */
+async function loadKnowledge(memory: MemoryStore, ns: string): Promise<Knowledge> {
+  const [profile, page, sources] = await Promise.all([
+    memory.profile(ns),
+    memory.listFacts(ns, { cursor: null, limit: FACT_LIMIT }),
+    memory.listSources(ns, SOURCE_LIMIT),
+  ]);
+
+  const lasting = [...profile.static, ...profile.dynamic];
+  const seen = new Set<string>();
+
+  return {
+    enabled: true,
+    profile: lasting.flatMap((entry) => {
+      if (seen.has(entry.factId)) return [];
+
+      seen.add(entry.factId);
+
+      return [{ id: entry.factId, text: entry.text }];
+    }),
+    facts: page.facts.map((fact) => ({
+      id: fact.id,
+      text: fact.text,
+      isStatic: fact.isStatic,
+      isInference: fact.isInference,
+      createdAt: fact.createdAt,
+    })),
+    sources: sources.map((source) => ({
+      id: source.sourceId,
+      kind: source.kind,
+      title: source.title,
+      status: source.status,
+      updatedAt: source.updatedAt,
+    })),
+  };
 }
 
 /** Runs `work` on each item, `size` at a time, one batch after another. */
@@ -489,19 +582,111 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
   const namespaceOf = (workspaceId: string, companyId: string | null) =>
     namespace(workspaceId, companyId ? { type: "company", companyId } : { type: "workspace" });
 
-  /** After a write: the copy is out of date, so the next look refreshes it. */
-  const markStale = async (ns: string) => {
+  /** A Kv call that only speeds things up: a failure is logged, never thrown. */
+  const kvQuietly = async <A>(label: string, work: () => Promise<A>) => {
     try {
-      await deps.kv.delete(freshKey(ns));
+      return await work();
     } catch (cause) {
-      deps.log("memory: marking a copy stale failed", cause);
+      deps.log(`memory: ${label} failed`, cause);
+
+      return null;
     }
   };
 
-  /** Writes a source, then marks its memory's copy stale. */
+  /** The memory's generation; null when the Kv can't say, and then nothing is cached. */
+  const generation = (ns: string) =>
+    kvQuietly("reading a generation", async () =>
+      Number((await deps.kv.get(generationKey(ns))) ?? 0),
+    );
+
+  /**
+   * After a write: the copy is out of date, so the next look refreshes it, and the memory moves
+   * to a new generation, past its cached reads. A generation that starts over (its key expired)
+   * could meet reads cached under the same number before, so those are dropped.
+   */
+  const markStale = async (ns: string) => {
+    await Promise.all([
+      kvQuietly("marking a copy stale", () => deps.kv.delete(freshKey(ns))),
+      kvQuietly("starting a generation", async () => {
+        const next = await deps.kv.increment(generationKey(ns), GENERATION_SECONDS);
+
+        await Promise.all([
+          deps.kv.delete(cacheKey("graph", ns, next)),
+          deps.kv.delete(cacheKey("knowledge", ns, next)),
+        ]);
+      }),
+    ]);
+  };
+
+  /**
+   * A read-through cache for one kind of read, keyed by the memory's generation, which is read
+   * before loading: a load that races a write is stored under the old generation, where no one
+   * looks. Kept only once every source is read. Kv failures fall back to the store.
+   */
+  const readCache = <A>(
+    read: CachedRead,
+    decode: (raw: string | null) => Option.Option<{ readonly at: number; readonly value: A }>,
+    settled: (value: A) => boolean,
+  ) => {
+    const inFlight = new Map<string, Promise<A>>();
+
+    /** Loads once per key at a time; concurrent callers share the load. */
+    const reload = (key: string, load: () => Promise<A>) => {
+      const pending = inFlight.get(key);
+
+      if (pending) return pending;
+
+      const loading = load()
+        .then(async (value) => {
+          if (settled(value)) {
+            await kvQuietly(`caching a ${read}`, () =>
+              deps.kv.set(key, JSON.stringify({ at: deps.now().getTime(), value }), CACHE_SECONDS),
+            );
+          }
+
+          return value;
+        })
+        .finally(() => inFlight.delete(key));
+
+      inFlight.set(key, loading);
+
+      return loading;
+    };
+
+    return async (ns: string, load: () => Promise<A>): Promise<A> => {
+      const current = await generation(ns);
+
+      if (current === null) return load();
+
+      const key = cacheKey(read, ns, current);
+      const raw = await kvQuietly(`reading a cached ${read}`, () => deps.kv.get(key));
+      const hit = Option.getOrNull(decode(raw));
+
+      if (!hit) return reload(key, load);
+
+      if (deps.now().getTime() - hit.at > CACHE_SOFT_MS) {
+        void reload(key, load).catch((cause) =>
+          deps.log(`memory: reloading a cached ${read} failed`, cause),
+        );
+      }
+
+      return hit.value;
+    };
+  };
+
+  const cachedGraph = readCache<readonly GraphSource[]>("graph", decodeCachedGraph, allRead);
+
+  const cachedKnowledge = readCache<Knowledge>("knowledge", decodeCachedKnowledge, (value) =>
+    allRead(value.sources),
+  );
+
+  /** Writes a source, then marks its memory's copy stale, even when the write failed halfway. */
   const write = async (memory: MemoryStore, ns: string, source: MemorySource) => {
-    await put(memory, ns, source);
-    await markStale(ns);
+    try {
+      await put(memory, ns, source);
+    } finally {
+      await markStale(ns);
+    }
   };
 
   /**
@@ -518,6 +703,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     refreshing.add(ns);
 
     try {
+      const before = await generation(ns);
+
       const [sources, facts] = await Promise.all([
         store.listSources(ns, SOURCE_LIMIT),
         allFacts(store, ns),
@@ -535,7 +722,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         deps.now(),
       );
 
-      if (!sources.some((source) => source.status === "processing")) {
+      // A write while copying moved the generation on: the copy may miss it, so stays stale.
+      if (allRead(sources) && before !== null && (await generation(ns)) === before) {
         await deps.kv.set(freshKey(ns), "1", FRESH_SECONDS);
       }
     } catch (cause) {
@@ -631,22 +819,25 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     }
   };
 
-  /** Checks the record a target names is in the workspace; its namespace and subject. */
+  /**
+   * Checks the record a target names is in the workspace; its namespace, subject, and who it is
+   * (null for the workspace's own memory, which is not looked up).
+   */
   const target = (workspaceId: string, input: Target) =>
     Effect.gen(function* () {
       const subject = subjectOf(input);
 
       if (!subject) return yield* Effect.fail(oneRecord());
 
-      const ns = { ns: namespace(workspaceId, subject), subject };
+      const ns = namespace(workspaceId, subject);
 
-      if (subject.type === "workspace") return ns;
+      if (subject.type === "workspace") return { ns, subject, about: null };
 
       if (!wellFormed(subject)) return yield* Effect.fail(recordNotFound(subject));
 
-      const found = yield* Effect.promise(() => describe(workspaceId, subject));
+      const about = yield* Effect.promise(() => describe(workspaceId, subject));
 
-      return found ? ns : yield* Effect.fail(recordNotFound(subject));
+      return about ? { ns, subject, about } : yield* Effect.fail(recordNotFound(subject));
     });
 
   /** Refreshes a subject's copy when it has one and it is stale. */
@@ -658,42 +849,23 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
   const knowledge = (ns: string) =>
     store
-      ? stored("read", async (memory) => {
-          const [profile, page, sources] = await Promise.all([
-            memory.profile(ns),
-            memory.listFacts(ns, { cursor: null, limit: FACT_LIMIT }),
-            memory.listSources(ns, SOURCE_LIMIT),
-          ]);
-
-          const lasting = [...profile.static, ...profile.dynamic];
-          const seen = new Set<string>();
-
-          return {
-            enabled: true,
-            profile: lasting.flatMap((entry) => {
-              if (seen.has(entry.factId)) return [];
-
-              seen.add(entry.factId);
-
-              return [{ id: entry.factId, text: entry.text }];
-            }),
-            facts: page.facts.map((fact) => ({
-              id: fact.id,
-              text: fact.text,
-              isStatic: fact.isStatic,
-              isInference: fact.isInference,
-              createdAt: fact.createdAt,
-            })),
-            sources: sources.map((source) => ({
-              id: source.sourceId,
-              kind: source.kind,
-              title: source.title,
-              status: source.status,
-              updatedAt: source.updatedAt,
-            })),
-          } satisfies Knowledge;
-        })
+      ? stored("read", (memory) => cachedKnowledge(ns, () => loadKnowledge(memory, ns)))
       : Effect.succeed<Knowledge>({ enabled: false, profile: [], facts: [], sources: [] });
+
+  /** Forgets facts, drops them from the copy, and marks the memory stale, even when one failed. */
+  const forgetFacts = async (
+    memory: MemoryStore,
+    workspaceId: string,
+    ns: string,
+    factIds: readonly string[],
+  ) => {
+    try {
+      await memory.forgetFacts(ns, factIds);
+      await deps.mirror.remove(workspaceId, factIds);
+    } finally {
+      await markStale(ns);
+    }
+  };
 
   /** Writes the website research for a subject, once at a time per namespace. */
   const runResearch = async (
@@ -852,22 +1024,22 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     graph: (actor, input) =>
       Effect.gen(function* () {
         const workspaceId = yield* member(actor);
-        const { ns, subject } = yield* target(workspaceId, input);
+        const { ns, subject, about } = yield* target(workspaceId, input);
 
         if (!store) return { documents: [], totals: { sources: 0, facts: 0 } };
 
         // The page polls this while a source is read, so the copy follows along.
         followCopy(workspaceId, subject);
 
-        const [sources, about] = yield* Effect.all(
+        const [sources, core] = yield* Effect.all(
           [
-            stored("graph", (memory) => memory.graph(ns, GRAPH_SOURCES)),
-            Effect.promise(() => describe(workspaceId, subject)),
+            stored("graph", (memory) => cachedGraph(ns, () => memory.graph(ns, GRAPH_SOURCES))),
+            about ? Effect.succeed(about) : Effect.promise(() => describe(workspaceId, subject)),
           ],
           { concurrency: 2 },
         );
 
-        return toMemoryGraph(ns, sources, { kind: subject.type, title: about?.title ?? "" });
+        return toMemoryGraph(ns, sources, { kind: subject.type, title: core?.title ?? "" });
       }),
 
     source: (actor, input) =>
@@ -974,8 +1146,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         const workspaceId = yield* member(actor);
         const { ns } = yield* target(workspaceId, input);
 
-        yield* stored("forget", (memory) => memory.forgetFacts(ns, [input.factId]));
-        yield* Effect.promise(() => deps.mirror.remove(workspaceId, [input.factId]));
+        yield* stored("forget", (memory) => forgetFacts(memory, workspaceId, ns, [input.factId]));
       }),
 
     refresh: (actor) =>
@@ -993,8 +1164,11 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     async companyRemoved(workspaceId, companyId) {
       if (!store || !isCompanyId(companyId)) return;
 
+      const ns = namespace(workspaceId, { type: "company", companyId });
+
       try {
-        await store.deleteNamespace(namespace(workspaceId, { type: "company", companyId }));
+        await store.deleteNamespace(ns);
+        await markStale(ns);
       } catch (cause) {
         deps.log("memory: deleting a company's memory failed", cause);
       }
@@ -1110,10 +1284,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           const ns = namespace(caller.workspaceId, subject);
 
-          if (input.replaces) {
-            await memory.forgetFacts(ns, [input.replaces]);
-            await deps.mirror.remove(caller.workspaceId, [input.replaces]);
-          }
+          if (input.replaces) await forgetFacts(memory, caller.workspaceId, ns, [input.replaces]);
 
           await writeNote(memory, caller.workspaceId, subject, {
             kind: input.kind,
@@ -1130,8 +1301,9 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           if (!subject) return noRecord;
 
-          await memory.forgetFacts(namespace(caller.workspaceId, subject), [input.factId]);
-          await deps.mirror.remove(caller.workspaceId, [input.factId]);
+          await forgetFacts(memory, caller.workspaceId, namespace(caller.workspaceId, subject), [
+            input.factId,
+          ]);
 
           return { ok: true, value: null };
         }),

@@ -32,7 +32,7 @@ function PageShell({
     >
       <div
         className={cn(
-          "group/page-shell flex w-full min-w-0 flex-1 flex-col px-4 pb-6 md:px-8 md:pb-10",
+          "group/page-shell flex w-full min-w-0 flex-1 flex-col px-(--page-pad) pb-6 md:pb-10",
           contained && "min-h-0 *:data-[slot=page-shell-content]:min-h-0",
           className,
         )}
@@ -47,7 +47,9 @@ function PageShell({
 /**
  * The page's title row, 44px tall so its center (30px from the window top, under the 8px inset)
  * lines up with the sidebar's top row and the macOS traffic lights. `leading` sits at the row's start, outside the centered content column
- * (e.g. the app's sidebar toggle), on the same line as the title.
+ * (e.g. the app's sidebar toggle), on the same line as the title. From md up it sits in the page's
+ * padding, and the page keeps that much clear on both sides (`--page-leading`), so the title and
+ * the content share one column.
  */
 function PageShellHeader({
   className,
@@ -58,13 +60,20 @@ function PageShellHeader({
   return (
     <header
       className={cn(
-        "-mx-4 flex items-center gap-3 border-b px-4 select-none md:-mx-8 md:px-8",
+        "relative -mx-(--page-pad) flex items-center gap-3 border-b px-(--page-pad) select-none",
         className,
       )}
       data-slot="page-shell-header"
       {...props}
     >
-      {leading}
+      {leading && (
+        <div
+          className="flex shrink-0 items-center md:absolute md:inset-y-0 md:left-8"
+          data-slot="page-shell-leading"
+        >
+          {leading}
+        </div>
+      )}
       <div className="mx-auto grid min-h-11 w-full min-w-0 flex-1 grid-cols-page-header items-center gap-x-3 py-2 group-data-[width=standard]/page-shell:max-w-360 group-data-[width=narrow]/page-shell:max-w-2xl sm:gap-x-4">
         {children}
       </div>

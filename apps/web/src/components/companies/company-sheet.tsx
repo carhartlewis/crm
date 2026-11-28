@@ -12,7 +12,7 @@ import {
   EntityStats,
 } from "@crm/ui/patterns/entity-sheet";
 import { RailLink } from "@crm/ui/patterns/record-sheet/record-rail";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Company, companiesCollection, enrichCompanyMutation } from "../../lib/companies.ts";
@@ -50,6 +50,7 @@ import {
 import { WebsiteActivity } from "../records/website-activity.tsx";
 import { byId, useCompanies, useContacts, useDeals, useMembers } from "../records/use-crm.ts";
 import { CompanyKnowledge } from "./company-knowledge.tsx";
+import { warmMemory } from "../memory/memory-view.tsx";
 import { ResearchIndicator } from "../records/research-indicator.tsx";
 import { researchingPeople } from "../../lib/research-status.ts";
 
@@ -76,6 +77,7 @@ export interface CompanySheetProps {
  */
 export default function CompanySheet({ userId, workspaceId }: CompanySheetProps) {
   const record = useRecordSheet("company");
+  const queryClient = useQueryClient();
   const { companies, loading } = useCompanies(workspaceId);
   const { contacts } = useContacts(workspaceId);
   const { deals } = useDeals(workspaceId);
@@ -459,6 +461,9 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
         {
           id: "knowledge",
           label: "Knowledge",
+          onIntent: () => {
+            if (record.id) warmMemory(queryClient, userId, workspaceId, { companyId: record.id });
+          },
           content: current ? (
             <CompanyKnowledge
               company={current}

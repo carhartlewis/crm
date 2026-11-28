@@ -3,7 +3,7 @@ import {
   PreviewCardContent,
   PreviewCardTrigger,
 } from "@crm/ui/components/preview-card";
-import { SidebarMenuButton } from "@crm/ui/components/sidebar";
+import { SidebarMenuButton, useSidebar } from "@crm/ui/components/sidebar";
 import { Skeleton } from "@crm/ui/components/skeleton";
 import { preloadable } from "@crm/ui/lib/preloadable";
 import { ForesightManager, useForesight } from "@foresightjs/react";
@@ -46,6 +46,7 @@ export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLink
   });
 
   const PageIcon = page.icon;
+  const { rail } = useSidebar();
   const [peekOpen, setPeekOpen] = useState(false);
   const reordering = useSyncExternalStore(subscribeReordering, isReordering, () => false);
 
@@ -76,7 +77,8 @@ export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLink
         <span>{page.label}</span>
         <RowShortcut shortcut={shortcut} />
       </SidebarMenuButton>
-      <PreviewCardContent>
+      {/* The rail's icons sit about 12px from its edge, so the peek clears the edge by as much. */}
+      <PreviewCardContent sideOffset={rail ? 24 : undefined}>
         <Suspense fallback={<PeekSkeleton />}>
           <PeekContent page={page} shortcut={shortcut} userId={userId} workspaceId={workspaceId} />
         </Suspense>

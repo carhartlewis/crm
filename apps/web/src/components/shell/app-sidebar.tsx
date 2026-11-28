@@ -1,4 +1,3 @@
-import grid from "@carbon/icons/es/grid/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import { buttonVariants } from "@crm/ui/components/button";
 import { carbonIcon } from "@crm/ui/components/icon";
@@ -6,18 +5,18 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  SidebarView,
+  useSidebar,
 } from "@crm/ui/components/sidebar";
 import { preloadable } from "@crm/ui/lib/preloadable";
 import { Link } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { prewarmChat } from "../../lib/chat-api.ts";
-import { usePinnedOrder } from "../../lib/pinned-order.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { isSettingsPath } from "../../lib/settings.ts";
@@ -28,13 +27,12 @@ import { SettingsNav } from "../settings/settings-nav.tsx";
 import { NavSection } from "./nav-section.tsx";
 import { PinnedNav } from "./pinned-nav.tsx";
 import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
-import { TitleBarControls } from "./title-bar.tsx";
+import { SearchButton, TitleBarControls } from "./title-bar.tsx";
 import { WorkspaceMenu } from "./workspace-menu.tsx";
 
-const SpacesIcon = carbonIcon(grid);
 const ConnectionsIcon = carbonIcon(plug);
 
-// Pinned chats and spaces, Spaces, Folders and Recents read synced data: their own chunk. It is
+// Pinned chats, Folders and Recents read synced data: their own chunk. It is
 // the sidebar's main content, so it starts loading with the shell, not on idle.
 const ChatNav = preloadable(() => import("./chat-nav.tsx"));
 
@@ -49,23 +47,54 @@ export interface AppSidebarProps {
 
 export function AppSidebar({ userId, workspaceId, onSearch, onSearchIntent }: AppSidebarProps) {
   const pathname = useShownPathname();
-  const pinned = usePinnedOrder(userId);
-
-  // One highlighted row: a pinned space highlights itself; any other space highlights Spaces.
-  const openSpace = pathname.startsWith("/spaces/") ? pathname.slice("/spaces/".length) : null;
-
-  const spacesActive =
-    pathname === "/spaces" || (openSpace !== null && !pinned.includes(`space:${openSpace}`));
-
   const inSettings = isSettingsPath(pathname);
+  const { rail, railControls } = useSidebar();
 
   return (
-    <Sidebar variant="inset">
+    <>
+      <Sidebar variant="inset">
+        {rail ? (
+          // Closed: the icons alone. One Sidebar stays mounted, so going between icons and wide
+          // animates its width.
+          <RailContent
+            userId={userId}
+            workspaceId={workspaceId}
+            inSettings={inSettings}
+            // In a narrow window the toggle and search move here from the page header.
+            controls={railControls ? { onSearch, onSearchIntent } : undefined}
+          />
+        ) : (
+          <WideContent
+            userId={userId}
+            workspaceId={workspaceId}
+            inSettings={inSettings}
+            onSearch={onSearch}
+            onSearchIntent={onSearchIntent}
+          />
+        )}
+        <SidebarRail onHaptic={haptic} />
+      </Sidebar>
+    </>
+  );
+}
+
+interface WideContentProps extends AppSidebarProps {
+  readonly inSettings: boolean;
+}
+
+function WideContent({
+  userId,
+  workspaceId,
+  inSettings,
+  onSearch,
+  onSearchIntent,
+}: WideContentProps) {
+  return (
+    <SidebarView view="wide">
       {/* Its row is centered 30px from the window top: the traffic lights' and page title's line. */}
       <SidebarHeader className="app-region-drag">
         <div className="flex h-7 items-center justify-between">
-          {/* As in T3 Code: the toggle follows the traffic lights, at the same x as in the page
-              header when the sidebar is hidden (page-header.tsx). */}
+          {/* As in T3 Code: the toggle follows the traffic lights (under them on the rail). */}
           <div
             data-clear-traffic-lights={trafficLights || undefined}
             className="data-clear-traffic-lights:pl-16"
@@ -95,28 +124,15 @@ export function AppSidebar({ userId, workspaceId, onSearch, onSearchIntent }: Ap
         {inSettings ? (
           <SettingsNav />
         ) : (
-          <>
-            {/* As in Glass: Spaces is a page; the sidebar keeps what you pinned and your chats. */}
-            <SidebarGroup>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={spacesActive} render={<Link to="/spaces" />}>
-                    <SpacesIcon />
-                    <span>Spaces</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroup>
-            <Suspense
-              fallback={
-                <NavSection userId={userId} section="pinned" label="Pinned" collapsible={false}>
-                  <PinnedNav userId={userId} workspaceId={workspaceId} />
-                </NavSection>
-              }
-            >
-              <ChatNav key={workspaceId} userId={userId} workspaceId={workspaceId} />
-            </Suspense>
-          </>
+          <Suspense
+            fallback={
+              <NavSection userId={userId} section="pinned" label="Pinned" collapsible={false}>
+                <PinnedNav userId={userId} workspaceId={workspaceId} />
+              </NavSection>
+            }
+          >
+            <ChatNav key={workspaceId} userId={userId} workspaceId={workspaceId} />
+          </Suspense>
         )}
       </SidebarContent>
       <SidebarFooter>
@@ -133,7 +149,77 @@ export function AppSidebar({ userId, workspaceId, onSearch, onSearchIntent }: Ap
         )}
         <WorkspaceMenu userId={userId} />
       </SidebarFooter>
-      <SidebarRail onHaptic={haptic} />
-    </Sidebar>
+    </SidebarView>
+  );
+}
+
+/**
+ * The icon rail, the closed sidebar on every desktop page: New chat, the pinned pages (or settings'
+ * pages) and the footer, each an icon with its name in a tooltip or peek, in the page's colour so
+ * the window reads as one surface. The toggle, search, back and forward lead the page header
+ * (page-header.tsx); in a narrow window the toggle and search sit at the rail's top instead, and
+ * back and forward stay on ⌘[ and ⌘] (ADR 0036). ⌘B widens it. Pinned pages don't reorder here: that saves through the chat
+ * nav, in the wide sidebar.
+ */
+function RailContent({
+  userId,
+  workspaceId,
+  inSettings,
+  controls,
+}: {
+  userId: string;
+  workspaceId: string;
+  inSettings: boolean;
+  controls: { onSearch: () => void; onSearchIntent: () => void } | undefined;
+}) {
+  return (
+    <SidebarView view="rail">
+      <SidebarHeader className="items-center">
+        {controls && (
+          <div className="flex flex-col items-center gap-0.5">
+            <SidebarToggle />
+            <SearchButton {...controls} named />
+          </div>
+        )}
+        <HotkeyTooltip shortcut={shortcuts.newChat} side="right" label="Ask CRM">
+          <Link
+            to="/"
+            aria-label="Ask CRM"
+            className={buttonVariants({
+              variant: "outline",
+              size: "icon",
+              className: "app-region-no-drag",
+            })}
+            onPointerEnter={() => prewarmChat()}
+            onFocus={() => prewarmChat()}
+          >
+            <CompLogo />
+          </Link>
+        </HotkeyTooltip>
+      </SidebarHeader>
+      <SidebarContent className="overscroll-contain">
+        {inSettings ? (
+          <SettingsNav />
+        ) : (
+          // Pinned chats, folders and recents have no icons: they come back with ⌘B.
+          <NavSection userId={userId} section="pinned" label="Pinned" collapsible={false}>
+            <PinnedNav userId={userId} workspaceId={workspaceId} />
+          </NavSection>
+        )}
+      </SidebarContent>
+      <SidebarFooter>
+        {inSettings ? null : (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Connections" render={<Link to="/settings/connections" />}>
+                <ConnectionsIcon />
+                <span>Connections</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
+        <WorkspaceMenu userId={userId} />
+      </SidebarFooter>
+    </SidebarView>
   );
 }

@@ -53,6 +53,13 @@ const targetQuery = (target: MemoryTarget) => {
 
 const POLL_MS = 4_000;
 
+/**
+ * How long a warm memory counts as fresh to another warm, so warming again is a no-op. The tab
+ * itself still re-reads on mount: research and the agent write memory without telling this
+ * client, and a deal's tab has nothing else that polls.
+ */
+const MEMORY_WARM_MS = 60_000;
+
 /** Keep following new sources until research and extraction have both settled. */
 export function knowledgePollInterval(
   knowledge: Knowledge | undefined,
@@ -101,6 +108,25 @@ export const memoryGraphQuery = (userId: string, workspaceId: string, target: Me
     queryKey: [...memoryKeys.target(userId, workspaceId, target), "graph"],
     queryFn: () => request<MemoryGraph>(`/api/memory/graph?${targetQuery(target)}`),
   });
+
+/** Start a Knowledge tab's sources and graph before it opens, so it shows them at once. */
+export function warmMemoryQueries(
+  client: QueryClient,
+  userId: string,
+  workspaceId: string,
+  target: MemoryTarget,
+) {
+  return Promise.all([
+    client.prefetchQuery({
+      ...knowledgeQuery(userId, workspaceId, target),
+      staleTime: MEMORY_WARM_MS,
+    }),
+    client.prefetchQuery({
+      ...memoryGraphQuery(userId, workspaceId, target),
+      staleTime: MEMORY_WARM_MS,
+    }),
+  ]);
+}
 
 /** Facts that match a search, to highlight their sources in the graph. */
 export const memorySearchQuery = (

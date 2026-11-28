@@ -47,6 +47,8 @@ export type EntityTab<Tab extends string> = {
   /** Shown after the label, muted: "Contacts 3". */
   count?: number;
   content: ReactNode;
+  /** Warms the tab's chunk and data on hover, focus or press, before it opens. */
+  onIntent?: () => void;
 };
 
 export function EntitySheet<Tab extends string>({
@@ -106,6 +108,9 @@ export function EntitySheet<Tab extends string>({
                 className="relative flex shrink-0 items-center gap-1.5 font-medium text-muted-foreground outline-none transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent aria-selected:text-foreground aria-selected:after:bg-foreground pointer-fine:hover:text-foreground focus-visible:underline"
                 key={entry.id}
                 onClick={() => onTabChange(entry.id)}
+                onFocus={entry.onIntent}
+                onPointerDown={entry.onIntent}
+                onPointerEnter={entry.onIntent}
                 role="tab"
                 type="button"
               >

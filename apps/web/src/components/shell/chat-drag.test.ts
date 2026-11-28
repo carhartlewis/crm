@@ -23,7 +23,7 @@ describe("dragging a chat onto Pinned", () => {
   test("a new slot or target is a new place (a haptic tick); the same one is not", () => {
     expect(sameDrop({ kind: "pinned", index: 4 }, { kind: "pinned", index: 4 })).toBe(true);
     expect(sameDrop({ kind: "pinned", index: 4 }, { kind: "pinned", index: 5 })).toBe(false);
-    expect(sameDrop({ kind: "folder", id: "fld_a" }, { kind: "space", id: "fld_a" })).toBe(false);
+    expect(sameDrop({ kind: "folder", id: "fld_a" }, { kind: "folder", id: "fld_b" })).toBe(false);
     expect(sameDrop(null, { kind: "folder", id: "fld_a" })).toBe(false);
     expect(sameDrop(null, null)).toBe(true);
   });

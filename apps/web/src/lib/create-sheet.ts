@@ -1,7 +1,7 @@
 import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs";
 
 /** The records that can be created from anywhere in the app (`?create=<kind>`). */
-export const CREATE_KINDS = ["company", "contact", "deal", "space"] as const;
+export const CREATE_KINDS = ["company", "contact", "deal"] as const;
 
 export type CreateKind = (typeof CREATE_KINDS)[number];
 

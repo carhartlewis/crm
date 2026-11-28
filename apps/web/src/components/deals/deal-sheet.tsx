@@ -15,7 +15,7 @@ import {
   EntitySheet,
   EntityStats,
 } from "@crm/ui/patterns/entity-sheet";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useOpenCreate } from "../../lib/create-sheet.ts";
@@ -34,6 +34,7 @@ import { ConfirmDeleteDialog } from "../records/confirm-delete-dialog.tsx";
 import { ActivityFeed } from "../records/activity-feed.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
 import { RecordKnowledge } from "../records/record-knowledge.tsx";
+import { warmMemory } from "../memory/memory-view.tsx";
 import { syncActivityPrompt } from "../../lib/record-agent.ts";
 import {
   ChoiceDetail,
@@ -113,6 +114,7 @@ export default function DealSheet({
   workspaceId: string;
 }) {
   const record = useRecordSheet("deal");
+  const queryClient = useQueryClient();
   const { deals, loading } = useDeals(workspaceId);
   const { companies } = useCompanies(workspaceId);
   const { contacts } = useContacts(workspaceId);
@@ -476,6 +478,9 @@ export default function DealSheet({
         {
           id: "knowledge",
           label: "Knowledge",
+          onIntent: () => {
+            if (record.id) warmMemory(queryClient, userId, workspaceId, { dealId: record.id });
+          },
           content: current ? (
             <RecordKnowledge
               key={current.id}

@@ -11,8 +11,6 @@ export const CreateContactSheet = preloadable(() => import("../contacts/create-c
 
 export const CreateDealSheet = preloadable(() => import("../deals/create-deal-sheet.tsx"));
 
-export const CreateSpaceSheet = preloadable(() => import("../chat/create-space-sheet.tsx"));
-
 /** Every create sheet, mounted once in the shell so hotkeys open them from any page. */
 export function CreateSheets({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const [{ create: kind }, set] = useQueryStates({
@@ -36,7 +34,6 @@ export function CreateSheets({ userId, workspaceId }: { userId: string; workspac
       <CreateCompanySheet {...sheet(kind === "company")} />
       <CreateContactSheet {...sheet(kind === "contact")} />
       <CreateDealSheet {...sheet(kind === "deal")} />
-      <CreateSpaceSheet {...sheet(kind === "space")} />
     </Suspense>
   );
 }

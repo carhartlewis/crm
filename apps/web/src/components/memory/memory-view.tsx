@@ -6,9 +6,15 @@ import { preloadable } from "@crm/ui/lib/preloadable";
 import {
   MemoryGraphSkeleton,
   MemoryGraphToolbar,
+  type MemoryGraphDocuments,
   type MemoryGraphLabels,
 } from "@crm/ui/patterns/memory-graph";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { Suspense } from "react";
 import {
@@ -16,8 +22,16 @@ import {
   type MemoryTarget,
   memoryGraphQuery,
   memorySearchQuery,
+  warmMemoryQueries,
 } from "../../lib/memory.ts";
 import { AddNoteSheet } from "./add-note-sheet.tsx";
+import {
+  graphLayoutDocuments,
+  keepRecordLayout,
+  memoryLayoutQuery,
+  prefetchMemoryLayout,
+  rememberLayout,
+} from "./memory-layout.ts";
 import { sourceKindLabel } from "./memory-copy.ts";
 
 const MemoryCanvas = preloadable(() => import("./memory-canvas.tsx"));
@@ -26,7 +40,26 @@ const SourceSheet = preloadable(() => import("./source-sheet.tsx"));
 
 const AddIcon = carbonIcon(add);
 
+/**
+ * Warm a record's Knowledge tab before it opens: the graph's chunk, its sources and its facts,
+ * then the graph's layout in a worker, so the tab paints at once like the others with no layout
+ * work. A repeat within a minute fetches nothing.
+ */
+export function warmMemory(
+  queryClient: QueryClient,
+  userId: string,
+  workspaceId: string,
+  target: MemoryTarget,
+) {
+  void MemoryCanvas.preload();
+  void warmMemoryQueries(queryClient, userId, workspaceId, target).then(() =>
+    prefetchMemoryLayout(queryClient, userId, workspaceId, target),
+  );
+}
+
 const POLL_MS = 4_000;
+
+const NO_DOCUMENTS: MemoryGraphDocuments = [];
 
 /** Overlay state in the URL, so a source or a search is linkable and back-button safe. */
 const params = {
@@ -98,6 +131,8 @@ export function MemoryView({
 }: MemoryViewProps) {
   const [state, setState] = useQueryStates(params, { history: "push" });
 
+  const queryClient = useQueryClient();
+
   const knowledge = useQuery(knowledgeQuery(userId, workspaceId, target, expectUntil, researching));
 
   const sources = knowledge.data?.sources ?? [];
@@ -111,6 +146,22 @@ export function MemoryView({
     ...memoryGraphQuery(userId, workspaceId, target),
     refetchInterval: (query) =>
       processing || query.state.dataUpdatedAt < settledAt ? POLL_MS : false,
+  });
+
+  // Where the nodes start: kept or worker-made positions, so the canvas does no layout work.
+  // Until they're known the frame shows its skeleton, not a busy main thread.
+  const layoutQuery = memoryLayoutQuery(
+    userId,
+    workspaceId,
+    target,
+    graphLayoutDocuments(graph.data),
+  );
+
+  const layout = useQuery({
+    ...layoutQuery,
+    enabled: graph.data !== undefined,
+    placeholderData: (previous, previousQuery) =>
+      keepRecordLayout(previous, previousQuery, layoutQuery.queryKey),
   });
 
   const query = state.mq.trim().slice(0, 500);
@@ -148,10 +199,14 @@ export function MemoryView({
       <Suspense fallback={<MemoryGraphSkeleton fill={fill} />}>
         <MemoryCanvas
           fill={fill}
-          documents={documents}
+          documents={layout.data ? documents : NO_DOCUMENTS}
+          initialPositions={layout.data}
+          onLayoutSettled={(positions) =>
+            rememberLayout(queryClient, userId, workspaceId, target, positions)
+          }
           label={`What the CRM knows about ${subject}`}
           labels={LABELS}
-          loading={graph.isPending}
+          loading={graph.isPending || !layout.data}
           highlightIds={highlighted}
           onOpenMemory={(id) => {
             // A drawn core (before research lands) is not stored: there is no source to open.

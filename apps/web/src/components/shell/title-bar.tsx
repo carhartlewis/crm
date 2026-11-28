@@ -16,23 +16,42 @@ export interface TitleBarControlsProps {
   readonly onSearchIntent: () => void;
 }
 
-/** Search, back and forward: in the sidebar's top row, or the page's when the sidebar hides. */
+/** Opens ⌘K. In the title-bar controls, or alone on the icon rail in a narrow window. */
+export function SearchButton({
+  onSearch,
+  onSearchIntent,
+  named = false,
+}: TitleBarControlsProps & {
+  /** On the rail it is an icon among icons: name it in its tooltip. */
+  readonly named?: boolean;
+}) {
+  return (
+    <HotkeyTooltip shortcut={shortcuts.palette} label={named ? "Search" : undefined}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="app-region-no-drag"
+        aria-label="Search"
+        onClick={onSearch}
+        onPointerEnter={onSearchIntent}
+      >
+        <SearchIcon />
+      </Button>
+    </HotkeyTooltip>
+  );
+}
+
+/**
+ * Search, back and forward: in the wide sidebar's top row, or leading the page header beside the
+ * icon rail and at phone widths. In a narrow window the rail holds search alone; back and forward
+ * stay on ⌘[ and ⌘].
+ */
 export function TitleBarControls({ onSearch, onSearchIntent }: TitleBarControlsProps) {
   const router = useRouter();
 
   return (
     <div className="app-region-no-drag flex items-center gap-0.5">
-      <HotkeyTooltip shortcut={shortcuts.palette}>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Search"
-          onClick={onSearch}
-          onPointerEnter={onSearchIntent}
-        >
-          <SearchIcon />
-        </Button>
-      </HotkeyTooltip>
+      <SearchButton onSearch={onSearch} onSearchIntent={onSearchIntent} />
       <HotkeyTooltip shortcut={shortcuts.back}>
         <Button
           variant="ghost"

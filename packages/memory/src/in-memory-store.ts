@@ -1,9 +1,9 @@
 import type { MemoryStore } from "./store.ts";
-import type { MemoryFact, MemorySource } from "./types.ts";
+import type { MemoryFact, MemorySource, SourceStatus } from "./types.ts";
 
 interface Partition {
   supportingContext: string;
-  sources: Map<string, { source: MemorySource; updatedAt: string }>;
+  sources: Map<string, { source: MemorySource; updatedAt: string; status: SourceStatus }>;
   facts: Map<string, MemoryFact & { sourceId: string; forgotten: boolean }>;
 }
 
@@ -13,7 +13,8 @@ function entry(fact: MemoryFact) {
 
 /**
  * A synchronous fake for tests: each source's non-empty lines become its facts at once, and
- * search matches words. Never use it outside tests.
+ * search matches words. Sources are done at once too, unless a test marks one as processing
+ * and settles it later. Never use it outside tests.
  */
 export function createInMemoryStore(options: { now?: () => Date } = {}) {
   const now = options.now ?? (() => new Date());
@@ -35,15 +36,28 @@ export function createInMemoryStore(options: { now?: () => Date } = {}) {
   const live = (namespace: string) =>
     [...partition(namespace).facts.values()].filter((fact) => !fact.forgotten);
 
+  const setStatus = (namespace: string, sourceId: string, status: SourceStatus) => {
+    const saved = partition(namespace).sources.get(sourceId);
+
+    if (!saved) throw new Error(`No source ${sourceId} in ${namespace}`);
+
+    saved.status = status;
+  };
+
   const store: MemoryStore & {
     readonly namespaces: () => readonly string[];
     readonly sources: (namespace: string) => readonly MemorySource[];
     readonly context: (namespace: string) => string;
+    /** Shows a saved source as still being read, until `settle`. */
+    readonly markProcessing: (namespace: string, sourceId: string) => void;
+    readonly settle: (namespace: string, sourceId: string) => void;
   } = {
     name: "memory",
     namespaces: () => [...partitions.keys()],
     sources: (namespace) => [...partition(namespace).sources.values()].map(({ source }) => source),
     context: (namespace) => partition(namespace).supportingContext,
+    markProcessing: (namespace, sourceId) => setStatus(namespace, sourceId, "processing"),
+    settle: (namespace, sourceId) => setStatus(namespace, sourceId, "done"),
 
     async describeNamespace(namespace, supportingContext) {
       partition(namespace).supportingContext = supportingContext;
@@ -56,7 +70,7 @@ export function createInMemoryStore(options: { now?: () => Date } = {}) {
       for (const [id, fact] of part.facts)
         if (fact.sourceId === source.sourceId) part.facts.delete(id);
 
-      part.sources.set(source.sourceId, { source, updatedAt: createdAt });
+      part.sources.set(source.sourceId, { source, updatedAt: createdAt, status: "done" });
 
       for (const line of source.content.split("\n")) {
         const text = line.replace(/^[-*#\s]+/, "").trim();
@@ -91,11 +105,11 @@ export function createInMemoryStore(options: { now?: () => Date } = {}) {
       return [...partition(namespace).sources.values()]
         .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, limit)
-        .map(({ source, updatedAt }) => ({
+        .map(({ source, updatedAt, status }) => ({
           sourceId: source.sourceId,
           kind: source.kind,
           title: source.title,
-          status: "done" as const,
+          status,
           updatedAt,
         }));
     },
@@ -108,7 +122,7 @@ export function createInMemoryStore(options: { now?: () => Date } = {}) {
             sourceId,
             kind: saved.source.kind,
             title: saved.source.title,
-            status: "done" as const,
+            status: saved.status,
             content: saved.source.content,
             createdAt: saved.updatedAt,
             updatedAt: saved.updatedAt,
@@ -179,11 +193,12 @@ export function createInMemoryStore(options: { now?: () => Date } = {}) {
     async graph(namespace, limit) {
       const part = partition(namespace);
 
-      return [...part.sources.values()].slice(0, limit).map(({ source, updatedAt }) => ({
+      return [...part.sources.values()].slice(0, limit).map(({ source, updatedAt, status }) => ({
         sourceId: source.sourceId,
         kind: source.kind,
         title: source.title,
         summary: null,
+        status,
         createdAt: updatedAt,
         updatedAt,
         facts: [...part.facts.values()].flatMap((fact) =>

@@ -52,7 +52,8 @@
     "electron"
   ],
   "patchedDependencies": {
-    "@tanstack/router-core@1.171.39": "patches/@tanstack%2Frouter-core@1.171.39.patch"
+    "@tanstack/router-core@1.171.39": "patches/@tanstack%2Frouter-core@1.171.39.patch",
+    "@supermemory/memory-graph@0.3.0": "patches/@supermemory%2Fmemory-graph@0.3.0.patch"
   },
   "intent": {
     "skills": [

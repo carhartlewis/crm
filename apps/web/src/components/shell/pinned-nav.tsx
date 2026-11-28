@@ -1,4 +1,4 @@
-import { SidebarMenu, SidebarMenuItem } from "@crm/ui/components/sidebar";
+import { SidebarMenu, SidebarMenuItem, useSidebar } from "@crm/ui/components/sidebar";
 import { useCallback } from "react";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
@@ -16,13 +16,15 @@ import { reorderable } from "./reorder.ts";
 
 /**
  * The pinned pages alone, from the device's copy of the order: the shell shows them until the
- * chat nav (pinned chats and spaces too) has loaded. Drag to reorder, ⌥1–⌥9 to open.
+ * chat nav (pinned chats too) has loaded. Drag to reorder, ⌥1–⌥9 to open.
  */
 export function PinnedNav({ userId, workspaceId }: { userId: string; workspaceId: string }) {
-  // Numbered as Pinned is: pages and chats; pinned spaces have their own group.
-  const order = usePinnedOrder(userId).filter((key) => !key.startsWith("space:"));
+  // Numbered as Pinned is: pages and chats.
+  const order = usePinnedOrder(userId);
 
   const activeId = pageForPath(useShownPathname())?.id;
+  // Reordering here would save only this device's copy; on the icon rail it waits for ⌘B.
+  const { rail } = useSidebar();
 
   const listRef = useCallback(
     (list: HTMLUListElement | null) =>
@@ -35,11 +37,11 @@ export function PinnedNav({ userId, workspaceId }: { userId: string; workspaceId
   );
 
   return (
-    <SidebarMenu ref={listRef} aria-label="Pinned pages">
+    <SidebarMenu ref={rail ? undefined : listRef} aria-label="Pinned pages">
       {order.map((key, index) => {
         const pin = parsePinKey(key);
 
-        // Pinned chats and spaces need synced titles: the chat nav shows them once it loads.
+        // Pinned chats need synced titles: the chat nav shows them once it loads.
         if (pin?.kind !== "page" || !isPageId(pin.id)) return null;
 
         return (

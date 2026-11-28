@@ -3,6 +3,7 @@ import documentIcon from "@carbon/icons/es/document/16.js";
 import hexagon from "@carbon/icons/es/hexagon--outline/16.js";
 import search from "@carbon/icons/es/search/16.js";
 import {
+  type GraphPositions,
   MemoryGraph as SupermemoryGraph,
   type MemoryGraphLabels,
   type MemoryGraphProps,
@@ -17,7 +18,7 @@ import {
 } from "../components/input-group";
 import { Skeleton } from "../components/skeleton";
 
-export type { MemoryGraphLabels } from "@supermemory/memory-graph";
+export type { GraphPositions, MemoryGraphLabels } from "@supermemory/memory-graph";
 
 export type MemoryGraphDocuments = MemoryGraphProps["documents"];
 
@@ -26,8 +27,8 @@ const DocumentIcon = carbonIcon(documentIcon);
 const FactIcon = carbonIcon(hexagon);
 const SearchIcon = carbonIcon(search);
 
-// The frame paints the page background. The library would otherwise read `--graph-bg` when its
-// module loads, which can be before the stylesheet arrives.
+// The frame paints the page background. The library reads `--graph-bg` from the root when it
+// mounts; pinning it here keeps the canvas clear even if that read misses the stylesheet.
 const GRAPH_COLORS = { bg: "transparent" } as const;
 
 // Stable empty defaults, so the canvas never sees a new array on each render.
@@ -49,6 +50,8 @@ export function MemoryGraph({
   summary,
   highlightIds = NO_IDS,
   onOpenMemory,
+  initialPositions,
+  onLayoutSettled,
   fill = false,
 }: {
   documents: MemoryGraphDocuments;
@@ -63,6 +66,13 @@ export function MemoryGraph({
   highlightIds?: string[];
   onOpenMemory: (id: string) => void;
   /**
+   * Where nodes start, from a layout made off the main thread or left last time: with every node
+   * placed, the first frame paints with no layout work. Read when a node first appears.
+   */
+  initialPositions?: GraphPositions;
+  /** Where the nodes came to rest, after a layout, new sources or a drag. */
+  onLayoutSettled?: (positions: GraphPositions) => void;
+  /**
    * Fill the parent's height; otherwise a fixed height. The parent must have a definite height
    * (a flex item of a sized column): the canvas measures its frame, and an auto height reads as 0.
    */
@@ -76,21 +86,28 @@ export function MemoryGraph({
       aria-busy={loading}
       className="relative h-144 min-h-96 w-full overflow-hidden rounded-lg border bg-background select-none data-fill:h-full data-fill:flex-1"
     >
+      {/* While loading, the frame shows the skeleton the chunk loaded behind, not the library's
+          own English loading box. */}
       <SupermemoryGraph
         documents={documents}
-        isLoading={loading}
         highlightDocumentIds={highlightIds}
         highlightsVisible={highlightIds.length > 0}
         labels={labels}
         colors={GRAPH_COLORS}
         onOpenDocument={onOpenMemory}
+        initialPositions={initialPositions}
+        onLayoutSettled={onLayoutSettled}
         openDocumentOnEnter
         variant="console"
       >
-        <div className="flex h-full items-center justify-center p-6 text-center text-sm text-pretty text-muted-foreground">
-          {empty}
-        </div>
+        {loading ? null : (
+          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-pretty text-muted-foreground">
+            {empty}
+          </div>
+        )}
       </SupermemoryGraph>
+      {/* Above the library's zoom controls and legend (z-index 20), as in the chunk's skeleton. */}
+      {loading ? <Skeleton className="absolute inset-0 z-20" /> : null}
       {toolbar || summary ? (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3">
           {toolbar ? (

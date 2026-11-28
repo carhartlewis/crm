@@ -58,7 +58,8 @@
     "./patterns/ui-copy": "./src/patterns/ui-copy.ts",
     "./patterns/visually-hidden": "./src/patterns/visually-hidden.tsx",
     "./patterns/memory-graph": "./src/patterns/memory-graph.tsx",
-    "./components/space-dot": "./src/components/space-dot.tsx",
+    "./patterns/memory-graph-layout": "./src/patterns/memory-graph-layout.ts",
+    "./patterns/memory-graph-layout-protocol": "./src/patterns/memory-graph-layout-protocol.ts",
     "./patterns/tool-step": "./src/patterns/tool-step.tsx",
     "./patterns/approval-card": "./src/patterns/approval-card.tsx",
     "./patterns/dot-matrix": "./src/patterns/dot-matrix.tsx"

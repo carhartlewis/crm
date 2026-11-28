@@ -8,6 +8,8 @@ export interface HotkeyTooltipProps {
   /** The control (a Button): the tooltip renders through it, so it keeps its own props. */
   readonly children: ReactElement;
   readonly side?: "left" | "right" | "top" | "bottom";
+  /** The control's name, before the keys: for a control that shows only an icon. */
+  readonly label?: string;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface HotkeyTooltipProps {
  * its label (as in Glass). Opens to the right, flipping left when there's no room. The control
  * gets `aria-keyshortcuts`, so screen readers announce it too.
  */
-export function HotkeyTooltip({ shortcut, children, side = "right" }: HotkeyTooltipProps) {
+export function HotkeyTooltip({ shortcut, children, side = "right", label }: HotkeyTooltipProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -24,6 +26,7 @@ export function HotkeyTooltip({ shortcut, children, side = "right" }: HotkeyTool
         render={children}
       />
       <TooltipContent variant="keys" side={side} sideOffset={6}>
+        {label && <span className="px-1 text-xs">{label}</span>}
         {shortcutKeys(shortcut).map((key) => (
           <Kbd key={key}>{key}</Kbd>
         ))}

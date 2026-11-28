@@ -1,6 +1,7 @@
 import { SidebarInset, SidebarProvider } from "@crm/ui/components/sidebar";
 import { TooltipProvider } from "@crm/ui/components/tooltip";
 import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { whenIdle } from "@crm/ui/lib/when-idle";
 import { preloadable } from "@crm/ui/lib/preloadable";
 import { Outlet } from "@tanstack/react-router";
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router";
@@ -35,11 +36,7 @@ export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
   const togglePalette = () => (paletteOpen ? setPaletteOpen(false) : openPalette());
 
   // The palette is keyboard-first: have its chunk ready before anyone presses ⌘K.
-  useMountEffect(() => {
-    const idle = requestIdleCallback(() => void CommandPalette.preload());
-
-    return () => cancelIdleCallback(idle);
-  });
+  useMountEffect(() => whenIdle(() => void CommandPalette.preload()));
 
   // Tooltips and URL state (nuqs: ?sheet=…, filters) are only used in here; providing them at
   // the root would put their code in the cold-entry bundle.

@@ -1,6 +1,7 @@
 # 0018: Chats with the agent, in spaces and folders
 
-**Status:** accepted (2026-11).
+**Status:** accepted (2026-11). The UI parts for spaces are superseded by
+[0034](0034-remove-spaces-from-the-app.md): the web app no longer shows spaces.
 
 ## Context
 

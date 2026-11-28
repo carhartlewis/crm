@@ -1,0 +1,197 @@
+import type { MemoryGraph } from "@crm/core/api";
+import { whenIdle } from "@crm/ui/lib/when-idle";
+import {
+  type GraphPositions,
+  type LayoutDocument,
+  layoutDocuments,
+  type LayoutResponse,
+} from "@crm/ui/patterns/memory-graph-layout-protocol";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { memoryGraphQuery, memoryKeys, type MemoryTarget } from "../../lib/memory.ts";
+import {
+  computeLayout,
+  createLayoutCache,
+  createLayoutWorkerClient,
+  graphNodeIds,
+  graphSignature,
+  layoutFit,
+  layOutInSlices,
+} from "../../lib/memory-layout.ts";
+import layoutWorkerUrl from "worker:./memory-layout.worker.ts";
+
+/** How long the worker may take before the main thread lays the graph out too. */
+const WORKER_TIMEOUT_MS = 1_500;
+
+/** A main-thread slice: well inside a 60 Hz frame. */
+const SLICE_MS = 8;
+
+/** No positions: the canvas lays the graph out itself (the last resort). */
+const NO_POSITIONS: GraphPositions = new Map();
+
+/** Layouts by record, in memory and in this browser's storage (a per-device convenience). */
+const layouts = createLayoutCache({
+  storage: {
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+    removeItem: (key) => localStorage.removeItem(key),
+  },
+  schedule: (work) => void whenIdle(work),
+});
+
+/**
+ * The worker's URL. Bun's dev server hands an absolute asset path, and bakes `import.meta.url`
+ * to the source file; a build hands a path beside this chunk.
+ */
+const workerHref = () =>
+  new URL(layoutWorkerUrl, layoutWorkerUrl.startsWith("/") ? location.href : import.meta.url).href;
+
+const worker = createLayoutWorkerClient(() => {
+  const instance = new Worker(workerHref(), { type: "module", name: "memory-layout" });
+
+  return {
+    post: (request) => instance.postMessage(request, []),
+    listen: (onAnswer, onError) => {
+      instance.addEventListener("message", (event: MessageEvent<LayoutResponse>) =>
+        onAnswer(event.data),
+      );
+      instance.addEventListener("error", onError);
+      instance.addEventListener("messageerror", onError);
+    },
+    terminate: () => instance.terminate(),
+  };
+});
+
+const layOutOnMainThread = async (documents: readonly LayoutDocument[]) => {
+  // Loaded only for this fallback; the library it uses is already in the graph's chunk.
+  const { createLayoutRun } = await import("@crm/ui/patterns/memory-graph-layout");
+
+  return layOutInSlices(documents, {
+    createRun: createLayoutRun,
+    now: () => performance.now(),
+    yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    budgetMs: SLICE_MS,
+  });
+};
+
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  });
+
+const recordKey = (userId: string, workspaceId: string, target: MemoryTarget) =>
+  memoryKeys.target(userId, workspaceId, target).join(":");
+
+const layoutKey = (userId: string, workspaceId: string, target: MemoryTarget, signature: string) =>
+  [...memoryKeys.target(userId, workspaceId, target), "layout", signature] as const;
+
+/** The layout-relevant part of a memory graph: the same for the warm-up and the tab. */
+export const graphLayoutDocuments = (graph: MemoryGraph | undefined) =>
+  layoutDocuments(graph?.documents ?? []);
+
+/**
+ * Where a memory graph's nodes start, for the canvas. Kept positions answer at once: all of
+ * them, or those of the known nodes when sources arrived since (the canvas settles the rest in).
+ * Otherwise the worker lays the graph out. Keyed by the graph's node ids, so new sources make a
+ * new query; the tab keeps its previous positions meanwhile (`keepRecordLayout`).
+ */
+export function memoryLayoutQuery(
+  userId: string,
+  workspaceId: string,
+  target: MemoryTarget,
+  documents: readonly LayoutDocument[],
+) {
+  const ids = graphNodeIds(documents);
+  const signature = graphSignature(ids);
+  const key = recordKey(userId, workspaceId, target);
+
+  const kept = () => {
+    if (ids.length === 0) return NO_POSITIONS;
+
+    const entry = layouts.get(key);
+
+    return layoutFit(entry, ids, signature) === "none" ? undefined : entry?.positions;
+  };
+
+  return queryOptions({
+    queryKey: layoutKey(userId, workspaceId, target, signature),
+    queryFn: async () => {
+      const known = kept();
+
+      if (known) return known;
+
+      const positions = await computeLayout(documents, {
+        inWorker: (graph) => worker.layout(graph),
+        onMainThread: layOutOnMainThread,
+        timeoutMs: WORKER_TIMEOUT_MS,
+        wait,
+      });
+
+      if (!positions) return NO_POSITIONS;
+
+      layouts.set(key, { signature, positions });
+
+      return positions;
+    },
+    initialData: kept,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    // A layout is local work: it runs offline too.
+    networkMode: "always",
+  });
+}
+
+/** A layout query's record: its key without the graph's signature. */
+const record = (key: readonly unknown[]) => JSON.stringify(key.slice(0, -1));
+
+/**
+ * While a new graph's layout query starts, keep showing the same record's previous positions
+ * (never another record's).
+ */
+export function keepRecordLayout(
+  previous: GraphPositions | undefined,
+  previousQuery: { readonly queryKey: readonly unknown[] } | undefined,
+  queryKey: readonly unknown[],
+) {
+  return previousQuery && record(previousQuery.queryKey) === record(queryKey)
+    ? previous
+    : undefined;
+}
+
+/** Lay out a warmed graph off the main thread, so its tab paints with no layout work. */
+export function prefetchMemoryLayout(
+  client: QueryClient,
+  userId: string,
+  workspaceId: string,
+  target: MemoryTarget,
+) {
+  const graph = client.getQueryData(memoryGraphQuery(userId, workspaceId, target).queryKey);
+
+  return graph
+    ? client.prefetchQuery(
+        memoryLayoutQuery(userId, workspaceId, target, graphLayoutDocuments(graph)),
+      )
+    : Promise.resolve();
+}
+
+/**
+ * Keep where the canvas's nodes came to rest (after a layout, new sources or a drag), so the
+ * next open shows the picture as it was left. Applied after the current frame: the canvas
+ * reports from inside its own layout work.
+ */
+export function rememberLayout(
+  client: QueryClient,
+  userId: string,
+  workspaceId: string,
+  target: MemoryTarget,
+  positions: GraphPositions,
+) {
+  const signature = graphSignature(positions.keys());
+
+  layouts.set(recordKey(userId, workspaceId, target), { signature, positions });
+  setTimeout(
+    () => client.setQueryData(layoutKey(userId, workspaceId, target, signature), positions),
+    0,
+  );
+}

@@ -5,7 +5,7 @@ import { type Folder, type PinKey, pinKey, type SidebarLayout } from "@crm/core/
  * chat nav applies one, then saves the whole row; the API runs the same rules again.
  */
 
-/** Pins a chat or space at the end of Pinned, or unpins it. Pages are always pinned. */
+/** Pins a chat at the end of Pinned, or unpins it. Pages are always pinned. */
 export function togglePin(order: readonly PinKey[], key: PinKey): PinKey[] {
   return order.includes(key) ? order.filter((item) => item !== key) : [...order, key];
 }
@@ -66,7 +66,6 @@ export function forgetChat(layout: SidebarLayout, chatId: string): SidebarLayout
 
 export interface RecentChat {
   readonly id: string;
-  readonly space_id: string | null;
   readonly created_by_id: string | null;
   readonly last_message_at: string;
 }
@@ -74,15 +73,13 @@ export interface RecentChat {
 export const RECENTS_LIMIT = 20;
 
 /**
- * Recents: the chats you started and the chats in spaces you joined (ADR 0020) that are neither
- * pinned nor in a folder. Chats placed by a drag keep their saved order; newer ones go above
- * them, newest message first.
+ * Recents: the chats you started (ADR 0034) that are neither pinned nor in a folder. Chats placed
+ * by a drag keep their saved order; newer ones go above them, newest message first.
  */
 export function recentChats<C extends RecentChat>(
   chats: readonly C[],
   layout: SidebarLayout,
   userId: string,
-  joinedSpaceIds: ReadonlySet<string> = new Set(),
 ): C[] {
   const placed = new Set([
     ...layout.folders.flatMap((folder) => folder.chatIds),
@@ -92,12 +89,7 @@ export function recentChats<C extends RecentChat>(
   const order = new Map(layout.recent.map((id, index) => [id, index]));
 
   return chats
-    .filter(
-      (chat) =>
-        (chat.created_by_id === userId ||
-          (chat.space_id !== null && joinedSpaceIds.has(chat.space_id))) &&
-        !placed.has(chat.id),
-    )
+    .filter((chat) => chat.created_by_id === userId && !placed.has(chat.id))
     .toSorted((a, b) => {
       const placeA = order.get(a.id);
       const placeB = order.get(b.id);

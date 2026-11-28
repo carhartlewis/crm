@@ -2,7 +2,6 @@ import add from "@carbon/icons/es/add/16.js";
 import book from "@carbon/icons/es/book/16.js";
 import chat from "@carbon/icons/es/chat/16.js";
 import edit from "@carbon/icons/es/edit/16.js";
-import grid from "@carbon/icons/es/grid/16.js";
 import link from "@carbon/icons/es/link/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import logout from "@carbon/icons/es/logout/16.js";
@@ -31,7 +30,6 @@ import { useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { rankSearch, type Searchable } from "@crm/ui/lib/search-rank";
 import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
-import { useChatSpaces, useVisibleChats } from "../../lib/chat-spaces.ts";
 import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
 import { lastPermissionMode } from "../../lib/permission-mode.ts";
 import { accessLabels, connectMutation, useConnectionHits } from "../../lib/connections.ts";
@@ -42,6 +40,7 @@ import { isPageId, pageById, pageForPath, type Page } from "../../lib/pages.ts";
 import { useRecordHits } from "../../lib/record-search.ts";
 import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
+import { useVisibleChats } from "../../lib/visible-chats.ts";
 import { sessionQuery, signOutMutation, workspacesQuery } from "../../lib/session.ts";
 import { settingsGroups, type SettingsPath } from "../../lib/settings.ts";
 import { pinnedShortcut, shortcutKeys, shortcuts, type Shortcut } from "../../lib/shortcuts.ts";
@@ -53,7 +52,6 @@ const FindPeopleIcon = carbonIcon(userMultiple);
 const ChatIcon = carbonIcon(chat);
 const KnowledgeIcon = carbonIcon(book);
 const NewChatIcon = carbonIcon(edit);
-const SpacesIcon = carbonIcon(grid);
 const LinkIcon = carbonIcon(link);
 const LogoutIcon = carbonIcon(logout);
 const ConnectionIcon = carbonIcon(plug);
@@ -61,19 +59,20 @@ const ThemeIcon = carbonIcon(screen);
 const SwitchIcon = carbonIcon(arrowsHorizontal);
 const SidebarIcon = carbonIcon(sidePanelOpen);
 
-/** Every page ⌘K can go to: New chat, Spaces, the pinned pages, settings, and a new workspace. */
-type Listed = "/" | "/spaces" | Page["to"] | SettingsPath | "/new-workspace";
+/** Every page ⌘K can go to: New chat, the pinned pages, settings, and a new workspace. */
+type Listed = "/" | Page["to"] | SettingsPath | "/new-workspace";
 
 /**
- * Routes ⌘K leaves out: signed-out and first-run pages, an old URL that redirects, and single
- * chats and spaces, which need an id (⌘K finds them by search, below).
+ * Routes ⌘K leaves out: signed-out and first-run pages, old URLs that redirect, and single
+ * chats, which need an id (⌘K finds them by search, below).
  */
 type Unlisted =
   | "/sign-in"
   | "/setup-workspace"
   | "/connections"
-  | "/chats/$chatId"
-  | "/spaces/$spaceId";
+  | "/spaces"
+  | "/spaces/$spaceId"
+  | "/chats/$chatId";
 
 type Fails<Missing extends never> = Missing;
 
@@ -152,8 +151,8 @@ export default function CommandPalette({
   const { toggleSidebar } = useSidebar();
   const { setTheme } = useTheme();
   const [, setCreate] = useCreateSheet();
-  // The same numbering as ⌥1–⌥9: Pinned's pages and chats, not pinned spaces.
-  const order = usePinnedOrder(userId).filter((key) => !key.startsWith("space:"));
+  // The same numbering as ⌥1–⌥9: Pinned's pages and chats.
+  const order = usePinnedOrder(userId);
   const current = useRouterState({ select: (state) => pageForPath(state.location.pathname) });
   const { data: session } = useQuery(sessionQuery);
 
@@ -174,6 +173,7 @@ export default function CommandPalette({
 
   const activeId = session?.session.activeOrganizationId;
   const openRecord = useOpenRecord();
+  const queryClient = useQueryClient();
 
   const hits = useRecordHits(workspaceId);
 
@@ -204,38 +204,26 @@ export default function CommandPalette({
       keywords: company ? [company] : [],
       icon: KnowledgeIcon,
       run: companyId
-        ? () => void openRecord("company", companyId, "knowledge")
+        ? () => {
+            // It opens on the Knowledge tab: start the graph before the sheet asks for it.
+            void import("../memory/memory-view.tsx").then(({ warmMemory }) =>
+              warmMemory(queryClient, userId, workspaceId, { companyId }),
+            );
+            void openRecord("company", companyId, "knowledge");
+          }
         : () => void navigate({ to: "/settings/memory" }),
     };
   });
 
-  // Spaces (ADR 0020), searched by name and description while typing; Enter opens the space.
-  const chatSpaces = useChatSpaces(workspaceId);
-  const spaceNames = new Map(chatSpaces.map((space) => [space.id, space.name]));
-
-  const spaces: PaletteCommand[] = chatSpaces.map((space) => ({
-    id: `space:${space.id}`,
-    label: space.name,
-    section: "Spaces",
-    keywords: space.description ? [space.description] : [],
-    icon: SpacesIcon,
-    run: () => void navigate({ to: "/spaces/$spaceId", params: { spaceId: space.id } }),
+  // Chats you can see, searched by title while typing, newest first on a tie. Enter opens the
+  // chat.
+  const chats: PaletteCommand[] = useVisibleChats(workspaceId).map((item) => ({
+    id: `chat:${item.id}`,
+    label: item.title,
+    section: "Chats",
+    icon: ChatIcon,
+    run: () => void navigate({ to: "/chats/$chatId", params: { chatId: item.id } }),
   }));
-
-  // Chats you can see (your own and your spaces'), searched by title while typing, newest first
-  // on a tie; a chat's space name finds it too. Enter opens the chat.
-  const chats: PaletteCommand[] = useVisibleChats(workspaceId).map((item) => {
-    const space = item.space_id ? spaceNames.get(item.space_id) : undefined;
-
-    return {
-      id: `chat:${item.id}`,
-      label: item.title,
-      section: "Chats",
-      keywords: space ? [space] : [],
-      icon: ChatIcon,
-      run: () => void navigate({ to: "/chats/$chatId", params: { chatId: item.id } }),
-    };
-  });
 
   // Apps (ADR 0013), connected or not, searched by name, vendor, domain and summary while
   // typing. The app's row opens Connections filtered to it; an app not connected also has a row
@@ -293,22 +281,6 @@ export default function CommandPalette({
       run: () => void navigate({ to: "/" }),
     },
     {
-      id: "go:/spaces",
-      label: "Spaces",
-      section: "Go to",
-      keywords: ["teams", "shared", "join"],
-      icon: SpacesIcon,
-      run: () => void navigate({ to: "/spaces" }),
-    },
-    {
-      id: "create:space",
-      label: "New space",
-      section: "Go to",
-      keywords: ["create", "add", "team"],
-      icon: SpacesIcon,
-      run: () => void setCreate("space"),
-    },
-    {
       id: "create:company",
       label: "New company",
       section: "Go to",
@@ -335,7 +307,7 @@ export default function CommandPalette({
       shortcut: shortcuts.newDeal,
       run: () => void setCreate("deal"),
     },
-    // Pinned chats and spaces are in the sidebar; ⌘K lists the pages, with their pinned shortcut.
+    // Pinned chats are in the sidebar; ⌘K lists the pages, with their pinned shortcut.
     ...order.flatMap((key, index) => {
       const pin = parsePinKey(key);
 
@@ -413,8 +385,6 @@ export default function CommandPalette({
   };
 
   // "Find people: …" starts a chat that searches for them (ADR 0027).
-  const queryClient = useQueryClient();
-
   const findPeople = useMutation({
     ...startChatMutation,
     onSuccess: ({ id, sessionId }, { text }) => {
@@ -431,7 +401,6 @@ export default function CommandPalette({
       workspaceId,
       userId,
       text: `Find people: ${query}`,
-      spaceId: null,
       permissionMode: lastPermissionMode(userId, chatsCollection(workspaceId).toArray),
     });
   };
@@ -445,7 +414,7 @@ export default function CommandPalette({
     >
       <PaletteSearch
         commands={commands}
-        records={[...records, ...chats, ...spaces, ...connections, ...facts]}
+        records={[...records, ...chats, ...connections, ...facts]}
         select={select}
         findPeople={askFindPeople}
         placeholder={

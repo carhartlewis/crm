@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authed/_workspace")({
 
     const active = session.session.activeOrganizationId;
 
-    // The sidebar's chats, spaces and folders start syncing while the shell and page load, through
+    // The sidebar's chats and folders start syncing while the shell and page load, through
     // a dynamic import so TanStack DB stays out of cold entry (ADR 0018).
     if (active)
       void import("../../../lib/chats.ts").then(({ preloadChats }) => preloadChats(active));

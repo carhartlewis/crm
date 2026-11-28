@@ -16,22 +16,27 @@ const OpenIcon = carbonIcon(openPanelLeft);
 export const trafficLights = desktopBridge()?.platform === "darwin";
 
 /**
- * Shows or hides the sidebar (⌘B). It follows the traffic lights: in the sidebar's top row, or
- * leading the page header while the sidebar is hidden. The icon shows what a click will do.
+ * Widens the sidebar or closes it to the icon rail (⌘B); at phone widths, opens or hides its
+ * sheet. It follows the traffic lights: in the sidebar's top row (under them on the rail), or
+ * leading the page header at phone widths. The icon shows what a click will do.
  */
 export function SidebarToggle() {
-  const { open, openMobile, isMobile, toggleSidebar } = useSidebar();
-  const expanded = isMobile ? openMobile : open;
+  const { state, openMobile, isMobile, toggleSidebar } = useSidebar();
+  const expanded = isMobile ? openMobile : state === "expanded";
   const ToggleIcon = expanded ? CloseIcon : OpenIcon;
 
   return (
-    <HotkeyTooltip shortcut={shortcuts.sidebar}>
+    <HotkeyTooltip
+      shortcut={shortcuts.sidebar}
+      // On the rail it is an icon among icons: name it.
+      label={state === "collapsed" && !isMobile ? "Expand sidebar" : undefined}
+    >
       {/* No aria-expanded: the ghost button tints itself for it, and the label carries the state. */}
       <Button
         variant="ghost"
         size="icon-sm"
         className="app-region-no-drag"
-        aria-label={expanded ? "Hide sidebar" : "Show sidebar"}
+        aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
         onClick={toggleSidebar}
       >
         <ToggleIcon />

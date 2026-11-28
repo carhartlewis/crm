@@ -13,7 +13,7 @@ body[data-reordering] [data-slot="preview-card-content"] {
   visibility: hidden;
 }
 
-/* A chat dragged onto Pinned, a folder or a space (components/shell/chat-drag.ts). */
+/* A chat dragged onto Pinned, a folder or Recents (components/shell/chat-drag.ts). */
 [data-drag-chat][data-dragging] {
   opacity: 0.4;
 }
@@ -24,7 +24,7 @@ body[data-reordering] [data-slot="preview-card-content"] {
   box-shadow: var(--shadow-md);
 }
 
-/* The folder or space under the pointer. */
+/* The folder under the pointer. */
 [data-drop-mark="on"] > [data-sidebar="menu-button"] {
   background: var(--sidebar-accent);
 }

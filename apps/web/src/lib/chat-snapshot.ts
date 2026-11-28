@@ -1,16 +1,16 @@
 import { FolderInput, parseSidebarLayout, type Folder } from "@crm/core/chat";
 import { Option, Schema } from "effect";
-import type { Chat, ChatSpace } from "./chats.ts";
+import type { Chat } from "./chats.ts";
 
 /**
- * The sidebar's last synced chats, spaces and folders, on this device, so Spaces, Folders and
- * Recents draw in the first frame while sync catches up (ADR 0018). A per-device convenience:
- * sync replaces it at once, and a missing or broken copy only costs that head start.
+ * The sidebar's last synced chats and folders, on this device, so Folders and Recents draw in the
+ * first frame while sync catches up (ADR 0018). A per-device convenience: sync replaces it at
+ * once, and a missing or broken copy only costs that head start. Copies saved before ADR 0034
+ * hold more keys; decoding ignores them.
  */
 const SnapshotChat = Schema.Struct({
   id: Schema.String,
   workspace_id: Schema.String,
-  space_id: Schema.NullOr(Schema.String),
   created_by_id: Schema.NullOr(Schema.String),
   title: Schema.String,
   created_at: Schema.String,
@@ -19,22 +19,10 @@ const SnapshotChat = Schema.Struct({
   permission_mode: Schema.String,
 });
 
-const SnapshotSpace = Schema.Struct({
-  id: Schema.String,
-  workspace_id: Schema.String,
-  name: Schema.String,
-  description: Schema.optional(Schema.String),
-  color: Schema.String,
-  created_by_id: Schema.NullOr(Schema.String),
-  created_at: Schema.String,
-});
-
 const Snapshot = Schema.fromJsonString(
   Schema.Struct({
     chats: Schema.Array(SnapshotChat),
-    spaces: Schema.Array(SnapshotSpace),
     folders: Schema.Array(FolderInput),
-    joinedSpaceIds: Schema.optional(Schema.Array(Schema.String)),
     recent: Schema.optional(Schema.Array(Schema.String)),
   }),
 );
@@ -43,15 +31,12 @@ const decode = Schema.decodeUnknownOption(Snapshot);
 
 export interface ChatSnapshot {
   readonly chats: readonly Chat[];
-  readonly spaces: readonly ChatSpace[];
   readonly folders: readonly Folder[];
-  /** The spaces this person joined (ADR 0020). */
-  readonly joinedSpaceIds: readonly string[];
   /** The Recents order dragged into, so first paint matches the synced sidebar. */
   readonly recent: readonly string[];
 }
 
-const EMPTY: ChatSnapshot = { chats: [], spaces: [], folders: [], joinedSpaceIds: [], recent: [] };
+const EMPTY: ChatSnapshot = { chats: [], folders: [], recent: [] };
 
 /** The newest chats are enough for Recents, pins and folders on first paint. */
 const MAX_CHATS = 200;
@@ -65,9 +50,7 @@ export function readChatSnapshot(userId: string, workspaceId: string): ChatSnaps
       onNone: () => EMPTY,
       onSome: (stored) => ({
         chats: stored.chats,
-        spaces: stored.spaces.map((space) => ({ ...space, description: space.description ?? "" })),
         folders: parseSidebarLayout([], stored.folders).folders,
-        joinedSpaceIds: stored.joinedSpaceIds ?? [],
         recent: parseSidebarLayout([], [], stored.recent ?? []).recent,
       }),
     });
@@ -84,13 +67,7 @@ export function writeChatSnapshot(userId: string, workspaceId: string, snapshot:
   try {
     localStorage.setItem(
       storageKey(userId, workspaceId),
-      JSON.stringify({
-        chats,
-        spaces: snapshot.spaces,
-        folders: snapshot.folders,
-        joinedSpaceIds: snapshot.joinedSpaceIds,
-        recent: snapshot.recent,
-      }),
+      JSON.stringify({ chats, folders: snapshot.folders, recent: snapshot.recent }),
     );
   } catch {
     // Storage is full or blocked: the next load waits for sync.

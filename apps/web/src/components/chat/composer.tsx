@@ -7,7 +7,6 @@ import {
   PromptInputButton,
   PromptInputCommands,
   PromptInputFooter,
-  PromptInputHeader,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -50,8 +49,6 @@ export interface ComposerProps {
   readonly onStop?: () => void;
   readonly status?: ChatStatus;
   readonly disabled?: boolean;
-  /** Above the text, such as the space picker on New chat. */
-  readonly header?: ReactNode;
   /** Puts the caret in the composer when it appears: chat is keyboard-first. */
   readonly focusOnMount?: boolean;
   /** Controls beside Send, such as the permission mode. */
@@ -85,7 +82,6 @@ export function Composer({
   onStop,
   status = "ready",
   disabled = false,
-  header,
   focusOnMount = false,
   tools,
   onTypingStart,
@@ -230,7 +226,6 @@ export function Composer({
       }}
       onDrop={onDrop}
     >
-      {header && <PromptInputHeader>{header}</PromptInputHeader>}
       <PromptInputCommands
         commands={matches}
         active={Math.min(active, matches.length - 1)}

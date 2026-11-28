@@ -26,7 +26,7 @@ export const shortcuts = {
   newDeal: { code: "KeyD", alt: true, shift: true },
 } as const satisfies Record<string, Shortcut>;
 
-/** ⌥1 to ⌥9 open the first nine pinned pages, spaces and chats, in the order the user arranged. */
+/** ⌥1 to ⌥9 open the first nine pinned pages and chats, in the order the user arranged. */
 export function pinnedShortcut(index: number): Shortcut | undefined {
   return index < 9 ? { code: `Digit${index + 1}`, alt: true } : undefined;
 }
