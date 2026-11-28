@@ -329,8 +329,9 @@ interface ResizeDrag {
  * collapses when dragged past the minimum (and reopens when dragged back). `onHaptic` ticks at
  * each of those moments. Arrow keys resize; Enter collapses; Escape cancels a drag.
  *
- * Dragging writes `--sidebar-width` straight onto the wrapper, so React doesn't render while the
- * pointer moves; it hears about collapse and reopen, and the final width (kept in a cookie).
+ * Dragging writes `--sidebar-width` straight onto the sidebar, so React doesn't render while the
+ * pointer moves; it hears about collapse and reopen, and the final width (kept in a cookie). Only
+ * the release writes it to the wrapper: a variable there restyles every element of the page.
  */
 function SidebarRail({
   className,
@@ -357,6 +358,9 @@ function SidebarRail({
       const setWidthVar = (value: number) =>
         wrapper.style.setProperty("--sidebar-width", `${value}px`);
 
+      const setDragWidth = (value: number) =>
+        sidebar.style.setProperty("--sidebar-width", `${value}px`);
+
       const finish = (commit: boolean) => {
         if (!drag) return;
 
@@ -378,6 +382,7 @@ function SidebarRail({
         const kept = commit ? settledWidth(current.raw) : current.startWidth;
 
         // Transitions are back on, so an overdrag glides to the limit.
+        sidebar.style.removeProperty("--sidebar-width");
         setWidthVar(kept);
 
         if (commit && current.open) writeSidebarWidth(kept);
@@ -439,7 +444,7 @@ function SidebarRail({
           else delete handle.dataset["limit"];
         }
 
-        setWidthVar(resolved);
+        setDragWidth(resolved);
       };
 
       const onPointerUp = (event: PointerEvent) => {

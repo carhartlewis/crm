@@ -3,7 +3,11 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "cn";
 
-function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
+/**
+ * The first tooltip waits, so passing over controls doesn't flash one; while one is open (and for
+ * Base UI's grouping timeout after), neighbours open at once and skip their motion (`data-instant`).
+ */
+function TooltipProvider({ delay = 400, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
 }
 
@@ -47,7 +51,7 @@ function TooltipContent({
           <TooltipPrimitive.Popup
             data-slot="tooltip-keys"
             className={cn(
-              "z-50 inline-flex origin-(--transform-origin) items-center gap-0.5 rounded-md bg-popover/80 p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-xl backdrop-saturate-150 select-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0",
+              "z-50 inline-flex origin-(--transform-origin) items-center gap-0.5 rounded-md bg-popover/80 p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur-xl backdrop-saturate-150 select-none transition-opacity duration-125 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-100 data-instant:duration-0",
               className,
             )}
             {...props}
@@ -72,7 +76,7 @@ function TooltipContent({
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
-            "select-none z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "select-none z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 transition-[opacity,scale] duration-125 ease-out data-starting-style:scale-97 data-starting-style:opacity-0 data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-100 data-instant:duration-0 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm",
             className,
           )}
           {...props}

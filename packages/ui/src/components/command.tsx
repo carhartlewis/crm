@@ -56,10 +56,10 @@ function CommandDialog({
           tall enough to show most of its commands without scrolling, within the window. */}
       <DialogContent
         className={cn(
-          "top-[18%] translate-y-0 overflow-hidden rounded-xl! bg-transparent p-0 sm:max-w-2xl data-open:animate-none data-closed:animate-none **:data-[slot=command-list]:max-h-[min(32rem,64vh)]",
+          "top-[18%] translate-y-0 overflow-hidden rounded-xl! bg-transparent p-0 sm:max-w-2xl transition-none data-starting-style:scale-100 data-starting-style:opacity-100 data-ending-style:scale-100 data-ending-style:opacity-100 **:data-[slot=command-list]:max-h-[min(32rem,64vh)]",
           className,
         )}
-        overlayClassName="bg-black/5 data-open:animate-none data-closed:animate-none"
+        overlayClassName="bg-black/5 transition-none data-starting-style:opacity-100 data-ending-style:opacity-100"
         showCloseButton={showCloseButton}
       >
         {children}

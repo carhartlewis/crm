@@ -438,8 +438,11 @@
     transition: text-decoration-color 150ms var(--ease-out);
   }
 
-  & [data-markdown="a"]:hover {
-    text-decoration-color: currentColor;
+  /* Hover only where there is a real pointer, so a tap doesn't leave it stuck on. */
+  @media (hover: hover) and (pointer: fine) {
+    & [data-markdown="a"]:hover {
+      text-decoration-color: currentColor;
+    }
   }
 
   & [data-markdown="hr"] {
@@ -552,8 +555,10 @@
     transition: background-color 150ms var(--ease-out);
   }
 
-  & [data-markdown="table"] tbody tr:hover {
-    background: color-mix(in oklab, var(--muted) 50%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    & [data-markdown="table"] tbody tr:hover {
+      background: color-mix(in oklab, var(--muted) 50%, transparent);
+    }
   }
 
   /* A record in a table cell names its row, so the whole row opens it, as in the app's own
@@ -758,6 +763,29 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   animation-timing-function: var(--ease-out);
 }
 
+/*
+ * A key opened or closed it, so it snaps: shortcuts run many times a day, and motion makes them
+ * feel delayed. `data-modality` comes from `@crm/ui/lib/input-modality`. ⌘B and the sidebar
+ * rail's arrow keys resize the sidebar at once; overlays and sheets open and close at once.
+ */
+:root[data-modality="keyboard"]
+  :is(
+    [data-slot="sidebar-gap"],
+    [data-slot="sidebar-container"],
+    [data-slot="sheet-content"],
+    [data-slot="sheet-overlay"],
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="preview-card-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="tooltip-keys"]
+  ) {
+  transition-duration: 0ms !important;
+}
+
 /* Reduced motion: fewer and gentler, not zero. Keep fades, drop movement and scale. */
 @media (prefers-reduced-motion: reduce) {
   .animate-enter,
@@ -765,8 +793,21 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     animation-name: crm-fade;
   }
 
-  [data-slot="button"] {
+  :is(
+    [data-slot="button"],
+    [data-slot="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="preview-card-content"],
+    [data-slot="tooltip-content"]
+  ) {
     scale: none !important;
+  }
+
+  /* Sheets only translate while entering and leaving; they fade in place instead. */
+  [data-slot="sheet-content"] {
+    translate: none !important;
   }
 }
 
