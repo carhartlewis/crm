@@ -10,6 +10,7 @@ import {
   proxyResponseHeaders,
   skillsSync,
   memoryFactsSync,
+  memorySourcesSync,
   usageCostsSync,
   usageSync,
 } from "./sync-proxy.ts";
@@ -189,6 +190,29 @@ describe("synced tables", () => {
     expect(skills["columns"]?.split(",")).not.toContain("files");
   });
 
+  test("memory sources are per workspace, without the server's sync time", () => {
+    const sources = upstream(memorySourcesSync("ws_a"));
+
+    expect(sources).toMatchObject({
+      table: "memory_source",
+      where: "workspace_id = $1",
+      "params[1]": "ws_a",
+    });
+    expect(sources["columns"]?.split(",")).toEqual([
+      "id",
+      "workspace_id",
+      "company_id",
+      "contact_id",
+      "deal_id",
+      "kind",
+      "title",
+      "summary",
+      "status",
+      "created_at",
+      "updated_at",
+    ]);
+  });
+
   test("memory facts are per workspace, without the server's sync time", () => {
     const facts = upstream(memoryFactsSync("ws_a"));
 
@@ -200,10 +224,17 @@ describe("synced tables", () => {
     expect(facts["columns"]?.split(",")).toEqual([
       "id",
       "workspace_id",
+      "source_id",
       "company_id",
+      "contact_id",
+      "deal_id",
       "text",
       "is_static",
+      "is_latest",
+      "is_forgotten",
+      "version",
       "created_at",
+      "updated_at",
     ]);
   });
 });

@@ -55,6 +55,7 @@ export const ID_EXEMPTIONS = {
   oauthConsent: "managed by better-auth",
   oauthClientAssertion: "managed by better-auth",
   memory_fact: "a copy keyed by Supermemory's fact id (ADR 0017)",
+  memory_source: "a copy keyed by owner id plus Supermemory's document id (ADR 0037)",
   chat_space_member: "a join row keyed by (space_id, user_id) (ADR 0020)",
   deal_contact: "a join row keyed by (deal_id, contact_id)",
   workspace_setting: "one row per workspace, keyed by workspace_id",

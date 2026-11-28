@@ -196,15 +196,54 @@ export function skillsSync(workspaceId: string): SyncSpec {
 }
 
 /**
- * The copied memory facts of one workspace: its own and every company's (ADR 0017). Only what
- * ⌘K shows and ranks; `synced_at` stays on the server.
+ * The copied memory sources of one workspace: its own and every company's, contact's and deal's
+ * (ADR 0037). Source text stays in Supermemory and `synced_at` on the server.
+ */
+export function memorySourcesSync(workspaceId: string): SyncSpec {
+  return {
+    table: "memory_source",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "company_id",
+      "contact_id",
+      "deal_id",
+      "kind",
+      "title",
+      "summary",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+  };
+}
+
+/**
+ * The copied memory facts of one workspace: its own and every company's, contact's and deal's
+ * (ADR 0017, 0037). What ⌘K ranks and graphs draw; `synced_at` stays on the server.
  */
 export function memoryFactsSync(workspaceId: string): SyncSpec {
   return {
     table: "memory_fact",
     where: "workspace_id = $1",
     params: [workspaceId],
-    columns: ["id", "workspace_id", "company_id", "text", "is_static", "created_at"],
+    columns: [
+      "id",
+      "workspace_id",
+      "source_id",
+      "company_id",
+      "contact_id",
+      "deal_id",
+      "text",
+      "is_static",
+      "is_latest",
+      "is_forgotten",
+      "version",
+      "created_at",
+      "updated_at",
+    ],
   };
 }
 

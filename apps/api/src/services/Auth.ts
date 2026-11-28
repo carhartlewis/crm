@@ -9,7 +9,7 @@ import type { DesktopCallback, DesktopStart } from "../http/desktop.ts";
 import { makeDesktopHandoff } from "./desktop-handoff.ts";
 import { Images } from "./Images.ts";
 import { Kv } from "./Kv.ts";
-import { Memory } from "./Memory.ts";
+import { Memory, supermemoryKey } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
@@ -106,6 +106,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
         },
         // Researches the new workspace's website into its memory (ADR 0014).
         onWorkspaceCreated: (workspaceId) => void memory.researchWorkspace(workspaceId),
+        memoryEnabled: Option.isSome(supermemoryKey(config.supermemoryApiKey)),
       });
 
       yield* Effect.tryPromise({

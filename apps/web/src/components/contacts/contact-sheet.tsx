@@ -583,7 +583,6 @@ export default function ContactSheet({
             <RecordKnowledge
               key={current.id}
               researching={researchActive(current)}
-              expectUntil={Date.parse(current.enriched_at ?? current.created_at) + 3 * 60 * 1000}
               subject={contactName(current)}
               target={{ contactId: current.id }}
               userId={userId}

@@ -1,18 +1,22 @@
 import {
   Invalid,
   Knowledge,
-  type MemoryGraph,
   type MemorySourceDetail,
   type MemoryHit,
-  MEMORY_CORE_ID,
-  MemorySourceKind,
   NoActiveWorkspace,
   NotFound,
   UpstreamUnavailable,
 } from "@crm/core/api";
 import { isCompanyId } from "@crm/core/company";
 import { isContactId, isDealId } from "@crm/core/records";
-import { MAX_NOTE_CHARACTERS, memoryNoteError } from "@crm/core/memory";
+import {
+  copiedSourceId,
+  MAX_NOTE_CHARACTERS,
+  type MemoryFactRow,
+  type MemoryRows,
+  memoryNoteError,
+  RESEARCH_SOURCE,
+} from "@crm/core/memory";
 import type { CompanyResearcher } from "@crm/core/brand";
 import type { Db } from "@crm/core/db";
 import type { Kv as KvStore } from "@crm/core/kv";
@@ -36,7 +40,17 @@ import type { Actor } from "./Companies.ts";
 import { Brand } from "./Brand.ts";
 import { Database } from "./Database.ts";
 import { Kv } from "./Kv.ts";
-import { type FactMirror, prismaFactMirror } from "./memory-mirror.ts";
+import { Postgres } from "./Postgres.ts";
+import {
+  type CopyAgain,
+  followUp,
+  type MemoryCopyJob,
+  type MemoryCopyQueue,
+  noCopies,
+  RACE_DELAY_MS,
+} from "./memory-copy.ts";
+import { createCopyQueue, startCopyWorker } from "./memory-copy-bullmq.ts";
+import { type CopyOwner, type MemoryMirror, prismaMemoryMirror } from "./memory-mirror.ts";
 
 /**
  * Workspace and record memory (ADR 0014): the workspace's own, and each company's, contact's
@@ -87,8 +101,10 @@ export interface MemoryDependencies {
   readonly store: MemoryStore | null;
   readonly researcher: CompanyResearcher | null;
   readonly directory: MemoryDirectory;
-  /** The local copy of facts that ⌘K searches (ADR 0017). */
-  readonly mirror: FactMirror;
+  /** The copy of each memory that Electric syncs and ⌘K searches (ADR 0017, 0037). */
+  readonly mirror: MemoryMirror;
+  /** Where copy jobs wait (ADR 0037): BullMQ in the API. */
+  readonly copies: MemoryCopyQueue;
   /** Marks which memories' copies are fresh, with a TTL. */
   readonly kv: KvStore;
   readonly prefix: string;
@@ -124,7 +140,6 @@ type MemoryError = NoActiveWorkspace | NotFound | Invalid | UpstreamUnavailable;
 export interface MemoryService {
   /** The workspace's own memory, or the record's the target names. */
   readonly knowledge: (actor: Actor, input: Target) => Effect.Effect<Knowledge, MemoryError>;
-  readonly graph: (actor: Actor, input: Target) => Effect.Effect<MemoryGraph, MemoryError>;
   readonly source: (
     actor: Actor,
     input: Target & { id: string },
@@ -147,8 +162,9 @@ export interface MemoryService {
     input: Target & { factId: string },
   ) => Effect.Effect<void, MemoryError>;
   /**
-   * Starts refreshing the copied facts of the workspace's stale memories (its own first, then
-   * its companies'), a few per call, off the request path. ⌘K calls it when it opens.
+   * Queues copies of the workspace's stale memories (its own first, then contacts and deals with
+   * a source still processing, then its companies), a few per call, off the request path. ⌘K
+   * calls it when it opens.
    */
   readonly refresh: (actor: Actor) => Effect.Effect<void, MemoryError>;
 
@@ -156,6 +172,16 @@ export interface MemoryService {
   readonly researchWorkspace: (workspaceId: string) => Promise<void>;
   readonly researchCompany: (workspaceId: string, companyId: string) => Promise<void>;
   readonly companyRemoved: (workspaceId: string, companyId: string) => Promise<void>;
+  /**
+   * Copies one memory from the store into Postgres: the copy job. Returns the job again, later,
+   * while a source is still being read or a write raced it; null when done. Never throws.
+   */
+  readonly copy: (job: MemoryCopyJob) => Promise<CopyAgain | null>;
+  /**
+   * Queues a copy of every memory that has no copied source yet, a few at a time per workspace.
+   * Runs once per deployment (a Kv flag); returns how many it queued.
+   */
+  readonly backfill: () => Promise<number>;
 
   readonly agent: {
     /** Saved knowledge for a record read, without a relevance filter. */
@@ -185,18 +211,14 @@ export interface MemoryService {
   };
 }
 
-/**
- * The record's research source: website research for the workspace and companies, the agent's
- * research for contacts and deals. One per memory; the graph draws it as the core (ADR 0026).
- */
-const RESEARCH_SOURCE = "website-research";
-
 /** Research holds a profile or a deal brief, so it may be longer than a note. */
 const MAX_RESEARCH_CHARACTERS = 12_000;
 
 const FACT_LIMIT = 100;
 const SOURCE_LIMIT = 20;
 const RECALL_COMPANIES = 3;
+
+/** Newest sources copied per memory, with their facts: what the client's graph draws. */
 const GRAPH_SOURCES = 60;
 
 /** Most facts copied per memory; a page is FACT_LIMIT facts. */
@@ -205,16 +227,26 @@ const MIRROR_LIMIT = 500;
 /** A copy refreshed this recently is left alone, unless a write marked it stale. */
 const FRESH_SECONDS = 15 * 60;
 
-/** Memories one `refresh` call copies, and how many at once. */
+/** Memories one `refresh` call queues. */
 const REFRESH_BATCH = 8;
-const REFRESH_CONCURRENCY = 2;
 
 const freshKey = (ns: string) => `memory:fresh:${ns}`;
 
+/** Set once the backfill has run (ADR 0037); delete it to run the backfill again. */
+export const BACKFILL_KEY = "memory:backfill:v1";
+const BACKFILL_SECONDS = 365 * 24 * 60 * 60;
+
+/** The backfill lets this many of a workspace's copies start at a time, one group per step. */
+const BACKFILL_GROUP = 4;
+const BACKFILL_STEP_MS = 10_000;
+
+/** Queue calls the backfill makes at once. */
+const BACKFILL_CONCURRENCY = 25;
+
 /**
- * Graph and knowledge reads are cached under the memory's generation, which every write moves
+ * Knowledge reads (the agent's) are cached under the memory's generation, which every write moves
  * on, so a write is never followed by an older answer. A hit older than CACHE_SOFT_MS is served
- * and reloaded behind it.
+ * and reloaded behind it. Copy jobs read the generation too, to detect a racing write.
  */
 const CACHE_SECONDS = 60 * 60;
 const CACHE_SOFT_MS = 60_000;
@@ -224,43 +256,11 @@ const GENERATION_SECONDS = 7 * 24 * 60 * 60;
 
 const generationKey = (ns: string) => `memory:gen:${ns}`;
 
-type CachedRead = "graph" | "knowledge";
+const knowledgeKey = (ns: string, generation: number) => `memory:knowledge:${ns}:${generation}`;
 
-const cacheKey = (read: CachedRead, ns: string, generation: number) =>
-  `memory:${read}:${ns}:${generation}`;
-
-const SourceStatus = Schema.Literals(["processing", "done", "failed"]);
-
-const GraphSourceRow = Schema.Struct({
-  sourceId: Schema.String,
-  kind: Schema.NullOr(MemorySourceKind),
-  title: Schema.String,
-  summary: Schema.NullOr(Schema.String),
-  status: SourceStatus,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-  facts: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      text: Schema.String,
-      version: Schema.Number,
-      isLatest: Schema.Boolean,
-      isStatic: Schema.Boolean,
-      isInference: Schema.Boolean,
-      isForgotten: Schema.Boolean,
-      createdAt: Schema.String,
-      updatedAt: Schema.String,
-    }),
-  ),
-});
-
-const cached = <S extends Schema.Top>(value: S) =>
-  Schema.fromJsonString(Schema.Struct({ at: Schema.Number, value }));
-
-// The graph is cached as the store's sources, so the core's title (a rename) is always current.
-const decodeCachedGraph = Schema.decodeUnknownOption(cached(Schema.Array(GraphSourceRow)));
-
-const decodeCachedKnowledge = Schema.decodeUnknownOption(cached(Knowledge));
+const decodeCachedKnowledge = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ at: Schema.Number, value: Knowledge })),
+);
 
 /** Nothing is cached while a source is still being read: its facts are still arriving. */
 const allRead = (sources: readonly { readonly status: string }[]) =>
@@ -326,152 +326,72 @@ async function inBatches<T>(items: readonly T[], size: number, work: (item: T) =
   await inBatches(items.slice(size), size, work);
 }
 
-type GraphDocument = MemoryGraph["documents"][number];
-
-type GraphMemory = GraphDocument["memories"][number];
-
-type GraphRelation = NonNullable<GraphMemory["relation"]>;
-
-/** Who a memory is about: the core of its graph. */
-export interface GraphCore {
-  readonly kind: MemorySubject["type"];
-  readonly title: string;
-}
-
-/** The fact that carries a source's link to the core: its first current fact. */
-function anchorOf(memories: readonly GraphMemory[]) {
-  return memories.find((memory) => memory.isLatest && !memory.isForgotten) ?? memories[0];
-}
-
-function withRelations(
-  document: GraphDocument,
-  memoryId: string,
-  relations: Readonly<Record<string, GraphRelation>>,
-): GraphDocument {
-  return {
-    ...document,
-    memories: document.memories.map((memory) =>
-      memory.id === memoryId
-        ? { ...memory, memoryRelations: { ...memory.memoryRelations, ...relations } }
-        : memory,
-    ),
-  };
-}
-
 /**
- * Links every other source to the core, as comp-neo does. The graph draws edges only from facts, so
- * a source's anchor fact carries its link. A source with no facts yet (a note still being read)
- * hangs off the core's anchor fact instead, or the first linked fact when the core has none.
+ * One memory's rows for the copy: the graph's sources and their facts, plus current facts of
+ * older sources, with no source. Newest first, up to MIRROR_LIMIT facts. Source ids get the
+ * owner's id in front (`copiedSourceId`), as their rows are keyed.
  */
-function linkToCore(core: GraphDocument, others: readonly GraphDocument[]): GraphDocument[] {
-  const linked = others.map((document) => {
-    const anchor = anchorOf(document.memories);
-
-    return anchor ? withRelations(document, anchor.id, { [core.id]: "derives" }) : document;
-  });
-
-  const empty = linked.flatMap((document) => (document.memories.length === 0 ? [document.id] : []));
-  const documents = [core, ...linked];
-  const carrier = documents.find((document) => document.memories.length > 0);
-  const anchor = carrier && anchorOf(carrier.memories);
-
-  if (!carrier || !anchor || empty.length === 0) return documents;
-
-  const links = Object.fromEntries(empty.map((id) => [id, "extends" as const]));
-
-  return documents.map((document) =>
-    document.id === carrier.id ? withRelations(document, anchor.id, links) : document,
-  );
-}
-
-/** Sources and facts in the shape `@supermemory/memory-graph` draws, around their core. */
-export function toMemoryGraph(
-  spaceId: string,
+function copiedRows(
+  ownerId: string,
   sources: readonly GraphSource[],
-  subject: GraphCore,
-): MemoryGraph {
-  const documents: GraphDocument[] = sources.map((source) => ({
-    id: source.sourceId,
-    title: source.title,
-    summary: source.summary,
-    documentType: source.kind ?? "source",
-    createdAt: source.createdAt,
-    updatedAt: source.updatedAt,
-    memories: source.facts.map((fact) => ({
-      id: fact.id,
-      memory: fact.text,
-      content: null,
-      isStatic: fact.isStatic,
-      spaceId,
-      isLatest: fact.isLatest,
-      isForgotten: fact.isForgotten,
-      forgetAfter: null,
-      forgetReason: null,
-      version: fact.version,
-      parentMemoryId: null,
-      rootMemoryId: null,
-      createdAt: fact.createdAt,
-      updatedAt: fact.updatedAt,
-      relation: null,
-      updatesMemoryId: null,
-      nextVersionId: null,
-      memoryRelations: null,
-    })),
-  }));
+  listed: readonly MemoryFact[],
+): MemoryRows {
+  const drawn = graphRows(ownerId, sources);
+  const seen = new Set(drawn.facts.map((fact) => fact.id));
 
-  const totals = {
-    sources: sources.length,
-    facts: sources.reduce(
-      (total, source) =>
-        total + source.facts.filter((fact) => fact.isLatest && !fact.isForgotten).length,
-      0,
-    ),
-  };
-
-  // An empty memory stays empty, so the page shows its empty state.
-  if (documents.length === 0) return { documents, totals };
-
-  // Research is the core even while its facts are being extracted. Contacts and deals may
-  // only have notes or remembered facts: use their oldest source until research arrives.
-  const research = documents.find((document) => document.id === RESEARCH_SOURCE);
-
-  const coreSource =
-    research ??
-    (subject.kind === "contact" || subject.kind === "deal"
-      ? documents.toSorted(
-          (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-        )[0]
-      : undefined);
-
-  if (coreSource) {
-    const core = { ...coreSource, title: subject.title, documentType: subject.kind };
-
-    return {
-      documents: linkToCore(
-        core,
-        documents.filter((document) => document !== coreSource),
-      ),
-      totals,
-    };
-  }
-
-  // Before research lands (or with no website), the core is drawn: it has no facts and never opens.
-  const since = documents.map((document) => document.createdAt).toSorted()[0] ?? "";
+  const loose = listed.flatMap((fact): MemoryFactRow[] =>
+    seen.has(fact.id)
+      ? []
+      : [
+          {
+            id: fact.id,
+            sourceId: null,
+            text: fact.text,
+            isStatic: fact.isStatic,
+            isLatest: fact.isLatest,
+            isForgotten: false,
+            version: fact.version,
+            createdAt: fact.createdAt,
+            updatedAt: fact.createdAt,
+          },
+        ],
+  );
 
   return {
-    documents: linkToCore(
-      {
-        id: MEMORY_CORE_ID,
-        title: subject.title,
-        summary: null,
-        documentType: subject.kind,
-        createdAt: since,
-        updatedAt: since,
-        memories: [],
-      },
-      documents,
+    sources: drawn.sources,
+    facts: [...drawn.facts, ...loose]
+      .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, MIRROR_LIMIT),
+  };
+}
+
+/** The store's graph read as copied rows: the shared builder's rows, with copied source ids. */
+function graphRows(ownerId: string, sources: readonly GraphSource[]): MemoryRows {
+  const idOf = (sourceId: string) => copiedSourceId(ownerId, sourceId);
+
+  return {
+    sources: sources.map((source) => ({
+      id: idOf(source.sourceId),
+      kind: source.kind,
+      title: source.title,
+      summary: source.summary,
+      status: source.status,
+      createdAt: source.createdAt,
+      updatedAt: source.updatedAt,
+    })),
+    facts: sources.flatMap((source) =>
+      source.facts.map((fact) => ({
+        id: fact.id,
+        sourceId: idOf(source.sourceId),
+        text: fact.text,
+        isStatic: fact.isStatic,
+        isLatest: fact.isLatest,
+        isForgotten: fact.isForgotten,
+        version: fact.version,
+        createdAt: fact.createdAt,
+        updatedAt: fact.updatedAt,
+      })),
     ),
-    totals,
   };
 }
 
@@ -524,14 +444,28 @@ function wellFormed(subject: MemorySubject) {
   }
 }
 
-/**
- * The company whose copy (`memory_fact`, ADR 0017) holds a subject's facts: null for the
- * workspace's own. Contact and deal memories are not copied, so ⌘K doesn't list their facts.
- */
-function mirrorOf(subject: MemorySubject): { readonly companyId: string | null } | null {
-  if (subject.type === "workspace") return { companyId: null };
+/** The copy's columns for a memory (ADR 0037). */
+function ownerOf(workspaceId: string, subject: MemorySubject): CopyOwner {
+  return {
+    workspaceId,
+    companyId: subject.type === "company" ? subject.companyId : null,
+    contactId: subject.type === "contact" ? subject.contactId : null,
+    dealId: subject.type === "deal" ? subject.dealId : null,
+  };
+}
 
-  return subject.type === "company" ? { companyId: subject.companyId } : null;
+/** The id in front of a memory's copied source ids: its record's, or the workspace's. */
+function ownerIdOf(owner: CopyOwner) {
+  return owner.companyId ?? owner.contactId ?? owner.dealId ?? owner.workspaceId;
+}
+
+/** The memory a copy job is about; null when its data names more than one record. */
+function jobSubject(job: MemoryCopyJob) {
+  return subjectOf({
+    companyId: job.companyId ?? undefined,
+    contactId: job.contactId ?? undefined,
+    dealId: job.dealId ?? undefined,
+  });
 }
 
 // Supermemory keeps only what the context calls worth remembering. Naming public facts matters:
@@ -574,13 +508,9 @@ function toCompany(row: { id: string; name: string; domain: string | null }): Co
 export function makeMemory(deps: MemoryDependencies): MemoryService {
   const { store, directory } = deps;
   const researching = new Set<string>();
-  const refreshing = new Set<string>();
 
   const namespace = (workspaceId: string, subject: MemorySubject) =>
     memoryNamespace(deps.prefix, workspaceId, subject);
-
-  const namespaceOf = (workspaceId: string, companyId: string | null) =>
-    namespace(workspaceId, companyId ? { type: "company", companyId } : { type: "workspace" });
 
   /** A Kv call that only speeds things up: a failure is logged, never thrown. */
   const kvQuietly = async <A>(label: string, work: () => Promise<A>) => {
@@ -601,8 +531,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
   /**
    * After a write: the copy is out of date, so the next look refreshes it, and the memory moves
-   * to a new generation, past its cached reads. A generation that starts over (its key expired)
-   * could meet reads cached under the same number before, so those are dropped.
+   * to a new generation, past its cached knowledge. A generation that starts over (its key
+   * expired) could meet knowledge cached under the same number before, so that is dropped.
    */
   const markStale = async (ns: string) => {
     await Promise.all([
@@ -610,156 +540,286 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
       kvQuietly("starting a generation", async () => {
         const next = await deps.kv.increment(generationKey(ns), GENERATION_SECONDS);
 
-        await Promise.all([
-          deps.kv.delete(cacheKey("graph", ns, next)),
-          deps.kv.delete(cacheKey("knowledge", ns, next)),
-        ]);
+        await deps.kv.delete(knowledgeKey(ns, next));
       }),
     ]);
   };
 
-  /**
-   * A read-through cache for one kind of read, keyed by the memory's generation, which is read
-   * before loading: a load that races a write is stored under the old generation, where no one
-   * looks. Kept only once every source is read. Kv failures fall back to the store.
-   */
-  const readCache = <A>(
-    read: CachedRead,
-    decode: (raw: string | null) => Option.Option<{ readonly at: number; readonly value: A }>,
-    settled: (value: A) => boolean,
-  ) => {
-    const inFlight = new Map<string, Promise<A>>();
+  const loadingKnowledge = new Map<string, Promise<Knowledge>>();
 
-    /** Loads once per key at a time; concurrent callers share the load. */
-    const reload = (key: string, load: () => Promise<A>) => {
-      const pending = inFlight.get(key);
+  /** Loads once per key at a time; concurrent callers share the load. */
+  const reloadKnowledge = (key: string, load: () => Promise<Knowledge>) => {
+    const pending = loadingKnowledge.get(key);
 
-      if (pending) return pending;
+    if (pending) return pending;
 
-      const loading = load()
-        .then(async (value) => {
-          if (settled(value)) {
-            await kvQuietly(`caching a ${read}`, () =>
-              deps.kv.set(key, JSON.stringify({ at: deps.now().getTime(), value }), CACHE_SECONDS),
-            );
-          }
+    const loading = load()
+      .then(async (value) => {
+        if (allRead(value.sources)) {
+          await kvQuietly("caching knowledge", () =>
+            deps.kv.set(key, JSON.stringify({ at: deps.now().getTime(), value }), CACHE_SECONDS),
+          );
+        }
 
-          return value;
-        })
-        .finally(() => inFlight.delete(key));
+        return value;
+      })
+      .finally(() => loadingKnowledge.delete(key));
 
-      inFlight.set(key, loading);
+    loadingKnowledge.set(key, loading);
 
-      return loading;
-    };
-
-    return async (ns: string, load: () => Promise<A>): Promise<A> => {
-      const current = await generation(ns);
-
-      if (current === null) return load();
-
-      const key = cacheKey(read, ns, current);
-      const raw = await kvQuietly(`reading a cached ${read}`, () => deps.kv.get(key));
-      const hit = Option.getOrNull(decode(raw));
-
-      if (!hit) return reload(key, load);
-
-      if (deps.now().getTime() - hit.at > CACHE_SOFT_MS) {
-        void reload(key, load).catch((cause) =>
-          deps.log(`memory: reloading a cached ${read} failed`, cause),
-        );
-      }
-
-      return hit.value;
-    };
+    return loading;
   };
 
-  const cachedGraph = readCache<readonly GraphSource[]>("graph", decodeCachedGraph, allRead);
+  /**
+   * A read-through cache for knowledge, keyed by the memory's generation, which is read before
+   * loading: a load that races a write is stored under the old generation, where no one looks.
+   * Kept only once every source is read. Kv failures fall back to the store.
+   */
+  const cachedKnowledge = async (ns: string, load: () => Promise<Knowledge>) => {
+    const current = await generation(ns);
 
-  const cachedKnowledge = readCache<Knowledge>("knowledge", decodeCachedKnowledge, (value) =>
-    allRead(value.sources),
-  );
+    if (current === null) return load();
+
+    const key = knowledgeKey(ns, current);
+    const raw = await kvQuietly("reading cached knowledge", () => deps.kv.get(key));
+    const hit = Option.getOrNull(decodeCachedKnowledge(raw));
+
+    if (!hit) return reloadKnowledge(key, load);
+
+    if (deps.now().getTime() - hit.at > CACHE_SOFT_MS) {
+      void reloadKnowledge(key, load).catch((cause) =>
+        deps.log("memory: reloading cached knowledge failed", cause),
+      );
+    }
+
+    return hit.value;
+  };
+
+  /** A fresh copy job for a memory. */
+  const copyJob = (workspaceId: string, subject: MemorySubject): MemoryCopyJob => ({
+    namespace: namespace(workspaceId, subject),
+    ...ownerOf(workspaceId, subject),
+    follows: 0,
+    since: null,
+  });
+
+  /** Queues a copy of a memory (ADR 0037). Never throws: a failure is logged. */
+  const queueCopy = async (workspaceId: string, subject: MemorySubject) => {
+    if (!store) return;
+
+    try {
+      await deps.copies.enqueue(copyJob(workspaceId, subject));
+    } catch (cause) {
+      deps.log("memory: queueing a copy failed", cause);
+    }
+  };
+
+  /** After a write: the copy is stale, and a copy job follows the write. */
+  const afterWrite = async (workspaceId: string, subject: MemorySubject) => {
+    await markStale(namespace(workspaceId, subject));
+    await queueCopy(workspaceId, subject);
+  };
 
   /** Writes a source, then marks its memory's copy stale, even when the write failed halfway. */
-  const write = async (memory: MemoryStore, ns: string, source: MemorySource) => {
+  const write = async (
+    memory: MemoryStore,
+    workspaceId: string,
+    subject: MemorySubject,
+    source: MemorySource,
+  ) => {
     try {
-      await put(memory, ns, source);
+      await put(memory, namespace(workspaceId, subject), source);
     } finally {
-      await markStale(ns);
+      await afterWrite(workspaceId, subject);
+    }
+  };
+
+  /** Whether a memory's workspace or record still exists. */
+  const stillThere = async (workspaceId: string, subject: MemorySubject) => {
+    switch (subject.type) {
+      case "workspace":
+        return (await directory.workspace(workspaceId)) !== null;
+      case "company":
+        return (await directory.company(workspaceId, subject.companyId)) !== null;
+      case "contact":
+        return (await directory.contact(workspaceId, subject.contactId)) !== null;
+      case "deal":
+        return (await directory.deal(workspaceId, subject.dealId)) !== null;
     }
   };
 
   /**
-   * Copies a memory's facts from the store. While a source is still being read, the copy stays
-   * stale, so the next look copies the facts that arrive. Never throws.
+   * The copy job: replaces a memory's rows with what the store holds. The generation is read
+   * before the store, so a write that lands meanwhile is never overwritten by the older read: the
+   * job reads again. While a source is still being read (or the store fails), it runs again with
+   * backoff, and the copy stays stale.
    */
-  const refreshCopy = async (workspaceId: string, companyId: string | null) => {
-    if (!store) return;
+  const copy = async (job: MemoryCopyJob): Promise<CopyAgain | null> => {
+    const subject = jobSubject(job);
 
-    const ns = namespaceOf(workspaceId, companyId);
+    if (!store || !subject) return null;
 
-    if (refreshing.has(ns)) return;
-
-    refreshing.add(ns);
+    const owner = ownerOf(job.workspaceId, subject);
+    const ns = namespace(job.workspaceId, subject);
 
     try {
       const before = await generation(ns);
 
-      const [sources, facts] = await Promise.all([
-        store.listSources(ns, SOURCE_LIMIT),
+      const [sources, listed] = await Promise.all([
+        store.graph(ns, GRAPH_SOURCES),
         allFacts(store, ns),
       ]);
 
-      await deps.mirror.replace(
-        workspaceId,
-        companyId,
-        facts.map((fact) => ({
-          id: fact.id,
-          text: fact.text,
-          isStatic: fact.isStatic,
-          createdAt: fact.createdAt,
-        })),
-        deps.now(),
+      if (before !== null && (await generation(ns)) !== before) {
+        return { job, delayMs: RACE_DELAY_MS };
+      }
+
+      await deps.mirror.replace(owner, copiedRows(ownerIdOf(owner), sources, listed), deps.now());
+
+      // A write between the check and the commit: the rows may be older than it.
+      if (before !== null && (await generation(ns)) !== before) {
+        return { job, delayMs: RACE_DELAY_MS };
+      }
+
+      if (!allRead(sources)) return followUp(job, deps.now().getTime());
+
+      if (before !== null) {
+        await deps.kv.set(freshKey(ns), "1", FRESH_SECONDS);
+
+        // A write now finds this job running, so its own queue call does nothing: read again
+        // rather than keep the fresh mark it may have cleared first.
+        if ((await generation(ns)) !== before) {
+          await kvQuietly("marking a copy stale", () => deps.kv.delete(freshKey(ns)));
+
+          return { job, delayMs: RACE_DELAY_MS };
+        }
+      }
+
+      return null;
+    } catch (cause) {
+      deps.log("memory: copying a memory failed", cause);
+
+      // A record deleted since the job was queued can't hold rows: nothing to try again.
+      const gone = await stillThere(job.workspaceId, subject).then(
+        (found) => !found,
+        () => false,
       );
 
-      // A write while copying moved the generation on: the copy may miss it, so stays stale.
-      if (allRead(sources) && before !== null && (await generation(ns)) === before) {
-        await deps.kv.set(freshKey(ns), "1", FRESH_SECONDS);
-      }
-    } catch (cause) {
-      deps.log("memory: copying facts failed", cause);
-    } finally {
-      refreshing.delete(ns);
+      return gone ? null : followUp(job, deps.now().getTime());
     }
   };
 
-  const isFresh = async (workspaceId: string, companyId: string | null) => {
+  const isFresh = async (workspaceId: string, subject: MemorySubject) => {
     try {
-      return (await deps.kv.get(freshKey(namespaceOf(workspaceId, companyId)))) !== null;
+      return (await deps.kv.get(freshKey(namespace(workspaceId, subject)))) !== null;
     } catch {
       return false;
     }
   };
 
-  const refreshIfStale = async (workspaceId: string, companyId: string | null) => {
-    if (store && !(await isFresh(workspaceId, companyId))) {
-      await refreshCopy(workspaceId, companyId);
+  /** Queues a copy of a memory not copied in the last FRESH_SECONDS or written since. */
+  const refreshIfStale = async (workspaceId: string, subject: MemorySubject) => {
+    if (store && !(await isFresh(workspaceId, subject))) await queueCopy(workspaceId, subject);
+  };
+
+  /**
+   * Queues up to REFRESH_BATCH stale copies: the workspace's own, unsettled contacts and deals,
+   * then its companies.
+   */
+  const refreshWorkspace = async (workspaceId: string) => {
+    try {
+      const [companies, unsettled] = await Promise.all([
+        directory.companies(workspaceId),
+        deps.mirror.unsettled(workspaceId),
+      ]);
+
+      // Contacts and deals are not listed: only those whose copy still shows a source processing
+      // (its job gave up following it), so their graphs never stay "learning".
+      const records = unsettled.flatMap((owner) => {
+        const subject = subjectOfOwner(owner);
+
+        return subject?.type === "contact" || subject?.type === "deal" ? [subject] : [];
+      });
+
+      const memories: MemorySubject[] = [
+        { type: "workspace" },
+        ...records,
+        ...companies.map((company) => ({ type: "company" as const, companyId: company.id })),
+      ];
+
+      const fresh = await Promise.all(memories.map((subject) => isFresh(workspaceId, subject)));
+      const stale = memories.filter((_, index) => !fresh[index]).slice(0, REFRESH_BATCH);
+
+      await Promise.all(stale.map((subject) => queueCopy(workspaceId, subject)));
+    } catch (cause) {
+      deps.log("memory: refreshing the workspace's copies failed", cause);
     }
   };
 
-  /** Refreshes up to REFRESH_BATCH stale copies: the workspace's own, then its companies'. */
-  const refreshWorkspace = async (workspaceId: string) => {
-    try {
-      const companies = await directory.companies(workspaceId);
-      const memories = [null, ...companies.map((company) => company.id)];
-      const fresh = await Promise.all(memories.map((companyId) => isFresh(workspaceId, companyId)));
-      const stale = memories.filter((_, index) => !fresh[index]).slice(0, REFRESH_BATCH);
+  /** The memory a copied row names; null when its ids can't name one. */
+  const subjectOfOwner = (owner: CopyOwner): MemorySubject | null => {
+    const subject = subjectOf({
+      companyId: owner.companyId ?? undefined,
+      contactId: owner.contactId ?? undefined,
+      dealId: owner.dealId ?? undefined,
+    });
 
-      await inBatches(stale, REFRESH_CONCURRENCY, (companyId) =>
-        refreshCopy(workspaceId, companyId),
+    try {
+      if (subject) namespace(owner.workspaceId, subject);
+
+      return subject;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Queues a copy of every memory with no copied source, once (the Kv flag). Each workspace's
+   * memories start BACKFILL_GROUP at a time, one group every BACKFILL_STEP_MS, so one large
+   * workspace doesn't hold up the rest. A failure clears the flag, so the next start tries again.
+   */
+  const backfill = async () => {
+    if (!store) return 0;
+
+    const first = await kvQuietly("starting the backfill", () =>
+      deps.kv.increment(BACKFILL_KEY, BACKFILL_SECONDS),
+    );
+
+    if (first !== 1) return 0;
+
+    try {
+      const owners = await deps.mirror.uncopied();
+      const counts = new Map<string, number>();
+
+      const jobs = owners.flatMap((owner) => {
+        const subject = subjectOfOwner(owner);
+
+        if (!subject) return [];
+
+        const index = counts.get(owner.workspaceId) ?? 0;
+
+        counts.set(owner.workspaceId, index + 1);
+
+        return [
+          {
+            job: copyJob(owner.workspaceId, subject),
+            delayMs: Math.floor(index / BACKFILL_GROUP) * BACKFILL_STEP_MS,
+          },
+        ];
+      });
+
+      await inBatches(jobs, BACKFILL_CONCURRENCY, ({ job, delayMs }) =>
+        deps.copies.enqueue(job, delayMs),
       );
+
+      deps.log(`memory: backfill queued ${jobs.length} copies`);
+
+      return jobs.length;
     } catch (cause) {
-      deps.log("memory: refreshing the workspace's copies failed", cause);
+      deps.log("memory: the backfill failed", cause);
+      await kvQuietly("clearing the backfill flag", () => deps.kv.delete(BACKFILL_KEY));
+
+      return 0;
     }
   };
 
@@ -785,8 +845,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
       : Effect.fail(memoryOff());
 
   /**
-   * Who a subject is: its name for the graph's core, and the brief the store reads its sources
-   * with. Null when the record isn't in the workspace.
+   * Who a subject is: its name, and the brief the store reads its sources with. Null when the
+   * record isn't in the workspace.
    */
   const describe = async (
     workspaceId: string,
@@ -820,8 +880,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
   };
 
   /**
-   * Checks the record a target names is in the workspace; its namespace, subject, and who it is
-   * (null for the workspace's own memory, which is not looked up).
+   * Checks the record a target names is in the workspace (the workspace's own memory is not
+   * looked up); its namespace and subject.
    */
   const target = (workspaceId: string, input: Target) =>
     Effect.gen(function* () {
@@ -831,20 +891,18 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
       const ns = namespace(workspaceId, subject);
 
-      if (subject.type === "workspace") return { ns, subject, about: null };
+      if (subject.type === "workspace") return { ns, subject };
 
       if (!wellFormed(subject)) return yield* Effect.fail(recordNotFound(subject));
 
       const about = yield* Effect.promise(() => describe(workspaceId, subject));
 
-      return about ? { ns, subject, about } : yield* Effect.fail(recordNotFound(subject));
+      return about ? { ns, subject } : yield* Effect.fail(recordNotFound(subject));
     });
 
-  /** Refreshes a subject's copy when it has one and it is stale. */
+  /** Queues a copy of a subject's memory when its copy is stale. */
   const followCopy = (workspaceId: string, subject: MemorySubject) => {
-    const mirror = mirrorOf(subject);
-
-    if (mirror) void refreshIfStale(workspaceId, mirror.companyId);
+    void refreshIfStale(workspaceId, subject);
   };
 
   const knowledge = (ns: string) =>
@@ -852,18 +910,39 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
       ? stored("read", (memory) => cachedKnowledge(ns, () => loadKnowledge(memory, ns)))
       : Effect.succeed<Knowledge>({ enabled: false, profile: [], facts: [], sources: [] });
 
-  /** Forgets facts, drops them from the copy, and marks the memory stale, even when one failed. */
+  /**
+   * Forgets facts and flags them in the copy at once, then marks the memory stale and queues a
+   * copy, even when one step failed.
+   */
   const forgetFacts = async (
     memory: MemoryStore,
     workspaceId: string,
-    ns: string,
+    subject: MemorySubject,
     factIds: readonly string[],
   ) => {
     try {
-      await memory.forgetFacts(ns, factIds);
-      await deps.mirror.remove(workspaceId, factIds);
+      await memory.forgetFacts(namespace(workspaceId, subject), factIds);
+      await deps.mirror.forget(ownerOf(workspaceId, subject), factIds);
     } finally {
-      await markStale(ns);
+      await afterWrite(workspaceId, subject);
+    }
+  };
+
+  /** Deletes a source and drops its rows from the copy at once, then as `forgetFacts`. */
+  const deleteSource = async (
+    memory: MemoryStore,
+    workspaceId: string,
+    subject: MemorySubject,
+    sourceId: string,
+  ) => {
+    try {
+      await memory.deleteSource(namespace(workspaceId, subject), sourceId);
+      await deps.mirror.removeSource(
+        workspaceId,
+        copiedSourceId(ownerIdOf(ownerOf(workspaceId, subject)), sourceId),
+      );
+    } finally {
+      await afterWrite(workspaceId, subject);
     }
   };
 
@@ -892,7 +971,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         return;
       }
 
-      await write(store, ns, {
+      await write(store, workspaceId, subject, {
         sourceId: RESEARCH_SOURCE,
         workspaceId,
         kind: "website_research",
@@ -950,9 +1029,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     subject: MemorySubject,
     input: { text: string; kind: MemorySource["kind"]; title: string },
   ) => {
-    const ns = namespace(workspaceId, subject);
-
-    await write(memory, ns, {
+    await write(memory, workspaceId, subject, {
       sourceId: `${input.kind === "member_note" ? "note" : input.kind}-${crypto.randomUUID()}`,
       workspaceId,
       kind: input.kind,
@@ -1021,27 +1098,6 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         return yield* knowledge(ns);
       }),
 
-    graph: (actor, input) =>
-      Effect.gen(function* () {
-        const workspaceId = yield* member(actor);
-        const { ns, subject, about } = yield* target(workspaceId, input);
-
-        if (!store) return { documents: [], totals: { sources: 0, facts: 0 } };
-
-        // The page polls this while a source is read, so the copy follows along.
-        followCopy(workspaceId, subject);
-
-        const [sources, core] = yield* Effect.all(
-          [
-            stored("graph", (memory) => cachedGraph(ns, () => memory.graph(ns, GRAPH_SOURCES))),
-            about ? Effect.succeed(about) : Effect.promise(() => describe(workspaceId, subject)),
-          ],
-          { concurrency: 2 },
-        );
-
-        return toMemoryGraph(ns, sources, { kind: subject.type, title: core?.title ?? "" });
-      }),
-
     source: (actor, input) =>
       Effect.gen(function* () {
         const workspaceId = yield* member(actor);
@@ -1064,14 +1120,11 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     deleteSource: (actor, input) =>
       Effect.gen(function* () {
         const workspaceId = yield* member(actor);
-        const { ns, subject } = yield* target(workspaceId, input);
+        const { subject } = yield* target(workspaceId, input);
 
-        yield* stored("delete source", (memory) => memory.deleteSource(ns, input.id));
-        yield* Effect.promise(() => markStale(ns));
-
-        const mirror = mirrorOf(subject);
-
-        if (mirror) void refreshCopy(workspaceId, mirror.companyId);
+        yield* stored("delete source", (memory) =>
+          deleteSource(memory, workspaceId, subject, input.id),
+        );
       }),
 
     search: (actor, input) =>
@@ -1144,9 +1197,11 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     forget: (actor, input) =>
       Effect.gen(function* () {
         const workspaceId = yield* member(actor);
-        const { ns } = yield* target(workspaceId, input);
+        const { subject } = yield* target(workspaceId, input);
 
-        yield* stored("forget", (memory) => forgetFacts(memory, workspaceId, ns, [input.factId]));
+        yield* stored("forget", (memory) =>
+          forgetFacts(memory, workspaceId, subject, [input.factId]),
+        );
       }),
 
     refresh: (actor) =>
@@ -1160,7 +1215,10 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
     researchWorkspace,
     researchCompany,
+    copy,
+    backfill,
 
+    // The company's copied rows go with it (foreign key cascade), so no copy is queued.
     async companyRemoved(workspaceId, companyId) {
       if (!store || !isCompanyId(companyId)) return;
 
@@ -1282,9 +1340,9 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           if (!subject) return noRecord;
 
-          const ns = namespace(caller.workspaceId, subject);
-
-          if (input.replaces) await forgetFacts(memory, caller.workspaceId, ns, [input.replaces]);
+          if (input.replaces) {
+            await forgetFacts(memory, caller.workspaceId, subject, [input.replaces]);
+          }
 
           await writeNote(memory, caller.workspaceId, subject, {
             kind: input.kind,
@@ -1301,9 +1359,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           if (!subject) return noRecord;
 
-          await forgetFacts(memory, caller.workspaceId, namespace(caller.workspaceId, subject), [
-            input.factId,
-          ]);
+          await forgetFacts(memory, caller.workspaceId, subject, [input.factId]);
 
           return { ok: true, value: null };
         }),
@@ -1327,7 +1383,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           const about = await describe(caller.workspaceId, subject);
 
-          await write(memory, namespace(caller.workspaceId, subject), {
+          await write(memory, caller.workspaceId, subject, {
             sourceId: RESEARCH_SOURCE,
             workspaceId: caller.workspaceId,
             kind: "research",
@@ -1390,6 +1446,15 @@ export function prismaMemoryDirectory(db: Db): MemoryDirectory {
   };
 }
 
+/** Background logging: info for a message alone, a warning with its cause. */
+function log(message: string, cause?: unknown) {
+  Effect.runFork(cause === undefined ? Effect.logInfo(message) : Effect.logWarning(message, cause));
+}
+
+/** Supermemory's API key when memory is on: set and not blank. */
+export const supermemoryKey = (key: Option.Option<Redacted.Redacted>) =>
+  Option.filter(key, (value) => Redacted.value(value) !== "");
+
 export class Memory extends Context.Service<Memory, MemoryService>()("@crm/api/services/Memory") {
   static readonly layer = Layer.effect(
     Memory,
@@ -1397,8 +1462,9 @@ export class Memory extends Context.Service<Memory, MemoryService>()("@crm/api/s
       const config = yield* AppConfig;
       const db = yield* Database;
       const kv = yield* Kv;
+      const pool = yield* Postgres;
 
-      const key = Option.filter(config.supermemoryApiKey, (value) => Redacted.value(value) !== "");
+      const key = supermemoryKey(config.supermemoryApiKey);
 
       const researcher = yield* Brand;
 
@@ -1411,23 +1477,48 @@ export class Memory extends Context.Service<Memory, MemoryService>()("@crm/api/s
         `memory: ${Option.isSome(key) ? `supermemory (${prefix})` : "off"}, research: ${researcher ? "context.dev" : "off"}`,
       );
 
-      return makeMemory({
-        store: Option.match(key, {
-          onSome: (apiKey) => createSupermemoryStore({ apiKey: Redacted.value(apiKey) }),
-          onNone: () => null,
-        }),
+      const store = Option.match(key, {
+        onSome: (apiKey) => createSupermemoryStore({ apiKey: Redacted.value(apiKey) }),
+        onNone: () => null,
+      });
+
+      const redisUrl = Redacted.value(config.redisUrl);
+
+      // With memory off there is nothing to copy: no queue and no worker.
+      const queued = store
+        ? yield* Effect.acquireRelease(
+            Effect.sync(() => createCopyQueue(redisUrl)),
+            ({ queue }) => Effect.promise(() => queue.close()),
+          )
+        : null;
+
+      const memory = makeMemory({
+        store,
         researcher,
         directory: prismaMemoryDirectory(db),
-        mirror: prismaFactMirror(db),
+        mirror: prismaMemoryMirror(db, pool),
+        copies: queued?.copies ?? noCopies,
         kv,
         prefix,
         now: () => new Date(),
-        log: (message, cause) => {
-          Effect.runFork(
-            cause === undefined ? Effect.logInfo(message) : Effect.logWarning(message, cause),
-          );
-        },
+        log,
       });
+
+      if (queued) {
+        // Closing the worker lets running copies finish first.
+        yield* Effect.acquireRelease(
+          Effect.promise(() => startCopyWorker(redisUrl, queued.queue, memory.copy, log)),
+          (worker) => Effect.promise(() => worker.close()),
+        );
+
+        // Memories written before the copy existed: queued once per deployment, after start-up.
+        yield* Effect.promise(() => memory.backfill()).pipe(
+          Effect.delay("30 seconds"),
+          Effect.forkScoped,
+        );
+      }
+
+      return memory;
     }),
-  ).pipe(Layer.provide([Database.layer, Kv.layer, Brand.layer]));
+  ).pipe(Layer.provide([Database.layer, Kv.layer, Brand.layer, Postgres.layer]));
 }

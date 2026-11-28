@@ -22,6 +22,7 @@ import {
   NotFound,
   SKILLS_SYNC_PATH,
   MEMORY_FACTS_SYNC_PATH,
+  MEMORY_SOURCES_SYNC_PATH,
   SIDEBAR_SYNC_PATH,
   WORKSPACE_SETTINGS_SYNC_PATH,
   EXCHANGE_RATES_SYNC_PATH,
@@ -74,6 +75,7 @@ import {
   fieldValuesSync,
   skillsSync,
   memoryFactsSync,
+  memorySourcesSync,
   sidebarSync,
   workspaceSettingsSync,
   exchangeRatesSync,
@@ -490,7 +492,6 @@ const MemoryHandlers = HttpApiBuilder.group(CrmApi, "memory", (handlers) =>
       .handle("deal", ({ params }) =>
         Effect.flatMap(actor, (who) => memory.knowledge(who, { dealId: params.id })),
       )
-      .handle("graph", ({ query }) => Effect.flatMap(actor, (who) => memory.graph(who, query)))
       .handle("source", ({ params, query }) =>
         Effect.flatMap(actor, (who) => memory.source(who, { ...query, id: params.id })),
       )
@@ -620,6 +621,7 @@ const synced: ReadonlyArray<
   [CONNECTIONS_SYNC_PATH, (workspaceId, userId) => connectionsSync(workspaceId, userId)],
   [CUSTOM_CONNECTORS_SYNC_PATH, (workspaceId) => customConnectorsSync(workspaceId)],
   [SKILLS_SYNC_PATH, (workspaceId) => skillsSync(workspaceId)],
+  [MEMORY_SOURCES_SYNC_PATH, (workspaceId) => memorySourcesSync(workspaceId)],
   [MEMORY_FACTS_SYNC_PATH, (workspaceId) => memoryFactsSync(workspaceId)],
   [CHATS_SYNC_PATH, (workspaceId, userId) => chatsSync(workspaceId, userId)],
   [CHAT_SPACES_SYNC_PATH, (workspaceId) => chatSpacesSync(workspaceId)],

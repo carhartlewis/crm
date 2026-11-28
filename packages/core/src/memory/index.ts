@@ -1,4 +1,8 @@
-/** Rules for memory input shared by the API and the web form (ADR 0014). */
+/** Memory rules shared by the API and the web app: note input (ADR 0014) and the graph (ADR 0037). */
+
+export * from "./graph.ts";
+
+export * from "./source-id.ts";
 
 export const MAX_NOTE_CHARACTERS = 4_000;
 

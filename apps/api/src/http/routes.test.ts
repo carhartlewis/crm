@@ -1,4 +1,5 @@
-import { createMemoryFactMirror } from "../services/memory-mirror-memory.ts";
+import { noCopies } from "../services/memory-copy.ts";
+import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
 import { SessionUser } from "@crm/core/api";
 import { createMemoryKv } from "@crm/core/kv";
@@ -207,7 +208,8 @@ const app = HttpRouter.toWebHandler(
         makeMemory({
           store: null,
           researcher: null,
-          mirror: createMemoryFactMirror().mirror,
+          mirror: createMemoryMirror().mirror,
+          copies: noCopies,
           kv: createMemoryKv(),
           directory: createMemoryDirectory({}),
           prefix: "test",

@@ -1,10 +1,11 @@
-import type { Knowledge, MemoryGraph, MemoryHit, MemorySourceDetail } from "@crm/core/api";
+import type { MemoryHit, MemorySourceDetail } from "@crm/core/api";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { request, send } from "./api-fetch.ts";
 
 /**
- * Workspace and record memory (ADR 0014). Not synced: Supermemory extracts facts in the
- * background, so a memory with a source still processing polls until it is done.
+ * Workspace and record memory (ADR 0014). Graphs draw the synced copy (ADR 0037,
+ * `memory-sync.ts`); these are the calls that stay requests: semantic search, a source's text,
+ * and writes, which the copy follows through sync.
  */
 export const memoryKeys = {
   all: ["memory"] as const,
@@ -26,10 +27,8 @@ export type MemoryTarget =
   | { readonly contactId: string }
   | { readonly dealId: string };
 
-/** Each record kind's knowledge path under `/api/memory`. */
-const RECORD_PATHS = { company: "companies", contact: "contacts", deal: "deals" } as const;
-
-function recordOf(target: MemoryTarget) {
+/** The record a memory is about, or null for the workspace's own memory. */
+export function recordOf(target: MemoryTarget) {
   if ("companyId" in target && target.companyId) {
     return { kind: "company", param: "companyId", id: target.companyId } as const;
   }
@@ -50,83 +49,6 @@ const targetQuery = (target: MemoryTarget) => {
 
   return record ? `${record.param}=${encodeURIComponent(record.id)}` : "";
 };
-
-const POLL_MS = 4_000;
-
-/**
- * How long a warm memory counts as fresh to another warm, so warming again is a no-op. The tab
- * itself still re-reads on mount: research and the agent write memory without telling this
- * client, and a deal's tab has nothing else that polls.
- */
-const MEMORY_WARM_MS = 60_000;
-
-/** Keep following new sources until research and extraction have both settled. */
-export function knowledgePollInterval(
-  knowledge: Knowledge | undefined,
-  researching: boolean,
-  expectUntil = 0,
-  now = Date.now(),
-) {
-  if (!knowledge?.enabled) return false;
-
-  return researching ||
-    now < expectUntil ||
-    knowledge.sources.some((source) => source.status === "processing")
-    ? POLL_MS
-    : false;
-}
-
-/**
- * A new company's website research starts when it is created and lands a few seconds later, so
- * a memory polls until `expectUntil` (epoch ms), and throughout active record research.
- * Existing notes must not stop it looking for a new research source.
- */
-export const knowledgeQuery = (
-  userId: string,
-  workspaceId: string,
-  target: MemoryTarget = {},
-  expectUntil = 0,
-  researching = false,
-) =>
-  queryOptions({
-    queryKey: [...memoryKeys.target(userId, workspaceId, target), "knowledge"],
-    queryFn: () => {
-      const record = recordOf(target);
-
-      return request<Knowledge>(
-        record
-          ? `/api/memory/${RECORD_PATHS[record.kind]}/${encodeURIComponent(record.id)}`
-          : "/api/memory",
-      );
-    },
-    refetchInterval: (query) => knowledgePollInterval(query.state.data, researching, expectUntil),
-  });
-
-/** Sources and their facts, as the memory graph draws them. */
-export const memoryGraphQuery = (userId: string, workspaceId: string, target: MemoryTarget = {}) =>
-  queryOptions({
-    queryKey: [...memoryKeys.target(userId, workspaceId, target), "graph"],
-    queryFn: () => request<MemoryGraph>(`/api/memory/graph?${targetQuery(target)}`),
-  });
-
-/** Start a Knowledge tab's sources and graph before it opens, so it shows them at once. */
-export function warmMemoryQueries(
-  client: QueryClient,
-  userId: string,
-  workspaceId: string,
-  target: MemoryTarget,
-) {
-  return Promise.all([
-    client.prefetchQuery({
-      ...knowledgeQuery(userId, workspaceId, target),
-      staleTime: MEMORY_WARM_MS,
-    }),
-    client.prefetchQuery({
-      ...memoryGraphQuery(userId, workspaceId, target),
-      staleTime: MEMORY_WARM_MS,
-    }),
-  ]);
-}
 
 /** Facts that match a search, to highlight their sources in the graph. */
 export const memorySearchQuery = (

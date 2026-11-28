@@ -7,7 +7,8 @@ import {
   type LayoutResponse,
 } from "@crm/ui/patterns/memory-graph-layout-protocol";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
-import { memoryGraphQuery, memoryKeys, type MemoryTarget } from "../../lib/memory.ts";
+import { memoryKeys, type MemoryTarget } from "../../lib/memory.ts";
+import { syncedMemoryGraph } from "../../lib/memory-graph.ts";
 import {
   computeLayout,
   createLayoutCache,
@@ -17,6 +18,7 @@ import {
   layoutFit,
   layOutInSlices,
 } from "../../lib/memory-layout.ts";
+import { loadMemoryRows } from "../../lib/memory-sync.ts";
 import layoutWorkerUrl from "worker:./memory-layout.worker.ts";
 
 /** How long the worker may take before the main thread lays the graph out too. */
@@ -161,20 +163,23 @@ export function keepRecordLayout(
     : undefined;
 }
 
-/** Lay out a warmed graph off the main thread, so its tab paints with no layout work. */
-export function prefetchMemoryLayout(
+/**
+ * Lay out a memory's graph off the main thread before its tab opens, so the tab paints with no
+ * layout work. The graph comes from the synced rows; their first sync starts here if no page has
+ * started it. Titles don't move nodes, so the core needs none.
+ */
+export async function prefetchMemoryLayout(
   client: QueryClient,
   userId: string,
   workspaceId: string,
   target: MemoryTarget,
 ) {
-  const graph = client.getQueryData(memoryGraphQuery(userId, workspaceId, target).queryKey);
+  const rows = await loadMemoryRows(workspaceId, target);
+  const graph = syncedMemoryGraph(workspaceId, target, rows, "");
 
-  return graph
-    ? client.prefetchQuery(
-        memoryLayoutQuery(userId, workspaceId, target, graphLayoutDocuments(graph)),
-      )
-    : Promise.resolve();
+  await client.prefetchQuery(
+    memoryLayoutQuery(userId, workspaceId, target, graphLayoutDocuments(graph)),
+  );
 }
 
 /**

@@ -1,19 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import {
-  Invalid,
-  MEMORY_CORE_ID,
-  NoActiveWorkspace,
-  NotFound,
-  UpstreamUnavailable,
-} from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound, UpstreamUnavailable } from "@crm/core/api";
 import type { BrandResearch } from "@crm/core/brand";
 import { type MemoryStore, memoryNamespace } from "@crm/memory";
 import { createInMemoryStore } from "@crm/memory/testing";
 import { createMemoryKv, type Kv } from "@crm/core/kv";
 import { Effect, Exit } from "effect";
-import { makeMemory, toMemoryGraph } from "./Memory.ts";
+import { copiedSourceId, RESEARCH_SOURCE, storeSourceId, toMemoryGraph } from "@crm/core/memory";
+import { BACKFILL_KEY, makeMemory, type MemoryService, subjectOf } from "./Memory.ts";
+import { FOLLOW_FOR_MS, type MemoryCopyJob, RACE_DELAY_MS } from "./memory-copy.ts";
+import { createInMemoryCopyQueue } from "./memory-copy-memory.ts";
 import { createMemoryDirectory } from "./memory-directory-memory.ts";
-import { createMemoryFactMirror } from "./memory-mirror-memory.ts";
+import type { CopyOwner } from "./memory-mirror.ts";
+import { createMemoryMirror } from "./memory-mirror-memory.ts";
 
 const START = Date.parse("2026-11-26T12:00:00Z");
 
@@ -22,6 +20,12 @@ const now = () => new Date(START);
 const CONTACT = "ctc_wile00000000000000000000";
 
 const DEAL = "del_rockets00000000000000000";
+
+const ACME = "com_acme00000000000000000000";
+
+const BETA = "com_beta00000000000000000000";
+
+const ARCHIVED = "ctc_gone00000000000000000000";
 
 const acme: BrandResearch = {
   domain: "acme.test",
@@ -108,14 +112,28 @@ const downKv: Kv = {
   delete: () => Promise.reject(new Error("down")),
 };
 
-function setup(options: { store?: boolean; kv?: Kv; mirrorDown?: boolean } = {}) {
+function setup(
+  options: { store?: boolean; kv?: Kv; mirrorDown?: boolean; forgetDown?: boolean } = {},
+) {
   let time = START;
   const clock = { now: () => new Date(time), advance: (ms: number) => (time += ms) };
   const store = createInMemoryStore({ now });
   const calls = counting(store);
   const researched: string[] = [];
-  const copy = createMemoryFactMirror();
   const kv = options.kv ?? createMemoryKv(() => time);
+  const queue = createInMemoryCopyQueue();
+
+  const copy = createMemoryMirror({
+    memories: [
+      { workspaceId: "ws1", companyId: null, contactId: null, dealId: null },
+      { workspaceId: "ws1", companyId: ACME, contactId: null, dealId: null },
+      { workspaceId: "ws1", companyId: BETA, contactId: null, dealId: null },
+      { workspaceId: "ws1", companyId: null, contactId: CONTACT, dealId: null },
+      { workspaceId: "ws1", companyId: null, contactId: null, dealId: DEAL },
+      { workspaceId: "ws1", companyId: null, contactId: ARCHIVED, dealId: null, archived: true },
+      { workspaceId: "ws2", companyId: null, contactId: null, dealId: null },
+    ],
+  });
 
   const companies = [
     {
@@ -136,8 +154,15 @@ function setup(options: { store?: boolean; kv?: Kv; mirrorDown?: boolean } = {})
   const memory = makeMemory({
     store: options.store === false ? null : calls.counted,
     mirror: options.mirrorDown
-      ? { ...copy.mirror, remove: () => Promise.reject(new Error("down")) }
-      : copy.mirror,
+      ? {
+          ...copy.mirror,
+          forget: () => Promise.reject(new Error("down")),
+          replace: () => Promise.reject(new Error("down")),
+        }
+      : options.forgetDown
+        ? { ...copy.mirror, forget: () => Promise.reject(new Error("down")) }
+        : copy.mirror,
+    copies: queue.queue,
     kv,
     researcher: {
       research: async (website) => {
@@ -170,12 +195,26 @@ function setup(options: { store?: boolean; kv?: Kv; mirrorDown?: boolean } = {})
     log: () => {},
   });
 
-  return { memory, store, researched, copy, kv, calls, clock, companies };
+  return { memory, store, researched, copy, queue, kv, calls, clock, companies };
 }
 
 const alice = { userId: "alice", activeWorkspaceId: "ws1" };
 
-const ACME = "com_acme00000000000000000000";
+/** Runs the queued copy jobs, and the jobs they queue again, as a worker would; `rounds` at most. */
+async function drain(
+  ctx: { memory: MemoryService; queue: ReturnType<typeof createInMemoryCopyQueue> },
+  rounds = 5,
+): Promise<void> {
+  const jobs = ctx.queue.take();
+
+  if (jobs.length === 0 || rounds === 0) return;
+
+  const again = await Promise.all(jobs.map(({ job }) => ctx.memory.copy(job)));
+
+  for (const next of again) if (next) await ctx.queue.queue.enqueue(next.job, next.delayMs);
+
+  await drain(ctx, rounds - 1);
+}
 
 /** Copies run off the request path: wait (a bounded number of ticks) until `done` holds. */
 async function eventually(done: () => boolean, ticks = 50): Promise<void> {
@@ -187,6 +226,61 @@ async function eventually(done: () => boolean, ticks = 50): Promise<void> {
 
   await Bun.sleep(1);
   await eventually(done, ticks - 1);
+}
+
+type Target = { companyId?: string; contactId?: string; dealId?: string };
+
+const newest = (a: { createdAt: string }, b: { createdAt: string }) =>
+  b.createdAt.localeCompare(a.createdAt);
+
+/**
+ * The graph a client draws from the copy of one memory, once the queued copies have run: that
+ * memory's rows, newest first, with the store's source ids (as `apps/web` maps them). `title` is
+ * the core's name, which the client takes from the synced record.
+ */
+async function drawn(ctx: ReturnType<typeof setup>, target: Target, title: string) {
+  await drain(ctx);
+
+  const mine = (row: CopyOwner) =>
+    row.workspaceId === "ws1" &&
+    row.companyId === (target.companyId ?? null) &&
+    row.contactId === (target.contactId ?? null) &&
+    row.dealId === (target.dealId ?? null);
+
+  return toMemoryGraph(
+    "ns",
+    {
+      sources: ctx.copy
+        .sources()
+        .filter(mine)
+        .toSorted(newest)
+        .map((source) => ({
+          id: storeSourceId(source.id),
+          kind: source.kind,
+          title: source.title,
+          summary: source.summary,
+          status: source.status,
+          createdAt: source.createdAt,
+          updatedAt: source.updatedAt,
+        })),
+      facts: ctx.copy
+        .rows()
+        .filter(mine)
+        .toSorted(newest)
+        .map((fact) => ({
+          id: fact.id,
+          sourceId: fact.sourceId && storeSourceId(fact.sourceId),
+          text: fact.text,
+          isStatic: fact.isStatic,
+          isLatest: fact.isLatest,
+          isForgotten: fact.isForgotten,
+          version: fact.version,
+          createdAt: fact.createdAt,
+          updatedAt: fact.updatedAt,
+        })),
+    },
+    { kind: (subjectOf(target) ?? { type: "workspace" }).type, title },
+  );
 }
 
 describe("website research", () => {
@@ -394,37 +488,15 @@ describe("the agent", () => {
   });
 });
 
-const graphFact = (id: string) => ({
-  id,
-  text: `Fact ${id}`,
-  isStatic: false,
-  isInference: false,
-  isLatest: true,
-  isForgotten: false,
-  version: 1,
-  createdAt: "2026-11-02T00:00:00Z",
-  updatedAt: "2026-11-02T00:00:00Z",
-});
-
-const graphSource = (sourceId: string, facts: ReturnType<typeof graphFact>[]) => ({
-  sourceId,
-  kind: "member_note" as const,
-  title: sourceId,
-  summary: null,
-  status: "done" as const,
-  createdAt: sourceId === "research" ? "2026-11-01T00:00:00Z" : "2026-11-03T00:00:00Z",
-  updatedAt: "2026-11-03T00:00:00Z",
-  facts,
-});
-
-describe("the memory graph", () => {
+describe("the graph drawn from the copy", () => {
   test("draws each source with its facts, and search points back at the source", async () => {
-    const { memory } = setup();
+    const ctx = setup();
+    const { memory } = ctx;
 
     await memory.researchWorkspace("ws1");
     await Effect.runPromise(memory.addNote(alice, { text: "We close deals in Q4." }));
 
-    const graph = await Effect.runPromise(memory.graph(alice, {}));
+    const graph = await drawn(ctx, {}, "Roadrunner Inc");
 
     expect(graph.documents.map((document) => document.documentType).toSorted()).toEqual([
       "member_note",
@@ -441,147 +513,27 @@ describe("the memory graph", () => {
     expect(hits[0]?.sourceId).toBe(note?.id);
   });
 
-  test("puts the record's website research at the centre, with every other source linked to it", () => {
-    const graph = toMemoryGraph(
-      "ns",
-      [
-        graphSource("note", [graphFact("f3")]),
-        graphSource("website-research", [graphFact("f1"), graphFact("f2")]),
-        graphSource("chat", []),
-      ],
-      { kind: "company", title: "Roo Capital" },
-    );
-
-    const [core, ...sources] = graph.documents;
-
-    expect(graph.documents.map((document) => document.id)).not.toContain(MEMORY_CORE_ID);
-    expect(core).toMatchObject({
-      id: "website-research",
-      title: "Roo Capital",
-      documentType: "company",
-    });
-    expect(core?.memories.map((memory) => [memory.id, memory.memoryRelations])).toEqual([
-      ["f1", { chat: "extends" }],
-      ["f2", null],
-    ]);
-    expect(sources.map((document) => document.id)).toEqual(["note", "chat"]);
-    expect(sources[0]?.memories[0]?.memoryRelations).toEqual({ "website-research": "derives" });
-  });
-
-  test("draws a core for the record until its research lands", async () => {
-    const graph = toMemoryGraph(
-      "ns",
-      [
-        graphSource("research", [graphFact("f1"), graphFact("f2")]),
-        graphSource("note", [graphFact("f3")]),
-        graphSource("chat", []),
-      ],
-      { kind: "workspace", title: "Roadrunner" },
-    );
-
-    const [core, ...sources] = graph.documents;
-
-    expect(core).toMatchObject({
-      id: MEMORY_CORE_ID,
-      title: "Roadrunner",
-      documentType: "workspace",
-      createdAt: "2026-11-01T00:00:00Z",
-      memories: [],
-    });
-
-    const relations = Object.fromEntries(
-      sources.flatMap((document) =>
-        document.memories.map((memory) => [memory.id, memory.memoryRelations]),
-      ),
-    );
-
-    expect(relations).toEqual({
-      f1: { [MEMORY_CORE_ID]: "derives", chat: "extends" },
-      f2: null,
-      f3: { [MEMORY_CORE_ID]: "derives" },
-    });
-    expect(graph.totals).toEqual({ sources: 3, facts: 3 });
-
-    expect(toMemoryGraph("ns", [], { kind: "workspace", title: "Roadrunner" }).documents).toEqual(
-      [],
-    );
-  });
-
-  test.each(["contact", "deal"] as const)(
-    "%s uses a stable saved source as its core until research arrives",
-    (kind) => {
-      const oldest = { ...graphSource("oldest", []), createdAt: "2026-11-01T00:00:00Z" };
-      const note = graphSource("note", [graphFact("f1")]);
-      const subject = { kind, title: "Acme record" };
-
-      const graph = toMemoryGraph("ns", [note, oldest], subject);
-
-      expect(graph.documents.map((document) => document.id)).toEqual(["oldest", "note"]);
-      expect(graph.documents[0]).toMatchObject({ title: subject.title, documentType: kind });
-      expect(graph.documents[1]?.memories[0]?.memoryRelations).toEqual({ oldest: "derives" });
-      expect(graph.totals).toEqual({ sources: 2, facts: 1 });
-      expect(toMemoryGraph("ns", [oldest, note], subject)).toEqual(graph);
-      expect(toMemoryGraph("ns", [], subject)).toEqual({
-        documents: [],
-        totals: { sources: 0, facts: 0 },
-      });
-
-      const researched = toMemoryGraph(
-        "ns",
-        [note, oldest, graphSource("website-research", [])],
-        subject,
-      );
-
-      expect(researched.documents.map((document) => document.id)).toEqual([
-        "website-research",
-        "note",
-        "oldest",
-      ]);
-      expect(researched.documents[1]?.memories[0]?.memoryRelations).toEqual({
-        "website-research": "derives",
-        oldest: "extends",
-      });
-      expect(researched.totals).toEqual({ sources: 3, facts: 1 });
-    },
-  );
-
-  test.each(["workspace", "company", "contact", "deal"] as const)(
-    "%s research is the only core before any facts have been extracted",
-    (kind) => {
-      const graph = toMemoryGraph("ns", [graphSource("website-research", [])], {
-        kind,
-        title: "Acme record",
-      });
-
-      expect(graph.documents).toHaveLength(1);
-      expect(graph.documents[0]).toMatchObject({
-        id: "website-research",
-        title: "Acme record",
-        documentType: kind,
-        memories: [],
-      });
-      expect(graph.totals).toEqual({ sources: 1, facts: 0 });
-    },
-  );
-
-  test("is refused for a company outside the workspace", async () => {
+  test("a company outside the workspace is refused", async () => {
     const { memory } = setup();
+    const other = { companyId: "com_other0000000000000000000" };
 
-    const error = await Effect.runPromise(
-      Effect.flip(memory.graph(alice, { companyId: "com_other0000000000000000000" })),
+    expect(await Effect.runPromise(Effect.flip(memory.knowledge(alice, other)))).toBeInstanceOf(
+      NotFound,
     );
-
-    expect(error).toBeInstanceOf(NotFound);
+    expect(
+      await Effect.runPromise(Effect.flip(memory.search(alice, { ...other, q: "rockets" }))),
+    ).toBeInstanceOf(NotFound);
   });
 });
 
 describe("a source", () => {
   test("opens with its text, and deleting it removes its facts", async () => {
-    const { memory } = setup();
+    const ctx = setup();
+    const { memory } = ctx;
 
     await Effect.runPromise(memory.addNote(alice, { text: "We close deals in Q4." }));
 
-    const note = (await Effect.runPromise(memory.graph(alice, {}))).documents.find(
+    const note = (await drawn(ctx, {}, "Roadrunner Inc")).documents.find(
       (document) => document.documentType === "member_note",
     );
 
@@ -592,7 +544,7 @@ describe("a source", () => {
 
     await Effect.runPromise(memory.deleteSource(alice, { id: source.id }));
 
-    expect((await Effect.runPromise(memory.graph(alice, {}))).documents).toEqual([]);
+    expect((await drawn(ctx, {}, "Roadrunner Inc")).documents).toEqual([]);
 
     const missing = await Effect.runPromise(Effect.flip(memory.source(alice, { id: source.id })));
 
@@ -658,11 +610,12 @@ describe("contact and deal memory", () => {
     { target: { contactId: CONTACT }, kind: "contact", title: "Wile Coyote" },
     { target: { dealId: DEAL }, kind: "deal", title: "Acme rockets" },
   ])("a $kind's first note is an openable core source", async ({ target, kind, title }) => {
-    const { memory } = setup();
+    const ctx = setup();
+    const { memory } = ctx;
 
     await Effect.runPromise(memory.addNote(alice, { ...target, text: "Budget is 40k." }));
 
-    const graph = await Effect.runPromise(memory.graph(alice, target));
+    const graph = await drawn(ctx, target, title);
 
     expect(graph.documents).toHaveLength(1);
     expect(graph.documents[0]).toMatchObject({
@@ -723,7 +676,8 @@ describe("contact and deal memory", () => {
   });
 
   test("the agent's research on a contact or deal replaces the last and becomes the core", async () => {
-    const { memory, store } = setup();
+    const ctx = setup();
+    const { memory, store } = ctx;
     const caller = { userId: "alice", workspaceId: "ws1" };
 
     await memory.agent.remember(caller, {
@@ -749,7 +703,7 @@ describe("contact and deal memory", () => {
       "Budget is 40k.",
     ]);
 
-    const graph = await Effect.runPromise(memory.graph(alice, { dealId: DEAL }));
+    const graph = await drawn(ctx, { dealId: DEAL }, "Acme rockets");
 
     expect(graph.documents[0]).toMatchObject({ title: "Acme rockets", documentType: "deal" });
     expect(graph.documents[0]?.memories.map((fact) => fact.memory)).toEqual([
@@ -781,118 +735,499 @@ describe("contact and deal memory", () => {
     ).toMatchObject({ ok: false, status: 400 });
   });
 
-  test("contact and deal facts are not copied for ⌘K", async () => {
-    const { memory, copy } = setup();
+  test("contact and deal memories are copied too", async () => {
+    const ctx = setup();
 
     await Effect.runPromise(
-      memory.addNote(alice, { contactId: CONTACT, text: "Wile prefers email." }),
+      ctx.memory.addNote(alice, { contactId: CONTACT, text: "Wile prefers email." }),
     );
-    await Effect.runPromise(memory.knowledge(alice, { contactId: CONTACT }));
-    await Bun.sleep(5);
-
-    expect(copy.rows()).toEqual([]);
-  });
-});
-
-describe("the fact copy ⌘K searches", () => {
-  test("reading a company's memory copies its facts, and a forgotten fact leaves at once", async () => {
-    const { memory, copy } = setup();
-
-    await Effect.runPromise(
-      memory.addNote(alice, { companyId: ACME, text: "Uses Postgres.\nBudget is 10k." }),
-    );
-    await Effect.runPromise(memory.knowledge(alice, { companyId: ACME }));
-    await eventually(() => copy.rows().length === 2);
+    await Effect.runPromise(ctx.memory.addNote(alice, { dealId: DEAL, text: "Budget is 10k." }));
+    await drain(ctx);
 
     expect(
-      copy
+      ctx.copy
         .rows()
-        .map((row) => [row.workspaceId, row.companyId, row.text])
+        .map((row) => [row.companyId, row.contactId, row.dealId, row.text])
         .toSorted(),
     ).toEqual([
-      ["ws1", ACME, "Budget is 10k."],
-      ["ws1", ACME, "Uses Postgres."],
+      [null, null, DEAL, "Budget is 10k."],
+      [null, CONTACT, null, "Wile prefers email."],
     ]);
-
-    const postgres = copy.rows().find((row) => row.text === "Uses Postgres.");
-
-    await Effect.runPromise(memory.forget(alice, { companyId: ACME, factId: postgres?.id ?? "" }));
-
-    expect(copy.rows().map((row) => row.text)).toEqual(["Budget is 10k."]);
-  });
-
-  test("a write makes the copy stale, so the next look copies the new facts", async () => {
-    const { memory, copy } = setup();
-
-    await Effect.runPromise(memory.addNote(alice, { text: "We close deals in Q4." }));
-    await Effect.runPromise(memory.knowledge(alice, {}));
-    await eventually(() => copy.rows().length === 1);
-
-    await Effect.runPromise(memory.addNote(alice, { text: "Our CFO is Dana." }));
-    await Effect.runPromise(memory.knowledge(alice, {}));
-    await eventually(() => copy.rows().length === 2);
-
-    expect(copy.rows().every((row) => row.companyId === null)).toBe(true);
-  });
-
-  test("a fresh copy is not read again until it goes stale", async () => {
-    const { memory, copy, store } = setup();
-
-    await Effect.runPromise(memory.addNote(alice, { text: "We close deals in Q4." }));
-    await Effect.runPromise(memory.knowledge(alice, {}));
-    await eventually(() => copy.rows().length === 1);
-
-    // Written behind the service's back: nothing marks the copy stale.
-    await store.putSource(ns("ws1"), {
-      sourceId: "outside",
-      workspaceId: "ws1",
-      kind: "member_note",
-      title: "Outside",
-      content: "Not copied yet.",
-      supportingContext: "",
-    });
-    await Effect.runPromise(memory.knowledge(alice, {}));
-    await Bun.sleep(5);
-
-    expect(copy.rows()).toHaveLength(1);
-  });
-
-  test("refresh copies the workspace's memories; a non-member is refused", async () => {
-    const { memory, copy } = setup();
-
-    await Effect.runPromise(memory.addNote(alice, { text: "We close deals in Q4." }));
-    await Effect.runPromise(memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
-    await Effect.runPromise(memory.refresh(alice));
-    await eventually(() => copy.rows().length === 2);
-
-    expect(
-      copy
-        .rows()
-        .map((row) => row.companyId)
-        .toSorted(),
-    ).toEqual([ACME, null]);
-
-    const outsider = await Effect.runPromise(
-      Effect.flip(memory.refresh({ userId: "mallory", activeWorkspaceId: "ws1" })),
-    );
-
-    expect(outsider).toBeInstanceOf(NoActiveWorkspace);
   });
 });
 
-describe("cached graph and knowledge reads", () => {
+describe("the memory copy (ADR 0037)", () => {
   const caller = { userId: "alice", workspaceId: "ws1" };
 
   type Setup = ReturnType<typeof setup>;
 
-  type Target = { companyId?: string; contactId?: string; dealId?: string };
+  type Owner = { companyId: string | null; contactId: string | null; dealId: string | null };
+
+  const workspace: Owner = { companyId: null, contactId: null, dealId: null };
+  const company: Owner = { companyId: ACME, contactId: null, dealId: null };
+  const contact: Owner = { companyId: null, contactId: CONTACT, dealId: null };
+  const deal: Owner = { companyId: null, contactId: null, dealId: DEAL };
+
+  const target = (owner: Owner) => ({
+    companyId: owner.companyId ?? undefined,
+    contactId: owner.contactId ?? undefined,
+    dealId: owner.dealId ?? undefined,
+  });
+
+  const subject = (owner: Owner) => subjectOf(target(owner)) ?? { type: "workspace" as const };
+
+  const spaceOf = (owner: Owner) => memoryNamespace("test", "ws1", subject(owner));
+
+  const freshKey = (owner: Owner) => `memory:fresh:${spaceOf(owner)}`;
+
+  /** A note in the owner's memory, copied; the queue is then empty. */
+  async function seeded(ctx: Setup, owner: Owner, text = "Seed fact.") {
+    await Effect.runPromise(ctx.memory.addNote(alice, { ...target(owner), text }));
+    await drain(ctx);
+
+    const [source] = await ctx.store.graph(spaceOf(owner), 10);
+
+    return { sourceId: source?.sourceId ?? "", factId: source?.facts[0]?.id ?? "" };
+  }
+
+  /** Runs a job the way the worker does, moving the clock on by each delay, until it is done. */
+  async function follow(ctx: Setup, job: MemoryCopyJob, delays: number[] = []): Promise<number[]> {
+    const again = await ctx.memory.copy(job);
+
+    if (!again) return delays;
+
+    ctx.clock.advance(again.delayMs);
+
+    return follow(ctx, again.job, [...delays, again.delayMs]);
+  }
+
+  const writers: readonly {
+    writer: string;
+    owner: Owner;
+    write: (ctx: Setup, seed: { sourceId: string; factId: string }) => Promise<void>;
+  }[] = [
+    {
+      writer: "a note on the workspace",
+      owner: workspace,
+      write: (ctx) => Effect.runPromise(ctx.memory.addNote(alice, { text: "Our CFO is Dana." })),
+    },
+    {
+      writer: "a note on a company",
+      owner: company,
+      write: (ctx) =>
+        Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." })),
+    },
+    {
+      writer: "a note on a contact",
+      owner: contact,
+      write: (ctx) =>
+        Effect.runPromise(ctx.memory.addNote(alice, { contactId: CONTACT, text: "Likes email." })),
+    },
+    {
+      writer: "a note on a deal",
+      owner: deal,
+      write: (ctx) =>
+        Effect.runPromise(ctx.memory.addNote(alice, { dealId: DEAL, text: "Closes in May." })),
+    },
+    {
+      writer: "the workspace's website research",
+      owner: workspace,
+      write: (ctx) => ctx.memory.researchWorkspace("ws1"),
+    },
+    {
+      writer: "a company's website research",
+      owner: company,
+      write: (ctx) => ctx.memory.researchCompany("ws1", ACME),
+    },
+    {
+      writer: "the agent remembering",
+      owner: company,
+      write: async (ctx) => {
+        expect(
+          await ctx.memory.agent.remember(caller, {
+            kind: "agent_fact",
+            companyId: ACME,
+            text: "Renews in March.",
+          }),
+        ).toMatchObject({ ok: true });
+      },
+    },
+    {
+      writer: "the agent's research",
+      owner: contact,
+      write: async (ctx) => {
+        expect(
+          await ctx.memory.agent.research(caller, {
+            contactId: CONTACT,
+            content: "Runs procurement.",
+          }),
+        ).toMatchObject({ ok: true });
+      },
+    },
+    {
+      writer: "a member forgetting a fact",
+      owner: deal,
+      write: (ctx, seed) =>
+        Effect.runPromise(ctx.memory.forget(alice, { dealId: DEAL, factId: seed.factId })),
+    },
+    {
+      writer: "the agent forgetting a fact",
+      owner: company,
+      write: async (ctx, seed) => {
+        expect(
+          await ctx.memory.agent.forget(caller, { companyId: ACME, factId: seed.factId }),
+        ).toMatchObject({ ok: true });
+      },
+    },
+    {
+      writer: "deleting a source",
+      owner: contact,
+      write: (ctx, seed) =>
+        Effect.runPromise(
+          ctx.memory.deleteSource(alice, { contactId: CONTACT, id: seed.sourceId }),
+        ),
+    },
+  ];
+
+  test.each(writers)("$writer queues a copy of that memory", async ({ owner, write }) => {
+    const ctx = setup();
+    const seed = await seeded(ctx, owner);
+
+    await write(ctx, seed);
+
+    expect(ctx.queue.queued()).toEqual([
+      {
+        job: {
+          namespace: spaceOf(owner),
+          workspaceId: "ws1",
+          ...owner,
+          follows: 0,
+          since: null,
+        },
+        delayMs: 0,
+      },
+    ]);
+  });
+
+  test("removing a company queues nothing: its rows go with it", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, company);
+    await ctx.memory.companyRemoved("ws1", ACME);
+
+    expect(ctx.queue.queued()).toEqual([]);
+  });
+
+  test("a copy writes each memory's sources and facts; research sources never collide", async () => {
+    const ctx = setup();
+
+    await ctx.memory.researchWorkspace("ws1");
+    await ctx.memory.researchCompany("ws1", ACME);
+    await ctx.memory.agent.research(caller, { contactId: CONTACT, content: "Runs procurement." });
+    await ctx.memory.agent.research(caller, { dealId: DEAL, content: "Needs rockets by May." });
+    await drain(ctx);
+
+    const sources = ctx.copy.sources();
+
+    expect(sources.map((source) => source.id).toSorted()).toEqual(
+      [
+        copiedSourceId("ws1", RESEARCH_SOURCE),
+        copiedSourceId(ACME, RESEARCH_SOURCE),
+        copiedSourceId(CONTACT, RESEARCH_SOURCE),
+        copiedSourceId(DEAL, RESEARCH_SOURCE),
+      ].toSorted(),
+    );
+    expect(sources.every((source) => source.status === "done")).toBe(true);
+
+    const facts = ctx.copy.rows();
+
+    expect(facts.map((fact) => fact.text)).toContain("Needs rockets by May.");
+
+    // Every fact sits in its own memory, under a source of that memory.
+    for (const fact of facts) {
+      const source = sources.find((each) => each.id === fact.sourceId);
+
+      expect(source).toMatchObject({
+        companyId: fact.companyId,
+        contactId: fact.contactId,
+        dealId: fact.dealId,
+      });
+    }
+  });
+
+  test("forgetting a fact flags it in the copy at once, and the copy keeps it", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, company, "Uses Postgres.\nBudget is 10k.");
+
+    const postgres = ctx.copy.rows().find((row) => row.text === "Uses Postgres.");
+
+    await Effect.runPromise(
+      ctx.memory.forget(alice, { companyId: ACME, factId: postgres?.id ?? "" }),
+    );
+
+    const flagged = () =>
+      ctx.copy
+        .rows()
+        .map((row) => [row.text, row.isForgotten])
+        .toSorted();
+
+    expect(flagged()).toEqual([
+      ["Budget is 10k.", false],
+      ["Uses Postgres.", true],
+    ]);
+
+    await drain(ctx);
+
+    expect(flagged()).toEqual([
+      ["Budget is 10k.", false],
+      ["Uses Postgres.", true],
+    ]);
+  });
+
+  test("a fact is flagged by the next copy when flagging it at once fails", async () => {
+    const ctx = setup({ forgetDown: true });
+    const seed = await seeded(ctx, company);
+
+    const forgot = await Effect.runPromiseExit(
+      ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }),
+    );
+
+    const forgotten = () => ctx.copy.rows().find((row) => row.id === seed.factId)?.isForgotten;
+
+    expect(Exit.isFailure(forgot)).toBe(true);
+    expect(forgotten()).toBe(false);
+
+    await drain(ctx);
+
+    expect(forgotten()).toBe(true);
+  });
+
+  test("deleting a source drops it and its facts from the copy at once", async () => {
+    const ctx = setup();
+    const first = await seeded(ctx, deal, "Closes in May.");
+
+    await seeded(ctx, deal, "Budget is 10k.");
+
+    expect(ctx.copy.sources()).toHaveLength(2);
+
+    await Effect.runPromise(ctx.memory.deleteSource(alice, { dealId: DEAL, id: first.sourceId }));
+
+    expect(ctx.copy.sources()).toHaveLength(1);
+    expect(ctx.copy.rows().map((row) => row.text)).toEqual(["Budget is 10k."]);
+  });
+
+  test("a source still being read is copied again with backoff, for ten minutes", async () => {
+    const ctx = setup();
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
+
+    const [queued] = ctx.queue.take();
+    const [source] = await ctx.store.graph(spaceOf(company), 10);
+
+    ctx.store.markProcessing(spaceOf(company), source?.sourceId ?? "");
+
+    const delays = await follow(ctx, queued!.job);
+    const total = delays.reduce((sum, delay) => sum + delay, 0);
+
+    expect(delays.slice(0, 5)).toEqual([4000, 8000, 15_000, 30_000, 30_000]);
+    expect(delays.slice(3).every((delay) => delay === 30_000)).toBe(true);
+    expect(total).toBeGreaterThanOrEqual(FOLLOW_FOR_MS);
+    expect(total - 30_000).toBeLessThan(FOLLOW_FOR_MS);
+    expect(ctx.copy.sources()[0]?.status).toBe("processing");
+    expect(await ctx.kv.get(freshKey(company))).toBeNull();
+  });
+
+  test("once the source is read, the copy shows it done and is fresh", async () => {
+    const ctx = setup();
+
+    await Effect.runPromise(
+      ctx.memory.addNote(alice, { contactId: CONTACT, text: "Likes email." }),
+    );
+
+    const [queued] = ctx.queue.take();
+    const [source] = await ctx.store.graph(spaceOf(contact), 10);
+
+    ctx.store.markProcessing(spaceOf(contact), source?.sourceId ?? "");
+
+    const again = await ctx.memory.copy(queued!.job);
+
+    expect(again?.delayMs).toBe(4000);
+    expect(ctx.copy.sources()[0]?.status).toBe("processing");
+
+    ctx.store.settle(spaceOf(contact), source?.sourceId ?? "");
+
+    expect(await ctx.memory.copy(again!.job)).toBeNull();
+    expect(ctx.copy.sources()[0]?.status).toBe("done");
+    expect(await ctx.kv.get(freshKey(contact))).toBe("1");
+  });
+
+  test("a write while a copy reads the store wins: the copy writes nothing and reads again", async () => {
+    const ctx = setup();
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Seed fact." }));
+
+    const [queued] = ctx.queue.take();
+    const release = ctx.calls.hold("graph");
+    const racing = ctx.memory.copy(queued!.job);
+
+    await eventually(() => ctx.calls.calls("graph") === 1);
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
+    release();
+
+    expect(await racing).toEqual({ job: queued!.job, delayMs: RACE_DELAY_MS });
+    expect(ctx.copy.writes()).toBe(0);
+    expect(await ctx.kv.get(freshKey(company))).toBeNull();
+
+    await drain(ctx);
+
+    expect(
+      ctx.copy
+        .rows()
+        .map((row) => row.text)
+        .toSorted(),
+    ).toEqual(["Seed fact.", "Uses Postgres."]);
+    expect(await ctx.kv.get(freshKey(company))).toBe("1");
+  });
+
+  test("a fresh copy is not queued again until a write or fifteen minutes", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, workspace);
+    await Effect.runPromise(ctx.memory.knowledge(alice, {}));
+    await Bun.sleep(5);
+
+    expect(ctx.queue.queued()).toEqual([]);
+
+    ctx.clock.advance(15 * 60 * 1000 + 1);
+    await Effect.runPromise(ctx.memory.knowledge(alice, {}));
+    await eventually(() => ctx.queue.queued().length === 1);
+  });
+
+  test("refresh queues the workspace's stale memories; a non-member is refused", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, workspace);
+    await seeded(ctx, company);
+    await Effect.runPromise(ctx.memory.refresh(alice));
+    await eventually(() => ctx.queue.queued().length === 1);
+
+    expect(ctx.queue.queued()[0]?.job.namespace).toBe(ns("ws1", BETA));
+
+    const outsider = await Effect.runPromise(
+      Effect.flip(ctx.memory.refresh({ userId: "mallory", activeWorkspaceId: "ws1" })),
+    );
+
+    expect(outsider).toBeInstanceOf(NoActiveWorkspace);
+  });
+
+  test("refresh queues a contact whose copy still shows a source processing", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, workspace);
+    await seeded(ctx, company);
+    await seeded(ctx, deal);
+
+    const { sourceId } = await seeded(ctx, contact);
+
+    // The contact's source went back to processing and its job gave up following it. The deal is
+    // stale too, but settled: contacts and deals are refreshed only while unsettled.
+    ctx.store.markProcessing(spaceOf(contact), sourceId);
+    await ctx.kv.delete(freshKey(contact));
+    await ctx.kv.delete(freshKey(deal));
+    await follow(ctx, {
+      namespace: spaceOf(contact),
+      workspaceId: "ws1",
+      ...contact,
+      follows: 0,
+      since: null,
+    });
+
+    expect(ctx.copy.sources().find((row) => row.contactId === CONTACT)?.status).toBe("processing");
+
+    await Effect.runPromise(ctx.memory.refresh(alice));
+    await eventually(() => ctx.queue.queued().length > 0);
+
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).toContain(spaceOf(contact));
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).not.toContain(spaceOf(deal));
+  });
+
+  test("a failed copy tries again, unless its record is gone", async () => {
+    const ctx = setup({ mirrorDown: true });
+
+    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
+
+    const [queued] = ctx.queue.take();
+
+    expect((await ctx.memory.copy(queued!.job))?.delayMs).toBe(4000);
+
+    const gone: MemoryCopyJob = {
+      ...queued!.job,
+      namespace: memoryNamespace("test", "ws1", { type: "contact", contactId: ARCHIVED }),
+      companyId: null,
+      contactId: ARCHIVED,
+    };
+
+    expect(await ctx.memory.copy(gone)).toBeNull();
+  });
+
+  test("with the Kv down, a copy still writes its rows", async () => {
+    const ctx = setup({ kv: downKv });
+
+    await seeded(ctx, contact, "Likes email.");
+
+    expect(ctx.copy.rows().map((row) => row.text)).toEqual(["Likes email."]);
+  });
+
+  test("the backfill queues every live memory with no rows, a few at a time per workspace", async () => {
+    const ctx = setup();
+
+    expect(await ctx.memory.backfill()).toBe(6);
+
+    expect(
+      ctx.queue.queued().map(({ job, delayMs }) => [job.namespace, job.workspaceId, delayMs]),
+    ).toEqual([
+      [spaceOf(workspace), "ws1", 0],
+      [spaceOf(company), "ws1", 0],
+      [ns("ws1", BETA), "ws1", 0],
+      [spaceOf(contact), "ws1", 0],
+      [spaceOf(deal), "ws1", 10_000],
+      [ns("ws2"), "ws2", 0],
+    ]);
+  });
+
+  test("the backfill skips memories with rows, and a rerun queues nothing", async () => {
+    const ctx = setup();
+
+    await seeded(ctx, company);
+    await seeded(ctx, contact);
+
+    expect(await ctx.memory.backfill()).toBe(4);
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).not.toContain(spaceOf(company));
+
+    await drain(ctx);
+
+    const added = ctx.queue.added();
+
+    expect(await ctx.memory.backfill()).toBe(0);
+    expect(ctx.queue.added()).toBe(added);
+    expect(await ctx.kv.get(BACKFILL_KEY)).not.toBeNull();
+  });
+
+  test("with memory off, the backfill queues nothing", async () => {
+    const ctx = setup({ store: false });
+
+    expect(await ctx.memory.backfill()).toBe(0);
+    expect(ctx.queue.queued()).toEqual([]);
+  });
+});
+
+describe("cached knowledge reads", () => {
+  const caller = { userId: "alice", workspaceId: "ws1" };
+
+  type Setup = ReturnType<typeof setup>;
 
   const reads = [
-    {
-      read: "graph",
-      method: "graph",
-      run: (ctx: Setup, target: Target) => Effect.runPromise(ctx.memory.graph(alice, target)),
-    },
     {
       read: "knowledge",
       method: "profile",
@@ -1026,43 +1361,6 @@ describe("cached graph and knowledge reads", () => {
     });
   });
 
-  test("a forgotten fact shows as forgotten in the graph at once", async () => {
-    const ctx = setup();
-    const seed = await seeded(ctx, { companyId: ACME });
-
-    await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-    await Effect.runPromise(ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }));
-
-    const graph = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-
-    const fact = graph.documents
-      .flatMap((document) => document.memories)
-      .find((memory) => memory.id === seed.factId);
-
-    expect(fact?.isForgotten).toBe(true);
-  });
-
-  test("a forgotten fact shows as forgotten even when dropping it from the copy fails", async () => {
-    const ctx = setup({ mirrorDown: true });
-    const seed = await seeded(ctx, { companyId: ACME });
-
-    await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-
-    const forgot = await Effect.runPromiseExit(
-      ctx.memory.forget(alice, { companyId: ACME, factId: seed.factId }),
-    );
-
-    expect(Exit.isFailure(forgot)).toBe(true);
-
-    const graph = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-
-    const fact = graph.documents
-      .flatMap((document) => document.memories)
-      .find((memory) => memory.id === seed.factId);
-
-    expect(fact?.isForgotten).toBe(true);
-  });
-
   test.each(reads)("$read is not cached while a source is still being read", async (read) => {
     const ctx = setup();
     const seed = await seeded(ctx, { companyId: ACME });
@@ -1080,22 +1378,6 @@ describe("cached graph and knowledge reads", () => {
     await read.run(ctx, { companyId: ACME });
 
     expect(ctx.calls.calls(read.method)).toBe(3);
-  });
-
-  test("a renamed record's graph shows the new name from the cached sources", async () => {
-    const ctx = setup();
-
-    await seeded(ctx, { companyId: ACME });
-
-    const before = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-
-    ctx.companies[0] = { ...ctx.companies[0]!, name: "Acme Corp" };
-
-    const after = await Effect.runPromise(ctx.memory.graph(alice, { companyId: ACME }));
-
-    expect(before.documents[0]?.title).toBe("Acme");
-    expect(after.documents[0]?.title).toBe("Acme Corp");
-    expect(ctx.calls.calls("graph")).toBe(1);
   });
 
   test.each(reads)(
@@ -1165,32 +1447,22 @@ describe("cached graph and knowledge reads", () => {
     expect(ctx.calls.calls(read.method)).toBe(2);
   });
 
-  test.each([
-    {
-      read: "graph",
-      method: "graph" as const,
-      run: (ctx: Setup, actor: typeof alice) => Effect.runPromise(ctx.memory.graph(actor, {})),
-    },
-    {
-      read: "knowledge",
-      method: "profile" as const,
-      run: (ctx: Setup, actor: typeof alice) => Effect.runPromise(ctx.memory.knowledge(actor, {})),
-    },
-  ])("workspaces never share a cached $read", async ({ method, run }) => {
+  test("workspaces never share cached knowledge", async () => {
     const ctx = setup();
     const mallory = { userId: "mallory", activeWorkspaceId: "ws2" };
+    const run = (actor: typeof alice) => Effect.runPromise(ctx.memory.knowledge(actor, {}));
 
     await Effect.runPromise(ctx.memory.addNote(alice, { text: "Roadrunner fact." }));
     await Effect.runPromise(ctx.memory.addNote(mallory, { text: "Other fact." }));
 
-    const own = JSON.stringify(await run(ctx, alice));
-    const other = JSON.stringify(await run(ctx, mallory));
+    const own = JSON.stringify(await run(alice));
+    const other = JSON.stringify(await run(mallory));
 
     expect(own).toContain("Roadrunner fact.");
     expect(own).not.toContain("Other fact.");
     expect(other).toContain("Other fact.");
     expect(other).not.toContain("Roadrunner fact.");
-    expect(ctx.calls.calls(method)).toBe(2);
+    expect(ctx.calls.calls("profile")).toBe(2);
   });
 
   test("with the Kv down, reads come from the store", async () => {
@@ -1198,30 +1470,11 @@ describe("cached graph and knowledge reads", () => {
 
     await Effect.runPromise(ctx.memory.addNote(alice, { text: "We close deals in Q4." }));
 
-    const first = await Effect.runPromise(ctx.memory.graph(alice, {}));
-    const second = await Effect.runPromise(ctx.memory.graph(alice, {}));
-    const knowledge = await Effect.runPromise(ctx.memory.knowledge(alice, {}));
+    const first = await Effect.runPromise(ctx.memory.knowledge(alice, {}));
+    const second = await Effect.runPromise(ctx.memory.knowledge(alice, {}));
 
     expect(second).toEqual(first);
-    expect(first.totals.sources).toBe(1);
-    expect(knowledge.facts.map((fact) => fact.text)).toEqual(["We close deals in Q4."]);
-    expect(ctx.calls.calls("graph")).toBe(2);
-  });
-
-  test("a write while a copy is made leaves the copy stale", async () => {
-    const ctx = setup();
-
-    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Seed fact." }));
-
-    const release = ctx.calls.hold("listSources");
-
-    await Effect.runPromise(ctx.memory.refresh(alice));
-    await eventually(() => ctx.calls.calls("listSources") >= 1);
-    await Effect.runPromise(ctx.memory.addNote(alice, { companyId: ACME, text: "Uses Postgres." }));
-    release();
-    await eventually(() => ctx.copy.rows().length >= 1);
-    await Bun.sleep(5);
-
-    expect(await ctx.kv.get(`memory:fresh:${ns("ws1", ACME)}`)).toBeNull();
+    expect(first.facts.map((fact) => fact.text)).toEqual(["We close deals in Q4."]);
+    expect(ctx.calls.calls("profile")).toBe(2);
   });
 });

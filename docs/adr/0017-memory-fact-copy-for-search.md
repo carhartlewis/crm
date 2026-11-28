@@ -1,7 +1,9 @@
 # 0017: A synced copy of memory facts for ⌘K
 
-**Status:** accepted (2026-11). Replaces the "fact mirror" alternative that
-[0014](0014-workspace-and-company-memory.md) turned down.
+**Status:** accepted (2026-11). Superseded in part by
+[0037](0037-synced-memory-graph.md): the copy now holds whole memories (sources and facts, also
+for contacts and deals), and a BullMQ copy job keeps it current. Replaces the "fact mirror"
+alternative that [0014](0014-workspace-and-company-memory.md) turned down.
 
 ## Context
 

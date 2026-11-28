@@ -547,6 +547,7 @@ export const MEMORY_CORE_ID = "memory-core";
 /**
  * Sources and their facts in the shape `@supermemory/memory-graph` draws: each document is a
  * source, each memory a fact extracted from it, plus the core (`MEMORY_CORE_ID`) they link to.
+ * The client builds it from the synced copy with `toMemoryGraph` (`@crm/core/memory`, ADR 0037).
  */
 export const MemoryGraph = Schema.Struct({
   documents: Schema.Array(
@@ -614,11 +615,6 @@ const MemoryTarget = {
 export class MemoryApi extends HttpApiGroup.make("memory")
   .add(
     HttpApiEndpoint.get("workspace", "/", { success: Knowledge, error: MemoryErrors }),
-    HttpApiEndpoint.get("graph", "/graph", {
-      query: MemoryTarget,
-      success: MemoryGraph,
-      error: MemoryErrors,
-    }),
     HttpApiEndpoint.get("search", "/search", {
       query: { ...MemoryTarget, q: Schema.String },
       success: Schema.Array(MemoryHit),
@@ -1214,8 +1210,16 @@ export const CUSTOM_CONNECTORS_SYNC_PATH = "/api/shapes/custom-connectors";
 export const SKILLS_SYNC_PATH = "/api/shapes/skills";
 
 /**
+ * The active workspace's copied memory sources (same `?workspace=` rule): the workspace's own and
+ * every company's, contact's and deal's, so graphs draw from local rows (ADR 0037). Source text
+ * stays in Supermemory.
+ */
+export const MEMORY_SOURCES_SYNC_PATH = "/api/shapes/memory-sources";
+
+/**
  * The active workspace's copied memory facts (same `?workspace=` rule): the workspace's own and
- * every company's, so ⌘K searches them locally (ADR 0017).
+ * every company's, contact's and deal's, so ⌘K searches them and graphs draw them locally
+ * (ADR 0017, 0037).
  */
 export const MEMORY_FACTS_SYNC_PATH = "/api/shapes/memory-facts";
 

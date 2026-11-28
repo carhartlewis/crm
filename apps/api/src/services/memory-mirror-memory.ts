@@ -1,28 +1,82 @@
-import type { FactMirror, MirroredFact } from "./memory-mirror.ts";
+import type { MemoryFactRow, MemorySourceRow } from "@crm/core/memory";
+import type { CopyOwner, MemoryMirror } from "./memory-mirror.ts";
 
-export interface MirrorRow extends MirroredFact {
-  readonly workspaceId: string;
-  readonly companyId: string | null;
-}
+export type MirrorSourceRow = MemorySourceRow & CopyOwner;
 
-/** In-memory `FactMirror` for tests; `rows()` shows the copy. */
-export function createMemoryFactMirror() {
-  const rows = new Map<string, MirrorRow>();
+export type MirrorFactRow = MemoryFactRow & CopyOwner;
 
-  const mirror: FactMirror = {
-    replace: async (workspaceId, companyId, facts) => {
-      for (const [id, row] of rows) {
-        if (row.workspaceId === workspaceId && row.companyId === companyId) rows.delete(id);
-      }
+/** The memory a row belongs to, as one string. */
+const ownerKey = (owner: CopyOwner) =>
+  [owner.workspaceId, owner.companyId, owner.contactId, owner.dealId].join("|");
 
-      for (const fact of facts) rows.set(fact.id, { ...fact, workspaceId, companyId });
+/**
+ * In-memory `MemoryMirror` for tests, with the database's cascade from a source to its facts.
+ * `memories` are the workspaces and records `uncopied` looks at; `sources()` and `rows()` show the
+ * copy.
+ */
+export function createMemoryMirror(
+  options: { readonly memories?: readonly (CopyOwner & { readonly archived?: boolean })[] } = {},
+) {
+  const sources = new Map<string, MirrorSourceRow>();
+  const facts = new Map<string, MirrorFactRow>();
+  let writes = 0;
+
+  const dropSource = (id: string) => {
+    sources.delete(id);
+
+    for (const [factId, fact] of facts) if (fact.sourceId === id) facts.delete(factId);
+  };
+
+  const mirror: MemoryMirror = {
+    replace: async (owner, rows) => {
+      const key = ownerKey(owner);
+
+      writes += 1;
+
+      for (const [id, row] of sources) if (ownerKey(row) === key) dropSource(id);
+
+      for (const [id, row] of facts) if (ownerKey(row) === key) facts.delete(id);
+
+      for (const source of rows.sources) sources.set(source.id, { ...source, ...owner });
+
+      for (const fact of rows.facts) facts.set(fact.id, { ...fact, ...owner });
     },
-    remove: async (workspaceId, factIds) => {
+    forget: async (owner, factIds) => {
       for (const id of factIds) {
-        if (rows.get(id)?.workspaceId === workspaceId) rows.delete(id);
+        const fact = facts.get(id);
+
+        if (fact && ownerKey(fact) === ownerKey(owner))
+          facts.set(id, { ...fact, isForgotten: true });
       }
+    },
+    removeSource: async (workspaceId, sourceId) => {
+      if (sources.get(sourceId)?.workspaceId === workspaceId) dropSource(sourceId);
+    },
+    unsettled: async (workspaceId) => {
+      const owners = new Map<string, CopyOwner>();
+
+      for (const { workspaceId: ws, companyId, contactId, dealId, status } of sources.values()) {
+        const owner = { workspaceId: ws, companyId, contactId, dealId };
+
+        if (ws === workspaceId && status === "processing") owners.set(ownerKey(owner), owner);
+      }
+
+      return [...owners.values()];
+    },
+    uncopied: async () => {
+      const copied = new Set([...sources.values()].map(ownerKey));
+
+      return (options.memories ?? []).flatMap(({ archived, ...owner }) =>
+        archived || copied.has(ownerKey(owner)) ? [] : [owner],
+      );
     },
   };
 
-  return { mirror, rows: () => [...rows.values()] };
+  return {
+    mirror,
+    sources: () => [...sources.values()],
+    rows: () => [...facts.values()],
+    /** How many times a whole memory was copied. */
+    writes: () => writes,
+  };
 }

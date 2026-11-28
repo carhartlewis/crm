@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'58615015a98ba2dff7fa67630c2be4dc05d6a23f536852b755e93e8708c7f734'>;
+  StorageHashBase<'626e7f3db7aaf9e37a0367aebab2f75f7dd8cd2693b19ea9036202c0d4141832'>;
 export type ExecutionHash =
   ExecutionHashBase<'b63d4c4eb387256698cfe6bcff115f0822109ad1057668d98711db9f02ed97ca'>;
 export type ProfileHash =
@@ -433,6 +433,7 @@ export namespace Models {
     contacts: public_Contact[];
     deals: public_Deal[];
     memoryFacts: public_MemoryFact[];
+    memorySources: public_MemorySource[];
     owner: public_User | null;
     primaryContact: public_Contact | null;
     workspace: public_Workspace;
@@ -441,6 +442,7 @@ export namespace Models {
       | 'contacts'
       | 'deals'
       | 'memoryFacts'
+      | 'memorySources'
       | 'owner'
       | 'primaryContact'
       | 'workspace';
@@ -491,11 +493,22 @@ export namespace Models {
     company: public_Company | null;
     deals: public_DealContact[];
     facts: public_ContactFact[];
+    memoryFacts: public_MemoryFact[];
+    memorySources: public_MemorySource[];
     owner: public_User | null;
     primaryOf: public_Company | null;
     workspace: public_Workspace;
     readonly [RelationKeys]?:
-      'activities' | 'brief' | 'company' | 'deals' | 'facts' | 'owner' | 'primaryOf' | 'workspace';
+      | 'activities'
+      | 'brief'
+      | 'company'
+      | 'deals'
+      | 'facts'
+      | 'memoryFacts'
+      | 'memorySources'
+      | 'owner'
+      | 'primaryOf'
+      | 'workspace';
   };
   export type public_ContactBrief = {
     contactId: FieldOutputTypes['public']['ContactBrief']['contactId'];
@@ -566,9 +579,18 @@ export namespace Models {
     activities: public_Activity[];
     company: public_Company;
     contacts: public_DealContact[];
+    memoryFacts: public_MemoryFact[];
+    memorySources: public_MemorySource[];
     owner: public_User | null;
     workspace: public_Workspace;
-    readonly [RelationKeys]?: 'activities' | 'company' | 'contacts' | 'owner' | 'workspace';
+    readonly [RelationKeys]?:
+      | 'activities'
+      | 'company'
+      | 'contacts'
+      | 'memoryFacts'
+      | 'memorySources'
+      | 'owner'
+      | 'workspace';
   };
   export type public_DealContact = {
     contactId: FieldOutputTypes['public']['DealContact']['contactId'];
@@ -681,15 +703,45 @@ export namespace Models {
   };
   export type public_MemoryFact = {
     companyId: FieldOutputTypes['public']['MemoryFact']['companyId'];
+    contactId: FieldOutputTypes['public']['MemoryFact']['contactId'];
     createdAt: FieldOutputTypes['public']['MemoryFact']['createdAt'];
+    dealId: FieldOutputTypes['public']['MemoryFact']['dealId'];
     id: FieldOutputTypes['public']['MemoryFact']['id'];
+    isForgotten: FieldOutputTypes['public']['MemoryFact']['isForgotten'];
+    isLatest: FieldOutputTypes['public']['MemoryFact']['isLatest'];
     isStatic: FieldOutputTypes['public']['MemoryFact']['isStatic'];
+    sourceId: FieldOutputTypes['public']['MemoryFact']['sourceId'];
     syncedAt: FieldOutputTypes['public']['MemoryFact']['syncedAt'];
     text: FieldOutputTypes['public']['MemoryFact']['text'];
+    updatedAt: FieldOutputTypes['public']['MemoryFact']['updatedAt'];
+    version: FieldOutputTypes['public']['MemoryFact']['version'];
     workspaceId: FieldOutputTypes['public']['MemoryFact']['workspaceId'];
     company: public_Company | null;
+    contact: public_Contact | null;
+    deal: public_Deal | null;
+    source: public_MemorySource | null;
     workspace: public_Workspace;
-    readonly [RelationKeys]?: 'company' | 'workspace';
+    readonly [RelationKeys]?: 'company' | 'contact' | 'deal' | 'source' | 'workspace';
+  };
+  export type public_MemorySource = {
+    companyId: FieldOutputTypes['public']['MemorySource']['companyId'];
+    contactId: FieldOutputTypes['public']['MemorySource']['contactId'];
+    createdAt: FieldOutputTypes['public']['MemorySource']['createdAt'];
+    dealId: FieldOutputTypes['public']['MemorySource']['dealId'];
+    id: FieldOutputTypes['public']['MemorySource']['id'];
+    kind: FieldOutputTypes['public']['MemorySource']['kind'];
+    status: FieldOutputTypes['public']['MemorySource']['status'];
+    summary: FieldOutputTypes['public']['MemorySource']['summary'];
+    syncedAt: FieldOutputTypes['public']['MemorySource']['syncedAt'];
+    title: FieldOutputTypes['public']['MemorySource']['title'];
+    updatedAt: FieldOutputTypes['public']['MemorySource']['updatedAt'];
+    workspaceId: FieldOutputTypes['public']['MemorySource']['workspaceId'];
+    company: public_Company | null;
+    contact: public_Contact | null;
+    deal: public_Deal | null;
+    facts: public_MemoryFact[];
+    workspace: public_Workspace;
+    readonly [RelationKeys]?: 'company' | 'contact' | 'deal' | 'facts' | 'workspace';
   };
   export type public_OauthAccessToken = {
     authorizationCodeId: FieldOutputTypes['public']['OauthAccessToken']['authorizationCodeId'];
@@ -1007,6 +1059,7 @@ export namespace Models {
     invitations: public_Invitation[];
     members: public_Member[];
     memoryFacts: public_MemoryFact[];
+    memorySources: public_MemorySource[];
     savedViews: public_SavedView[];
     setting: public_WorkspaceSetting | null;
     sidebars: public_Sidebar[];
@@ -1032,6 +1085,7 @@ export namespace Models {
       | 'invitations'
       | 'members'
       | 'memoryFacts'
+      | 'memorySources'
       | 'savedViews'
       | 'setting'
       | 'sidebars'
@@ -1074,6 +1128,7 @@ export declare const models: {
     Jwks: Models.public_Jwks;
     Member: Models.public_Member;
     MemoryFact: Models.public_MemoryFact;
+    MemorySource: Models.public_MemorySource;
     OauthAccessToken: Models.public_OauthAccessToken;
     OauthClient: Models.public_OauthClient;
     OauthClientAssertion: Models.public_OauthClientAssertion;
@@ -3788,11 +3843,23 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly contact_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly created_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly deal_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly id: {
@@ -3801,10 +3868,36 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly is_forgotten: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly is_latest: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
                 readonly is_static: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly source_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly synced_at: {
@@ -3818,6 +3911,24 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly version: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
+                  };
                   readonly many: false;
                 };
                 readonly workspace_id: {
@@ -3834,6 +3945,24 @@ type ContractBase = Omit<
                   readonly name: 'memory_fact_company_id_idx_1303a718';
                   readonly prefix: 'memory_fact_company_id_idx';
                   readonly columns: readonly ['company_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_fact_contact_id_idx_f6f6ad79';
+                  readonly prefix: 'memory_fact_contact_id_idx';
+                  readonly columns: readonly ['contact_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_fact_deal_id_idx_ca15613b';
+                  readonly prefix: 'memory_fact_deal_id_idx';
+                  readonly columns: readonly ['deal_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_fact_source_id_idx_b2d19e21';
+                  readonly prefix: 'memory_fact_source_id_idx';
+                  readonly columns: readonly ['source_id'];
                   readonly unique: false;
                 },
                 {
@@ -3860,11 +3989,204 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'memory_fact';
+                    readonly columns: readonly ['source_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_source';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_fact';
                     readonly columns: readonly ['company_id'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'company';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_fact';
+                    readonly columns: readonly ['contact_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'contact';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_fact';
+                    readonly columns: readonly ['deal_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'deal';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly memory_source: {
+              columns: {
+                readonly company_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly contact_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly deal_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly kind: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly summary: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly synced_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly title: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly workspace_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'memory_source_company_id_idx_1303a718';
+                  readonly prefix: 'memory_source_company_id_idx';
+                  readonly columns: readonly ['company_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_source_contact_id_idx_f6f6ad79';
+                  readonly prefix: 'memory_source_contact_id_idx';
+                  readonly columns: readonly ['contact_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_source_deal_id_idx_ca15613b';
+                  readonly prefix: 'memory_source_deal_id_idx';
+                  readonly columns: readonly ['deal_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_source_workspace_id_idx_90a9f461';
+                  readonly prefix: 'memory_source_workspace_id_idx';
+                  readonly columns: readonly ['workspace_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_source';
+                    readonly columns: readonly ['workspace_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'workspace';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_source';
+                    readonly columns: readonly ['company_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'company';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_source';
+                    readonly columns: readonly ['contact_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'contact';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'memory_source';
+                    readonly columns: readonly ['deal_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'deal';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -5756,6 +6078,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'MemoryFact';
     };
+    readonly memory_source: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'MemorySource';
+    };
     readonly oauthAccessToken: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OauthAccessToken';
@@ -6592,6 +6918,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['companyId'];
                 };
               };
+              readonly memorySources: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemorySource';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['companyId'];
+                };
+              };
               readonly owner: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
                 readonly cardinality: 'N:1';
@@ -6937,6 +7274,28 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'ContactFact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['contactId'];
+                };
+              };
+              readonly memoryFacts: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemoryFact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['contactId'];
+                };
+              };
+              readonly memorySources: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemorySource';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -7445,6 +7804,28 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'DealContact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['dealId'];
+                };
+              };
+              readonly memoryFacts: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemoryFact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['dealId'];
+                };
+              };
+              readonly memorySources: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemorySource';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -8190,6 +8571,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly contactId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -8198,13 +8583,29 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly dealId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly isForgotten: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly isLatest: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly isStatic: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly sourceId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly syncedAt: {
                 readonly nullable: false;
@@ -8217,6 +8618,18 @@ type ContractBase = Omit<
               readonly text: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly version: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly workspaceId: {
                 readonly nullable: false;
@@ -8233,6 +8646,39 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly on: {
                   readonly localFields: readonly ['companyId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly contact: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Contact';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['contactId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly deal: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Deal' };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['dealId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly source: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemorySource';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['sourceId'];
                   readonly targetFields: readonly ['id'];
                 };
               };
@@ -8254,11 +8700,158 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly companyId: { readonly column: 'company_id' };
+                readonly contactId: { readonly column: 'contact_id' };
                 readonly createdAt: { readonly column: 'created_at' };
+                readonly dealId: { readonly column: 'deal_id' };
                 readonly id: { readonly column: 'id' };
+                readonly isForgotten: { readonly column: 'is_forgotten' };
+                readonly isLatest: { readonly column: 'is_latest' };
                 readonly isStatic: { readonly column: 'is_static' };
+                readonly sourceId: { readonly column: 'source_id' };
                 readonly syncedAt: { readonly column: 'synced_at' };
                 readonly text: { readonly column: 'text' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly version: { readonly column: 'version' };
+                readonly workspaceId: { readonly column: 'workspace_id' };
+              };
+            };
+          };
+          readonly MemorySource: {
+            readonly fields: {
+              readonly companyId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly contactId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly dealId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly kind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly summary: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly syncedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly title: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly workspaceId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly company: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Company';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['companyId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly contact: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Contact';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['contactId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly deal: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Deal' };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['dealId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly facts: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemoryFact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['sourceId'];
+                };
+              };
+              readonly workspace: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Workspace';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['workspaceId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'memory_source';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly companyId: { readonly column: 'company_id' };
+                readonly contactId: { readonly column: 'contact_id' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly dealId: { readonly column: 'deal_id' };
+                readonly id: { readonly column: 'id' };
+                readonly kind: { readonly column: 'kind' };
+                readonly status: { readonly column: 'status' };
+                readonly summary: { readonly column: 'summary' };
+                readonly syncedAt: { readonly column: 'synced_at' };
+                readonly title: { readonly column: 'title' };
+                readonly updatedAt: { readonly column: 'updated_at' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
               };
             };
@@ -10202,6 +10795,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'MemoryFact';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['workspaceId'];
+                };
+              };
+              readonly memorySources: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MemorySource';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {

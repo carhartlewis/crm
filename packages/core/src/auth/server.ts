@@ -1,4 +1,5 @@
 import { APIError, betterAuth, type AuthContext, type BetterAuthOptions } from "better-auth";
+import { customSession } from "better-auth/plugins/custom-session";
 import { organization } from "better-auth/plugins/organization";
 import { Schema } from "effect";
 import type { Kv } from "../kv/index.ts";
@@ -49,6 +50,11 @@ export interface AuthDependencies {
    * website into workspace memory. Must not throw.
    */
   onWorkspaceCreated?: (workspaceId: string) => void;
+  /**
+   * Whether the API has memory on (a Supermemory key). The session carries it, so the web app
+   * knows before it draws a memory graph, with no request of its own (ADR 0037).
+   */
+  memoryEnabled?: boolean;
 }
 
 export interface GoogleClient {
@@ -309,6 +315,8 @@ export function createAuth(deps: AuthDependencies) {
       desktopHandoff(),
       // The agent's tokens for the connections gateway at /api/mcp.
       ...mcpPlugins(deps.mcp),
+      // Server facts the web app needs on every page ride on the session it already loads.
+      customSession(async (data) => ({ ...data, memoryEnabled: deps.memoryEnabled ?? false })),
     ],
   });
 }

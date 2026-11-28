@@ -7,16 +7,13 @@ export function RecordKnowledge({
   workspaceId,
   target,
   subject,
-  expectUntil = 0,
   researching = false,
 }: {
   userId: string;
   workspaceId: string;
   target: MemoryTarget;
-  /** The record's name, in copy. */
+  /** The record's name, in copy and at the graph's core. */
   subject: string;
-  /** Until when (epoch ms) an empty memory waits for its first source. */
-  expectUntil?: number;
   researching?: boolean;
 }) {
   return (
@@ -29,7 +26,6 @@ export function RecordKnowledge({
         workspaceId={workspaceId}
         target={target}
         subject={subject}
-        expectUntil={expectUntil}
         researching={researching}
         fill
       />

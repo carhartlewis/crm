@@ -26,6 +26,17 @@ export const sessionQuery = queryOptions({
   },
 });
 
+type SessionPayload = Awaited<ReturnType<typeof authClient.getSession>>["data"];
+
+/**
+ * Whether the API has memory on (ADR 0037). It rides on the session, which every page loads
+ * first, so a memory graph never asks. An API that doesn't say counts as on: an empty graph beats
+ * a false "off".
+ */
+export function memoryOn(session: SessionPayload) {
+  return !(session && "memoryEnabled" in session && session.memoryEnabled === false);
+}
+
 export const workspacesQuery = (userId: string) =>
   queryOptions({
     queryKey: authKeys.workspaces(userId),

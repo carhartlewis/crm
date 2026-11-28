@@ -64,7 +64,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Custom connector**: A remote MCP server a workspace added by URL. It must support MCP OAuth; it then works like a built-in integration (ADR 0013).
 
-**Memory**: What the CRM remembers about a subject: the workspace's own company, or one company record. Stored in Supermemory, one namespace per subject (ADR 0014).
+**Memory**: What the CRM remembers about a subject: the workspace's own company, or one company, contact or deal. Stored in Supermemory, one namespace per subject (ADR 0014).
 
 **Research queue**: The BullMQ queue where background research sessions wait for a slot (ADR 0030): a few run at a time per workspace and in all, and a session's end frees its slot. A queued company or contact is `pending` ("Research queued"), then `running` ("Researching") when its session starts.
 
@@ -72,9 +72,11 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Fact**: One statement Supermemory extracted from sources. Members can forget a wrong fact; a newer fact can replace an older one.
 
+**Memory copy**: The read-only copy of every memory in Postgres (`memory_source`, `memory_fact`) that Electric syncs to the client, so the memory graph and ⌘K read local data (ADR 0017, ADR 0037). Supermemory stays the store. Only the API's `Memory` service writes the copy, through the `memory-copy` job after each write.
+
 **Settings**: Pages under `/settings`; the sidebar swaps to their links. Workspace settings (General, Workspace Memory) are shared by every member; personal settings (Profile: name, picture, theme) are the user's own.
 
-**Memory graph**: Supermemory's canvas of sources and the facts read from them, in Workspace settings → Workspace Memory and on a company's Knowledge tab.
+**Memory graph**: The canvas of a memory's sources and the facts read from them, drawn from the memory copy, in Workspace settings → Workspace Memory and on the Knowledge tab of each company, contact and deal.
 
 **Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@crm/memory/jev` decide what is kept.
 

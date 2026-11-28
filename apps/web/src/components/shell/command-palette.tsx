@@ -34,7 +34,7 @@ import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
 import { lastPermissionMode } from "../../lib/permission-mode.ts";
 import { accessLabels, connectMutation, useConnectionHits } from "../../lib/connections.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
-import { useMemoryFacts } from "../../lib/memory-facts.ts";
+import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
 import { parsePinKey } from "@crm/core/chat";
 import { isPageId, pageById, pageForPath, type Page } from "../../lib/pages.ts";
 import { useRecordHits } from "../../lib/record-search.ts";
@@ -177,9 +177,7 @@ export default function CommandPalette({
 
   const hits = useRecordHits(workspaceId);
 
-  const companyNames = new Map(
-    hits.filter((hit) => hit.kind === "company").map((hit) => [hit.id, hit.label]),
-  );
+  const recordNames = new Map(hits.map((hit) => [`${hit.kind}:${hit.id}`, hit.label]));
 
   // Records are searched, never listed: a workspace can hold thousands.
   const records: PaletteCommand[] = hits.map((hit) => ({
@@ -191,29 +189,32 @@ export default function CommandPalette({
     run: () => void openRecord(hit.kind, hit.id),
   }));
 
-  // Copied memory facts (ADR 0017). A company's fact opens its Knowledge tab; the workspace's
-  // own facts open Workspace Memory.
-  const facts: PaletteCommand[] = useMemoryFacts(workspaceId).map((fact) => {
-    const companyId = fact.company_id;
-    const company = companyId ? companyNames.get(companyId) : undefined;
+  // Copied memory facts (ADR 0017, 0037), current ones only: forgotten and replaced facts stay
+  // in the copy for the graph. A company's, contact's or deal's fact opens that record on its
+  // Knowledge tab; the workspace's own facts open Workspace Memory.
+  const facts: PaletteCommand[] = useMemoryFacts(workspaceId)
+    .filter(isCurrentFact)
+    .map((fact) => {
+      const record = factRecord(fact);
+      const name = record ? recordNames.get(`${record.kind}:${record.id}`) : undefined;
 
-    return {
-      id: `fact:${fact.id}`,
-      label: fact.text,
-      section: `Knowledge · ${company ?? "Workspace"}`,
-      keywords: company ? [company] : [],
-      icon: KnowledgeIcon,
-      run: companyId
-        ? () => {
-            // It opens on the Knowledge tab: start the graph before the sheet asks for it.
-            void import("../memory/memory-view.tsx").then(({ warmMemory }) =>
-              warmMemory(queryClient, userId, workspaceId, { companyId }),
-            );
-            void openRecord("company", companyId, "knowledge");
-          }
-        : () => void navigate({ to: "/settings/memory" }),
-    };
-  });
+      return {
+        id: `fact:${fact.id}`,
+        label: fact.text,
+        section: `Knowledge · ${name ?? "Workspace"}`,
+        keywords: name ? [name] : [],
+        icon: KnowledgeIcon,
+        run: record
+          ? () => {
+              // It opens on the Knowledge tab: start the graph before the sheet asks for it.
+              void import("../memory/memory-view.tsx").then(({ warmMemory }) =>
+                warmMemory(queryClient, userId, workspaceId, record.target),
+              );
+              void openRecord(record.kind, record.id, "knowledge");
+            }
+          : () => void navigate({ to: "/settings/memory" }),
+      };
+    });
 
   // Chats you can see, searched by title while typing, newest first on a tie. Enter opens the
   // chat.

@@ -1,6 +1,6 @@
 # 0037: Memory syncs like CRM records, so graphs open from local data
 
-**Status:** proposed (2026-11). Extends [0017](0017-memory-fact-copy-for-search.md) from a ⌘K copy of
+**Status:** accepted (2026-11). Extends [0017](0017-memory-fact-copy-for-search.md) from a ⌘K copy of
 workspace and company facts to a full copy of every memory: sources, facts and their state, for
 the workspace, companies, contacts and deals. Supermemory stays the store
 ([0014](0014-workspace-and-company-memory.md)); the copy is still read-only and the `Memory`
@@ -67,3 +67,5 @@ deal memories.
   its cache.
 - A schema migration adds `memory_source` and the new `memory_fact` columns; contact and deal
   copies need a one-time backfill job.
+- Only the web app called `/api/memory/graph`, so the endpoint and its Redis cache are removed.
+  The knowledge reads and their cache stay, because `agent.knowledge` still reads the store.

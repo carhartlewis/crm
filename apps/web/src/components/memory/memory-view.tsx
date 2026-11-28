@@ -17,13 +17,10 @@ import {
 } from "@tanstack/react-query";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { Suspense } from "react";
-import {
-  knowledgeQuery,
-  type MemoryTarget,
-  memoryGraphQuery,
-  memorySearchQuery,
-  warmMemoryQueries,
-} from "../../lib/memory.ts";
+import { type MemoryTarget, memorySearchQuery } from "../../lib/memory.ts";
+import { syncedMemoryGraph } from "../../lib/memory-graph.ts";
+import { useMemoryRows } from "../../lib/memory-sync.ts";
+import { memoryOn, sessionQuery } from "../../lib/session.ts";
 import { AddNoteSheet } from "./add-note-sheet.tsx";
 import {
   graphLayoutDocuments,
@@ -41,9 +38,9 @@ const SourceSheet = preloadable(() => import("./source-sheet.tsx"));
 const AddIcon = carbonIcon(add);
 
 /**
- * Warm a record's Knowledge tab before it opens: the graph's chunk, its sources and its facts,
- * then the graph's layout in a worker, so the tab paints at once like the others with no layout
- * work. A repeat within a minute fetches nothing.
+ * Warm a record's Knowledge tab before it opens: the graph's chunk, then its layout in a worker,
+ * from the synced rows (ADR 0037), so the tab paints at once like the others with no layout work.
+ * Nothing asks the API; a layout already made is not made again.
  */
 export function warmMemory(
   queryClient: QueryClient,
@@ -52,12 +49,9 @@ export function warmMemory(
   target: MemoryTarget,
 ) {
   void MemoryCanvas.preload();
-  void warmMemoryQueries(queryClient, userId, workspaceId, target).then(() =>
-    prefetchMemoryLayout(queryClient, userId, workspaceId, target),
-  );
+  // A failed first sync only skips the warm-up: the tab shows its skeleton until rows arrive.
+  void prefetchMemoryLayout(queryClient, userId, workspaceId, target).catch(() => undefined);
 }
-
-const POLL_MS = 4_000;
 
 const NO_DOCUMENTS: MemoryGraphDocuments = [];
 
@@ -87,13 +81,11 @@ export interface MemoryViewProps {
   readonly userId: string;
   readonly workspaceId: string;
   readonly target: MemoryTarget;
-  /** Who the memory is about, in copy: the workspace's or the company's name. */
+  /** Who the memory is about: the workspace's or the record's name, in copy and as the core. */
   readonly subject: string;
   /** Fill the parent's height (Workspace Memory, a company's tab) rather than a fixed height. */
   readonly fill?: boolean;
-  /** Until when (epoch ms) an empty memory waits for its first source: a new company's research. */
-  readonly expectUntil?: number;
-  /** Keep looking for sources while the record's agent is still researching. */
+  /** The record's agent is still researching: facts are on their way. */
   readonly researching?: boolean;
 }
 
@@ -119,47 +111,51 @@ export function MemoryActions() {
 /**
  * A memory as comp-neo shows it: Supermemory's graph of sources and the facts read from them,
  * with search over the facts. Opening a source lists its facts, where members forget wrong ones.
+ * Drawn from the synced copy (ADR 0037): it opens with no request, and new facts, forgets and
+ * finished sources arrive through sync.
  */
-export function MemoryView({
+export function MemoryView(props: MemoryViewProps) {
+  // Whether memory is on rides on the session, which every page loads first: no request here.
+  const { data: enabled = true } = useQuery({ ...sessionQuery, select: memoryOn });
+
+  // With memory off, the memory shapes never open.
+  if (!enabled) {
+    return (
+      <p className="text-pretty text-sm text-muted-foreground">
+        Memory is off. Set SUPERMEMORY_API_KEY on the API to let the CRM remember what it learns.
+      </p>
+    );
+  }
+
+  return <SyncedMemoryView {...props} />;
+}
+
+function SyncedMemoryView({
   userId,
   workspaceId,
   target,
   subject,
   fill = false,
-  expectUntil = 0,
   researching = false,
 }: MemoryViewProps) {
   const [state, setState] = useQueryStates(params, { history: "push" });
 
   const queryClient = useQueryClient();
 
-  const knowledge = useQuery(knowledgeQuery(userId, workspaceId, target, expectUntil, researching));
+  const rows = useMemoryRows(workspaceId, target);
 
-  const sources = knowledge.data?.sources ?? [];
+  // Until the first sync, an empty memory is unknown: the frame shows its skeleton.
+  const graph = rows.ready ? syncedMemoryGraph(workspaceId, target, rows, subject) : undefined;
 
-  const processing = sources.some((source) => source.status === "processing");
-
-  // When the last source finished; a graph read before then misses its facts, so read it again.
-  const settledAt = Math.max(0, ...sources.map((source) => Date.parse(source.updatedAt) || 0));
-
-  const graph = useQuery({
-    ...memoryGraphQuery(userId, workspaceId, target),
-    refetchInterval: (query) =>
-      processing || query.state.dataUpdatedAt < settledAt ? POLL_MS : false,
-  });
+  const processing = rows.sources.some((source) => source.status === "processing");
 
   // Where the nodes start: kept or worker-made positions, so the canvas does no layout work.
   // Until they're known the frame shows its skeleton, not a busy main thread.
-  const layoutQuery = memoryLayoutQuery(
-    userId,
-    workspaceId,
-    target,
-    graphLayoutDocuments(graph.data),
-  );
+  const layoutQuery = memoryLayoutQuery(userId, workspaceId, target, graphLayoutDocuments(graph));
 
   const layout = useQuery({
     ...layoutQuery,
-    enabled: graph.data !== undefined,
+    enabled: graph !== undefined,
     placeholderData: (previous, previousQuery) =>
       keepRecordLayout(previous, previousQuery, layoutQuery.queryKey),
   });
@@ -172,15 +168,7 @@ export function MemoryView({
     placeholderData: keepPreviousData,
   });
 
-  if (knowledge.data && !knowledge.data.enabled) {
-    return (
-      <p className="text-pretty text-sm text-muted-foreground">
-        Memory is off. Set SUPERMEMORY_API_KEY on the API to let the CRM remember what it learns.
-      </p>
-    );
-  }
-
-  const documents = (graph.data?.documents ?? []).map((document) => ({
+  const documents = (graph?.documents ?? []).map((document) => ({
     id: document.id,
     title: document.title,
     summary: document.summary,
@@ -190,23 +178,24 @@ export function MemoryView({
     memories: [...document.memories],
   }));
 
+  const ready = graph !== undefined && layout.data !== undefined;
   const hits = query ? (search.data ?? []) : [];
   const highlighted = [...new Set(hits.flatMap((hit) => (hit.sourceId ? [hit.sourceId] : [])))];
-  const open = graph.data?.documents.find((document) => document.id === state.source);
+  const open = graph?.documents.find((document) => document.id === state.source);
 
   return (
     <>
       <Suspense fallback={<MemoryGraphSkeleton fill={fill} />}>
         <MemoryCanvas
           fill={fill}
-          documents={layout.data ? documents : NO_DOCUMENTS}
+          documents={ready ? documents : NO_DOCUMENTS}
           initialPositions={layout.data}
           onLayoutSettled={(positions) =>
             rememberLayout(queryClient, userId, workspaceId, target, positions)
           }
           label={`What the CRM knows about ${subject}`}
           labels={LABELS}
-          loading={graph.isPending || !layout.data}
+          loading={!ready}
           highlightIds={highlighted}
           onOpenMemory={(id) => {
             // A drawn core (before research lands) is not stored: there is no source to open.
@@ -245,9 +234,9 @@ export function MemoryView({
             />
           }
           summary={
-            graph.data ? (
+            graph ? (
               <>
-                <span>{`Facts: ${graph.data.totals.facts} · Sources: ${graph.data.totals.sources}`}</span>
+                <span>{`Facts: ${graph.totals.facts} · Sources: ${graph.totals.sources}`}</span>
                 {processing ? (
                   <output>Learning from new sources…</output>
                 ) : researching ? (

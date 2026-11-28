@@ -104,6 +104,7 @@ model Workspace {
   skills      Skill[]
   customConnectors CustomConnector[]
   memoryFacts MemoryFact[]
+  memorySources MemorySource[]
   chats       Chat[]
   chatSpaces  ChatSpace[]
   sidebars    Sidebar[]
@@ -212,6 +213,7 @@ model Company {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
   memoryFacts MemoryFact[]
+  memorySources MemorySource[]
   contacts    Contact[] @relation("CompanyContacts")
   deals       Deal[]
   activities  Activity[]
@@ -263,6 +265,8 @@ model Contact {
   activities  Activity[]
   facts       ContactFact[]
   brief       ContactBrief?
+  memoryFacts MemoryFact[]
+  memorySources MemorySource[]
 
   @@index([workspaceId])
   @@index([companyId])
@@ -302,6 +306,8 @@ model Deal {
   updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
   contacts    DealContact[]
   activities  Activity[]
+  memoryFacts MemoryFact[]
+  memorySources MemorySource[]
 
   @@index([workspaceId])
   @@index([companyId])
@@ -370,24 +376,78 @@ model Activity {
   @@map("activity")
 }
 
+// A read-only copy of each memory's sources (ADR 0037), so graphs draw from synced rows. The
+// Memory service is its only writer.
+
+model MemorySource {
+  // `<owner id>:<Supermemory document id>` (`copiedSourceId`, `@crm/core/memory`): Supermemory's
+  // ids are unique only in one memory.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // The record the memory is about: at most one is set, none for the workspace's own memory.
+  companyId   String?   @map("company_id")
+  company     Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId   String?   @map("contact_id")
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  dealId      String?   @map("deal_id")
+  deal        Deal?     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  // A `MEMORY_SOURCE_KINDS` value (`@crm/memory`), such as `website_research` or `member_note`;
+  // `source` when the store has none.
+  kind        String
+  title       String
+  summary     String?
+  // `processing`, `done` or `failed` (`statusOf` in `@crm/memory`).
+  status      String
+  // Supermemory's times.
+  createdAt   DateTime  @map("created_at")
+  updatedAt   DateTime  @map("updated_at")
+  // When the API last copied it. Server only: shapes leave it out.
+  syncedAt    DateTime  @map("synced_at")
+  facts       MemoryFact[]
+
+  @@index([workspaceId])
+  @@index([companyId])
+  @@index([contactId])
+  @@index([dealId])
+  @@map("memory_source")
+}
+
 model MemoryFact {
   // Supermemory's fact id: the copy's natural key.
   id          String    @id
   workspaceId String    @map("workspace_id")
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  // Null for the workspace's own memory.
+  // The source Supermemory read it from; null when it has none.
+  sourceId    String?   @map("source_id")
+  source      MemorySource? @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  // The record the memory is about: at most one is set, none for the workspace's own memory.
   companyId   String?   @map("company_id")
   company     Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId   String?   @map("contact_id")
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  dealId      String?   @map("deal_id")
+  deal        Deal?     @relation(fields: [dealId], references: [id], onDelete: Cascade)
   text        String
   // A lasting fact rather than a current one.
   isStatic    Boolean   @map("is_static")
+  // False once a newer version replaces it.
+  isLatest    Boolean   @default(true) @map("is_latest")
+  // Forgotten facts stay in the copy: graphs draw them, ⌘K skips them.
+  isForgotten Boolean   @default(false) @map("is_forgotten")
+  version     Int       @default(1)
   // When Supermemory read the fact.
   createdAt   DateTime  @map("created_at")
+  // When Supermemory last changed it.
+  updatedAt   DateTime  @default(now()) @map("updated_at")
   // When the API last copied it.
   syncedAt    DateTime  @map("synced_at")
 
   @@index([workspaceId])
+  @@index([sourceId])
   @@index([companyId])
+  @@index([contactId])
+  @@index([dealId])
   @@map("memory_fact")
 }
 
