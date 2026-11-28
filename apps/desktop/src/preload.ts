@@ -29,6 +29,8 @@ const bridge: DesktopBridge = {
 
     return handoff;
   },
+  prepareSlack: () => ipcRenderer.invoke(DESKTOP_IPC.prepareSlack),
+  authorizeSlack: (state, url) => ipcRenderer.invoke(DESKTOP_IPC.authorizeSlack, state, url),
   haptic() {
     ipcRenderer.send(DESKTOP_IPC.haptic);
   },

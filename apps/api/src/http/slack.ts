@@ -1,3 +1,4 @@
+import { callbackFromUrl, loopbackUrl } from "./desktop.ts";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
@@ -15,6 +16,17 @@ const grant = Schema.decodeUnknownOption(
     authed_user: Schema.Struct({ id: Schema.String.check(Schema.isPattern(/^[UW][A-Z0-9]+$/)) }),
     access_token: Schema.String.check(Schema.isPattern(/^xoxb-/)),
   }),
+);
+
+const desktopPending = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      userId: Schema.String,
+      workspaceId: Schema.String,
+      port: Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65535 })),
+      state: Schema.String.check(Schema.isPattern(/^[\w-]{16,128}$/)),
+    }),
+  ),
 );
 
 const native = "@native/slack";
@@ -63,11 +75,17 @@ export const SlackRoutes = Layer.effectDiscard(
 
       if (!clientId || !clientSecret) return fail("Slack is not configured for this CRM yet.", 503);
       const state = randomBytes(32).toString("hex");
-      await kv.set(
-        "slack:oauth:" + state,
-        JSON.stringify([who.user.id, who.activeWorkspaceId]),
-        600,
-      );
+      const start = new URL(req.url);
+      const loop = Option.getOrNull(callbackFromUrl(start));
+
+      if ((start.searchParams.has("port") || start.searchParams.has("state")) && !loop)
+        return fail("Invalid desktop callback", 400);
+
+      const pending = loop
+        ? { userId: who.user.id, workspaceId: who.activeWorkspaceId, ...loop.callback }
+        : [who.user.id, who.activeWorkspaceId];
+
+      await kv.set("slack:oauth:" + state, JSON.stringify(pending), 600);
       const url = new URL("https://slack.com/oauth/v2/authorize");
       url.search = new URLSearchParams({
         client_id: clientId,
@@ -79,6 +97,64 @@ export const SlackRoutes = Layer.effectDiscard(
       return json({ url: url.href });
     };
 
+    const save = async (code: string, userId: string, workspaceId: string) => {
+      if (!clientId || !clientSecret) return false;
+
+      const res = await fetch("https://slack.com/api/oauth.v2.access", {
+        method: "POST",
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: Redacted.value(clientSecret),
+          code,
+          redirect_uri: callback,
+        }),
+      });
+
+      const result = grant(await res.json());
+
+      if (!res.ok || Option.isNone(result)) return false;
+      const { team, authed_user, access_token } = result.value;
+      const credentials = [team.id, authed_user.id, await cipher.seal(access_token)].join(":");
+
+      const saved = await db.query(
+        `INSERT INTO connection(id,user_id,workspace_id,integration,access,credentials,created_at,updated_at)
+      SELECT $1,$2,$3,$4,'write',$5,now(),now() FROM member WHERE "userId"=$2 AND "organizationId"=$3
+      ON CONFLICT(workspace_id,user_id,integration) DO UPDATE SET credentials=excluded.credentials,updated_at=CASE
+        WHEN split_part(connection.credentials,':',1)=split_part(excluded.credentials,':',1)
+         AND split_part(connection.credentials,':',2)=split_part(excluded.credentials,':',2)
+        THEN connection.updated_at ELSE now() END`,
+        [createId(ID_PREFIXES.connection), userId, workspaceId, native, credentials],
+      );
+
+      return saved.rowCount === 1;
+    };
+
+    // The Slack browser has its own cookies. Only the initiating desktop session may redeem the loopback receipt.
+    yield* router.add("POST", "/api/slack/redeem", () =>
+      HttpEffect.fromWebHandler(async (req) => {
+        if (req.headers.get("origin") !== config.webOrigin.origin)
+          return fail("Invalid origin", 403);
+        const who = await session(req);
+
+        if (!who?.activeWorkspaceId) return fail("Choose a workspace first.", 401);
+
+        const input = Schema.decodeUnknownOption(
+          Schema.Struct({ handoff: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)) }),
+        )(await req.json().catch(() => null));
+
+        if (Option.isNone(input)) return fail("Invalid Slack connection", 400);
+
+        const key =
+          "slack:redeem:" + input.value.handoff + ":" + who.user.id + ":" + who.activeWorkspaceId;
+
+        const code = await kv.take(key);
+
+        if (!code || !(await save(code, who.user.id, who.activeWorkspaceId)))
+          return fail("Slack authorization expired or failed. Connect again.", 400);
+
+        return json({});
+      }),
+    );
     yield* router.add("POST", "/api/slack/connect", () => HttpEffect.fromWebHandler(connect));
     yield* router.add("DELETE", "/api/slack/connect", () => HttpEffect.fromWebHandler(connect));
     yield* router.add("GET", "/api/slack/callback", () =>
@@ -87,9 +163,26 @@ export const SlackRoutes = Layer.effectDiscard(
         const state = params.get("state") ?? "";
 
         if (!/^[a-f0-9]{64}$/.test(state) || !clientId || !clientSecret) return finish(false);
-        const who = await session(req);
+
         const pending = await kv.take("slack:oauth:" + state);
         const code = params.get("code");
+
+        const desktop = Option.getOrNull(desktopPending(pending));
+
+        if (desktop) {
+          const { userId, workspaceId } = desktop;
+          const handoff = randomBytes(32).toString("hex");
+
+          if (code)
+            await kv.set("slack:redeem:" + handoff + ":" + userId + ":" + workspaceId, code, 120);
+
+          return Response.redirect(
+            loopbackUrl(desktop, code ? { code: handoff } : { error: "denied" }).href,
+            303,
+          );
+        }
+
+        const who = await session(req);
 
         if (
           !code ||
@@ -98,39 +191,7 @@ export const SlackRoutes = Layer.effectDiscard(
         )
           return finish(false);
 
-        const res = await fetch("https://slack.com/api/oauth.v2.access", {
-          method: "POST",
-          body: new URLSearchParams({
-            client_id: clientId,
-            client_secret: Redacted.value(clientSecret),
-            code,
-            redirect_uri: callback,
-          }),
-        });
-
-        const result = grant(await res.json());
-
-        if (!res.ok || Option.isNone(result)) return finish(false);
-        const { team, authed_user, access_token } = result.value;
-        const credentials = [team.id, authed_user.id, await cipher.seal(access_token)].join(":");
-
-        const saved = await db.query(
-          `INSERT INTO connection(id,user_id,workspace_id,integration,access,credentials,created_at,updated_at)
-      SELECT $1,$2,$3,$4,'write',$5,now(),now() FROM member WHERE "userId"=$2 AND "organizationId"=$3
-      ON CONFLICT(workspace_id,user_id,integration) DO UPDATE SET credentials=excluded.credentials,updated_at=CASE
-        WHEN split_part(connection.credentials,':',1)=split_part(excluded.credentials,':',1)
-         AND split_part(connection.credentials,':',2)=split_part(excluded.credentials,':',2)
-        THEN connection.updated_at ELSE now() END`,
-          [
-            createId(ID_PREFIXES.connection),
-            who.user.id,
-            who.activeWorkspaceId,
-            native,
-            credentials,
-          ],
-        );
-
-        return finish(saved.rowCount === 1);
+        return finish(await save(code, who.user.id, who.activeWorkspaceId));
       }),
     );
 

@@ -224,6 +224,42 @@ ipcMain.handle(DESKTOP_IPC.signInWithGoogle, (event) => {
   return inFlightSignIn;
 });
 
+let slackLoop: Awaited<ReturnType<typeof startLoopback>> | undefined;
+
+ipcMain.handle(DESKTOP_IPC.prepareSlack, async (event) => {
+  assertTrustedSender(event);
+  const loop = await startLoopback(undefined, "Slack authorization");
+  slackLoop?.close();
+  slackLoop = loop;
+
+  return { port: loop.port, state: loop.state };
+});
+
+ipcMain.handle(DESKTOP_IPC.authorizeSlack, async (event, state: string, href: string) => {
+  assertTrustedSender(event);
+  const loop = slackLoop;
+  const url = URL.parse(href);
+
+  if (
+    !loop ||
+    loop.state !== state ||
+    url?.origin !== "https://slack.com" ||
+    url.pathname !== "/oauth/v2/authorize"
+  )
+    throw new Error("Invalid Slack authorization request.");
+
+  try {
+    await shell.openExternal(url.href);
+
+    return await loop.code;
+  } finally {
+    loop.close();
+
+    if (slackLoop === loop) slackLoop = undefined;
+    focusWindow();
+  }
+});
+
 const haptics = createHaptics({
   platform: process.platform,
   now: () => performance.now(),

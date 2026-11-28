@@ -25,7 +25,10 @@ function respond(response: ServerResponse, status: number, html: string) {
   response.end(html);
 }
 
-export function startLoopback(timeoutMs = 5 * 60_000): Promise<LoopbackSignIn> {
+export function startLoopback(
+  timeoutMs = 5 * 60_000,
+  purpose = "Google sign-in",
+): Promise<LoopbackSignIn> {
   const state = randomBytes(24).toString("base64url");
   const { promise: code, resolve, reject } = Promise.withResolvers<string>();
 
@@ -48,7 +51,10 @@ export function startLoopback(timeoutMs = 5 * 60_000): Promise<LoopbackSignIn> {
       respond(
         response,
         200,
-        page("You're signed in", "You can close this tab and return to the CRM app."),
+        page(
+          purpose === "Google sign-in" ? "You're signed in" : "Return to CRM",
+          "You can close this tab and return to the CRM app.",
+        ),
       );
       resolve(value);
     } else {
@@ -57,7 +63,7 @@ export function startLoopback(timeoutMs = 5 * 60_000): Promise<LoopbackSignIn> {
         401,
         page("Sign-in didn't complete", "Return to the CRM app and try again."),
       );
-      reject(new Error("Google sign-in did not complete"));
+      reject(new Error(purpose + " did not complete"));
     }
   });
 

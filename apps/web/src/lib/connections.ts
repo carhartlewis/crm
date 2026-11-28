@@ -285,12 +285,18 @@ export const slackConnectionMutation = mutationOptions({
       return;
     }
 
-    if (desktopBridge()) {
-      window.open(
-        new URL("/settings/connections?view=discover&q=Slack", window.location.origin).href,
-        "_blank",
-        "noopener",
-      );
+    const desktop = desktopBridge();
+
+    if (desktop) {
+      const loop = await desktop.prepareSlack();
+      const query = new URLSearchParams({ port: String(loop.port), state: loop.state });
+
+      const { url } = await request<{ url: string }>(`/api/slack/connect?${query}`, {
+        method: "POST",
+      });
+
+      const handoff = await desktop.authorizeSlack(loop.state, url);
+      await request("/api/slack/redeem", { method: "POST", body: JSON.stringify({ handoff }) });
 
       return;
     }
