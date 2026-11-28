@@ -95,13 +95,7 @@ export function createMemoryIntelStore(members: Iterable<string>) {
           return {
             companyId: table === "company" ? row.id : (row.companyId ?? null),
             lastActivityAt: row.lastActivityAt ?? null,
-            enrichmentStatus: table === "deal" ? null : (row.enrichmentStatus ?? "pending"),
           };
-        },
-        setEnrichment: async (table, workspaceId, id, patch) => {
-          const row = inWorkspace(table, workspaceId, id);
-
-          if (row) draft.records[table].set(id, { ...row, ...patch });
         },
         touch: async (table, workspaceId, id, at) => {
           const row = inWorkspace(table, workspaceId, id);

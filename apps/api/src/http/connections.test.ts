@@ -23,7 +23,10 @@ import { createMemoryCompanyStore } from "../services/record-store-memory.ts";
 import { makeRecords, Records } from "../services/Records.ts";
 import { createMemoryFieldStore } from "../services/field-store-memory.ts";
 import { Fields, makeFields } from "../services/Fields.ts";
-import { Research } from "../services/Research.ts";
+import { Kv } from "../services/Kv.ts";
+import { WorkflowEngine } from "../services/WorkflowEngine.ts";
+import { makeWorkflows, Workflows } from "../services/Workflows.ts";
+import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
 import { makeUsage, Usage } from "../services/Usage.ts";
 import { emptyUsage } from "../services/usage-store-memory.ts";
 import { Electric, makeElectric } from "../services/Electric.ts";
@@ -257,12 +260,32 @@ const app = HttpRouter.toWebHandler(
       FakeCompanies,
       FakeRecords,
       Layer.succeed(Fields, makeFields(createMemoryFieldStore({ members: [] }).store)),
-      Layer.succeed(Research, {
-        start: () => {},
-        fill: async () => true,
-        sweep: async () => 0,
-        finished: async () => {},
+      Layer.succeed(WorkflowEngine, {
+        available: true,
+        startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+        startPresetRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+        cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
+        wake: () => Effect.void,
+        provisionWorkspace: () => Effect.void,
+        settle: async () => ({ ok: false, status: 404, message: "Run not found" }),
+        runLive: async () => false,
       }),
+      // Workflows are covered in workflows.test.ts and workflow-routes.test.ts.
+      Layer.succeed(
+        Workflows,
+        makeWorkflows({
+          store: createMemoryWorkflowAdminStore().store,
+          engine: {
+            startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+            cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
+          },
+          agent: null,
+          newId: (kind) => `${kind}_1`,
+          now: () => new Date(),
+          sleep: () => Effect.void,
+        }),
+      ),
+      Layer.succeed(Kv, createMemoryKv()),
       Layer.succeed(Usage, makeUsage(emptyUsage)),
       FakeChats,
       Layer.succeed(Intel, makeIntel(createMemoryIntelStore([]).store)),

@@ -72,7 +72,10 @@ type Unlisted =
   | "/connections"
   | "/spaces"
   | "/spaces/$spaceId"
-  | "/chats/$chatId";
+  | "/chats/$chatId"
+  // New workflow opens with ⌥⇧W and from the Workflows page; a workflow needs an id.
+  | "/workflows/new"
+  | "/workflows/$workflowId";
 
 type Fails<Missing extends never> = Missing;
 

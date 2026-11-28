@@ -13,6 +13,7 @@
     "@crm/core": "workspace:*",
     "@crm/integrations": "workspace:*",
     "@crm/memory": "workspace:*",
+    "@crm/workflows": "workspace:*",
     "@effect/platform-bun": "4.1.6",
     "better-auth": "1.7.28",
     "bullmq": "6.7.6",

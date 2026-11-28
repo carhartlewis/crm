@@ -1,7 +1,7 @@
 # 0031: Each kind of research has its own slots
 
 **Status:** accepted (2026-11). Amends [0030](0030-research-queue.md): the limit per workspace is
-now a limit per workspace for each kind of job.
+now a limit per workspace for each kind of job. **Superseded in part by [0038](0038-workflows.md):** slots are per workflow (`workflow.concurrency`); the research presets keep 25, 10 and 2, and fills get 3.
 
 ## Context
 

@@ -1,0 +1,365 @@
+import { createDb } from "@crm/core/db";
+import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { afterAll, describe, expect, test } from "bun:test";
+import { Pool } from "pg";
+import { prismaFieldStore } from "./field-store.ts";
+import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
+
+/**
+ * The admin store's SQL and "Fill the rest"'s count on a real Postgres. It never touches the app
+ * database by default: point WORKFLOW_TEST_DATABASE_URL at a local database with this branch's
+ * migrations. The suite skips when the database or the `workflow_chat` table is missing.
+ */
+
+const DATABASE_URL =
+  process.env["WORKFLOW_TEST_DATABASE_URL"] ??
+  "postgresql://postgres:postgres@localhost:55432/crm_workflows_engine_test";
+
+async function connect() {
+  const pool = new Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 1000 });
+
+  try {
+    const tables = await pool.query(
+      "SELECT to_regclass('public.workflow_chat') IS NOT NULL AS ready",
+    );
+
+    if (!tables.rows[0]?.ready) throw new Error("no workflow_chat table");
+
+    return pool;
+  } catch {
+    await pool.end().catch(() => undefined);
+
+    return null;
+  }
+}
+
+const connected = await connect();
+
+afterAll(async () => {
+  await connected?.end();
+});
+
+describe.skipIf(!connected)("the admin store on Postgres", () => {
+  // SAFETY: the suite is skipped when `connected` is null, so its tests only run with a pool.
+  const pool = connected as Pool;
+  const store = pgWorkflowAdminStore(pool);
+  const workspaceId = `ws_test_${crypto.randomUUID()}`;
+  const userId = `user_test_${crypto.randomUUID()}`;
+  const workflowId = createId(ID_PREFIXES.workflow);
+
+  afterAll(async () => {
+    await pool.query("DELETE FROM workspace WHERE id = $1", [workspaceId]);
+    await pool.query('DELETE FROM "user" WHERE id = $1', [userId]);
+  });
+
+  test("drafts, checkpoints, publish, versions, runs and the chat session", async () => {
+    await pool.query(
+      `INSERT INTO workspace (id, name, slug, website, "createdAt") VALUES ($1, 'Test', $1, 'https://test.example', now())`,
+      [workspaceId],
+    );
+    await pool.query(
+      `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+       VALUES ($1, 'Tess', $1 || '@example.com', true, now(), now())`,
+      [userId],
+    );
+    await pool.query(
+      `INSERT INTO "member" (id, "organizationId", "userId", role, "createdAt") VALUES ($1, $2, $3, 'admin', now())`,
+      [`mem_${crypto.randomUUID()}`, workspaceId, userId],
+    );
+
+    expect(await store.role(workspaceId, userId)).toBe("admin");
+    expect((await store.users([userId])).get(userId)?.name).toBe("Tess");
+
+    const created = await store.createWorkflow({
+      id: workflowId,
+      workspaceId,
+      name: "Test",
+      description: "",
+      draftDefinition: { nodes: [], edges: [], triggers: [], manual: null },
+      createdBy: userId,
+    });
+
+    expect(created.created).toBe(true);
+    expect(created.txid).toBeGreaterThan(0);
+    expect(
+      (
+        await store.createWorkflow({
+          id: workflowId,
+          workspaceId,
+          name: "x",
+          description: "",
+          draftDefinition: null,
+          createdBy: userId,
+        })
+      ).created,
+    ).toBe(false);
+
+    // Three edits keep two checkpoints; undo puts back the draft before the newest edit.
+    for (const name of ["one", "two", "three"]) {
+      // oxlint-disable-next-line no-await-in-loop -- edits are ordered.
+      const edited = await store.editDraft(
+        workspaceId,
+        workflowId,
+        { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+        2,
+        () => ({ ok: true, draft: { name }, label: `Set ${name}`, rename: { name } }),
+      );
+
+      expect(edited?.ok).toBe(true);
+    }
+
+    const kept = await pool.query(
+      "SELECT count(*)::int AS count FROM workflow_draft_checkpoint WHERE workflow_id = $1",
+      [workflowId],
+    );
+
+    expect(kept.rows[0]?.count).toBe(2);
+    expect((await store.workflow(workspaceId, workflowId))?.name).toBe("three");
+    expect(await store.undoDraft(workspaceId, workflowId)).toEqual({ txid: expect.any(Number) });
+    expect((await store.workflow(workspaceId, workflowId))?.draftDefinition).toEqual({
+      name: "two",
+    });
+
+    const refused = await store.editDraft(
+      workspaceId,
+      workflowId,
+      { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+      2,
+      () => ({ ok: false, error: "no" }),
+    );
+
+    expect(refused).toEqual({ ok: false, error: "no" });
+    expect(
+      await store.editDraft("ws_other", workflowId, { id: "x", createdBy: null }, 2, () => ({
+        ok: false,
+        error: "no",
+      })),
+    ).toBeNull();
+
+    // Publish: next revision, trigger rows, status, customized.
+    const triggerId = createId(ID_PREFIXES.workflow_trigger);
+    const versionId = createId(ID_PREFIXES.workflow_version);
+
+    const published = await store.publish(workspaceId, workflowId, (locked, triggers) => {
+      expect(locked.id).toBe(workflowId);
+      expect(triggers).toEqual([]);
+
+      return {
+        ok: true,
+        plan: {
+          version: {
+            id: versionId,
+            definition: { v: 1 },
+            source: "member",
+            publishedBy: userId,
+            note: "First",
+          },
+          patch: { status: "active", customizedAt: new Date() },
+          triggers: {
+            enable: [],
+            disable: [],
+            add: [
+              {
+                id: triggerId,
+                workspaceId,
+                workflowId,
+                type: "event",
+                config: { event: "company.created" },
+                enabled: true,
+                nextRunAt: null,
+              },
+            ],
+          },
+        },
+      };
+    });
+
+    expect(published).toMatchObject({ ok: true, value: { revision: 1 } });
+
+    const after = await store.workflow(workspaceId, workflowId);
+
+    expect(after).toMatchObject({ status: "active", activeVersionId: versionId });
+    expect(after?.customizedAt).toBeInstanceOf(Date);
+    expect((await store.versions(workflowId)).map((version) => version.revision)).toEqual([1]);
+    expect((await store.version(workflowId, versionId))?.note).toBe("First");
+
+    const second = await store.publish(workspaceId, workflowId, (_, triggers) => ({
+      ok: true,
+      plan: {
+        version: {
+          id: createId(ID_PREFIXES.workflow_version),
+          definition: { v: 2 },
+          source: "member",
+          publishedBy: userId,
+          note: "",
+        },
+        patch: { status: "paused" },
+        triggers: { enable: [], disable: triggers.map((row) => row.id), add: [] },
+      },
+    }));
+
+    expect(second).toMatchObject({ ok: true, value: { revision: 2 } });
+
+    const trigger = await pool.query("SELECT enabled FROM workflow_trigger WHERE id = $1", [
+      triggerId,
+    ]);
+
+    expect(trigger.rows[0]?.enabled).toBe(false);
+
+    const paused = await store.updateWorkflow(workspaceId, workflowId, { status: "active" }, [
+      "draft",
+    ]);
+
+    expect(paused.changed).toBe(false);
+    expect(
+      (
+        await store.updateWorkflow(
+          workspaceId,
+          workflowId,
+          { status: "active", clearSuspension: true },
+          ["paused"],
+        )
+      ).changed,
+    ).toBe(true);
+    expect(await store.presetWorkflow(workspaceId, "fill-field")).toBeNull();
+
+    // Runs and their details.
+    const runId = createId(ID_PREFIXES.workflow_run);
+
+    await pool.query(
+      `INSERT INTO workflow_run (id, workspace_id, workflow_id, version_id, trigger_type, subject_kind, subject_id, input)
+       VALUES ($1, $2, $3, $4, 'manual', 'company', 'com_1', '{"a":1}'::jsonb)`,
+      [runId, workspaceId, workflowId, versionId],
+    );
+    await pool.query(
+      `INSERT INTO workflow_step_run (id, workspace_id, run_id, node_key, node_name, log)
+       VALUES ($1, $2, $3, 'load', 'Load', 'hello')`,
+      [createId(ID_PREFIXES.workflow_step_run), workspaceId, runId],
+    );
+    await pool.query(
+      `INSERT INTO workflow_step_item (id, workspace_id, run_id, node_key, "index", items)
+       VALUES ($1, $2, $3, 'load', 0, '["com_1"]'::jsonb)`,
+      [createId(ID_PREFIXES.workflow_step_item), workspaceId, runId],
+    );
+
+    expect(await store.run(workspaceId, runId)).toMatchObject({
+      input: { a: 1 },
+      subjectId: "com_1",
+    });
+    expect(await store.run("ws_other", runId)).toBeNull();
+    expect((await store.latestRun(workflowId, false))?.id).toBe(runId);
+    expect(await store.latestRun(workflowId, true)).toBeNull();
+    expect((await store.steps(runId))[0]).toMatchObject({ nodeKey: "load", log: "hello" });
+    expect((await store.items(runId))[0]).toMatchObject({ index: 0, items: ["com_1"] });
+    expect((await store.subjectRuns(workspaceId, "company", "com_1", 10))[0]).toMatchObject({
+      id: runId,
+      workflowName: "three",
+    });
+
+    // One chat session per workflow and member: the first save wins.
+    const row = { workspaceId, workflowId, userId };
+
+    expect(
+      await store.saveChatSession({
+        ...row,
+        id: createId(ID_PREFIXES.workflow_chat),
+        sessionId: "ses_1",
+      }),
+    ).toBe("ses_1");
+    expect(
+      await store.saveChatSession({
+        ...row,
+        id: createId(ID_PREFIXES.workflow_chat),
+        sessionId: "ses_2",
+      }),
+    ).toBe("ses_1");
+    expect(await store.chatSession(workflowId, userId)).toBe("ses_1");
+  });
+
+  test("Fill the rest counts empty, unarchived records; refill adds agent values", async () => {
+    const fields = prismaFieldStore(createDb(pool));
+    const fieldId = createId(ID_PREFIXES.field_definition);
+    const [empty, member, agent, archived] = [0, 1, 2, 3].map(() => createId(ID_PREFIXES.company));
+
+    await Promise.all(
+      (
+        [
+          [empty, null],
+          [member, null],
+          [agent, null],
+          [archived, new Date()],
+        ] as const
+      ).map(([id, archivedAt]) =>
+        pool.query(
+          "INSERT INTO company (id, workspace_id, name, archived_at) VALUES ($1, $2, 'Co', $3)",
+          [id, workspaceId, archivedAt],
+        ),
+      ),
+    );
+
+    await pool.query(
+      `INSERT INTO field_definition (id, workspace_id, entity, key, label, type, agent_filled)
+       VALUES ($1, $2, 'company', 'stage', 'Stage', 'text', true)`,
+      [fieldId, workspaceId],
+    );
+
+    await Promise.all(
+      (
+        [
+          [member, "member"],
+          [agent, "agent"],
+        ] as const
+      ).map(([recordId, setBy]) =>
+        pool.query(
+          `INSERT INTO field_value (id, workspace_id, field_id, record_id, text, set_by) VALUES ($1, $2, $3, $4, 'Seed', $5)`,
+          [createId(ID_PREFIXES.field_value), workspaceId, fieldId, recordId, setBy],
+        ),
+      ),
+    );
+
+    const field = await fields.read((tx) => tx.definition(workspaceId, fieldId));
+
+    if (!field) throw new Error("field missing");
+
+    expect(await fields.read((tx) => tx.fillCount(workspaceId, field, false))).toBe(1);
+    expect(await fields.read((tx) => tx.fillCount(workspaceId, field, true))).toBe(2);
+
+    // A select value whose option is archived reads as empty to the agent, so it counts.
+    const selectId = createId(ID_PREFIXES.field_definition);
+    const [live, gone] = [0, 1].map(() => createId(ID_PREFIXES.field_option));
+
+    await pool.query(
+      `INSERT INTO field_definition (id, workspace_id, entity, key, label, type, agent_filled)
+       VALUES ($1, $2, 'company', 'tier', 'Tier', 'select', true)`,
+      [selectId, workspaceId],
+    );
+
+    await pool.query(
+      `INSERT INTO field_option (id, workspace_id, field_id, label, archived_at)
+       VALUES ($1, $3, $4, 'Gold', NULL), ($2, $3, $4, 'Tin', now())`,
+      [live, gone, workspaceId, selectId],
+    );
+
+    await pool.query(
+      `INSERT INTO field_value (id, workspace_id, field_id, record_id, option_id, set_by)
+       VALUES ($1, $3, $4, $5, $6, 'member'), ($2, $3, $4, $7, $8, 'member')`,
+      [
+        createId(ID_PREFIXES.field_value),
+        createId(ID_PREFIXES.field_value),
+        workspaceId,
+        selectId,
+        member,
+        live,
+        agent,
+        gone,
+      ],
+    );
+
+    const select = await fields.read((tx) => tx.definition(workspaceId, selectId));
+
+    if (!select) throw new Error("select field missing");
+
+    // `empty` and `agent` (its option is archived); `member` has a live option.
+    expect(await fields.read((tx) => tx.fillCount(workspaceId, select, false))).toBe(2);
+  });
+});

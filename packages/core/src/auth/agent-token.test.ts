@@ -35,3 +35,47 @@ describe("agent tokens", () => {
     expect(await verifyAgentToken(secret, "crm1.garbage", 2_000)).toBeNull();
   });
 });
+
+describe("step tokens", () => {
+  const step = {
+    ...claims,
+    origin: "workflow" as const,
+    step: {
+      runId: "wfr_1",
+      nodeKey: "load",
+      itemIndex: 2,
+      grants: [
+        { kind: "crm" as const, tool: "get_company" },
+        { kind: "app" as const, connectionId: "slack", access: "write" as const },
+      ],
+      preview: true,
+    },
+  };
+
+  test("carry the run, step, item, grants and preview flag", async () => {
+    const token = await mintAgentToken(secret, step, 1_000);
+
+    expect(await verifyAgentToken(secret, token, 2_000)).toEqual(step);
+  });
+
+  test("carry the execution's attempt when it has one", async () => {
+    const again = { ...step, step: { ...step.step, attempt: 3 } };
+    const token = await mintAgentToken(secret, again, 1_000);
+
+    expect((await verifyAgentToken(secret, token, 2_000))?.step?.attempt).toBe(3);
+  });
+
+  test("a plain step has no item", async () => {
+    const plain = { ...step, step: { ...step.step, itemIndex: null } };
+    const token = await mintAgentToken(secret, plain, 1_000);
+
+    expect((await verifyAgentToken(secret, token, 2_000))?.step?.itemIndex).toBeNull();
+  });
+
+  test("live for the given time instead of the default", async () => {
+    const token = await mintAgentToken(secret, step, 1_000, 6 * 60_000);
+
+    expect(await verifyAgentToken(secret, token, 1_000 + AGENT_TOKEN_TTL_MS + 1)).not.toBeNull();
+    expect(await verifyAgentToken(secret, token, 1_001 + 6 * 60_000)).toBeNull();
+  });
+});

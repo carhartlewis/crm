@@ -1,0 +1,36 @@
+{
+  "name": "@crm/workflows",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./agent": "./src/agent.ts",
+    "./definition": "./src/definition.ts",
+    "./duration": "./src/duration.ts",
+    "./each": "./src/each.ts",
+    "./enrichment": "./src/enrichment.ts",
+    "./events": "./src/events.ts",
+    "./grants": "./src/grants.ts",
+    "./graph": "./src/graph.ts",
+    "./json": "./src/json.ts",
+    "./model": "./src/model.ts",
+    "./presets": "./src/presets.ts",
+    "./rules": "./src/rules.ts",
+    "./runner": "./src/runner/index.ts",
+    "./schedule": "./src/schedule.ts",
+    "./sdk": "./src/sdk.ts"
+  },
+  "scripts": {
+    "check-types": "bun check --no-script --project tsconfig.json",
+    "generate:runner-source": "bun scripts/runner-source.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@crm/typescript-config": "workspace:*",
+    "@types/bun": "1.4.5"
+  }
+}

@@ -29,4 +29,22 @@ describe("preloadable", () => {
 
     expect(renderToString(<Lazy name="Ada" />)).toContain("Hello Ada");
   });
+
+  test("loads again after a failed load", async () => {
+    let loads = 0;
+
+    const Lazy = preloadable(async () => {
+      loads += 1;
+
+      if (loads === 1) throw new Error("chunk failed");
+
+      return { default: Greeting };
+    });
+
+    await expect(Lazy.preload()).rejects.toThrow("chunk failed");
+    await Lazy.preload();
+
+    expect(loads).toBe(2);
+    expect(renderToString(<Lazy name="Ada" />)).toContain("Hello Ada");
+  });
 });

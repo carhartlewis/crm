@@ -175,21 +175,6 @@ export function intelTools(
   return [
     tool(
       {
-        name: "set_enrichment_status",
-        description:
-          "Mark research on a company or contact: `running` when you start, then `complete` when you have filled in what you found, `skipped` when nothing could be found, or `failed` with a short `error`. The record's sheet shows this state.",
-        readOnly: false,
-        input: Schema.Struct({
-          kind: Schema.Literals(["company", "contact"]),
-          id: Schema.String.annotate({ description: "The company (com_…) or contact (ctc_…) id." }),
-          status: Schema.Literals(["running", "complete", "skipped", "failed"]),
-          error: Text("Why it failed, in one short sentence."),
-        }),
-      },
-      (input) => run(intel.setEnrichment(actor, input)),
-    ),
-    tool(
-      {
         name: "record_contact_fact",
         description: `Record a value you found for one of a contact's fields (${FIELD_HELP}), with how sure you are. It fills the contact at once when you are sure (score 0.6 or more), the field is empty, or it replaces a value you wrote before. A value a member typed stays unless the evidence shows a real change; only then may a member be asked. Only record what a source says: give the page as \`source_url\` and quote it in \`evidence\`. For \`email\` and \`phone\`, pass what crm__find_email or crm__find_phone returned: the CRM checks the mailbox or line and that check, not your score, decides (a verified address or live line fills the contact; a bouncing address or dead line is refused). For \`image_url\`, pass the \`photoUrl\` crm__find_photo or crm__linkedin_profile returned; it is copied into the CRM.`,
         readOnly: false,

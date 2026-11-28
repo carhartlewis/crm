@@ -56,6 +56,14 @@ export function Shortcuts({
     router,
   ]);
   useHotkeys(
+    toHotkey(shortcuts.newWorkflow),
+    (event) => {
+      if (!event.repeat) void router.navigate({ to: "/workflows/new" });
+    },
+    OUTSIDE_TEXT,
+    [router],
+  );
+  useHotkeys(
     pinned,
     (event) => {
       const pin = parsePinKey(order[Number(event.code.replace("Digit", "")) - 1] ?? "");

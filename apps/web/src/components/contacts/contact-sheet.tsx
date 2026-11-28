@@ -71,6 +71,7 @@ import {
   useDeals,
   useMembers,
 } from "../records/use-crm.ts";
+import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 
 const EmailIcon = carbonIcon(email16);
 const RenewIcon = carbonIcon(renew16);
@@ -228,6 +229,8 @@ export default function ContactSheet({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const openRuns = useOpenRecordRuns();
+
   const menu: EntityMenuItem[] = current
     ? [
         ...(company && !isPrimary
@@ -260,6 +263,7 @@ export default function ContactSheet({
           label: "Find phone",
           onSelect: () => askAgent(findPhonePrompt(contactName(current))),
         },
+        { id: "runs", label: RECORD_RUNS_LABEL, onSelect: () => openRuns("contact", current.id) },
         current.archived_at
           ? { id: "restore", label: "Restore", onSelect: () => set({ archived_at: null }) }
           : {

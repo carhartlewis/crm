@@ -13,6 +13,11 @@ import {
   memorySourcesSync,
   usageCostsSync,
   usageSync,
+  workflowRunsSync,
+  workflowStepItemsSync,
+  workflowStepRunsSync,
+  workflowsSync,
+  workflowTriggersSync,
 } from "./sync-proxy.ts";
 
 const electric = new URL("http://127.0.0.1:53000");
@@ -255,5 +260,44 @@ describe("usage shapes", () => {
     expect(params["where"]).toContain("role IN ('owner', 'admin')");
     expect(params).toMatchObject({ "params[1]": "ws_a", "params[2]": "user_1" });
     expect(params["columns"]).toBe("id,workspace_id,cost_micro");
+  });
+});
+
+describe("workflow shapes", () => {
+  test("each is one workspace's rows, bound as a parameter", () => {
+    for (const spec of [
+      workflowsSync("ws_a"),
+      workflowTriggersSync("ws_a"),
+      workflowRunsSync("ws_a"),
+      workflowStepRunsSync("ws_a"),
+      workflowStepItemsSync("ws_a"),
+    ]) {
+      expect(spec.where).toBe("workspace_id = $1");
+      expect(spec.params).toEqual(["ws_a"]);
+    }
+  });
+
+  test("leave out step code, inputs, outputs, logs and wait state", () => {
+    expect(workflowsSync("ws_a").columns).not.toContain("draft_definition");
+    expect(workflowRunsSync("ws_a").columns).not.toContain("input");
+
+    for (const column of ["output", "resume_state", "log"])
+      expect(workflowStepRunsSync("ws_a").columns).not.toContain(column);
+
+    for (const column of ["items", "output"])
+      expect(workflowStepItemsSync("ws_a").columns).not.toContain(column);
+
+    for (const spec of [
+      workflowsSync("ws_a"),
+      workflowRunsSync("ws_a"),
+      workflowStepRunsSync("ws_a"),
+      workflowStepItemsSync("ws_a"),
+    ])
+      expect(spec.columns?.[0]).toBe("id");
+
+    expect(workflowStepItemsSync("ws_a").columns).toEqual(
+      expect.arrayContaining(["run_id", "node_key", "index", "status"]),
+    );
+    expect(workflowTriggersSync("ws_a").columns).toBeUndefined();
   });
 });

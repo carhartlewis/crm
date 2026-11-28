@@ -4,7 +4,7 @@ import type { LocalTool } from "@crm/integrations/gateway";
 import type { WebReader } from "@crm/core/brand";
 import type { JevClient } from "@crm/memory/jev";
 import { gatewayJev } from "@crm/memory/jev-gateway";
-import { Context, Effect, Exit, Layer, Option, Schema } from "effect";
+import { Context, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { Brand } from "./Brand.ts";
 import { Enrichment } from "./Enrichment.ts";
 import {
@@ -24,6 +24,9 @@ import { intelTools } from "./intel-tools.ts";
 import { type AgentResult, Memory, type MemoryService } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
 import { Records, type RecordsService } from "./Records.ts";
+import { createWorkflowDraft } from "./workflow-create.ts";
+import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
+import { eveWorkflowEditorAgent } from "./workflow-editor-agent.ts";
 
 /**
  * The CRM's own tools on the MCP gateway (ADR 0018): the agent reaches companies, members and
@@ -33,6 +36,11 @@ import { Records, type RecordsService } from "./Records.ts";
 
 export interface DirectoryCompany {
   readonly id: string;
+  /**
+   * In creation order: where the list goes on after this record (its creation time and id), so a
+   * page still follows when the record is deleted. Never part of the tool's answer.
+   */
+  readonly cursor?: string;
   readonly name: string;
   readonly domain: string | null;
   readonly industry: string | null;
@@ -43,10 +51,19 @@ export interface DirectoryCompany {
   readonly openDeals: number;
   readonly lastActivityAt: string | null;
   readonly createdAt: string;
+  /** When the company was archived; lists leave archived records out, `get_company` does not. */
+  readonly archivedAt: string | null;
+  /** When research last finished with `complete` (the research presets skip a fresh record). */
+  readonly enrichedAt: string | null;
 }
 
 export interface DirectoryContact {
   readonly id: string;
+  /**
+   * In creation order: where the list goes on after this record (its creation time and id), so a
+   * page still follows when the record is deleted. Never part of the tool's answer.
+   */
+  readonly cursor?: string;
   readonly name: string;
   readonly title: string | null;
   readonly email: string | null;
@@ -55,10 +72,17 @@ export interface DirectoryContact {
   readonly companyName: string | null;
   readonly ownerName: string | null;
   readonly lastActivityAt: string | null;
+  readonly archivedAt: string | null;
+  readonly enrichedAt: string | null;
 }
 
 export interface DirectoryDeal {
   readonly id: string;
+  /**
+   * In creation order: where the list goes on after this record (its creation time and id), so a
+   * page still follows when the record is deleted. Never part of the tool's answer.
+   */
+  readonly cursor?: string;
   readonly name: string;
   readonly stage: string;
   readonly amount: string | null;
@@ -70,6 +94,7 @@ export interface DirectoryDeal {
   readonly description: string | null;
   readonly closedReason: string | null;
   readonly lastActivityAt: string | null;
+  readonly archivedAt: string | null;
 }
 
 export interface DirectoryMember {
@@ -94,12 +119,22 @@ export interface AgentContext {
   readonly member: DirectoryMember;
 }
 
+/**
+ * How a list is ordered. `name` is the default. `oldest` is creation order (oldest first, then by
+ * id), and `after` (the previous page's `next`: the last record's creation time and id, or a
+ * record id) pages through it: the list goes on after that record. Workflows that must see every record (spec 9.1) page this way.
+ */
+export type ListPage =
+  | { readonly order: "name" }
+  | { readonly order: "oldest"; readonly after: string | null };
+
 /** Workspace-scoped reads for the tools. */
 export interface CrmDirectory {
   companies(
     workspaceId: string,
     query: string,
     limit: number,
+    page?: ListPage,
   ): Promise<readonly DirectoryCompany[]>;
   company(workspaceId: string, id: string): Promise<DirectoryCompany | null>;
   /** An empty `companyId` or `dealId` doesn't filter. */
@@ -108,6 +143,7 @@ export interface CrmDirectory {
     query: string,
     filter: { readonly companyId: string; readonly dealId: string },
     limit: number,
+    page?: ListPage,
   ): Promise<readonly DirectoryContact[]>;
   contact(workspaceId: string, id: string): Promise<DirectoryContact | null>;
   /** `stage`: a stage id, `open`, `closed`, or empty for all. An empty filter doesn't filter. */
@@ -116,6 +152,7 @@ export interface CrmDirectory {
     query: string,
     filter: { readonly companyId: string; readonly contactId: string; readonly stage: string },
     limit: number,
+    page?: ListPage,
   ): Promise<readonly DirectoryDeal[]>;
   deal(workspaceId: string, id: string): Promise<DirectoryDeal | null>;
   members(workspaceId: string): Promise<readonly DirectoryMember[]>;
@@ -156,6 +193,52 @@ export interface CrmToolDeps {
   readonly fields?: FieldsService;
   /** People and company enrichment (ADR 0027); without a treg token those tools aren't listed. */
   readonly enrichment?: Omit<EnrichmentToolDeps, "web"> | null;
+  /**
+   * Starts a workflow draft whose editor chat opens with the member's request (spec 6); without
+   * it `crm__start_workflow` isn't listed. Answers the draft's id, or why it could not start.
+   */
+  readonly startWorkflow?: (
+    caller: { readonly userId: string; readonly workspaceId: string },
+    input: { readonly name: string; readonly request: string },
+  ) => Promise<
+    { readonly ok: true; readonly id: string } | { readonly ok: false; readonly message: string }
+  >;
+}
+
+/** `crm__start_workflow`: the `crm` agent hands a "make a workflow that…" request on. */
+function workflowTools(
+  start: NonNullable<CrmToolDeps["startWorkflow"]>,
+  caller: EnrichmentToolCaller,
+): readonly LocalTool[] {
+  return [
+    tool(
+      {
+        name: "start_workflow",
+        description:
+          "Start a new workflow when the member asks for something that should run on its own: when an event happens (a company, contact or deal is created, a deal changes stage), on a schedule, or many times over. It creates a draft with the member's request as the first message of the workflow agent's chat, which writes, tests and publishes the steps with them. Nothing runs until they publish. Give the member the link it returns.",
+        readOnly: false,
+        input: Schema.Struct({
+          name: Schema.String.annotate({
+            description: "A short name for the workflow, such as Research new deals' contacts.",
+          }),
+          request: Schema.String.annotate({
+            description: "The member's request in their own words, with every detail they gave.",
+          }),
+        }),
+      },
+      async (input) => {
+        const started = await start(caller, input);
+
+        return started.ok
+          ? answer({
+              id: started.id,
+              link: `/workflows/${started.id}`,
+              note: "The draft is open; the workflow agent continues there. Nothing runs until it is published.",
+            })
+          : refuse(started.message);
+      },
+    ),
+  ];
 }
 
 /** How long saving a fact waits for Jev to say which company it is about. */
@@ -211,6 +294,50 @@ const OwnerId = Schema.optional(Schema.NullOr(Schema.String)).annotate({
 const RELATED_LIMIT = 100;
 
 const Limit = Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })));
+
+/** `order` and `after`: the list tools page through every record in creation order. */
+const Order = Schema.optional(Schema.Literals(["name", "oldest"])).annotate({
+  description:
+    "name (the default) or oldest: creation order, oldest first. Use oldest with after to read every record page by page.",
+});
+
+const After = Schema.optional(Schema.String).annotate({
+  description:
+    "Only with order oldest: the `next` value of the previous page, as it was given. The list goes on after that record, even when it was deleted since.",
+});
+
+/** The page to read, or why the input is wrong. */
+function pageOf(input: {
+  readonly order?: "name" | "oldest" | undefined;
+  readonly after?: string | undefined;
+}):
+  | { readonly ok: true; readonly page: ListPage }
+  | { readonly ok: false; readonly message: string } {
+  if (input.order === "oldest")
+    return { ok: true, page: { order: "oldest", after: input.after ?? null } };
+
+  return input.after === undefined
+    ? { ok: true, page: { order: "name" } }
+    : { ok: false, message: "Pass order oldest with after." };
+}
+
+/**
+ * A list tool's answer. In creation order it adds `next`: the cursor to pass as `after` for the
+ * next page, or null when this page is the last one.
+ */
+function listAnswer<
+  K extends string,
+  R extends { readonly id: string; readonly cursor?: string | undefined },
+>(key: K, rows: readonly R[], page: ListPage, limit: number) {
+  const shown = rows.map(({ cursor: _cursor, ...row }) => row);
+
+  if (page.order === "name") return answer({ [key]: shown });
+
+  const last = rows.at(-1);
+  const next = rows.length === limit && last ? (last.cursor ?? last.id) : null;
+
+  return answer({ [key]: shown, next });
+}
 
 const Text = (description: string) =>
   Schema.optional(Schema.NullOr(Schema.String)).annotate({ description });
@@ -363,27 +490,42 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
       {
         name: "list_companies",
         description:
-          "List the companies in the CRM, by name. Pass `query` to match part of a name or domain.",
+          "List the companies in the CRM (not archived), by name. Pass `query` to match part of a name or domain. To read every company, pass order oldest and follow `next` with after.",
         readOnly: true,
         input: Schema.Struct({
           query: Schema.optional(Schema.String),
           limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+          order: Order,
+          after: After,
         }),
       },
-      async (input) =>
-        answer({
-          companies: await deps.directory.companies(
+      async (input) => {
+        const asked = pageOf(input);
+
+        if (!asked.ok) return refuse(asked.message);
+
+        const { page } = asked;
+
+        const limit = input.limit ?? 50;
+
+        return listAnswer(
+          "companies",
+          await deps.directory.companies(
             caller.workspaceId,
             input.query?.trim() ?? "",
-            input.limit ?? 50,
+            limit,
+            page,
           ),
-        }),
+          page,
+          limit,
+        );
+      },
     ),
     tool(
       {
         name: "get_company",
         description:
-          "One company in the CRM: name, domain, industry, location, about and owner, with its people (`contacts`) and its deals. Read this to answer who we know at a company or what we have with them; no list call is needed.",
+          "One company in the CRM: name, domain, industry, location, about and owner, with its people (`contacts`) and its deals. `archivedAt` is set when it is archived, and `enrichedAt` is when research last finished. Read this to answer who we know at a company or what we have with them; no list call is needed.",
         readOnly: true,
         input: Schema.Struct({ id: CompanyId }),
       },
@@ -468,30 +610,45 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
       {
         name: "list_contacts",
         description:
-          "List people across the CRM. Pass `query` to match a name, email or title, `companyId` for one company's people, and `dealId` for the people on one deal.",
+          "List people across the CRM (not archived). Pass `query` to match a name, email or title, `companyId` for one company's people, and `dealId` for the people on one deal. To read every contact, pass order oldest and follow `next` with after.",
         readOnly: true,
         input: Schema.Struct({
           query: Schema.optional(Schema.String),
           companyId: Schema.optional(CompanyId),
           dealId: Schema.optional(DealId),
           limit: Limit,
+          order: Order,
+          after: After,
         }),
       },
-      async (input) =>
-        answer({
-          contacts: await deps.directory.contacts(
+      async (input) => {
+        const asked = pageOf(input);
+
+        if (!asked.ok) return refuse(asked.message);
+
+        const { page } = asked;
+
+        const limit = input.limit ?? 50;
+
+        return listAnswer(
+          "contacts",
+          await deps.directory.contacts(
             caller.workspaceId,
             input.query?.trim() ?? "",
             { companyId: input.companyId ?? "", dealId: input.dealId ?? "" },
-            input.limit ?? 50,
+            limit,
+            page,
           ),
-        }),
+          page,
+          limit,
+        );
+      },
     ),
     tool(
       {
         name: "get_contact",
         description:
-          "One contact: name, title, email, phone, company, owner, the deals they are on (`deals`) and saved memory (profile, facts and source status). Read this before answering who someone is or what we know about them. A memory error means unavailable, not empty.",
+          "One contact: name, title, email, phone, company, owner, the deals they are on (`deals`) and saved memory (profile, facts and source status). `archivedAt` is set when they are archived, and `enrichedAt` is when research last finished. Read this before answering who someone is or what we know about them. A memory error means unavailable, not empty.",
         readOnly: true,
         input: Schema.Struct({ id: ContactId }),
       },
@@ -588,7 +745,7 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
       {
         name: "list_deals",
         description:
-          "List deals across the CRM with their company, stage, amount and close date. Filter by `query` (deal or company name), `companyId`, `contactId` (deals that person is on), or `stage` (a stage id, `open` or `closed`).",
+          "List deals across the CRM (not archived) with their company, stage, amount and close date. Filter by `query` (deal or company name), `companyId`, `contactId` (deals that person is on), or `stage` (a stage id, `open` or `closed`). To read every deal, pass order oldest and follow `next` with after.",
         readOnly: true,
         input: Schema.Struct({
           query: Schema.optional(Schema.String),
@@ -596,11 +753,22 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
           contactId: Schema.optional(ContactId),
           stage: Schema.optional(Schema.String),
           limit: Limit,
+          order: Order,
+          after: After,
         }),
       },
-      async (input) =>
-        answer({
-          deals: await deps.directory.deals(
+      async (input) => {
+        const asked = pageOf(input);
+
+        if (!asked.ok) return refuse(asked.message);
+
+        const { page } = asked;
+
+        const limit = input.limit ?? 50;
+
+        return listAnswer(
+          "deals",
+          await deps.directory.deals(
             caller.workspaceId,
             input.query?.trim() ?? "",
             {
@@ -608,9 +776,13 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
               contactId: input.contactId ?? "",
               stage: input.stage ?? "",
             },
-            input.limit ?? 50,
+            limit,
+            page,
           ),
-        }),
+          page,
+          limit,
+        );
+      },
     ),
     tool(
       {
@@ -809,6 +981,10 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
     ),
     ...(deps.intel ? intelTools(deps.intel, caller, deps.memory) : []),
     ...(deps.fields ? fieldTools(deps.fields, caller) : []),
+    // A workflow's own steps and agent sessions never start other workflows.
+    ...(deps.startWorkflow && caller.origin !== "workflow"
+      ? workflowTools(deps.startWorkflow, caller)
+      : []),
   ];
 }
 
@@ -831,8 +1007,44 @@ export class CrmTools extends Context.Service<
       const pool = yield* Postgres;
       const enrichment = yield* Enrichment;
 
+      const directory = postgresDirectory(pool);
+
+      const editor = Option.map(config.agentProxySecret, (secret) =>
+        eveWorkflowEditorAgent(config.workflowsAgentUrl, Redacted.value(secret)),
+      );
+
       const deps: CrmToolDeps = {
-        directory: postgresDirectory(pool),
+        directory,
+        startWorkflow: Option.isSome(editor)
+          ? async (caller, input) => {
+              const member = (await directory.members(caller.workspaceId)).find(
+                (row) => row.id === caller.userId,
+              );
+
+              if (!member) return { ok: false, message: "You are not a member of this workspace." };
+
+              const id = createId(ID_PREFIXES.workflow);
+
+              const exit = await Effect.runPromiseExit(
+                createWorkflowDraft(
+                  {
+                    store: pgWorkflowAdminStore(pool),
+                    agent: editor.value,
+                    newId: (kind) => createId(ID_PREFIXES[kind]),
+                  },
+                  { ...caller, name: member.name, email: member.email },
+                  { id, name: input.name.slice(0, 120), message: input.request },
+                ),
+              );
+
+              return Exit.isSuccess(exit)
+                ? { ok: true, id }
+                : Option.match(Exit.findErrorOption(exit), {
+                    onNone: () => ({ ok: false, message: "The workflow could not be started." }),
+                    onSome: (error) => ({ ok: false, message: error.message }),
+                  });
+            }
+          : undefined,
         companies: yield* Companies,
         records: yield* Records,
         memory: (yield* Memory).agent,

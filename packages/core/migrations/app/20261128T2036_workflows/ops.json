@@ -1,0 +1,2675 @@
+[
+  {
+    "id": "table.workflow",
+    "label": "Create table \"workflow\"",
+    "summary": "Creates table \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow\"",
+        "sql": "CREATE TABLE \"public\".\"workflow\" (\n  \"active_version_id\" text,\n  \"concurrency\" int4 DEFAULT 5 NOT NULL,\n  \"consecutive_failures\" int4 DEFAULT 0 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"created_by\" text,\n  \"customized_at\" timestamptz(3),\n  \"description\" text DEFAULT '' NOT NULL,\n  \"draft_definition\" jsonb,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"owner_kind\" text DEFAULT 'workspace' NOT NULL,\n  \"preset_key\" text,\n  \"preset_version\" int4,\n  \"status\" text DEFAULT 'draft' NOT NULL,\n  \"suspended_reason\" text,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_chat",
+    "label": "Create table \"workflow_chat\"",
+    "summary": "Creates table \"workflow_chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_chat\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_chat\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_chat\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"session_id\" text NOT NULL,\n  \"user_id\" text NOT NULL,\n  \"workflow_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_chat\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_chat\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_draft_checkpoint",
+    "label": "Create table \"workflow_draft_checkpoint\"",
+    "summary": "Creates table \"workflow_draft_checkpoint\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_draft_checkpoint"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_draft_checkpoint\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_draft_checkpoint\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_draft_checkpoint\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_draft_checkpoint\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"created_by\" text,\n  \"definition\" jsonb,\n  \"id\" text NOT NULL,\n  \"label\" text NOT NULL,\n  \"workflow_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_draft_checkpoint\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_draft_checkpoint\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_event",
+    "label": "Create table \"workflow_event\"",
+    "summary": "Creates table \"workflow_event\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_event"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_event\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_event\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_event\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_event\" (\n  \"actor_user_id\" text,\n  \"id\" text NOT NULL,\n  \"occurred_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"processed_at\" timestamptz(3),\n  \"subject_id\" text,\n  \"type\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_event\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_event\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_run",
+    "label": "Create table \"workflow_run\"",
+    "summary": "Creates table \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_run\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_run\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_run\" (\n  \"acts_as\" text,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"dedupe_key\" text,\n  \"error\" text,\n  \"event_id\" text,\n  \"finished_at\" timestamptz(3),\n  \"id\" text NOT NULL,\n  \"input\" jsonb,\n  \"request_key\" text,\n  \"scheduled_slot\" timestamptz(3),\n  \"skipped_reason\" text,\n  \"started_at\" timestamptz(3),\n  \"started_by\" text,\n  \"status\" text DEFAULT 'queued' NOT NULL,\n  \"subject_id\" text,\n  \"subject_kind\" text,\n  \"trigger_id\" text,\n  \"trigger_type\" text NOT NULL,\n  \"version_id\" text NOT NULL,\n  \"workflow_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_run\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_run\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_step_item",
+    "label": "Create table \"workflow_step_item\"",
+    "summary": "Creates table \"workflow_step_item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_step_item\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_step_item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_step_item\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_step_item\" (\n  \"attempt\" int4 DEFAULT 0 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"error\" text,\n  \"eve_session_id\" text,\n  \"finished_at\" timestamptz(3),\n  \"id\" text NOT NULL,\n  \"index\" int4 NOT NULL,\n  \"items\" jsonb NOT NULL,\n  \"lease_until\" timestamptz(3),\n  \"node_key\" text NOT NULL,\n  \"output\" jsonb,\n  \"run_id\" text NOT NULL,\n  \"started_at\" timestamptz(3),\n  \"status\" text DEFAULT 'pending' NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_step_item\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_step_item\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_step_run",
+    "label": "Create table \"workflow_step_run\"",
+    "summary": "Creates table \"workflow_step_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_step_run\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_step_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_step_run\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_step_run\" (\n  \"attempt\" int4 DEFAULT 0 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"error\" text,\n  \"eve_session_id\" text,\n  \"finished_at\" timestamptz(3),\n  \"id\" text NOT NULL,\n  \"lease_until\" timestamptz(3),\n  \"log\" text,\n  \"node_key\" text NOT NULL,\n  \"node_name\" text NOT NULL,\n  \"output\" jsonb,\n  \"resume_at\" timestamptz(3),\n  \"resume_state\" jsonb,\n  \"run_id\" text NOT NULL,\n  \"started_at\" timestamptz(3),\n  \"status\" text DEFAULT 'pending' NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  \"would_do\" jsonb,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_step_run\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_step_run\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_trigger",
+    "label": "Create table \"workflow_trigger\"",
+    "summary": "Creates table \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_trigger\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_trigger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_trigger\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_trigger\" (\n  \"config\" jsonb NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"enabled\" bool DEFAULT true NOT NULL,\n  \"id\" text NOT NULL,\n  \"next_run_at\" timestamptz(3),\n  \"type\" text NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"workflow_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_trigger\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_trigger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.workflow_version",
+    "label": "Create table \"workflow_version\"",
+    "summary": "Creates table \"workflow_version\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"workflow_version\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"workflow_version\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"workflow_version\"",
+        "sql": "CREATE TABLE \"public\".\"workflow_version\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"definition\" jsonb NOT NULL,\n  \"id\" text NOT NULL,\n  \"note\" text,\n  \"published_by\" text,\n  \"revision\" int4 NOT NULL,\n  \"source\" text DEFAULT 'member' NOT NULL,\n  \"workflow_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"workflow_version\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"workflow_version\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow.workflow_workspace_id_preset_key_key",
+    "label": "Add unique constraint on \"workflow\" (workspace_id, preset_key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_workspace_id_preset_key_key",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_workspace_id_preset_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_workspace_id_preset_key_key",
+          "public",
+          "\"public\".\"workflow\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_workspace_id_preset_key_key\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_workspace_id_preset_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\" ADD CONSTRAINT \"workflow_workspace_id_preset_key_key\" UNIQUE (\"workspace_id\", \"preset_key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_workspace_id_preset_key_key\" exists on (workspace_id, preset_key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_workspace_id_preset_key_key",
+          "public",
+          "\"public\".\"workflow\"",
+          "u",
+          "[\"workspace_id\",\"preset_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_chat.workflow_chat_workflow_id_user_id_key",
+    "label": "Add unique constraint on \"workflow_chat\" (workflow_id, user_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_chat_workflow_id_user_id_key",
+        "table": "workflow_chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_chat_workflow_id_user_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_chat_workflow_id_user_id_key",
+          "public",
+          "\"public\".\"workflow_chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_chat_workflow_id_user_id_key\" on \"workflow_chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_chat_workflow_id_user_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_chat\" ADD CONSTRAINT \"workflow_chat_workflow_id_user_id_key\" UNIQUE (\"workflow_id\", \"user_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_chat_workflow_id_user_id_key\" exists on (workflow_id, user_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_chat_workflow_id_user_id_key",
+          "public",
+          "\"public\".\"workflow_chat\"",
+          "u",
+          "[\"workflow_id\",\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_run.workflow_run_event_id_trigger_id_key",
+    "label": "Add unique constraint on \"workflow_run\" (event_id, trigger_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_run_event_id_trigger_id_key",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_run_event_id_trigger_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_event_id_trigger_id_key",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_run_event_id_trigger_id_key\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_run_event_id_trigger_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\" ADD CONSTRAINT \"workflow_run_event_id_trigger_id_key\" UNIQUE (\"event_id\", \"trigger_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_run_event_id_trigger_id_key\" exists on (event_id, trigger_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_run_event_id_trigger_id_key",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "u",
+          "[\"event_id\",\"trigger_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_run.workflow_run_trigger_id_scheduled_slot_key",
+    "label": "Add unique constraint on \"workflow_run\" (trigger_id, scheduled_slot)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_run_trigger_id_scheduled_slot_key",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_run_trigger_id_scheduled_slot_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_trigger_id_scheduled_slot_key",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_run_trigger_id_scheduled_slot_key\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_run_trigger_id_scheduled_slot_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\" ADD CONSTRAINT \"workflow_run_trigger_id_scheduled_slot_key\" UNIQUE (\"trigger_id\", \"scheduled_slot\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_run_trigger_id_scheduled_slot_key\" exists on (trigger_id, scheduled_slot)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_run_trigger_id_scheduled_slot_key",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "u",
+          "[\"trigger_id\",\"scheduled_slot\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_run.workflow_run_workflow_id_request_key_key",
+    "label": "Add unique constraint on \"workflow_run\" (workflow_id, request_key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_run_workflow_id_request_key_key",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_run_workflow_id_request_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_workflow_id_request_key_key",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_run_workflow_id_request_key_key\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_run_workflow_id_request_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\" ADD CONSTRAINT \"workflow_run_workflow_id_request_key_key\" UNIQUE (\"workflow_id\", \"request_key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_run_workflow_id_request_key_key\" exists on (workflow_id, request_key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_run_workflow_id_request_key_key",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "u",
+          "[\"workflow_id\",\"request_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_step_item.workflow_step_item_run_id_node_key_index_key",
+    "label": "Add unique constraint on \"workflow_step_item\" (run_id, node_key, index)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_step_item_run_id_node_key_index_key",
+        "table": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_step_item_run_id_node_key_index_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_item_run_id_node_key_index_key",
+          "public",
+          "\"public\".\"workflow_step_item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_step_item_run_id_node_key_index_key\" on \"workflow_step_item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_step_item_run_id_node_key_index_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_item\" ADD CONSTRAINT \"workflow_step_item_run_id_node_key_index_key\" UNIQUE (\"run_id\", \"node_key\", \"index\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_step_item_run_id_node_key_index_key\" exists on (run_id, node_key, index)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_step_item_run_id_node_key_index_key",
+          "public",
+          "\"public\".\"workflow_step_item\"",
+          "u",
+          "[\"run_id\",\"node_key\",\"index\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_step_run.workflow_step_run_run_id_node_key_key",
+    "label": "Add unique constraint on \"workflow_step_run\" (run_id, node_key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_step_run_run_id_node_key_key",
+        "table": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_step_run_run_id_node_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_run_run_id_node_key_key",
+          "public",
+          "\"public\".\"workflow_step_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_step_run_run_id_node_key_key\" on \"workflow_step_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_step_run_run_id_node_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_run\" ADD CONSTRAINT \"workflow_step_run_run_id_node_key_key\" UNIQUE (\"run_id\", \"node_key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_step_run_run_id_node_key_key\" exists on (run_id, node_key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_step_run_run_id_node_key_key",
+          "public",
+          "\"public\".\"workflow_step_run\"",
+          "u",
+          "[\"run_id\",\"node_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.workflow_version.workflow_version_workflow_id_revision_key",
+    "label": "Add unique constraint on \"workflow_version\" (workflow_id, revision)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "workflow_version_workflow_id_revision_key",
+        "table": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"workflow_version_workflow_id_revision_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_version_workflow_id_revision_key",
+          "public",
+          "\"public\".\"workflow_version\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"workflow_version_workflow_id_revision_key\" on \"workflow_version\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"workflow_version_workflow_id_revision_key\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_version\" ADD CONSTRAINT \"workflow_version_workflow_id_revision_key\" UNIQUE (\"workflow_id\", \"revision\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"workflow_version_workflow_id_revision_key\" exists on (workflow_id, revision)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "workflow_version_workflow_id_revision_key",
+          "public",
+          "\"public\".\"workflow_version\"",
+          "u",
+          "[\"workflow_id\",\"revision\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow.workflow_active_version_id_idx_cef55526",
+    "label": "Create index \"workflow_active_version_id_idx_cef55526\" on \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_active_version_id_idx_cef55526",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_active_version_id_idx_cef55526\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_active_version_id_idx_cef55526\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_active_version_id_idx_cef55526\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_active_version_id_idx_cef55526\"",
+        "sql": "CREATE INDEX \"workflow_active_version_id_idx_cef55526\" ON \"public\".\"workflow\" (\"active_version_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_active_version_id_idx_cef55526\" exists on \"workflow\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_active_version_id_idx_cef55526\"",
+          "i",
+          "I",
+          "\"public\".\"workflow\"",
+          "btree",
+          "[\"active_version_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_chat.workflow_chat_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_chat_workspace_id_idx_90a9f461\" on \"workflow_chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_chat_workspace_id_idx_90a9f461",
+        "table": "workflow_chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_chat_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_chat_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_chat_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_chat_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_chat_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_chat\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_chat_workspace_id_idx_90a9f461\" exists on \"workflow_chat\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_chat_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_chat\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_draft_checkpoint.workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd",
+    "label": "Create index \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\" on \"workflow_draft_checkpoint\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd",
+        "table": "workflow_draft_checkpoint"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\"",
+        "sql": "CREATE INDEX \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\" ON \"public\".\"workflow_draft_checkpoint\" (\"workflow_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\" exists on \"workflow_draft_checkpoint\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint_workflow_id_created_at_idx_0c6207bd\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_draft_checkpoint\"",
+          "btree",
+          "[\"workflow_id\",\"created_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_draft_checkpoint.workflow_draft_checkpoint_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\" on \"workflow_draft_checkpoint\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_draft_checkpoint_workspace_id_idx_90a9f461",
+        "table": "workflow_draft_checkpoint"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_draft_checkpoint\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_draft_checkpoint_workspace_id_idx_90a9f461\" exists on \"workflow_draft_checkpoint\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_draft_checkpoint_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_draft_checkpoint\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_event.workflow_event_unprocessed_553438b9",
+    "label": "Create index \"workflow_event_unprocessed_553438b9\" on \"workflow_event\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_event_unprocessed_553438b9",
+        "table": "workflow_event"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_event_unprocessed_553438b9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event_unprocessed_553438b9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_event_unprocessed_553438b9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_event_unprocessed_553438b9\"",
+        "sql": "CREATE INDEX \"workflow_event_unprocessed_553438b9\" ON \"public\".\"workflow_event\" (\"occurred_at\") WHERE (processed_at IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_event_unprocessed_553438b9\" exists on \"workflow_event\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event_unprocessed_553438b9\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_event\"",
+          "btree",
+          "[\"occurred_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_event.workflow_event_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_event_workspace_id_idx_90a9f461\" on \"workflow_event\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_event_workspace_id_idx_90a9f461",
+        "table": "workflow_event"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_event_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_event_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_event_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_event_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_event\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_event_workspace_id_idx_90a9f461\" exists on \"workflow_event\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_event_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_event\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_live_dedupe_5d7800de",
+    "label": "Create index \"workflow_run_live_dedupe_5d7800de\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_live_dedupe_5d7800de",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_live_dedupe_5d7800de\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_live_dedupe_5d7800de\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_live_dedupe_5d7800de\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_live_dedupe_5d7800de\"",
+        "sql": "CREATE UNIQUE INDEX \"workflow_run_live_dedupe_5d7800de\" ON \"public\".\"workflow_run\" (\"workflow_id\", \"dedupe_key\") WHERE (status IN ('queued', 'running', 'waiting'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_live_dedupe_5d7800de\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_live_dedupe_5d7800de\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"workflow_id\",\"dedupe_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_live_f689b38e",
+    "label": "Create index \"workflow_run_live_f689b38e\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_live_f689b38e",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_live_f689b38e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_live_f689b38e\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_live_f689b38e\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_live_f689b38e\"",
+        "sql": "CREATE INDEX \"workflow_run_live_f689b38e\" ON \"public\".\"workflow_run\" (\"created_at\") WHERE (status IN ('queued', 'running', 'waiting'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_live_f689b38e\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_live_f689b38e\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"created_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_version_id_idx_2a6112e4",
+    "label": "Create index \"workflow_run_version_id_idx_2a6112e4\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_version_id_idx_2a6112e4",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_version_id_idx_2a6112e4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_version_id_idx_2a6112e4\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_version_id_idx_2a6112e4\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_version_id_idx_2a6112e4\"",
+        "sql": "CREATE INDEX \"workflow_run_version_id_idx_2a6112e4\" ON \"public\".\"workflow_run\" (\"version_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_version_id_idx_2a6112e4\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_version_id_idx_2a6112e4\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"version_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_workflow_id_created_at_idx_0c6207bd",
+    "label": "Create index \"workflow_run_workflow_id_created_at_idx_0c6207bd\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_workflow_id_created_at_idx_0c6207bd",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_workflow_id_created_at_idx_0c6207bd\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_workflow_id_created_at_idx_0c6207bd\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_workflow_id_created_at_idx_0c6207bd\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_workflow_id_created_at_idx_0c6207bd\"",
+        "sql": "CREATE INDEX \"workflow_run_workflow_id_created_at_idx_0c6207bd\" ON \"public\".\"workflow_run\" (\"workflow_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_workflow_id_created_at_idx_0c6207bd\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_workflow_id_created_at_idx_0c6207bd\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"workflow_id\",\"created_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc",
+    "label": "Create index \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\"",
+        "sql": "CREATE INDEX \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\" ON \"public\".\"workflow_run\" (\"workspace_id\", \"subject_kind\", \"subject_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_workspace_id_subject_kind_subject_id_idx_51292ffc\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"workspace_id\",\"subject_kind\",\"subject_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_step_item.workflow_step_item_lease_25c131a0",
+    "label": "Create index \"workflow_step_item_lease_25c131a0\" on \"workflow_step_item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_step_item_lease_25c131a0",
+        "table": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_step_item_lease_25c131a0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item_lease_25c131a0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_step_item_lease_25c131a0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_step_item_lease_25c131a0\"",
+        "sql": "CREATE INDEX \"workflow_step_item_lease_25c131a0\" ON \"public\".\"workflow_step_item\" (\"lease_until\") WHERE (lease_until IS NOT NULL AND status IN ('running', 'waiting'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_step_item_lease_25c131a0\" exists on \"workflow_step_item\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item_lease_25c131a0\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_step_item\"",
+          "btree",
+          "[\"lease_until\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_step_item.workflow_step_item_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_step_item_workspace_id_idx_90a9f461\" on \"workflow_step_item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_step_item_workspace_id_idx_90a9f461",
+        "table": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_step_item_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_step_item_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_step_item_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_step_item_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_step_item\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_step_item_workspace_id_idx_90a9f461\" exists on \"workflow_step_item\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_item_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_step_item\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_step_run.workflow_step_run_lease_25c131a0",
+    "label": "Create index \"workflow_step_run_lease_25c131a0\" on \"workflow_step_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_step_run_lease_25c131a0",
+        "table": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_step_run_lease_25c131a0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run_lease_25c131a0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_step_run_lease_25c131a0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_step_run_lease_25c131a0\"",
+        "sql": "CREATE INDEX \"workflow_step_run_lease_25c131a0\" ON \"public\".\"workflow_step_run\" (\"lease_until\") WHERE (lease_until IS NOT NULL AND status IN ('running', 'waiting'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_step_run_lease_25c131a0\" exists on \"workflow_step_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run_lease_25c131a0\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_step_run\"",
+          "btree",
+          "[\"lease_until\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_step_run.workflow_step_run_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_step_run_workspace_id_idx_90a9f461\" on \"workflow_step_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_step_run_workspace_id_idx_90a9f461",
+        "table": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_step_run_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_step_run_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_step_run_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_step_run_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_step_run\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_step_run_workspace_id_idx_90a9f461\" exists on \"workflow_step_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_step_run_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_step_run\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_trigger.workflow_trigger_due_e4990798",
+    "label": "Create index \"workflow_trigger_due_e4990798\" on \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_trigger_due_e4990798",
+        "table": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_trigger_due_e4990798\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_due_e4990798\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_trigger_due_e4990798\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_trigger_due_e4990798\"",
+        "sql": "CREATE INDEX \"workflow_trigger_due_e4990798\" ON \"public\".\"workflow_trigger\" (\"next_run_at\") WHERE (enabled AND type = 'schedule')",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_trigger_due_e4990798\" exists on \"workflow_trigger\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_due_e4990798\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_trigger\"",
+          "btree",
+          "[\"next_run_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_trigger.workflow_trigger_workflow_id_idx_b4eb7c18",
+    "label": "Create index \"workflow_trigger_workflow_id_idx_b4eb7c18\" on \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_trigger_workflow_id_idx_b4eb7c18",
+        "table": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_trigger_workflow_id_idx_b4eb7c18\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_workflow_id_idx_b4eb7c18\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_trigger_workflow_id_idx_b4eb7c18\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_trigger_workflow_id_idx_b4eb7c18\"",
+        "sql": "CREATE INDEX \"workflow_trigger_workflow_id_idx_b4eb7c18\" ON \"public\".\"workflow_trigger\" (\"workflow_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_trigger_workflow_id_idx_b4eb7c18\" exists on \"workflow_trigger\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_workflow_id_idx_b4eb7c18\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_trigger\"",
+          "btree",
+          "[\"workflow_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_trigger.workflow_trigger_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_trigger_workspace_id_idx_90a9f461\" on \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_trigger_workspace_id_idx_90a9f461",
+        "table": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_trigger_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_trigger_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_trigger_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_trigger_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_trigger\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_trigger_workspace_id_idx_90a9f461\" exists on \"workflow_trigger\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_trigger_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_trigger\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_version.workflow_version_workspace_id_idx_90a9f461",
+    "label": "Create index \"workflow_version_workspace_id_idx_90a9f461\" on \"workflow_version\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_version_workspace_id_idx_90a9f461",
+        "table": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_version_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_version_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_version_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"workflow_version_workspace_id_idx_90a9f461\" ON \"public\".\"workflow_version\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_version_workspace_id_idx_90a9f461\" exists on \"workflow_version\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_version\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow.workflow_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_workspace_id_fkey\" on \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_workspace_id_fkey",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_workspace_id_fkey\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\"\nADD CONSTRAINT \"workflow_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow.workflow_active_version_id_fkey",
+    "label": "Add foreign key \"workflow_active_version_id_fkey\" on \"workflow\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_active_version_id_fkey",
+        "table": "workflow"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_active_version_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_active_version_id_fkey",
+          "public",
+          "\"public\".\"workflow\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_active_version_id_fkey\" on \"workflow\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_active_version_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow\"\nADD CONSTRAINT \"workflow_active_version_id_fkey\"\nFOREIGN KEY (\"active_version_id\")\nREFERENCES \"public\".\"workflow_version\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_active_version_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_active_version_id_fkey",
+          "public",
+          "\"public\".\"workflow\"",
+          "f",
+          "[\"active_version_id\"]",
+          "\"public\".\"workflow_version\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_chat.workflow_chat_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_chat_workspace_id_fkey\" on \"workflow_chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_chat_workspace_id_fkey",
+        "table": "workflow_chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_chat_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_chat_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_chat_workspace_id_fkey\" on \"workflow_chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_chat_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_chat\"\nADD CONSTRAINT \"workflow_chat_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_chat_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_chat_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_chat\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_chat.workflow_chat_workflow_id_fkey",
+    "label": "Add foreign key \"workflow_chat_workflow_id_fkey\" on \"workflow_chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_chat_workflow_id_fkey",
+        "table": "workflow_chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_chat_workflow_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_chat_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_chat_workflow_id_fkey\" on \"workflow_chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_chat_workflow_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_chat\"\nADD CONSTRAINT \"workflow_chat_workflow_id_fkey\"\nFOREIGN KEY (\"workflow_id\")\nREFERENCES \"public\".\"workflow\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_chat_workflow_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_chat_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_chat\"",
+          "f",
+          "[\"workflow_id\"]",
+          "\"public\".\"workflow\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_draft_checkpoint.workflow_draft_checkpoint_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_draft_checkpoint_workspace_id_fkey\" on \"workflow_draft_checkpoint\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_draft_checkpoint_workspace_id_fkey",
+        "table": "workflow_draft_checkpoint"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_draft_checkpoint_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_draft_checkpoint_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_draft_checkpoint\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_draft_checkpoint_workspace_id_fkey\" on \"workflow_draft_checkpoint\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_draft_checkpoint_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_draft_checkpoint\"\nADD CONSTRAINT \"workflow_draft_checkpoint_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_draft_checkpoint_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_draft_checkpoint_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_draft_checkpoint\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_draft_checkpoint.workflow_draft_checkpoint_workflow_id_fkey",
+    "label": "Add foreign key \"workflow_draft_checkpoint_workflow_id_fkey\" on \"workflow_draft_checkpoint\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_draft_checkpoint_workflow_id_fkey",
+        "table": "workflow_draft_checkpoint"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_draft_checkpoint_workflow_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_draft_checkpoint_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_draft_checkpoint\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_draft_checkpoint_workflow_id_fkey\" on \"workflow_draft_checkpoint\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_draft_checkpoint_workflow_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_draft_checkpoint\"\nADD CONSTRAINT \"workflow_draft_checkpoint_workflow_id_fkey\"\nFOREIGN KEY (\"workflow_id\")\nREFERENCES \"public\".\"workflow\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_draft_checkpoint_workflow_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_draft_checkpoint_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_draft_checkpoint\"",
+          "f",
+          "[\"workflow_id\"]",
+          "\"public\".\"workflow\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_event.workflow_event_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_event_workspace_id_fkey\" on \"workflow_event\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_event_workspace_id_fkey",
+        "table": "workflow_event"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_event_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_event_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_event\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_event_workspace_id_fkey\" on \"workflow_event\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_event_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_event\"\nADD CONSTRAINT \"workflow_event_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_event_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_event_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_event\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_run.workflow_run_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_run_workspace_id_fkey\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_run_workspace_id_fkey",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_run_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_run_workspace_id_fkey\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_run_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\"\nADD CONSTRAINT \"workflow_run_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_run_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_run_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_run.workflow_run_workflow_id_fkey",
+    "label": "Add foreign key \"workflow_run_workflow_id_fkey\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_run_workflow_id_fkey",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_run_workflow_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_run_workflow_id_fkey\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_run_workflow_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\"\nADD CONSTRAINT \"workflow_run_workflow_id_fkey\"\nFOREIGN KEY (\"workflow_id\")\nREFERENCES \"public\".\"workflow\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_run_workflow_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_run_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "f",
+          "[\"workflow_id\"]",
+          "\"public\".\"workflow\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_run.workflow_run_version_id_fkey",
+    "label": "Add foreign key \"workflow_run_version_id_fkey\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_run_version_id_fkey",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_run_version_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_run_version_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_run_version_id_fkey\" on \"workflow_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_run_version_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_run\"\nADD CONSTRAINT \"workflow_run_version_id_fkey\"\nFOREIGN KEY (\"version_id\")\nREFERENCES \"public\".\"workflow_version\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_run_version_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_run_version_id_fkey",
+          "public",
+          "\"public\".\"workflow_run\"",
+          "f",
+          "[\"version_id\"]",
+          "\"public\".\"workflow_version\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_step_item.workflow_step_item_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_step_item_workspace_id_fkey\" on \"workflow_step_item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_step_item_workspace_id_fkey",
+        "table": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_step_item_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_item_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_step_item_workspace_id_fkey\" on \"workflow_step_item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_step_item_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_item\"\nADD CONSTRAINT \"workflow_step_item_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_step_item_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_step_item_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_item\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_step_item.workflow_step_item_run_id_fkey",
+    "label": "Add foreign key \"workflow_step_item_run_id_fkey\" on \"workflow_step_item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_step_item_run_id_fkey",
+        "table": "workflow_step_item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_step_item_run_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_item_run_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_step_item_run_id_fkey\" on \"workflow_step_item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_step_item_run_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_item\"\nADD CONSTRAINT \"workflow_step_item_run_id_fkey\"\nFOREIGN KEY (\"run_id\")\nREFERENCES \"public\".\"workflow_run\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_step_item_run_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_step_item_run_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_item\"",
+          "f",
+          "[\"run_id\"]",
+          "\"public\".\"workflow_run\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_step_run.workflow_step_run_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_step_run_workspace_id_fkey\" on \"workflow_step_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_step_run_workspace_id_fkey",
+        "table": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_step_run_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_run_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_step_run_workspace_id_fkey\" on \"workflow_step_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_step_run_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_run\"\nADD CONSTRAINT \"workflow_step_run_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_step_run_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_step_run_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_run\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_step_run.workflow_step_run_run_id_fkey",
+    "label": "Add foreign key \"workflow_step_run_run_id_fkey\" on \"workflow_step_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_step_run_run_id_fkey",
+        "table": "workflow_step_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_step_run_run_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_step_run_run_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_run\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_step_run_run_id_fkey\" on \"workflow_step_run\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_step_run_run_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_step_run\"\nADD CONSTRAINT \"workflow_step_run_run_id_fkey\"\nFOREIGN KEY (\"run_id\")\nREFERENCES \"public\".\"workflow_run\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_step_run_run_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_step_run_run_id_fkey",
+          "public",
+          "\"public\".\"workflow_step_run\"",
+          "f",
+          "[\"run_id\"]",
+          "\"public\".\"workflow_run\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_trigger.workflow_trigger_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_trigger_workspace_id_fkey\" on \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_trigger_workspace_id_fkey",
+        "table": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_trigger_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_trigger_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_trigger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_trigger_workspace_id_fkey\" on \"workflow_trigger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_trigger_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_trigger\"\nADD CONSTRAINT \"workflow_trigger_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_trigger_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_trigger_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_trigger\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_trigger.workflow_trigger_workflow_id_fkey",
+    "label": "Add foreign key \"workflow_trigger_workflow_id_fkey\" on \"workflow_trigger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_trigger_workflow_id_fkey",
+        "table": "workflow_trigger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_trigger_workflow_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_trigger_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_trigger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_trigger_workflow_id_fkey\" on \"workflow_trigger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_trigger_workflow_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_trigger\"\nADD CONSTRAINT \"workflow_trigger_workflow_id_fkey\"\nFOREIGN KEY (\"workflow_id\")\nREFERENCES \"public\".\"workflow\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_trigger_workflow_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_trigger_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_trigger\"",
+          "f",
+          "[\"workflow_id\"]",
+          "\"public\".\"workflow\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_version.workflow_version_workspace_id_fkey",
+    "label": "Add foreign key \"workflow_version_workspace_id_fkey\" on \"workflow_version\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_version_workspace_id_fkey",
+        "table": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_version_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_version_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_version\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_version_workspace_id_fkey\" on \"workflow_version\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_version_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_version\"\nADD CONSTRAINT \"workflow_version_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_version_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_version_workspace_id_fkey",
+          "public",
+          "\"public\".\"workflow_version\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.workflow_version.workflow_version_workflow_id_fkey",
+    "label": "Add foreign key \"workflow_version_workflow_id_fkey\" on \"workflow_version\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "workflow_version_workflow_id_fkey",
+        "table": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"workflow_version_workflow_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "workflow_version_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_version\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"workflow_version_workflow_id_fkey\" on \"workflow_version\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"workflow_version_workflow_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"workflow_version\"\nADD CONSTRAINT \"workflow_version_workflow_id_fkey\"\nFOREIGN KEY (\"workflow_id\")\nREFERENCES \"public\".\"workflow\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"workflow_version_workflow_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "workflow_version_workflow_id_fkey",
+          "public",
+          "\"public\".\"workflow_version\"",
+          "f",
+          "[\"workflow_id\"]",
+          "\"public\".\"workflow\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

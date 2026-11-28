@@ -17,7 +17,11 @@ import { Money } from "./services/Money.ts";
 import { Records } from "./services/Records.ts";
 import { SavedViews } from "./services/SavedViews.ts";
 import { Skills } from "./services/Skills.ts";
-import { Research } from "./services/Research.ts";
+import { Kv } from "./services/Kv.ts";
+import { Postgres } from "./services/Postgres.ts";
+import { WorkflowEngine } from "./services/WorkflowEngine.ts";
+import { WorkflowEvents } from "./services/WorkflowEvents.ts";
+import { Workflows } from "./services/Workflows.ts";
 import { Tracking } from "./services/Tracking.ts";
 import { Usage } from "./services/Usage.ts";
 
@@ -34,7 +38,11 @@ const Server = Layer.unwrap(
         Records.layer,
         Intel.layer,
         Fields.layer,
-        Research.layer,
+        WorkflowEvents.layer,
+        WorkflowEngine.layer,
+        Workflows.layer,
+        Kv.layer,
+        Postgres.layer,
         Chats.layer,
         CrmTools.layer,
         Electric.layer,

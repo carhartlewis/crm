@@ -80,7 +80,7 @@ type InteractionPart = Extract<EveMessagePart, { type: "interaction" }>;
 type Interaction = NonNullable<ToolPart["interaction"]>;
 
 /** Calls waiting on an approval, oldest first, across the conversation. */
-function waitingApprovals(messages: readonly EveMessage[]) {
+export function waitingApprovals(messages: readonly EveMessage[]) {
   return messages.flatMap((message) =>
     message.parts.flatMap((part) =>
       part.type === "tool" &&
@@ -108,7 +108,7 @@ const isChoiceQuestion = (interaction: Interaction | InteractionPart) =>
  * The questions with choices in the latest reply, open or not, in the order asked: the agent may
  * ask a few at once (parallel `ask_question` calls), and the person answers them one by one.
  */
-function latestQuestions(messages: readonly EveMessage[]): WaitingQuestion[] {
+export function latestQuestions(messages: readonly EveMessage[]): WaitingQuestion[] {
   const reply = messages.findLast((message) => message.role === "assistant");
 
   return (reply?.parts ?? []).flatMap((part) => {
@@ -510,14 +510,14 @@ const BranchIcon = carbonIcon(fork);
 const RetryIcon = carbonIcon(renew);
 
 /** What a message's hover actions do; an absent one isn't shown. */
-interface MessageActionsSpec {
+export interface MessageActionsSpec {
   readonly copy: (() => void) | undefined;
   readonly retry: (() => void) | undefined;
   readonly edit: (() => void) | undefined;
   readonly branch: (() => void) | undefined;
 }
 
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     toast.success("Copied");
@@ -526,7 +526,7 @@ async function copyText(text: string) {
   }
 }
 
-function ChatMessage({
+export function ChatMessage({
   message,
   summary,
   onAnswer,
@@ -916,7 +916,7 @@ function InteractionPrompt({
  * A question's answers, also on the number keys 1–9 (as in T3 Code), except while typing in a
  * field: the person can type their own answer in the composer instead.
  */
-function QuestionPrompt({
+export function QuestionPrompt({
   question,
   title,
   options,

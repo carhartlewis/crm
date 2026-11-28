@@ -28,7 +28,7 @@ import {
 import { type DealBase, dealBase } from "@crm/core/money";
 import { Context, Effect, Layer } from "effect";
 import { Database } from "./Database.ts";
-import { Research } from "./Research.ts";
+import { WorkflowEvents } from "./WorkflowEvents.ts";
 import { keepPrimaryContact } from "./primary-contact.ts";
 import { type DealBaseLookup, dealBaseLookup } from "./Money.ts";
 import { pgMoneyStore } from "./money-store.ts";
@@ -221,10 +221,12 @@ const baseFields = (base: DealBase): RecordPatch => ({
 
 /** Work that follows a committed write, off the request path. */
 export interface RecordEvents {
-  /** A contact was added: the agent researches them in the background (ADR 0025). */
+  /** A new contact's `contact.created` workflow event committed (spec 4.5); not a merge. */
   readonly contactCreated?: (actor: Actor, contactId: string) => void;
-  /** A deal was added: the agent writes its research brief in the background (ADR 0029). */
+  /** A deal's `deal.created` workflow event committed. */
   readonly dealCreated?: (actor: Actor, dealId: string) => void;
+  /** A deal's `deal.stage_changed` workflow event committed. */
+  readonly dealStageChanged?: (actor: Actor, dealId: string) => void;
 }
 
 export function makeRecords(
@@ -363,6 +365,13 @@ export function makeRecords(
           after: fields.value["company_id"] ?? null,
           active: true,
         });
+        // Only a new contact: a merge into a duplicate is not a new person (ADR 0032).
+        await tx.event({
+          type: "contact.created",
+          workspaceId,
+          subjectId: input.id,
+          actorUserId: actor.userId,
+        });
 
         return done;
       }).pipe(
@@ -490,6 +499,12 @@ export function makeRecords(
           ...stageWrite(stage, null, at),
           ...baseFields(base),
         });
+        await tx.event({
+          type: "deal.created",
+          workspaceId,
+          subjectId: input.id,
+          actorUserId: actor.userId,
+        });
 
         return done;
       }).pipe(Effect.tap(() => Effect.sync(() => events.dealCreated?.(actor, input.id))));
@@ -574,10 +589,22 @@ export function makeRecords(
             meta,
           });
           await touchActivity(tx, workspaceId, { companyId: companyOf(current) }, at);
+          await tx.event({
+            type: "deal.stage_changed",
+            workspaceId,
+            subjectId: id,
+            actorUserId: actor.userId,
+          });
         }
 
         return done;
-      });
+      }).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            if (stage !== undefined) events.dealStageChanged?.(actor, id);
+          }),
+        ),
+      );
     },
 
     remove: (actor, id) => {
@@ -754,12 +781,14 @@ export class Records extends Context.Service<Records, RecordsService>()(
     Records,
     Effect.gen(function* () {
       const rates = dealBaseLookup(pgMoneyStore(yield* Postgres));
-      const research = yield* Research;
+      const workflowEvents = yield* WorkflowEvents;
+      const wake = () => workflowEvents.wake();
 
       return makeRecords(prismaRecordStore(yield* Database), undefined, rates, {
-        contactCreated: (actor, id) => research.start(actor, "contact", id),
-        dealCreated: (actor, id) => research.start(actor, "deal", id),
+        contactCreated: wake,
+        dealCreated: wake,
+        dealStageChanged: wake,
       });
     }),
-  ).pipe(Layer.provide([Database.layer, Postgres.layer, Research.layer]));
+  ).pipe(Layer.provide([Database.layer, Postgres.layer, WorkflowEvents.layer]));
 }

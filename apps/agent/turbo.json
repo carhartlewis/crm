@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build", "transit"],
-      "outputs": [".eve/**", ".output/**"]
+      "outputs": [".eve/**", ".vercel/output/**", "agents/*/.eve/**", "agents/*/.output/**"]
     },
     "dev": {
       "env": ["CRM_API_URL", "REDIS_URL", "AGENT_PROXY_SECRET"],

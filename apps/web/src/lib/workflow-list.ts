@@ -1,0 +1,163 @@
+import type { NodeRunState } from "@crm/ui/patterns/workflow/types";
+import {
+  failuresByWorkflow,
+  lastRun,
+  liveRun,
+  nextRun,
+  runState,
+  triggerWords,
+  type WorkflowStatus,
+  workflowStatus,
+} from "./workflow-runs.ts";
+import type { WorkflowRow, WorkflowRunRow, WorkflowTriggerRow } from "./synced-workflows.ts";
+
+/**
+ * The Workflows list (spec 8.8): pure functions from the synced rows to the table's rows, and the
+ * links into the editor. No TanStack DB here (the row types are type-only), so it tests without a
+ * sync.
+ */
+
+/** One row of the Workflows table. */
+export interface WorkflowListRow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  /** A system workflow (a preset): it shows a System badge. */
+  readonly system: boolean;
+  readonly status: WorkflowStatus;
+  readonly archived: boolean;
+  /** How it starts, in words: "When a company is created". */
+  readonly triggers: readonly string[];
+  /** The newest run that is not a preview, as a state and the time it started. */
+  readonly lastRun: { readonly state: NodeRunState; readonly at: string } | null;
+  /** The soonest scheduled run, when the workflow is active. */
+  readonly nextRunAt: string | null;
+  /** Failed runs in the last 7 days, previews left out. */
+  readonly failures: number;
+  /** A run is queued, running or waiting now. */
+  readonly live: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** What a draft that was never published says in the triggers column. */
+export const NOT_PUBLISHED = "Not published yet";
+
+/** Builds the table's rows from the synced workflows, triggers and runs. */
+export function workflowListRows(input: {
+  readonly workflows: readonly WorkflowRow[];
+  readonly triggers: readonly WorkflowTriggerRow[];
+  readonly runs: readonly WorkflowRunRow[];
+  readonly now: number;
+}): WorkflowListRow[] {
+  const failures = failuresByWorkflow(input.runs, input.now);
+  const triggersOf = new Map<string, WorkflowTriggerRow[]>();
+
+  for (const trigger of input.triggers) {
+    const list = triggersOf.get(trigger.workflow_id) ?? [];
+
+    list.push(trigger);
+    triggersOf.set(trigger.workflow_id, list);
+  }
+
+  return input.workflows.map((workflow) => {
+    const rows = triggersOf.get(workflow.id) ?? [];
+    const last = lastRun(input.runs, workflow.id);
+
+    return {
+      id: workflow.id,
+      name: workflow.name,
+      description: workflow.description,
+      system: workflow.owner_kind === "system",
+      status: workflowStatus(workflow),
+      archived: workflow.status === "archived",
+      // Trigger rows exist only for a published version; a draft has none yet.
+      triggers: workflow.active_version_id === null ? [NOT_PUBLISHED] : triggerWords(rows),
+      lastRun: last ? { state: runState(last), at: last.created_at } : null,
+      nextRunAt: nextRun(workflow, rows),
+      failures: failures.get(workflow.id) ?? 0,
+      live: liveRun(input.runs, workflow.id) !== undefined,
+      createdAt: workflow.created_at,
+      updatedAt: workflow.updated_at,
+    };
+  });
+}
+
+/** The list shows archived workflows only with `?archived=1`; otherwise it hides them. */
+export function shownRows(rows: readonly WorkflowListRow[], archived: boolean) {
+  return rows.filter((row) => row.archived === archived);
+}
+
+/** The order of the Status column: what needs attention first. */
+const STATUS_ORDER = { suspended: 0, active: 1, paused: 2, draft: 3, archived: 4 } as const;
+
+export const statusRank = (row: WorkflowListRow) => STATUS_ORDER[row.status.key];
+
+/** What the bulk menu offers for the selected rows: each action that would change one of them. */
+export function bulkActions(rows: readonly WorkflowListRow[]) {
+  return {
+    pause: rows.some((row) => row.status.key === "active"),
+    resume: rows.some((row) => row.status.key === "paused" || row.status.key === "suspended"),
+    archive: rows.some((row) => !row.archived),
+  };
+}
+
+/** What one row's `…` menu offers, by its status. */
+export function rowActions(row: Pick<WorkflowListRow, "status" | "archived">) {
+  return {
+    pause: row.status.key === "active",
+    resume: row.status.key === "paused" || row.status.key === "suspended",
+    archive: !row.archived,
+  };
+}
+
+/** The archive dialog's title when it has no single name to show. */
+export function archiveTitle(count: number) {
+  return `Archive ${count} ${count === 1 ? "workflow" : "workflows"}?`;
+}
+
+/** The bulk result as a toast line: "2 workflows paused. 1 left as it was: Already paused." */
+export function bulkMessage(
+  action: "pause" | "resume" | "archive",
+  result: {
+    readonly done: readonly string[];
+    readonly skipped: readonly { readonly message: string }[];
+  },
+) {
+  const verb = { pause: "paused", resume: "resumed", archive: "archived" }[action];
+  const count = result.done.length;
+  const done = `${count} ${count === 1 ? "workflow" : "workflows"} ${verb}.`;
+
+  if (result.skipped.length === 0) return { ok: true, text: done };
+
+  const reasons = [...new Set(result.skipped.map((skip) => skip.message))].join(" ");
+  const left = `${result.skipped.length} left as ${result.skipped.length === 1 ? "it was" : "they were"}: ${reasons}`;
+
+  return { ok: count > 0, text: count > 0 ? `${done} ${left}` : left };
+}
+
+/**
+ * A link into the editor (`/workflows/<id>`), with the run and the step picked when given. The
+ * editor reads `?run=` and `?step=` (spec 8.3, 8.6).
+ */
+export function workflowHref(
+  id: string,
+  pick: { readonly run?: string; readonly step?: string } = {},
+) {
+  const search = new URLSearchParams();
+
+  if (pick.run) search.set("run", pick.run);
+
+  if (pick.step) search.set("step", pick.step);
+
+  const query = search.toString();
+
+  return `/workflows/${encodeURIComponent(id)}${query ? `?${query}` : ""}`;
+}
+
+/** Suggestions under the New workflow composer: one event, one schedule, one sweep. */
+export const NEW_WORKFLOW_SUGGESTIONS = [
+  "When a deal moves to Won, post it in our #wins Slack channel",
+  "Every Monday at 9:00, list the deals with no activity in two weeks",
+  "When a contact is created without an email, find their email",
+] as const;

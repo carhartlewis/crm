@@ -36,19 +36,15 @@ import { useMutation } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { type KeyboardEvent, type ReactNode, useCallback, useState } from "react";
 import { toast } from "sonner";
-import {
-  createField,
-  type FieldDefinition,
-  fillFieldMutation,
-  reorderFields,
-  saveField,
-} from "../../lib/fields.ts";
+import { createField, type FieldDefinition, reorderFields, saveField } from "../../lib/fields.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { moveItem } from "../../lib/pinned-order.ts";
+import { emptyFieldNote } from "../../lib/field-fill.ts";
 import { useCompanies, useContacts, useDeals } from "../records/use-crm.ts";
 import { SettingsCard } from "../settings/settings-card.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { reorderable } from "../shell/reorder.ts";
+import { FieldFillMenuItems, useFillPress } from "./field-fill.tsx";
 import { FieldSheet } from "./field-sheet.tsx";
 import { useEntityFields, useFieldValues } from "./use-fields.ts";
 
@@ -64,8 +60,21 @@ export interface FieldsSettingsProps {
   readonly onEntity: (entity: FieldEntity) => void;
 }
 
-/** What a custom field's second line says: its brief, or how it is filled and where it shows. */
-function fieldNote(field: FieldDefinition, entityTitle: string) {
+/**
+ * What a custom field's second line says: its brief, or how it is filled and where it shows. An
+ * agent-filled field with no values yet says that research fills new records (spec 9.1).
+ */
+function fieldNote(
+  field: FieldDefinition,
+  names: { readonly many: string; readonly title: string },
+  filled: number,
+  empty: number,
+) {
+  if (field.agent_filled && field.agent_brief && filled === 0 && empty > 0)
+    return emptyFieldNote(names, empty);
+
+  const entityTitle = names.title;
+
   const parts = [
     field.agent_filled ? (field.agent_brief ?? "Your agents can fill it") : "Manual only",
     field.show_on_table ? `also a column on ${entityTitle}` : null,
@@ -81,7 +90,7 @@ function fieldNote(field: FieldDefinition, entityTitle: string) {
  * add with one click, custom ones drag (or ⋯ Move up/down) into the order the sheet shows, and
  * archived ones keep their values until restored. New and Edit open a side sheet (`?field=`).
  */
-export function FieldsSettings({ workspaceId, entity, onEntity }: FieldsSettingsProps) {
+export function FieldsSettings({ userId, workspaceId, entity, onEntity }: FieldsSettingsProps) {
   const names = ENTITY_NAMES[entity];
   const { fields, archived, all, options } = useEntityFields(workspaceId, entity);
   const values = useFieldValues(workspaceId);
@@ -124,14 +133,7 @@ export function FieldsSettings({ workspaceId, entity, onEntity }: FieldsSettings
     onError: (error) => toast.error(error.message),
   });
 
-  const fill = useMutation({
-    ...fillFieldMutation,
-    onSuccess: (queued) =>
-      queued
-        ? toast.success("Your agents are filling the rest. Values appear as they find them.")
-        : toast.error("Your agents are busy with research. Try again in a few minutes."),
-    onError: (error) => toast.error(error.message),
-  });
+  const fill = useFillPress({ userId, workspaceId });
 
   const reorder = useMutation({
     mutationFn: async (ids: readonly string[]) => {
@@ -258,8 +260,15 @@ export function FieldsSettings({ workspaceId, entity, onEntity }: FieldsSettings
                   type="button"
                 >
                   <span className="w-full truncate">{field.label}</span>
-                  <span className="w-full truncate text-muted-foreground">
-                    {fieldNote(field, names.title)}
+                  <span aria-live="polite" className="w-full truncate text-muted-foreground">
+                    {fill.pendingFieldId === field.id
+                      ? "Checking how many to fill…"
+                      : fieldNote(
+                          field,
+                          names,
+                          filledCount(field.id),
+                          recordCount - filledCount(field.id),
+                        )}
                   </span>
                 </button>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
@@ -279,14 +288,15 @@ export function FieldsSettings({ workspaceId, entity, onEntity }: FieldsSettings
                     <MoreIcon />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {field.agent_filled && filledCount(field.id) < recordCount ? (
-                      <DropdownMenuItem
-                        disabled={fill.isPending}
-                        onClick={() => fill.mutate(field.id)}
-                      >
-                        Fill the rest
-                      </DropdownMenuItem>
-                    ) : null}
+                    <FieldFillMenuItems
+                      empty={recordCount - filledCount(field.id)}
+                      field={field}
+                      filled={filledCount(field.id)}
+                      onFill={fill.press}
+                      pending={fill.pending}
+                      userId={userId}
+                      workspaceId={workspaceId}
+                    />
                     <DropdownMenuItem onClick={() => void setEditing(field.id)}>
                       Edit
                     </DropdownMenuItem>
@@ -381,6 +391,8 @@ export function FieldsSettings({ workspaceId, entity, onEntity }: FieldsSettings
           workspaceId={workspaceId}
         />
       ) : null}
+
+      {fill.dialog}
 
       <Dialog onOpenChange={(open) => !open && setArchiving(null)} open={archiving !== null}>
         <DialogContent>

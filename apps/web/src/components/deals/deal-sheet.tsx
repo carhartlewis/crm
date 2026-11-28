@@ -57,6 +57,7 @@ import {
   useDeals,
   useMembers,
 } from "../records/use-crm.ts";
+import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 
 const spec = (column: string): FieldSpec =>
   DEAL_FIELDS.find((field) => field.column === column) ?? DEAL_FIELDS[0];
@@ -190,8 +191,11 @@ export default function DealSheet({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const openRuns = useOpenRecordRuns();
+
   const menu: EntityMenuItem[] = current
     ? [
+        { id: "runs", label: RECORD_RUNS_LABEL, onSelect: () => openRuns("deal", current.id) },
         current.archived_at
           ? { id: "restore", label: "Restore", onSelect: () => set({ archived_at: null }) }
           : {

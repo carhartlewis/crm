@@ -7,6 +7,7 @@
     "@crm/core": "workspace:*",
     "@crm/integrations": "workspace:*",
     "@crm/memory": "workspace:*",
+    "@crm/workflows": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "ai": "7.0.183",
     "effect": "4.1.6",
@@ -21,9 +22,10 @@
     "just-bash": "^3.6.1"
   },
   "scripts": {
-    "dev": "eve dev --no-ui --resume",
+    "dev": "bun run --parallel dev:crm dev:workflows",
+    "dev:crm": "eve dev --agent crm --no-ui --resume --port 2000",
+    "dev:workflows": "eve dev --agent workflows --no-ui --resume --port 2001",
     "build": "eve build",
-    "start": "eve start",
     "check-types": "bun check --no-script --project tsconfig.json"
   }
 }

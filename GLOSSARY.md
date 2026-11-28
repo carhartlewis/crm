@@ -66,7 +66,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Memory**: What the CRM remembers about a subject: the workspace's own company, or one company, contact or deal. Stored in Supermemory, one namespace per subject (ADR 0014).
 
-**Research queue**: The BullMQ queue where background research sessions wait for a slot (ADR 0030): a few run at a time per workspace and in all, and a session's end frees its slot. A queued company or contact is `pending` ("Research queued"), then `running` ("Researching") when its session starts.
+**Research queue**: Retired (ADR 0038). Research is now the `research-<kind>` system workflows on the `workflows` queue, with slots per workflow. A queued company or contact is still `pending` ("Research queued"), then `running` ("Researching") when its run starts.
 
 **Source**: A document memory reads facts from: website research, the agent's research on a contact or deal, a member's note, a chat, a sent email, or a fact the assistant saved. Each has a stable id, so saving it again replaces it.
 
@@ -105,3 +105,25 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 **Verified email**: An address whose mailbox check said it accepts mail (`email_status` `valid`). A **catch-all** address is at a domain that accepts any address, so it can't be confirmed; it fills an empty email field but shows as "Catch-all".
 
 **People search**: Finding people who aren't in the CRM yet by a description, a company's domain, a title or a name (`crm__find_people`). Its rows are directory listings until someone adds them.
+
+**Workflow**: A workspace's graph of steps, with triggers and versions (table `workflow`, ADR 0038). It has a draft and at most one active version. Shown on the Workflows page.
+
+**System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. Research (`research-company`, `research-contact`, `research-deal`) and Fill the rest (`fill-field`) are system workflows.
+
+**Preset**: A system workflow's definition in code (`packages/workflows/src/presets`): key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change.
+
+**Trigger**: What starts a run: an event from the catalog, a schedule, or a member who presses Run (a manual run, with an optional manual input). Triggers are part of each version's definition.
+
+**Step**: A node of a workflow. A **code step** is TypeScript that runs in an eve sandbox of the `workflows` agent. An **agent step** is a `crm` agent session with a skill, a task and typed return fields. An **`each` step** runs once per batch of a list.
+
+**Run**: One execution of a workflow version: a `workflow_run` row, one `workflow_step_run` row per step, and one `workflow_step_item` row per batch of an `each` step.
+
+**Preview run**: A run of the draft, saved as a version with source `preview` that is never active. Reads are real; every write is recorded as "would do" and not made.
+
+**Event**: A fact the API writes to the `workflow_event` outbox in the same transaction as the change, such as `company.created`. It holds IDs only. Steps can emit only the `*.researched` events and `field.filled`.
+
+**Step SDK**: `crm`, the object passed to every code step: `crm.tools`, `crm.apps`, `crm.retry`, `crm.wait`, `crm.skip`, `crm.emit` and `crm.log`. Its types are `@crm/workflows/sdk`.
+
+**Step token**: The `crm1.` token the engine mints for one code step execution: it names the run, the step, the attempt, the granted tools and whether it is a preview, and lasts the step's limit plus a minute. Only `/api/agent/workflows/step-tool` accepts it.
+
+**Workflow editor**: The page at `/workflows/<id>`: the `workflows` agent's chat beside the canvas, the step detail and the logs (ADR 0039).

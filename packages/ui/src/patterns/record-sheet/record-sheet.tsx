@@ -214,14 +214,17 @@ export type RecordMenuItem = {
   icon?: ReactNode;
   onSelect: () => void;
   destructive?: boolean;
+  /** Goes in the last group, after a separator, without the destructive tone. */
+  separate?: boolean;
   disabled?: boolean;
 };
 
 const NO_ITEMS: readonly RecordMenuItem[] = [];
 
 function RecordMenuContent({ items }: { items: readonly RecordMenuItem[] }) {
-  const regular = items.filter((item) => !item.destructive);
-  const destructive = items.filter((item) => item.destructive);
+  const last = (item: RecordMenuItem) => item.destructive === true || item.separate === true;
+  const regular = items.filter((item) => !last(item));
+  const destructive = items.filter(last);
 
   const render = (item: RecordMenuItem) => (
     <DropdownMenuItem

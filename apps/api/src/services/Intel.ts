@@ -50,14 +50,10 @@ import { type DbTx, transactWithTxid } from "./txid.ts";
  * (`factOutcome`, ADR 0025) decide whether a fact fills the contact or waits for a member.
  */
 
-export type EnrichedTable = "company" | "contact";
-
 /** A record the writes point at, with what they need of it. */
 export interface RecordRef {
   readonly companyId: string | null;
   readonly lastActivityAt: Date | null;
-  /** Research state of a company or contact; null for a deal. */
-  readonly enrichmentStatus: string | null;
 }
 
 export interface FactRow {
@@ -111,12 +107,6 @@ export interface IntelTx {
     workspaceId: string,
     id: string,
   ): Promise<RecordRef | null>;
-  setEnrichment(
-    table: EnrichedTable,
-    workspaceId: string,
-    id: string,
-    patch: { enrichmentStatus: string; enrichedAt?: Date; enrichmentError: string | null },
-  ): Promise<void>;
   touch(
     table: "company" | "contact" | "deal",
     workspaceId: string,
@@ -187,21 +177,6 @@ export class IntelStoreError extends Schema.TaggedError<IntelStoreError>()("Inte
 const invalid = (message: string) => new Invalid({ message });
 const ok = <A>(value: A): Outcome<A> => ({ ok: true, value });
 const fail = (error: Failure): Outcome<never> => ({ ok: false, error });
-
-export interface EnrichmentInput {
-  readonly kind: string;
-  readonly id: string;
-  /** `running`, `complete`, `failed` or `skipped`. */
-  readonly status: string;
-  readonly error?: string | null | undefined;
-}
-
-export interface SettleInput {
-  readonly kind: string;
-  readonly id: string;
-  /** How the research turn ended: `completed`, `failed` or `cancelled`. */
-  readonly outcome: string;
-}
 
 export interface FactInput {
   readonly contactId: string;
@@ -287,13 +262,6 @@ export interface RecordedFact {
 }
 
 export interface IntelService {
-  readonly setEnrichment: (actor: IntelActor, input: EnrichmentInput) => Write<object>;
-  /**
-   * The research session ended. A record it left `pending` or `running` becomes `complete` when
-   * the turn finished, or `failed` when it failed or stopped, so the indicator never waits for
-   * the sweep. A status the agent already set stays.
-   */
-  readonly settleResearch: (actor: IntelActor, input: SettleInput) => Write<{ settled: boolean }>;
   /**
    * Records a fact the agent found. It fills the contact at once unless it would replace a
    * member's own value; older proposals for the same field are superseded.
@@ -316,11 +284,6 @@ export interface IntelService {
     input: MeetingInput,
   ) => Write<{ id: string; created: boolean }>;
 }
-
-const ENRICHMENT_WRITES = new Set(["running", "complete", "failed", "skipped"]);
-
-/** Research the session left open; anything else the agent already settled. */
-const OPEN_RESEARCH = new Set(["pending", "running"]);
 
 /** A timestamp from the agent; null when it doesn't parse. */
 function instant(value: string | null | undefined) {
@@ -450,14 +413,12 @@ const ref = (
   row: {
     companyId?: string | null;
     lastActivityAt: Date | null;
-    enrichmentStatus?: string;
   } | null,
 ): RecordRef | null =>
   row
     ? {
         companyId: row.companyId ?? null,
         lastActivityAt: row.lastActivityAt,
-        enrichmentStatus: row.enrichmentStatus ?? null,
       }
     : null;
 
@@ -530,77 +491,6 @@ export function makeIntel(store: IntelStore, deps: IntelDependencies = {}): Inte
     });
 
   return {
-    setEnrichment: (actor, input) => {
-      if (input.kind !== "company" && input.kind !== "contact") {
-        return reject("Choose a company or a contact");
-      }
-
-      const table: EnrichedTable = input.kind;
-
-      if (!(table === "company" ? isCompanyId(input.id) : isContactId(input.id))) {
-        return Effect.fail(new NotFound({ message: `${input.kind} not found` }));
-      }
-
-      if (!ENRICHMENT_WRITES.has(input.status)) {
-        return reject("Status is running, complete, failed or skipped");
-      }
-
-      const error = text(input.error, 500);
-
-      if (!error.ok) return reject(error.message);
-
-      return write(actor, "set enrichment", async (workspaceId, tx) => {
-        if (!(await tx.record(table, workspaceId, input.id))) {
-          return fail(new NotFound({ message: `${input.kind} not found` }));
-        }
-
-        const patch: Parameters<IntelTx["setEnrichment"]>[3] = {
-          enrichmentStatus: input.status,
-          enrichmentError: input.status === "failed" ? (error.value ?? "Research failed") : null,
-        };
-
-        if (input.status === "complete") patch.enrichedAt = now();
-
-        await tx.setEnrichment(table, workspaceId, input.id, patch);
-
-        return ok({});
-      });
-    },
-
-    settleResearch: (actor, input) => {
-      if (input.kind !== "company" && input.kind !== "contact") {
-        return reject("Choose a company or a contact");
-      }
-
-      const table: EnrichedTable = input.kind;
-
-      if (!(table === "company" ? isCompanyId(input.id) : isContactId(input.id))) {
-        return Effect.fail(new NotFound({ message: `${input.kind} not found` }));
-      }
-
-      return write<{ settled: boolean }>(actor, "settle research", async (workspaceId, tx) => {
-        const row = await tx.record(table, workspaceId, input.id);
-
-        if (!row) return fail(new NotFound({ message: `${input.kind} not found` }));
-
-        if (!OPEN_RESEARCH.has(row.enrichmentStatus ?? "")) return ok({ settled: false });
-
-        await tx.setEnrichment(
-          table,
-          workspaceId,
-          input.id,
-          input.outcome === "completed"
-            ? { enrichmentStatus: "complete", enrichedAt: now(), enrichmentError: null }
-            : {
-                enrichmentStatus: "failed",
-                enrichmentError: "Research stopped before it finished",
-              },
-        );
-
-        return ok({ settled: true });
-      });
-    },
-
     recordFact: (actor, input) => {
       if (!isContactId(input.contactId)) {
         return Effect.fail(new NotFound({ message: "Contact not found" }));
@@ -993,7 +883,6 @@ function intelTx(tx: DbTx): IntelTx {
         ? {
             companyId: row.id,
             lastActivityAt: row.lastActivityAt,
-            enrichmentStatus: row.enrichmentStatus,
           }
         : null;
     }
@@ -1007,13 +896,6 @@ function intelTx(tx: DbTx): IntelTx {
     isMember: async (workspaceId, userId) =>
       (await orm.Member.where({ organizationId: workspaceId, userId }).first()) !== null,
     record,
-    setEnrichment: async (table, workspaceId, id, patch) => {
-      const values = { ...patch, updatedAt: new Date() };
-
-      await (table === "company"
-        ? orm.Company.where({ id, workspaceId }).update(values)
-        : orm.Contact.where({ id, workspaceId }).update(values));
-    },
     touch: async (table, workspaceId, id, at) => {
       const row = await record(table, workspaceId, id);
 

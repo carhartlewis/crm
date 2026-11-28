@@ -55,6 +55,11 @@ export interface AuthDependencies {
    * knows before it draws a memory graph, with no request of its own (ADR 0037).
    */
   memoryEnabled?: boolean;
+  /**
+   * Runs after someone joins a workspace (added, or an invitation accepted), without delaying the
+   * response: the API records the `member.joined` workflow event. Must not throw.
+   */
+  onMemberJoined?: (workspaceId: string, userId: string) => void;
 }
 
 export interface GoogleClient {
@@ -115,7 +120,11 @@ async function faviconFor(images: ImageCache | undefined, website: string | unde
  * website. Name and website are re-validated here so every client gets the same rules.
  * Without an explicit logo, a workspace takes its website's logo (context.dev), else its favicon.
  */
-export function workspaces(images?: ImageCache, onCreated?: (workspaceId: string) => void) {
+export function workspaces(
+  images?: ImageCache,
+  onCreated?: (workspaceId: string) => void,
+  onMemberJoined?: (workspaceId: string, userId: string) => void,
+) {
   return organization({
     schema: workspaceSchema,
     creatorRole: "owner",
@@ -136,6 +145,12 @@ export function workspaces(images?: ImageCache, onCreated?: (workspaceId: string
       },
       afterCreateOrganization: async ({ organization: workspace }) => {
         onCreated?.(workspace.id);
+      },
+      afterAddMember: async ({ member }) => {
+        onMemberJoined?.(member.organizationId, member.userId);
+      },
+      afterAcceptInvitation: async ({ member }) => {
+        onMemberJoined?.(member.organizationId, member.userId);
       },
       beforeUpdateOrganization: async ({ organization: changes }) => {
         const data = { ...changes, ...validWorkspaceFields(changes, false) };
@@ -310,7 +325,7 @@ export function createAuth(deps: AuthDependencies) {
       },
     },
     plugins: [
-      workspaces(deps.images, deps.onWorkspaceCreated),
+      workspaces(deps.images, deps.onWorkspaceCreated, deps.onMemberJoined),
       // Desktop sign-in: system browser + loopback + PKCE (see desktop-handoff.ts).
       desktopHandoff(),
       // The agent's tokens for the connections gateway at /api/mcp.

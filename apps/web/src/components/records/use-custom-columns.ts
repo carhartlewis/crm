@@ -14,6 +14,7 @@ import {
   fieldSortValue,
   fieldText,
 } from "../../lib/field-format.ts";
+import { FieldFillHeader } from "../fields/field-fill.tsx";
 import { useEntityFields, useValuesByRecord } from "../fields/use-fields.ts";
 import { useMembers } from "./use-crm.ts";
 
@@ -109,7 +110,15 @@ export function useCustomColumns<
   const columns: DataTableColumn<R, CustomId>[] = shown.map((field) => ({
     id: customColumnId(field.key),
     kind: columnKind(field.type),
-    header: field.label,
+    // An agent-filled field's header shows its fill while one runs (spec 9.1).
+    header: field.agent_filled
+      ? createElement(FieldFillHeader, {
+          label: field.label,
+          fieldId: field.id,
+          userId: input.userId,
+          workspaceId: input.workspaceId,
+        })
+      : field.label,
     label: field.label,
     sortable: true,
     cell: (row: R) =>

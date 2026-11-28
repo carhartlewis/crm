@@ -53,6 +53,7 @@ import { CompanyKnowledge } from "./company-knowledge.tsx";
 import { warmMemory } from "../memory/memory-view.tsx";
 import { ResearchIndicator } from "../records/research-indicator.tsx";
 import { researchingPeople } from "../../lib/research-status.ts";
+import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 
 const RenewIcon = carbonIcon(renew16);
 const ResearchIcon = carbonIcon(search16);
@@ -174,6 +175,8 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const openRuns = useOpenRecordRuns();
+
   const menu: EntityMenuItem[] = current
     ? [
         // The agent finds who works here; the member picks whom to add (ADR 0027).
@@ -182,6 +185,7 @@ export default function CompanySheet({ userId, workspaceId }: CompanySheetProps)
           label: "Find people here",
           onSelect: () => askAgent(findPeoplePrompt(current.name)),
         },
+        { id: "runs", label: RECORD_RUNS_LABEL, onSelect: () => openRuns("company", current.id) },
         current.archived_at
           ? { id: "restore", label: "Restore", onSelect: () => set({ archived_at: null }) }
           : {

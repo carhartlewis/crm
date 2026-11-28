@@ -59,21 +59,20 @@ export const AppConfig = Config.all({
       Config.withDefault("http://127.0.0.1:59000/crm"),
     ),
   }),
-  // The eve agent's origin. Its sign-in callback is the only redirect the MCP authorization
-  // server accepts for the agent client (see @crm/core/auth/mcp).
+  // Where the `crm` eve agent's routes are mounted: its origin under `eve dev`
+  // (http://localhost:2000), or its workspace mount when deployed (https://<agent host>/eve/crm).
+  // Its sign-in callback is the only redirect the MCP authorization server accepts for the agent
+  // client (see @crm/core/auth/mcp).
   agentUrl: Config.URL("AGENT_URL").pipe(Config.withDefault(new URL("http://localhost:2000"))),
-  // Background research sessions that run at once (ADR 0030, 0031): per workspace for each kind,
-  // and in all. More wait in the queue and start as sessions end. Generous on purpose: they stop
-  // a flood.
-  researchCompanyConcurrency: Config.Int("RESEARCH_COMPANY_CONCURRENCY").pipe(
-    Config.withDefault(25),
+  // Where the `workflows` eve agent's routes are mounted: its origin under `eve dev`
+  // (http://localhost:2001), or its workspace mount when deployed (https://<agent host>/eve/workflows).
+  // The workflow engine sends each code step to its steps route (spec 5.2).
+  workflowsAgentUrl: Config.URL("WORKFLOWS_AGENT_URL").pipe(
+    Config.withDefault(new URL("http://localhost:2001")),
   ),
-  researchContactConcurrency: Config.Int("RESEARCH_CONTACT_CONCURRENCY").pipe(
-    Config.withDefault(10),
-  ),
-  researchDealConcurrency: Config.Int("RESEARCH_DEAL_CONCURRENCY").pipe(Config.withDefault(2)),
-  researchFillConcurrency: Config.Int("RESEARCH_FILL_CONCURRENCY").pipe(Config.withDefault(2)),
-  researchConcurrency: Config.Int("RESEARCH_CONCURRENCY").pipe(Config.withDefault(1000)),
+  // Workflow jobs that run at once across every API instance (BullMQ's global concurrency). Each
+  // workflow also has its own limit per workspace (`workflow.concurrency`).
+  workflowsConcurrency: Config.Int("WORKFLOWS_CONCURRENCY").pipe(Config.withDefault(1000)),
   // Shared with the agent: it accepts chat requests only with this secret (ADR 0018). Optional;
   // without it, chats are off.
   agentProxySecret: Config.option(

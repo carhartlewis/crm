@@ -31,7 +31,7 @@ notes, chats with the assistant and the emails members send.
   API only collects public evidence. Research runs off the request path and replaces the earlier
   research when run again ("Research website").
 - **Chats are memory; Jev decides what becomes a fact.** The agent's `crm` memory slot
-  (`apps/agent/agent/memory/crm.ts`, an eve memory provider) recalls the member's own company and
+  (`apps/agent/agents/crm/agent/memory/crm.ts`, an eve memory provider) recalls the member's own company and
   the companies a message names before each turn. After each turn it saves the whole chat as one
   source per session, then asks Jev (`typesafe-ai/jev` through the Vercel AI Gateway,
   `experimental_decide`) about each of the member's messages and each email they sent through a

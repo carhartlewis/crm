@@ -1,0 +1,125 @@
+/*
+ * The workflow canvas (patterns/workflow). It is not imported as a stylesheet: Bun hoists a CSS
+ * import in a lazy chunk into the entry's CSS, which would put it in the first-view budget. So
+ * workflow-canvas.tsx imports this file and xyflow's base.css as files (`with { type: "file" }`)
+ * and renders a `<link rel="stylesheet" precedence>` for each. They load with the canvas, and React
+ * holds the canvas until they apply (spec 8.10). Both are unlayered; xyflow's link comes first, and
+ * every rule here is more specific than xyflow's, so these rules win.
+ *
+ * Every --xy-* variable comes from a CRM token, so xyflow adds no colour of its own. The tokens
+ * change with the theme, so one map serves light and dark: xyflow's `.dark` class only changes its
+ * `-default` variables, which these override. State never shows through colour: an edge changes its
+ * dash, motion and opacity; a node shows its state in words and icons (spec 8.1).
+ */
+
+[data-slot="workflow-canvas"],
+.dark [data-slot="workflow-canvas"] {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: var(--border);
+  --xy-edge-stroke: var(--border);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--ring);
+  --xy-connectionline-stroke: var(--border);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-attribution-background-color: var(--background);
+  --xy-minimap-background-color: var(--background);
+  --xy-minimap-mask-background-color: var(--muted);
+  --xy-minimap-mask-stroke-color: var(--border);
+  --xy-minimap-mask-stroke-width: 1;
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-minimap-node-stroke-color: var(--border);
+  --xy-minimap-node-stroke-width: 1;
+  --xy-node-color: var(--card-foreground);
+  --xy-node-border: 0;
+  --xy-node-border-selected: 0;
+  --xy-handle-background-color: transparent;
+  --xy-selection-background-color: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --xy-selection-border: 1px dashed var(--ring);
+  --xy-resize-background-color: var(--ring);
+}
+
+/* Edges: 1.5px with round caps. Idle uses --border (--input is too faint on bg-muted/40 in dark). */
+[data-slot="workflow-canvas"] .react-flow__edge-path {
+  stroke-linecap: round;
+}
+
+[data-slot="workflow-canvas"] .workflow-edge-done .react-flow__edge-path {
+  stroke: var(--muted-foreground);
+}
+
+[data-slot="workflow-canvas"] .workflow-edge-active .react-flow__edge-path {
+  stroke: var(--foreground);
+  stroke-dasharray: 4 4;
+  animation: workflow-edge-dash 0.6s linear infinite;
+}
+
+[data-slot="workflow-canvas"] .workflow-edge-canceled .react-flow__edge-path {
+  stroke: var(--muted-foreground);
+  stroke-dasharray: 2 4;
+  opacity: 0.6;
+}
+
+@keyframes workflow-edge-dash {
+  from {
+    stroke-dashoffset: 8;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* xyflow's own node chrome is off: the card draws itself. */
+[data-slot="workflow-canvas"] .react-flow__node {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Selected: the one ring on the canvas, and it means only "selected". */
+[data-slot="workflow-canvas"] [data-slot="workflow-step"][data-selected] {
+  box-shadow: 0 0 0 1.5px var(--ring);
+}
+
+/* The agent adds a step: a dashed outline. It edits one: the same, solid. */
+[data-slot="workflow-canvas"] [data-slot="workflow-step"][data-writing] {
+  outline: 1.5px dashed color-mix(in oklch, var(--foreground) 50%, transparent);
+  outline-offset: 0;
+}
+
+[data-slot="workflow-canvas"] [data-slot="workflow-step"][data-writing="editing"] {
+  outline-style: solid;
+}
+
+/* The call landed: the outline fades out once, in 300ms. */
+[data-slot="workflow-canvas"] [data-slot="workflow-step"][data-writing="settling"] {
+  outline-style: solid;
+  animation: workflow-writing-settle 300ms var(--ease-out) both;
+}
+
+@keyframes workflow-writing-settle {
+  to {
+    outline-color: transparent;
+  }
+}
+
+/* A click focuses the canvas for its keys; only keyboard focus draws the outline. */
+[data-slot="workflow-canvas"]:focus {
+  outline: none;
+}
+
+:root[data-modality="keyboard"] [data-slot="workflow-canvas"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The dash stays and stops moving. */
+  [data-slot="workflow-canvas"] .workflow-edge-active .react-flow__edge-path {
+    animation: none;
+  }
+
+  [data-slot="workflow-canvas"] [data-slot="workflow-step"][data-writing="settling"] {
+    animation-duration: 0ms;
+  }
+}

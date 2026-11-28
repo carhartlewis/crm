@@ -13,7 +13,9 @@ import { RecordRowMenu } from "@crm/ui/patterns/record-sheet/record-sheet";
 import { type ReactNode, useRef, useState } from "react";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { type RecordKind, useRecordSheet } from "../../lib/records.ts";
+import { useRecordRuns } from "../../lib/record-runs.ts";
 import { listKeys } from "../../lib/saved-views.ts";
+import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 import { ConfirmDeleteDialog, type DeleteImpact } from "./confirm-delete-dialog.tsx";
 import { SavedViewsMenu } from "./saved-views.tsx";
 import { noPosition, type ListPosition, useListKeys } from "./use-list-keys.ts";
@@ -73,6 +75,8 @@ export function RecordTable<
   const record = useRecordSheet(props.kind);
   const [position, setPosition] = useState<ListPosition>(noPosition);
   const [deleting, setDeleting] = useState<readonly string[] | null>(null);
+  const runs = useRecordRuns();
+  const openRuns = useOpenRecordRuns();
   const frame = useRef<HTMLDivElement>(null);
 
   const list = useListTable({
@@ -117,7 +121,7 @@ export function RecordTable<
     position,
     setPosition: moveTo,
     selection: list.selection,
-    enabled: !record.anyOpen && createKind === null && deleting === null,
+    enabled: !record.anyOpen && createKind === null && deleting === null && runs.target === null,
     onOpen: openWith(true),
     onFilter: () => frame.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus(),
   });
@@ -154,6 +158,7 @@ export function RecordTable<
         onRowClick={(row) => open(row.id)}
         rowActions={rowMenu({
           open,
+          runs: (id) => openRuns(props.kind, id),
           archive: props.archive,
           remove: setDeleting,
           label: props.label,
@@ -200,18 +205,21 @@ export function RecordTable<
 
 interface RowMenuActions<R extends Row> {
   readonly open: (id: string) => void;
+  /** Opens the record's workflow runs (spec 8.9). */
+  readonly runs: (id: string) => void;
   readonly archive: (ids: readonly string[], archived: boolean) => void;
   readonly remove: (ids: readonly string[]) => void;
   readonly label: (row: R) => string;
 }
 
-/** Each row's `…` menu: view, archive or restore, delete. */
-function rowMenu<R extends Row>({ open, archive, remove, label }: RowMenuActions<R>) {
+/** Each row's `…` menu: view, workflow runs, archive or restore, delete. */
+function rowMenu<R extends Row>({ open, runs, archive, remove, label }: RowMenuActions<R>) {
   return function RowMenu(row: R) {
     return (
       <RecordRowMenu
         items={[
           { id: "open", label: "View details", onSelect: () => open(row.id) },
+          { id: "runs", label: RECORD_RUNS_LABEL, onSelect: () => runs(row.id) },
           row.archived_at
             ? { id: "restore", label: "Restore", onSelect: () => archive([row.id], false) }
             : { id: "archive", label: "Archive", onSelect: () => archive([row.id], true) },

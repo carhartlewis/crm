@@ -15,6 +15,7 @@
     "@crm/core": "workspace:*",
     "@crm/integrations": "workspace:*",
     "@crm/ui": "workspace:*",
+    "@crm/workflows": "workspace:*",
     "@electric-sql/client": "1.5.28",
     "@foresightjs/react": "1.0.0",
     "@tanstack/electric-db-collection": "1.0.0-rc.1.5",

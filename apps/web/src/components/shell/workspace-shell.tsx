@@ -10,6 +10,7 @@ import { Suspense, useState } from "react";
 import { refreshMemoryFactsMutation } from "../../lib/memory.ts";
 import { AppSidebar } from "./app-sidebar.tsx";
 import { CreateSheets } from "./create-sheets.tsx";
+import { RecordRuns } from "../workflows/list-record-runs.tsx";
 import { RecordSheets } from "./record-sheets.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import { TitleBarContext } from "./page-header.tsx";
@@ -62,6 +63,7 @@ export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
           </SidebarInset>
           <CreateSheets userId={userId} workspaceId={workspaceId} />
           <RecordSheets userId={userId} workspaceId={workspaceId} />
+          <RecordRuns userId={userId} workspaceId={workspaceId} />
           <Shortcuts userId={userId} togglePalette={togglePalette} />
           {paletteOpen && (
             <Suspense fallback={null}>

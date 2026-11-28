@@ -8,8 +8,8 @@ import {
 } from "./companies-rules.ts";
 import { Database } from "./Database.ts";
 import { Images } from "./Images.ts";
-import { Research } from "./Research.ts";
 import { Memory } from "./Memory.ts";
+import { WorkflowEvents } from "./WorkflowEvents.ts";
 import { Postgres } from "./Postgres.ts";
 import { prismaRecordStore, type RecordPatch, type RecordStore } from "./record-store.ts";
 import {
@@ -58,7 +58,10 @@ export interface CompaniesService {
 
 /** Work that follows a committed write, off the request path. */
 export interface CompanyEvents {
-  /** A company was added: the agent researches it in the background (ADR 0025). */
+  /**
+   * A company was added and its `company.created` workflow event committed (spec 4.5): wake the
+   * workflow dispatcher, which starts research and any other workflow on it.
+   */
   readonly created?: (actor: Actor, companyId: string) => void;
   /** A company was created with a domain, or its domain changed (memory research, ADR 0014). */
   readonly researched?: (workspaceId: string, companyId: string) => void;
@@ -118,6 +121,12 @@ export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): C
           domain,
           website: domain ? `https://${domain}` : null,
           ownerId,
+        });
+        await tx.event({
+          type: "company.created",
+          workspaceId,
+          subjectId: id,
+          actorUserId: actor.userId,
         });
 
         return done;
@@ -316,7 +325,7 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
     Effect.gen(function* () {
       const memory = yield* Memory;
       const images = yield* Images;
-      const research = yield* Research;
+      const workflowEvents = yield* WorkflowEvents;
       const store = prismaRecordStore(yield* Database);
       const pool = yield* Postgres;
 
@@ -331,7 +340,7 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
       );
 
       return makeCompanies(store, {
-        created: (actor, id) => research.start(actor, "company", id),
+        created: () => workflowEvents.wake(),
         researched: (workspaceId, id) => void memory.researchCompany(workspaceId, id),
         domainChanged: (workspaceId, id, domain) =>
           void copyCompanyLogo(store, images.logo, workspaceId, id, domain),
@@ -339,6 +348,12 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
       });
     }),
   ).pipe(
-    Layer.provide([Database.layer, Memory.layer, Images.layer, Postgres.layer, Research.layer]),
+    Layer.provide([
+      Database.layer,
+      Memory.layer,
+      Images.layer,
+      Postgres.layer,
+      WorkflowEvents.layer,
+    ]),
   );
 }

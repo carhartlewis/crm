@@ -1,4 +1,7 @@
+import type { JsonObject } from "@crm/workflows/json";
+import { Option, Schema } from "effect";
 import { Client } from "eve/client";
+import { agentRoute } from "./agent-route.ts";
 
 /** The person a chat request acts for, as the agent's `crmProxy` auth reads them. */
 export interface AgentCaller {
@@ -14,10 +17,18 @@ export interface AgentCaller {
   readonly permissionMode?: string;
   /** The record the chat is about (ADR 0024); the agent reads it before each turn. */
   readonly record?: { readonly kind: string; readonly id: string };
-  /** `research` for a background session the API started (ADR 0025); usage is filed under it. */
-  readonly origin?: "research";
-  /** The research queue's job (ADR 0030); the agent reports it back when the session ends. */
-  readonly researchJob?: string;
+  /**
+   * `workflow` for an agent step's session, which the workflow engine started (spec 4.3); usage is
+   * filed under it.
+   */
+  readonly origin?: "workflow";
+  /** The agent step a workflow session runs; the agent reports it back when the turn ends. */
+  readonly workflowStep?: {
+    readonly runId: string;
+    readonly nodeKey: string;
+    /** The `each` item, or null for a plain agent step. */
+    readonly itemIndex: number | null;
+  };
 }
 
 /** What the chats service needs from the agent (ADR 0018). Tests inject a fake. */
@@ -46,7 +57,9 @@ export interface CallerHeaders {
   "x-crm-record-kind"?: string;
   "x-crm-record-id"?: string;
   "x-crm-origin"?: string;
-  "x-crm-research-job"?: string;
+  "x-crm-workflow-run"?: string;
+  "x-crm-workflow-node"?: string;
+  "x-crm-workflow-item"?: string;
 }
 
 export function callerHeaders(secret: string, caller: AgentCaller | null) {
@@ -69,7 +82,13 @@ export function callerHeaders(secret: string, caller: AgentCaller | null) {
 
     if (caller.origin) headers["x-crm-origin"] = caller.origin;
 
-    if (caller.researchJob) headers["x-crm-research-job"] = caller.researchJob;
+    if (caller.workflowStep) {
+      headers["x-crm-workflow-run"] = caller.workflowStep.runId;
+      headers["x-crm-workflow-node"] = caller.workflowStep.nodeKey;
+
+      if (caller.workflowStep.itemIndex !== null)
+        headers["x-crm-workflow-item"] = String(caller.workflowStep.itemIndex);
+    }
   }
 
   return { ...headers };
@@ -102,7 +121,7 @@ export function proxiedResponse(upstream: Response) {
 /** The eve agent at `agentUrl`, called with the shared proxy secret. */
 export function eveChatAgent(agentUrl: URL, secret: string): ChatAgent {
   const clientFor = (caller: AgentCaller | null) =>
-    new Client({ baseUrl: agentUrl.origin, headers: callerHeaders(secret, caller) });
+    new Client({ baseUrl: agentUrl.href, headers: callerHeaders(secret, caller) });
 
   return {
     createSession: async (caller) => (await clientFor(caller).sessions.create()).session.id,
@@ -122,7 +141,7 @@ export function eveChatAgent(agentUrl: URL, secret: string): ChatAgent {
 
     forward: async (caller, path, request) => {
       const source = new URL(request.url);
-      const target = new URL(path + source.search, agentUrl.origin);
+      const target = agentRoute(agentUrl, path + source.search);
       const headers = new Headers(callerHeaders(secret, caller));
 
       for (const name of FORWARDED_REQUEST_HEADERS) {
@@ -149,8 +168,9 @@ export function eveChatAgent(agentUrl: URL, secret: string): ChatAgent {
 }
 
 /**
- * Starts a session on the agent with its first message and returns at once; the turn runs on the
- * agent. `operationId` makes a retry start it only once (eve's create-once key).
+ * Starts a session on the agent with its first message and returns its id at once; the turn runs
+ * on the agent. `operationId` makes a retry start it only once (eve's create-once key), and
+ * `outputSchema` asks the turn for a typed result (an agent step's `returns`, spec 4.3).
  */
 export async function startAgentSession(
   agentUrl: URL,
@@ -158,17 +178,34 @@ export async function startAgentSession(
   caller: AgentCaller,
   message: string,
   operationId: string,
-) {
+  outputSchema?: JsonObject,
+): Promise<string> {
   const headers = new Headers(callerHeaders(secret, caller));
 
   headers.set("content-type", "application/json");
 
-  const response = await fetch(new URL("/eve/v1/session", agentUrl.origin), {
+  const response = await fetch(agentRoute(agentUrl, "/eve/v1/session"), {
     method: "POST",
     headers,
-    body: JSON.stringify({ message, operationId }),
+    body: JSON.stringify(
+      outputSchema ? { message, operationId, outputSchema } : { message, operationId },
+    ),
     signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) throw new Error(`agent refused the session: ${response.status}`);
+
+  const body: unknown = await response.json().catch(() => null);
+
+  return Option.match(decodeStarted(body), {
+    onNone: () => {
+      throw new Error("agent started a session without an id");
+    },
+    onSome: (started) => started.sessionId,
+  });
 }
+
+/** What eve answers when it creates a session. */
+const decodeStarted = Schema.decodeUnknownOption(
+  Schema.Struct({ sessionId: Schema.NonEmptyString }),
+);

@@ -7,7 +7,7 @@
 export const MICRO_PER_DOLLAR = 1_000_000;
 
 /** What ran a paid call. */
-export const USAGE_ORIGINS = ["chat", "research", "sheet"] as const;
+export const USAGE_ORIGINS = ["chat", "research", "sheet", "workflow"] as const;
 
 export type UsageOrigin = (typeof USAGE_ORIGINS)[number];
 
@@ -21,6 +21,7 @@ export const USAGE_ORIGIN_LABELS: Record<UsageOrigin, string> = {
   chat: "Chats",
   research: "Research on new records",
   sheet: "Record actions",
+  workflow: "Workflows",
 };
 
 /** `hit` found something, `miss` found nothing (free), `cached` was answered from our cache. */

@@ -123,6 +123,15 @@ model Workspace {
   contactFacts ContactFact[]
   contactBriefs ContactBrief[]
   websiteVisits WebsiteVisit[]
+  workflows   Workflow[]
+  workflowVersions WorkflowVersion[]
+  workflowTriggers WorkflowTrigger[]
+  workflowEvents WorkflowEvent[]
+  workflowRuns WorkflowRun[]
+  workflowStepRuns WorkflowStepRun[]
+  workflowStepItems WorkflowStepItem[]
+  workflowDraftCheckpoints WorkflowDraftCheckpoint[]
+  workflowChats            WorkflowChat[]
 
   @@map("workspace")
 }
@@ -1048,4 +1057,291 @@ model WebsiteVisit {
   @@index([contactId])
   @@index([visitorId])
   @@map("website_visit")
+}
+
+// Workflows (ADR 0037): a workspace's graph of steps, run by the API's BullMQ engine when an
+// event happens, on a schedule, or when someone starts it. Status columns are text; their values
+// are listed in `@crm/workflows`. User ids (`created_by`, `published_by`, `started_by`,
+// `acts_as`, `actor_user_id`) are plain columns with no foreign key, so a run keeps its history
+// when its member leaves. Electric syncs `workflow`, `workflow_trigger`, `workflow_run`,
+// `workflow_step_run` and `workflow_step_item`; shapes leave out the jsonb columns that hold step
+// code, inputs and outputs (spec 8.9).
+
+model Workflow {
+  // `createId(ID_PREFIXES.workflow)`; client-generated so the web app can insert the draft
+  // optimistically.
+  id                  String    @id
+  workspaceId         String    @map("workspace_id")
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // `workspace`, or `system` for a workflow made from a preset.
+  ownerKind           String    @default("workspace") @map("owner_kind")
+  // The preset it came from and the preset version it was made or last updated from. Null for
+  // a workspace's own workflows. A workspace never gets the same preset key twice.
+  presetKey           String?   @map("preset_key")
+  presetVersion       Int?      @map("preset_version")
+  // When a member first published a change to a system workflow; an unchanged one takes
+  // each newer preset version on its own.
+  customizedAt        DateTime? @map("customized_at")
+  name                String
+  description         String    @default("")
+  // `draft`, `active`, `paused` or `archived`.
+  status              String    @default("draft")
+  // The draft graph with its step code. Never synced: the editor reads it through the API.
+  draftDefinition     Json(storage: jsonb)? @map("draft_definition")
+  activeVersionId     String?   @map("active_version_id")
+  activeVersion       WorkflowVersion? @relation("WorkflowActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  // The most runs of this workflow that run at the same time (spec 5.1: default 5; the
+  // research presets set 25, 10 and 2).
+  concurrency         Int       @default(5)
+  consecutiveFailures Int       @default(0) @map("consecutive_failures")
+  // Null, `repeated_failures` or `publisher_left`: why the engine paused it.
+  suspendedReason     String?   @map("suspended_reason")
+  // Null for a system workflow.
+  createdBy           String?   @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+  versions            WorkflowVersion[] @relation("WorkflowVersions")
+  triggers            WorkflowTrigger[]
+  runs                WorkflowRun[]
+  checkpoints         WorkflowDraftCheckpoint[]
+  chats               WorkflowChat[]
+
+  // Also serves the workspace foreign key. Two concurrent materializations make one workflow.
+  @@unique([workspaceId, presetKey])
+  @@map("workflow")
+}
+
+// A published, frozen copy of a workflow's definition, with its step code. Never synced.
+
+model WorkflowVersion {
+  // `createId(ID_PREFIXES.workflow_version)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflowId  String    @map("workflow_id")
+  workflow    Workflow  @relation("WorkflowVersions", fields: [workflowId], references: [id], onDelete: Cascade, index: false)
+  // 1, 2, 3 … per workflow.
+  revision    Int
+  definition  Json(storage: jsonb)
+  // `member`, `preset`, `preset_reset`, or `preview`: a preview freezes the draft as a version
+  // row so its run has a `version_id`, as in comp-neo. A preview row takes a revision but is
+  // never active and the versions list leaves it out.
+  source      String    @default("member")
+  // The member who published it; null for a preset version.
+  publishedBy String?   @map("published_by")
+  // What the member said this version changes.
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  activeFor   Workflow[] @relation("WorkflowActiveVersion")
+  runs        WorkflowRun[]
+
+  @@unique([workflowId, revision])
+  @@map("workflow_version")
+}
+
+// What starts a workflow on its own: an event from the catalog or a schedule. A manual run is
+// a run type, not a trigger row.
+
+model WorkflowTrigger {
+  // `createId(ID_PREFIXES.workflow_trigger)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflowId  String    @map("workflow_id")
+  workflow    Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  // `event` or `schedule`.
+  type        String
+  // `{ event }` or `{ cron | every, timezone }`.
+  config      Json(storage: jsonb)
+  enabled     Boolean   @default(true)
+  // When a schedule trigger is next due; null for an event trigger.
+  nextRunAt   DateTime? @map("next_run_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  // The schedule tick claims due rows through this index.
+  @@index([nextRunAt], where: sql`enabled AND type = 'schedule'`, name: "workflow_trigger_due")
+  @@map("workflow_trigger")
+}
+
+// The outbox (spec 4.5): a fact the API writes in the transaction that caused it. IDs only.
+// Dispatch turns each row into runs, then sets `processed_at`. Pruned after 7 days. Never synced.
+
+model WorkflowEvent {
+  // `createId(ID_PREFIXES.workflow_event)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // From the event catalog, such as `company.created`.
+  type        String
+  // The record, member or field the event is about.
+  subjectId   String?   @map("subject_id")
+  actorUserId String?   @map("actor_user_id")
+  occurredAt  DateTime  @default(now()) @map("occurred_at")
+  processedAt DateTime? @map("processed_at")
+
+  // Dispatch claims unprocessed rows through this index.
+  @@index([occurredAt], where: sql`processed_at IS NULL`, name: "workflow_event_unprocessed")
+  @@map("workflow_event")
+}
+
+// One execution of a workflow version, with one `workflow_step_run` row per step.
+
+model WorkflowRun {
+  // `createId(ID_PREFIXES.workflow_run)`.
+  id            String    @id
+  workspaceId   String    @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  workflowId    String    @map("workflow_id")
+  workflow      Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade, index: false)
+  versionId     String    @map("version_id")
+  version       WorkflowVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  // `event`, `schedule`, `manual` or `preview`.
+  triggerType   String    @map("trigger_type")
+  // The event and the trigger that started an event run. Plain columns: events are pruned and
+  // triggers are replaced when a preset updates.
+  eventId       String?   @map("event_id")
+  triggerId     String?   @map("trigger_id")
+  // The schedule slot a scheduled run was claimed for, in UTC.
+  scheduledSlot DateTime? @map("scheduled_slot")
+  // The client's id for one press of Run (or one preview); a retry finds the same run.
+  requestKey    String?   @map("request_key")
+  // One live run per key: a second start while one is queued, running or waiting finds it
+  // (`fill-field` uses the field).
+  dedupeKey     String?   @map("dedupe_key")
+  // A manual run's input, checked against the workflow's `manualInput`. Never synced.
+  input         Json(storage: jsonb)?
+  // What the run is about, from its event or a manual run: `company`, `contact`, `deal`,
+  // `member` or `field`, and its id.
+  subjectKind   String?   @map("subject_kind")
+  subjectId     String?   @map("subject_id")
+  // `queued`, `running`, `waiting`, `succeeded`, `failed` or `canceled`.
+  status        String    @default("queued")
+  skippedReason String?   @map("skipped_reason")
+  error         String?
+  // The member who started a manual run or a preview.
+  startedBy     String?   @map("started_by")
+  // Whose token the steps use (spec 7.1).
+  actsAs        String?   @map("acts_as")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  startedAt     DateTime? @map("started_at")
+  finishedAt    DateTime? @map("finished_at")
+  steps         WorkflowStepRun[]
+  items         WorkflowStepItem[]
+
+  // One event starts one trigger's workflow at most once, even when dispatch retries.
+  @@unique([eventId, triggerId])
+  @@unique([triggerId, scheduledSlot])
+  @@unique([workflowId, requestKey])
+  @@index([workflowId, dedupeKey], unique: true, where: sql`status IN ('queued', 'running', 'waiting')`, name: "workflow_run_live_dedupe")
+  // A record's run history.
+  @@index([workspaceId, subjectKind, subjectId])
+  @@index([workflowId, createdAt])
+  // The reaper finds queued runs with no job and runs past their limits through this index.
+  @@index([createdAt], where: sql`status IN ('queued', 'running', 'waiting')`, name: "workflow_run_live")
+  @@map("workflow_run")
+}
+
+// One step of a run.
+
+model WorkflowStepRun {
+  // `createId(ID_PREFIXES.workflow_step_run)`.
+  id           String    @id
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runId        String    @map("run_id")
+  run          WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade, index: false)
+  nodeKey      String    @map("node_key")
+  nodeName     String    @map("node_name")
+  // `pending`, `running`, `waiting`, `succeeded`, `failed` or `skipped`.
+  status       String    @default("pending")
+  output       Json(storage: jsonb)?
+  error        String?
+  // A preview's writes, recorded and not made: one plain summary each.
+  wouldDo      Json(storage: jsonb)? @map("would_do")
+  // The first 8 KB of what the step printed.
+  log          String?
+  attempt      Int       @default(0)
+  // `crm.wait`: when the step resumes and the state it resumes with.
+  resumeAt     DateTime? @map("resume_at")
+  resumeState  Json(storage: jsonb)? @map("resume_state")
+  // An agent step's eve session and how long it may hold the step.
+  eveSessionId String?   @map("eve_session_id")
+  leaseUntil   DateTime? @map("lease_until")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  startedAt    DateTime? @map("started_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  @@unique([runId, nodeKey])
+  // The reaper finds agent steps past their lease through this index.
+  @@index([leaseUntil], where: sql`lease_until IS NOT NULL AND status IN ('running', 'waiting')`, name: "workflow_step_run_lease")
+  @@map("workflow_step_run")
+}
+
+// One batch of an `each` step (spec 4.4).
+
+model WorkflowStepItem {
+  // `createId(ID_PREFIXES.workflow_step_item)`.
+  id           String    @id
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runId        String    @map("run_id")
+  run          WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade, index: false)
+  nodeKey      String    @map("node_key")
+  index        Int
+  // The batch: record IDs.
+  items        Json(storage: jsonb)
+  // `pending`, `running`, `waiting`, `succeeded`, `failed` or `canceled`.
+  status       String    @default("pending")
+  output       Json(storage: jsonb)?
+  error        String?
+  attempt      Int       @default(0)
+  eveSessionId String?   @map("eve_session_id")
+  leaseUntil   DateTime? @map("lease_until")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  startedAt    DateTime? @map("started_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  @@unique([runId, nodeKey, index])
+  // The reaper finds agent items past their lease through this index.
+  @@index([leaseUntil], where: sql`lease_until IS NOT NULL AND status IN ('running', 'waiting')`, name: "workflow_step_item_lease")
+  @@map("workflow_step_item")
+}
+
+// The draft as it was before one of the agent's edits, so the edit can be undone. The newest
+// 50 per workflow are kept. Never synced.
+
+model WorkflowDraftCheckpoint {
+  // `createId(ID_PREFIXES.workflow_draft_checkpoint)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflowId  String    @map("workflow_id")
+  workflow    Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade, index: false)
+  // Null when there was no draft before the edit.
+  definition  Json(storage: jsonb)?
+  // What the edit did, in a few words.
+  label       String
+  createdBy   String?   @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([workflowId, createdAt])
+  @@map("workflow_draft_checkpoint")
+}
+
+// The `workflows` agent's chat beside a workflow: one eve session per workflow and member. The
+// browser reaches it only through `/api/workflows/:id/agent/*`, which forwards only this session.
+model WorkflowChat {
+  // `createId(ID_PREFIXES.workflow_chat)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workflowId  String    @map("workflow_id")
+  workflow    Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade, index: false)
+  userId      String    @map("user_id")
+  sessionId   String    @map("session_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([workflowId, userId])
+  @@map("workflow_chat")
 }

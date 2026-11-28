@@ -386,3 +386,128 @@ export function savedViewsSync(workspaceId: string, userId: string): SyncSpec {
     params: [workspaceId, userId],
   };
 }
+
+/**
+ * One workspace's workflows (ADR 0038), without `draft_definition`: the draft holds step code,
+ * which the editor reads through the API.
+ */
+export function workflowsSync(workspaceId: string): SyncSpec {
+  return {
+    table: "workflow",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "owner_kind",
+      "preset_key",
+      "preset_version",
+      "customized_at",
+      "name",
+      "description",
+      "status",
+      "active_version_id",
+      "concurrency",
+      "consecutive_failures",
+      "suspended_reason",
+      "created_by",
+      "created_at",
+      "updated_at",
+    ],
+  };
+}
+
+/** The triggers of one workspace's workflows: the list's "starts when" and "next run". */
+export function workflowTriggersSync(workspaceId: string): SyncSpec {
+  return { table: "workflow_trigger", where: "workspace_id = $1", params: [workspaceId] };
+}
+
+/**
+ * One workspace's workflow runs, without `input`: a manual run's input and an event run's event
+ * load with the run's details.
+ */
+export function workflowRunsSync(workspaceId: string): SyncSpec {
+  return {
+    table: "workflow_run",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "workflow_id",
+      "version_id",
+      "trigger_type",
+      "event_id",
+      "trigger_id",
+      "scheduled_slot",
+      "request_key",
+      "dedupe_key",
+      "subject_kind",
+      "subject_id",
+      "status",
+      "skipped_reason",
+      "error",
+      "started_by",
+      "acts_as",
+      "created_at",
+      "started_at",
+      "finished_at",
+    ],
+  };
+}
+
+/**
+ * The steps of one workspace's runs, without `output`, `resume_state` and `log`: they can be
+ * large, and the step detail reads them through the API when it opens.
+ */
+export function workflowStepRunsSync(workspaceId: string): SyncSpec {
+  return {
+    table: "workflow_step_run",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "run_id",
+      "node_key",
+      "node_name",
+      "status",
+      "error",
+      "would_do",
+      "attempt",
+      "resume_at",
+      "eve_session_id",
+      "lease_until",
+      "created_at",
+      "started_at",
+      "finished_at",
+    ],
+  };
+}
+
+/**
+ * The batches of one workspace's `each` steps, without `items` and `output`: the status of each
+ * batch is enough for "Filled 120 of 480"; the records and answers load with the run.
+ */
+export function workflowStepItemsSync(workspaceId: string): SyncSpec {
+  return {
+    table: "workflow_step_item",
+    where: "workspace_id = $1",
+    params: [workspaceId],
+    columns: [
+      "id",
+      "workspace_id",
+      "run_id",
+      "node_key",
+      "index",
+      "status",
+      "error",
+      "attempt",
+      "eve_session_id",
+      "lease_until",
+      "created_at",
+      "started_at",
+      "finished_at",
+    ],
+  };
+}

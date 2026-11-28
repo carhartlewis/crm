@@ -11,5 +11,5 @@
     "lib": ["ESNext", "DOM"],
     "types": ["bun"]
   },
-  "include": ["agent"]
+  "include": ["agents", "shared"]
 }

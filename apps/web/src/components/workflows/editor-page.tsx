@@ -1,0 +1,501 @@
+import { Button } from "@crm/ui/components/button";
+import { Sheet, SheetContent, SheetTitle } from "@crm/ui/components/sheet";
+import { Skeleton } from "@crm/ui/components/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
+import { PageShell } from "@crm/ui/patterns/page-shell";
+import { StatusBanner } from "@crm/ui/patterns/status-banner";
+import { VisuallyHidden } from "@crm/ui/patterns/visually-hidden";
+import { useSecondClock } from "@crm/ui/patterns/workflow/clock";
+import { isLive } from "@crm/ui/patterns/workflow/run-state";
+import type { WorkflowCanvasControls } from "@crm/ui/patterns/workflow/workflow-canvas";
+import { integrationById } from "@crm/integrations";
+import { eq, useLiveQuery } from "@tanstack/react-db";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { type CSSProperties, Suspense, useCallback, useRef, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
+import { connectionLogosQuery } from "../../lib/connections.ts";
+import { useCreateSheet } from "../../lib/create-sheet.ts";
+import { useRecordStack } from "../../lib/records.ts";
+import {
+  ariaKeyShortcuts,
+  type Shortcut,
+  shortcutKeys,
+  shortcuts,
+  toHotkey,
+} from "../../lib/shortcuts.ts";
+import {
+  workflowRunsCollection,
+  workflowStepItemsCollection,
+  workflowStepRunsCollection,
+  workflowTriggersCollection,
+} from "../../lib/synced-workflows.ts";
+import { liveRun, runView, workflowStatus, workflowView } from "../../lib/workflow-runs.ts";
+import { useWritingView, writingStore } from "../../lib/workflow-writing.ts";
+import {
+  runDetailQuery,
+  versionsQuery,
+  workflowChatQuery,
+  workflowDetailQuery,
+  workflowKeys,
+} from "../../lib/workflows.ts";
+import { EditorHeader } from "./editor-header.tsx";
+import { browserWidthStore, layoutParts, useEditorLayout } from "./editor-layout.ts";
+import { EditorLogs } from "./editor-logs.tsx";
+import { presetBanner, runOptions, selectedStep, shownRunId } from "./editor-model.ts";
+import { PaneHandle } from "./editor-pane-handle.tsx";
+import { useEditorParams } from "./editor-params.ts";
+import { EditorDetailLazy, preloadStepDetail, WorkflowCanvasLazy } from "./editor-preload.ts";
+import {
+  ArchiveConfirm,
+  EditorCompare,
+  EditorPublish,
+  EditorVersions,
+  ResetConfirm,
+} from "./editor-sheets.tsx";
+import { PANES, useLogsCollapsed, usePaneSize } from "./pane-resize.ts";
+import { PanelBoundary } from "./panel-boundary.tsx";
+import { WorkflowChat } from "./workflow-chat.tsx";
+
+export interface WorkflowEditorProps {
+  readonly workflowId: string;
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+type EditorDialog = "publish" | "archive" | "reset";
+
+/** A zoom tool's hotkey for its tooltip, as `HotkeyTooltip` shows one. */
+const zoomHotkey = (shortcut: Shortcut) => ({
+  keys: shortcutKeys(shortcut),
+  ariaKeyShortcuts: ariaKeyShortcuts(shortcut),
+});
+
+/** The zoom tools' hotkeys, read at render so the platform's key names apply. */
+const zoomHotkeys = () => ({
+  zoomIn: zoomHotkey(shortcuts.zoomIn),
+  zoomOut: zoomHotkey(shortcuts.zoomOut),
+  fit: zoomHotkey(shortcuts.fitView),
+});
+
+/** The canvas frame while its chunk loads: the same surface, so nothing jumps. */
+function CanvasFallback() {
+  return <div aria-busy className="size-full bg-muted/40" />;
+}
+
+/** The detail panel while its chunk loads. */
+function DetailFallback() {
+  return (
+    <div aria-busy className="flex flex-col gap-3 p-4">
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-24 w-full" />
+    </div>
+  );
+}
+
+/**
+ * The workflow editor (spec 8.2 to 8.7): the header in the title bar, then the agent chat on the
+ * left and the workflow on the right (the canvas, the step detail docked beside it, the logs
+ * under it). Below 64rem of its own width the two panes are tabs and the canvas stacks; below
+ * 42rem the detail is a bottom sheet (ADR 0039). The view state is in the URL; the pane sizes are
+ * in cookies.
+ */
+export function WorkflowEditor({ workflowId, userId, workspaceId }: WorkflowEditorProps) {
+  const queryClient = useQueryClient();
+  const detailQuery = useSuspenseQuery(workflowDetailQuery(userId, workspaceId, workflowId));
+  const chat = useSuspenseQuery(workflowChatQuery(userId, workspaceId, workflowId));
+  const detail = detailQuery.data;
+  const target = { userId, workspaceId, id: workflowId };
+
+  const [params, setParams] = useEditorParams();
+  const [dialog, setDialog] = useState<EditorDialog | null>(null);
+  // Each Publish opens a fresh form and mutation.
+  const [publishKey, setPublishKey] = useState(0);
+
+  const [widthStore] = useState(browserWidthStore);
+  const layout = useEditorLayout(widthStore);
+  const parts = layoutParts(layout);
+
+  const chatWidth = usePaneSize("chat");
+  const detailWidth = usePaneSize("detail");
+  const logsHeight = usePaneSize("logs");
+  const logsCollapsed = useLogsCollapsed();
+
+  // The synced runs of this workflow, and the steps and batches of the run on the canvas.
+  const runRows =
+    useLiveQuery({
+      query: (q) =>
+        q
+          .from({ run: workflowRunsCollection(workspaceId) })
+          .where(({ run }) => eq(run.workflow_id, workflowId)),
+    }).data ?? [];
+
+  const triggerRows =
+    useLiveQuery({
+      query: (q) =>
+        q
+          .from({ trigger: workflowTriggersCollection(workspaceId) })
+          .where(({ trigger }) => eq(trigger.workflow_id, workflowId)),
+    }).data ?? [];
+
+  const runId = shownRunId(runRows, params.run);
+
+  const stepRows =
+    useLiveQuery({
+      query: (q) =>
+        runId === null
+          ? undefined
+          : q
+              .from({ step: workflowStepRunsCollection(workspaceId) })
+              .where(({ step }) => eq(step.run_id, runId)),
+    }).data ?? [];
+
+  const itemRows =
+    useLiveQuery({
+      query: (q) =>
+        runId === null
+          ? undefined
+          : q
+              .from({ item: workflowStepItemsCollection(workspaceId) })
+              .where(({ item }) => eq(item.run_id, runId)),
+    }).data ?? [];
+
+  const runRow = runRows.find((row) => row.id === runId);
+
+  // The opened run: outputs, logs and batches, which never sync.
+  const opened = useQuery({
+    ...runDetailQuery(userId, workspaceId, workflowId, runId ?? ""),
+    enabled: runId !== null,
+  });
+
+  // When a synced step row of the shown run changes, the opened run is behind: read it again.
+  // Another run is not behind: its query reads it for the first time.
+  const openedFor = useRef<{ runId: string; signature: string } | null>(null);
+
+  const openedSignature = [
+    runRow?.status,
+    ...stepRows.map((row) => `${row.node_key}:${row.status}:${row.finished_at ?? ""}`),
+    ...itemRows.map((row) => `${row.node_key}:${row.index}:${row.status}`),
+  ].join("|");
+
+  const refreshOpened = (node: HTMLElement | null) => {
+    if (!node || runId === null) return;
+
+    const before = openedFor.current;
+
+    if (before?.runId === runId && before.signature === openedSignature) return;
+
+    openedFor.current = { runId, signature: openedSignature };
+
+    if (before?.runId === runId)
+      void queryClient.invalidateQueries({
+        queryKey: workflowKeys.run(userId, workspaceId, workflowId, runId),
+      });
+  };
+
+  // When the workflow was opened, for the trigger's "Next" line.
+  const [openedAt] = useState(Date.now);
+  const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const logos = useQuery(connectionLogosQuery(userId, workspaceId)).data;
+
+  const savedView = workflowView(detail.definition, {
+    app: (connectionId) => ({
+      name: integrationById(connectionId)?.name ?? connectionId,
+      logo: logos?.[connectionId] ?? null,
+    }),
+    triggerRows,
+    now: openedAt,
+    timeZone,
+  });
+
+  const view = useWritingView(workflowId, savedView);
+
+  const run = runRow
+    ? runView({
+        run: runRow,
+        steps: stepRows,
+        items: itemRows,
+        nodes: detail.definition.nodes,
+        detail: opened.data,
+        runs: runRows,
+      })
+    : null;
+
+  const now = useSecondClock(run !== null && isLive(run.state));
+  const status = workflowStatus(detail);
+  const live = liveRun(runRows, workflowId) !== undefined;
+
+  const step = selectedStep(view, params.step);
+  const detailOpen = step !== undefined;
+  const openedStep = opened.data?.steps.find((candidate) => candidate.key === step?.key);
+
+  // The canvas keys work only while no sheet or dialog is open, and while the canvas shows.
+  const [create] = useCreateSheet();
+  const records = useRecordStack();
+
+  const overlay =
+    params.versions !== null ||
+    params.compare !== null ||
+    dialog !== null ||
+    create !== null ||
+    records.entries.length > 0 ||
+    (detailOpen && !parts.dockDetail);
+
+  const workflowShown = parts.split || params.pane === "workflow";
+  const keysEnabled = !overlay && workflowShown;
+
+  const controls = useRef<WorkflowCanvasControls>(null);
+  const zoomKeys = { enabled: keysEnabled, preventDefault: true };
+
+  useHotkeys(toHotkey(shortcuts.zoomIn), () => controls.current?.zoomIn(), zoomKeys, [keysEnabled]);
+  useHotkeys(toHotkey(shortcuts.zoomOut), () => controls.current?.zoomOut(), zoomKeys, [
+    keysEnabled,
+  ]);
+  useHotkeys(toHotkey(shortcuts.fitView), () => controls.current?.fit(), zoomKeys, [keysEnabled]);
+
+  // The editor's frame: its width picks the layout; when the editor closes, its writing goes.
+  const frameRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      const stop = widthStore.ref(node);
+
+      return () => {
+        stop?.();
+        writingStore.forget(workflowId);
+      };
+    },
+    [widthStore, workflowId],
+  );
+
+  const banner = presetBanner(detail);
+  const canReset = detail.system && detail.canEdit;
+
+  const select = (id: string | null) => void setParams({ step: id });
+
+  const detailPanel = step ? (
+    <PanelBoundary what="the step" resetKey={step.key}>
+      <Suspense fallback={<DetailFallback />}>
+        <EditorDetailLazy
+          userId={userId}
+          workspaceId={workspaceId}
+          workflowId={workflowId}
+          step={step}
+          run={run?.steps[step.key]}
+          opened={openedStep}
+          tab={params.stepTab}
+          onTabChange={(tab) => void setParams({ stepTab: tab })}
+          onClose={() => select(null)}
+        />
+      </Suspense>
+    </PanelBoundary>
+  ) : null;
+
+  // SAFETY: the keys are CSS custom properties (`--workflow-*`), which React sets as written.
+  const vars = {
+    [PANES.chat.cssVar]: `${chatWidth}px`,
+    [PANES.detail.cssVar]: `${detailWidth}px`,
+    [PANES.logs.cssVar]: `${logsCollapsed ? PANES.logs.collapsed : logsHeight}px`,
+  } as CSSProperties;
+
+  return (
+    <PageShell contained width="full" className="@container">
+      <EditorHeader
+        userId={userId}
+        workspaceId={workspaceId}
+        detail={detail}
+        status={status}
+        live={live}
+        onRunStarted={() => void setParams({ run: null })}
+        onPublish={() => {
+          setPublishKey((key) => key + 1);
+          setDialog("publish");
+        }}
+        onVersions={() => void setParams({ versions: "1" })}
+        onVersionsIntent={() =>
+          void queryClient.prefetchQuery(versionsQuery(userId, workspaceId, workflowId))
+        }
+        onArchive={() => setDialog("archive")}
+      />
+      <div className="-mx-(--page-pad) -mb-6 flex min-h-0 flex-1 flex-col md:-mb-10">
+        {banner && (
+          <StatusBanner
+            label="Preset update"
+            lead={banner.lead}
+            detail={banner.detail}
+            actions={
+              canReset ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void setParams({ compare: "1" })}
+                  >
+                    Compare
+                  </Button>
+                  <Button size="xs" variant="outline" onClick={() => setDialog("reset")}>
+                    Reset to default
+                  </Button>
+                </>
+              ) : undefined
+            }
+          />
+        )}
+        <div
+          ref={frameRef}
+          data-slot="workflow-editor"
+          data-layout={layout}
+          style={vars}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          {!parts.split && (
+            <div className="flex shrink-0 justify-center border-b px-4 py-2 select-none">
+              <Tabs
+                value={params.pane}
+                onValueChange={(pane: "chat" | "workflow") => void setParams({ pane })}
+              >
+                <TabsList>
+                  <TabsTrigger value="chat">Chat</TabsTrigger>
+                  <TabsTrigger value="workflow">Workflow</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
+          <div className="flex min-h-0 flex-1">
+            <section
+              aria-label="Chat with the workflow agent"
+              hidden={!parts.split && params.pane !== "chat"}
+              className={
+                parts.split
+                  ? "flex min-h-0 w-(--workflow-chat-width) max-w-1/2 min-w-0 shrink-0 flex-col"
+                  : "flex min-h-0 min-w-0 flex-1 flex-col"
+              }
+            >
+              <WorkflowChat
+                workflowId={workflowId}
+                userId={userId}
+                workspaceId={workspaceId}
+                history={chat.data}
+              />
+            </section>
+            {parts.split && <PaneHandle pane="chat" label="Resize the chat" />}
+            <section
+              ref={refreshOpened}
+              aria-label="Workflow"
+              data-slot="workflow-pane"
+              hidden={!workflowShown}
+              className="flex min-h-0 min-w-0 flex-1 flex-col"
+            >
+              <div className="flex min-h-0 flex-1">
+                <div
+                  ref={writingStore.settleRef(workflowId, detailQuery.dataUpdatedAt)}
+                  className="relative min-h-0 min-w-0 flex-1"
+                >
+                  {/* A hidden pane has no size to fit; the canvas mounts when it shows. */}
+                  {workflowShown && (
+                    <PanelBoundary what="the canvas" resetKey={workflowId}>
+                      <Suspense fallback={<CanvasFallback />}>
+                        <WorkflowCanvasLazy
+                          // The canvas fits again when the detail opens or closes beside it.
+                          key={detailOpen && parts.dockDetail ? "with-detail" : "alone"}
+                          view={view}
+                          run={run}
+                          selectedId={params.step}
+                          onSelect={select}
+                          onOpen={() =>
+                            document
+                              .querySelector<HTMLElement>(
+                                '[data-slot="workflow-step-detail"] [role="tab"][aria-selected="true"]',
+                              )
+                              ?.focus()
+                          }
+                          onEscape={() => select(null)}
+                          stacked={parts.stacked}
+                          keysEnabled={keysEnabled}
+                          controlsRef={controls}
+                          zoomHotkeys={zoomHotkeys()}
+                          onStepIntent={preloadStepDetail}
+                        />
+                      </Suspense>
+                    </PanelBoundary>
+                  )}
+                </div>
+                {detailOpen && parts.dockDetail && (
+                  <>
+                    <PaneHandle pane="detail" label="Resize the step detail" />
+                    <div className="min-h-0 w-(--workflow-detail-width) shrink-0">
+                      {detailPanel}
+                    </div>
+                  </>
+                )}
+              </div>
+              <PaneHandle pane="logs" label="Resize the logs" />
+              <div className="h-(--workflow-logs-height) max-h-7/10 min-h-0 shrink-0 overflow-hidden">
+                <EditorLogs
+                  // Clear view belongs to one run.
+                  key={runId ?? "none"}
+                  run={run}
+                  view={view}
+                  runs={runOptions(runRows, timeZone)}
+                  runId={runId}
+                  onRunChange={(id) => void setParams({ run: id })}
+                  logView={params.logs}
+                  onLogViewChange={(logs) => void setParams({ logs })}
+                  selectedId={params.step}
+                  onSelect={select}
+                  now={now}
+                />
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <Sheet
+        open={detailOpen && !parts.dockDetail}
+        onOpenChange={(open) => {
+          if (!open) select(null);
+        }}
+      >
+        <SheetContent side="bottom" showCloseButton={false} className="h-4/5">
+          <VisuallyHidden>
+            <SheetTitle>{step?.name || "Step"}</SheetTitle>
+          </VisuallyHidden>
+          {!parts.dockDetail && detailPanel}
+        </SheetContent>
+      </Sheet>
+      <EditorVersions
+        target={target}
+        canRestore={detail.canEdit}
+        open={params.versions !== null}
+        onOpenChange={(open) => void setParams({ versions: open ? "1" : null })}
+      />
+      {detail.system && (
+        <EditorCompare
+          target={target}
+          canReset={canReset}
+          onReset={() => setDialog("reset")}
+          open={params.compare !== null}
+          onOpenChange={(open) => void setParams({ compare: open ? "1" : null })}
+        />
+      )}
+      <EditorPublish
+        key={publishKey}
+        target={target}
+        detail={detail}
+        view={view}
+        open={dialog === "publish"}
+        onOpenChange={(open) => setDialog(open ? "publish" : null)}
+      />
+      <ArchiveConfirm
+        target={target}
+        open={dialog === "archive"}
+        onOpenChange={(open) => setDialog(open ? "archive" : null)}
+      />
+      {canReset && (
+        <ResetConfirm
+          target={target}
+          open={dialog === "reset"}
+          onOpenChange={(open) => setDialog(open ? "reset" : null)}
+          onDone={() => void setParams({ compare: null })}
+        />
+      )}
+    </PageShell>
+  );
+}

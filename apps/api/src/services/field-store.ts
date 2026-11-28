@@ -88,6 +88,12 @@ export interface FieldTx {
   insertValue(row: FieldValueRow): Promise<void>;
   updateValue(workspaceId: string, id: string, patch: ValuePatch): Promise<void>;
   removeValue(workspaceId: string, id: string): Promise<void>;
+  /**
+   * "Fill the rest"'s count (spec 9.1): the entity's records that are not archived and have no
+   * value for the field (an empty text counts as none); with `refill`, also those whose value an
+   * agent set.
+   */
+  fillCount(workspaceId: string, field: FieldDefinitionRow, refill: boolean): Promise<number>;
 }
 
 export interface FieldStore {
@@ -201,6 +207,38 @@ function fieldTx(tx: DbTx | Db): FieldTx {
     },
     removeValue: async (workspaceId, id) => {
       await orm.FieldValue.where({ id, workspaceId }).delete();
+    },
+    fillCount: async (workspaceId, field, refill) => {
+      // A table name is not a parameter, so each entity has its own statement. A select value
+      // whose option is archived reads as empty (as `crm__list_fields` shows it), so it counts.
+      const query =
+        field.entity === "company"
+          ? tx.raw.sql`SELECT count(*)::text AS count FROM company r
+              WHERE r.workspace_id = ${workspaceId} AND r.archived_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM field_value v WHERE v.field_id = ${field.id} AND v.record_id = r.id
+                  AND (v.text <> '' OR v.number IS NOT NULL OR v.date IS NOT NULL
+                    OR v.bool IS NOT NULL OR v.user_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM field_option o WHERE o.id = v.option_id AND o.archived_at IS NULL))
+                  AND NOT (${refill} AND v.set_by = 'agent'))`
+          : field.entity === "contact"
+            ? tx.raw.sql`SELECT count(*)::text AS count FROM contact r
+                WHERE r.workspace_id = ${workspaceId} AND r.archived_at IS NULL AND NOT EXISTS (
+                  SELECT 1 FROM field_value v WHERE v.field_id = ${field.id} AND v.record_id = r.id
+                    AND (v.text <> '' OR v.number IS NOT NULL OR v.date IS NOT NULL
+                      OR v.bool IS NOT NULL OR v.user_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM field_option o WHERE o.id = v.option_id AND o.archived_at IS NULL))
+                    AND NOT (${refill} AND v.set_by = 'agent'))`
+            : tx.raw.sql`SELECT count(*)::text AS count FROM deal r
+                WHERE r.workspace_id = ${workspaceId} AND r.archived_at IS NULL AND NOT EXISTS (
+                  SELECT 1 FROM field_value v WHERE v.field_id = ${field.id} AND v.record_id = r.id
+                    AND (v.text <> '' OR v.number IS NOT NULL OR v.date IS NOT NULL
+                      OR v.bool IS NOT NULL OR v.user_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM field_option o WHERE o.id = v.option_id AND o.archived_at IS NULL))
+                    AND NOT (${refill} AND v.set_by = 'agent'))`;
+
+      const [row] = await tx.query(query.returnsRow({ count: "pg/text@1" }).build());
+
+      return Number(row?.count ?? 0);
     },
   };
 }

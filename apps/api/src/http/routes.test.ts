@@ -2,6 +2,7 @@ import { noCopies } from "../services/memory-copy.ts";
 import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
 import { SessionUser } from "@crm/core/api";
+import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { createMemoryKv } from "@crm/core/kv";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option } from "effect";
@@ -21,7 +22,10 @@ import { createMemoryCompanyStore } from "../services/record-store-memory.ts";
 import { makeRecords, Records } from "../services/Records.ts";
 import { createMemoryFieldStore } from "../services/field-store-memory.ts";
 import { Fields, makeFields } from "../services/Fields.ts";
-import { Research } from "../services/Research.ts";
+import { Kv } from "../services/Kv.ts";
+import { WorkflowEngine } from "../services/WorkflowEngine.ts";
+import { makeWorkflows, Workflows } from "../services/Workflows.ts";
+import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
 import { makeUsage, Usage } from "../services/Usage.ts";
 import { emptyUsage } from "../services/usage-store-memory.ts";
 import { Electric, makeElectric } from "../services/Electric.ts";
@@ -163,19 +167,68 @@ const FakeConnections = Layer.succeed(
   }),
 );
 
+const fieldsMemory = createMemoryFieldStore({ members: ["ws_a:user_1"] });
+
+// Alice is a plain member of ws_a: she changes workspace workflows, not system ones.
+const workflowsMemory = createMemoryWorkflowAdminStore({
+  members: [["ws_a", "user_1", "member"]],
+  users: [["user_1", "Alice", "alice@example.com"]],
+});
+
+workflowsMemory.putWorkflow({
+  id: "wfk_system",
+  workspaceId: "ws_a",
+  ownerKind: "system",
+  presetKey: "research-company",
+  presetVersion: 1,
+  customizedAt: null,
+  name: "Research new companies",
+  description: "",
+  status: "active",
+  draftDefinition: null,
+  activeVersionId: null,
+  suspendedReason: null,
+  createdBy: null,
+});
+
+const presetRuns: unknown[] = [];
+
 const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
       FakeAuth,
       FakeCompanies,
       FakeRecords,
-      Layer.succeed(Fields, makeFields(createMemoryFieldStore({ members: ["ws_a:user_1"] }).store)),
-      Layer.succeed(Research, {
-        start: () => {},
-        fill: async () => true,
-        sweep: async () => 0,
-        finished: async () => {},
+      Layer.succeed(Fields, makeFields(fieldsMemory.store)),
+      Layer.succeed(
+        Workflows,
+        makeWorkflows({
+          store: workflowsMemory.store,
+          engine: {
+            startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+            cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
+          },
+          agent: null,
+          newId: (kind) => `${kind}_${crypto.randomUUID()}`,
+          now: () => new Date(),
+          sleep: () => Effect.void,
+        }),
+      ),
+      Layer.succeed(WorkflowEngine, {
+        available: true,
+        startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+        startPresetRun: (input) => {
+          presetRuns.push(input);
+
+          return Effect.succeed({ runId: "wfr_fill", existing: presetRuns.length > 1 });
+        },
+        cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
+        wake: () => Effect.void,
+        provisionWorkspace: () => Effect.void,
+        settle: async () => ({ ok: false, status: 404, message: "Run not found" }),
+        runLive: async () => false,
       }),
+      Layer.succeed(Kv, createMemoryKv()),
       Layer.succeed(Usage, makeUsage(emptyUsage)),
       FakeChats,
       Layer.succeed(Intel, makeIntel(createMemoryIntelStore(["ws_a:user_1"]).store)),
@@ -420,5 +473,113 @@ describe("companies shape proxy", () => {
       (await get(`${path}?workspace=ws_a&offset=0_0&handle=gone`, "session=valid")).status,
     ).toBe(409);
     expect((await get(`${path}?workspace=ws_a&offset=boom`, "session=valid")).status).toBe(502);
+  });
+});
+
+describe("fill the rest", () => {
+  const fieldId = createId(ID_PREFIXES.field_definition);
+
+  test("refuses to fill a field with no brief: the run would fill nothing", async () => {
+    const briefless = createId(ID_PREFIXES.field_definition);
+
+    const created = await send("POST", "/api/fields", "session=valid", {
+      id: briefless,
+      entity: "company",
+      label: "Notes",
+      type: "text",
+    });
+
+    expect(created.status).toBe(200);
+
+    const estimate = await get(`/api/fields/${briefless}/fill/estimate`, "session=valid");
+
+    expect(estimate.status).toBe(400);
+    expect(await estimate.json()).toMatchObject({ message: expect.stringContaining("brief") });
+  });
+
+  test("estimates the records to fill, then starts one fill-field run per press", async () => {
+    const created = await send("POST", "/api/fields", "session=valid", {
+      id: fieldId,
+      entity: "company",
+      label: "Funding stage",
+      type: "text",
+      agent_brief: "The latest funding round, such as Series A.",
+    });
+
+    expect(created.status).toBe(200);
+
+    for (const id of ["com_a", "com_b", "com_c"]) fieldsMemory.addRecord("company", "ws_a", id);
+    fieldsMemory.archiveRecord("company", "ws_a", "com_c");
+
+    const estimate = await get(`/api/fields/${fieldId}/fill/estimate`, "session=valid");
+
+    expect(await estimate.json()).toEqual({
+      count: 2,
+      max: 2000,
+      entity: "company",
+      label: "Funding stage",
+    });
+
+    const first = await send("POST", `/api/fields/${fieldId}/fill`, "session=valid", {
+      pressId: "press_1",
+    });
+
+    expect(await first.json()).toEqual({ runId: "wfr_fill", existing: false });
+    expect(presetRuns.at(-1)).toMatchObject({
+      presetKey: "fill-field",
+      kind: "manual",
+      input: { field_id: fieldId, refill: false },
+      requestKey: `fill:${fieldId}:press_1`,
+      dedupeKey: `field:${fieldId}`,
+      startedBy: "user_1",
+    });
+
+    const second = await send("POST", `/api/fields/${fieldId}/fill`, "session=valid", {
+      pressId: "press_2",
+    });
+
+    expect(await second.json()).toEqual({ runId: "wfr_fill", existing: true });
+  });
+
+  test("refuses more records than one fill allows, with a typed error", async () => {
+    for (let index = 0; index < 2001; index += 1)
+      fieldsMemory.addRecord("company", "ws_a", `com_many_${index}`);
+
+    const response = await send("POST", `/api/fields/${fieldId}/fill`, "session=valid", {
+      pressId: "press_3",
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ _tag: "FillTooLarge", count: 2003, max: 2000 });
+  });
+});
+
+describe("workflows api", () => {
+  test("a member creates and reads a workspace workflow", async () => {
+    const id = createId(ID_PREFIXES.workflow);
+    const created = await send("POST", "/api/workflows", "session=valid", { id, name: "Welcome" });
+
+    expect(created.status).toBe(200);
+    expect(await created.json()).toEqual({ txid: expect.any(Number) });
+
+    const read = await get(`/api/workflows/${id}`, "session=valid");
+
+    expect(await read.json()).toMatchObject({
+      id,
+      name: "Welcome",
+      status: "draft",
+      canEdit: true,
+    });
+  });
+
+  test("a member reads a system workflow but may not pause it", async () => {
+    expect((await get("/api/workflows/wfk_system", "session=valid")).status).toBe(200);
+
+    const pause = await send("POST", "/api/workflows/wfk_system/pause", "session=valid");
+
+    expect(pause.status).toBe(403);
+    expect(await pause.json()).toMatchObject({ _tag: "Forbidden" });
+    expect((await get("/api/workflows/wfk_system", "session=intruder")).status).toBe(403);
+    expect((await get("/api/workflows/wfk_none", "session=valid")).status).toBe(404);
   });
 });

@@ -31,5 +31,13 @@ export const Route = createFileRoute("/_authed/_workspace/settings/fields")({
       fields.fieldDefinitionsCollection(workspaceId).preload(),
       fields.fieldOptionsCollection(workspaceId).preload(),
     ]);
+
+    // Fill status in each field's menu (spec 9.1): started, not awaited.
+    void import("../../../../lib/synced-workflows.ts").then((workflows) =>
+      Promise.all([
+        workflows.workflowRunsCollection(workspaceId).preload(),
+        workflows.workflowStepItemsCollection(workspaceId).preload(),
+      ]),
+    );
   },
 });

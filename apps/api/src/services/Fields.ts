@@ -38,6 +38,8 @@ export interface FillTarget {
   readonly id: string;
   readonly entity: string;
   readonly label: string;
+  /** Records "Fill the rest" would fill: no value, or with `refill` an agent's value. */
+  readonly count: number;
 }
 
 export interface CreateFieldInput {
@@ -120,10 +122,14 @@ export interface FieldsService {
     ids: readonly string[],
   ) => Write<NotFound>;
   readonly putValue: (actor: Actor, input: PutValueInput) => Write<NotFound>;
-  /** The live, agent-filled field a member asked to fill on every record ("Fill the rest"). */
+  /**
+   * The live, agent-filled field a member asked to fill on every record ("Fill the rest"), and
+   * how many records it would fill. A read: it writes nothing.
+   */
   readonly fillTarget: (
     actor: Actor,
     fieldId: string,
+    refill: boolean,
   ) => Effect.Effect<FillTarget, NoActiveWorkspace | Invalid | NotFound>;
   readonly agentList: (
     actor: Actor,
@@ -654,28 +660,55 @@ export function makeFields(store: FieldStore, now = () => new Date()): FieldsSer
 
     putValue: (actor, input) => putValue(actor, input, "member"),
 
-    fillTarget: (actor, fieldId) => {
+    fillTarget: (actor, fieldId, refill) => {
       if (!isFieldId(fieldId)) return Effect.fail(new NotFound({ message: "Field not found" }));
 
-      let target: FillTarget | null = null;
+      return Effect.gen(function* () {
+        const result = yield* run("fill field", () =>
+          store.read(
+            async (
+              tx,
+            ): Promise<
+              Outcome<NoActiveWorkspace | Invalid | NotFound> & { target?: FillTarget }
+            > => {
+              const workspace = authorizeWorkspace({
+                activeWorkspaceId: actor.activeWorkspaceId,
+                isMember: actor.activeWorkspaceId
+                  ? await tx.isMember(actor.activeWorkspaceId, actor.userId)
+                  : false,
+              });
 
-      return write<Invalid | NotFound>(actor, "fill field", async (workspaceId, tx) => {
-        const field = await tx.definition(workspaceId, fieldId);
+              if (!workspace.ok)
+                return { ok: false, error: new NoActiveWorkspace({ message: workspace.message }) };
 
-        if (!field || field.archivedAt) return missing("Field");
+              const field = await tx.definition(workspace.value, fieldId);
 
-        if (!field.agentFilled) return rejected("Let your agents fill this field first");
+              if (!field || field.archivedAt) return missing("Field");
 
-        target = { id: field.id, entity: field.entity, label: field.label };
+              if (!field.agentFilled) return rejected("Let your agents fill this field first");
 
-        return done;
-      }).pipe(
-        Effect.flatMap(() =>
-          target
-            ? Effect.succeed(target)
-            : Effect.fail(new NotFound({ message: "Field not found" })),
-        ),
-      );
+              // The fill-field run skips a field with no brief, so it would fill nothing.
+              if (!field.agentBrief?.trim())
+                return rejected(
+                  "Write a brief for this field first, so the agent knows what to fill",
+                );
+
+              const count = await tx.fillCount(workspace.value, field, refill);
+
+              return {
+                ok: true,
+                target: { id: field.id, entity: field.entity, label: field.label, count },
+              };
+            },
+          ),
+        );
+
+        if (!result.ok) return yield* Effect.fail(result.error);
+
+        if (!result.target) return yield* Effect.fail(new NotFound({ message: "Field not found" }));
+
+        return result.target;
+      });
     },
 
     agentList: (actor, entity, recordId) => {

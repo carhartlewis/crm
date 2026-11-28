@@ -34,10 +34,18 @@ export function createMemoryFieldStore(options: {
 }) {
   const members = new Set(options.members);
   const records = new Set(options.records ?? []);
+  const archived = new Set<string>();
   let tables: Tables = { definitions: new Map(), options: new Map(), values: new Map() };
   let txid = 2000;
 
   const txOn = (draft: Tables): FieldTx => {
+    // A select value whose option is archived or gone reads as empty, as in Postgres.
+    const liveOption = (id: string) => {
+      const option = draft.options.get(id);
+
+      return option !== undefined && !option.archivedAt;
+    };
+
     return {
       isMember: async (workspaceId, userId) => members.has(`${workspaceId}:${userId}`),
       recordExists: async (entity: FieldEntity, workspaceId, id) =>
@@ -99,6 +107,27 @@ export function createMemoryFieldStore(options: {
       removeValue: async (workspaceId, id) => {
         if (scoped(draft.values.get(id), workspaceId)) draft.values.delete(id);
       },
+      fillCount: async (workspaceId, field, refill) =>
+        [...records].filter((key) => {
+          const [entity, ws, id] = key.split(":");
+
+          if (entity !== field.entity || ws !== workspaceId || archived.has(key)) return false;
+
+          const value = [...draft.values.values()].find(
+            (row) => row.fieldId === field.id && row.recordId === id,
+          );
+
+          const filled =
+            value !== undefined &&
+            ((value.text !== null && value.text !== "") ||
+              value.number !== null ||
+              value.date !== null ||
+              value.bool !== null ||
+              (value.optionId !== null && liveOption(value.optionId)) ||
+              value.userId !== null);
+
+          return !filled || (refill && value?.setBy === "agent");
+        }).length,
     };
   };
 
@@ -122,6 +151,10 @@ export function createMemoryFieldStore(options: {
     values: () => tables.values,
     addRecord: (entity: FieldEntity, workspaceId: string, id: string) => {
       records.add(`${entity}:${workspaceId}:${id}`);
+    },
+    /** Archives a record: "Fill the rest" leaves it out. */
+    archiveRecord: (entity: FieldEntity, workspaceId: string, id: string) => {
+      archived.add(`${entity}:${workspaceId}:${id}`);
     },
   };
 }

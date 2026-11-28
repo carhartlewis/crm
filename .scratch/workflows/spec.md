@@ -1,9 +1,9 @@
 # Workflows
 
-Status: draft v3 (2026-11-27). Questions answered (section 12). No work started.
+Status: built on branch workflows (2026-11-28). See "As built" at the end for where the build differs from this spec.
 Owner: Lewis
 Reference: comp-neo at `61bee0a`: `packages/workflows`, `packages/contracts/src/workspace/workflows.ts`, `apps/agents/agents/workflows`, `apps/trigger/src/workflows`.
-When accepted: write ADR 0033 "Workflows", which supersedes parts of 0025, 0030 and 0031 (research becomes system workflows).
+ADR: [0038 "Workflows"](../../docs/adr/0038-workflows.md), which supersedes parts of 0025, 0030 and 0031 (research becomes system workflows). The editor's second container point is [0039](../../docs/adr/0039-workflow-editor-second-container-point.md).
 
 ## 1. Summary
 
@@ -473,7 +473,7 @@ Elapsed times tick from one shared 1-second clock (`useSyncExternalStore`), not 
   - **Left: the agent chat** (AI Elements, as chats are; composer in `BorderBeam` through the `@crm/ui` component). Default 448px, minimum 320px, maximum 50%.
   - **Right: the workflow.** The canvas on top. The logs dock at the bottom (8.6). The step detail panel docks to the right of the canvas when a step is selected (8.5).
 - **Resizing.** The CRM has no resizable-panels library, and adds none. The three pane edges (chat|workflow, canvas|detail, canvas|logs) use the sidebar rail model (`@crm/ui/lib/sidebar-width`): refs and style writes with no renders while dragging, arrow keys resize, Escape cancels, a haptic at each snap. Widths live in cookies (`workflow_chat_width`, `workflow_detail_width`, `workflow_logs_height`), like `sidebar_width`.
-- **Narrow.** comp-neo switches at a 1023px viewport query. The CRM switches on the editor's container width, read with a `ResizeObserver` through `useSyncExternalStore`. A chat and a canvas side by side need about 64rem, more than the one 42rem point in AGENTS. **This needs ADR 0036** ("The workflow editor has a second container point"). Below 64rem the editor shows `Tabs` (Chat / Workflow, `?pane=` in nuqs) and the canvas stacks. Below 42rem the detail panel becomes a bottom `Sheet` (`h-4/5`).
+- **Narrow.** comp-neo switches at a 1023px viewport query. The CRM switches on the editor's container width, read with a `ResizeObserver` through `useSyncExternalStore`. A chat and a canvas side by side need about 64rem, more than the one 42rem point in AGENTS. **ADR 0039** ("The workflow editor has a second container point"). Below 64rem the editor shows `Tabs` (Chat / Workflow, `?pane=` in nuqs) and the canvas stacks. Below 42rem the detail panel becomes a bottom `Sheet` (`h-4/5`).
 - **New workflow.** As comp-neo: a heading and the chat composer at page size with suggestions. Submit creates the draft (`createId(ID_PREFIXES.workflow)`, prefix `wfl`) through `useMutation`, sends the text as the first chat message, and goes to the editor (`loading={isPending || isSuccess}`). On the list page, **New workflow** has the free hotkey ⌥⇧W (`lib/shortcuts.ts`, shown in `HotkeyTooltip`).
 
 ### 8.3 The canvas
@@ -728,7 +728,7 @@ What gets deleted: `Research.fill`, `fillPrompt`, the `fill` job kind and its sl
 **Phase 4: UI**
 
 - The route-specific startup JS check in `budget.ts`, then `@xyflow/react` in `packages/ui` and the canvas patterns (`patterns/workflow/*`: `graph.ts`, `run-state.ts`, canvas, node, edge, timeline), ported from comp-neo without colour (section 8).
-- ADR 0036: the workflow editor's second container point (8.2).
+- ADR 0039: the workflow editor's second container point (8.2).
 - The list, the editor (chat, canvas, detail, logs), writing on the canvas, versions, Compare and Reset, publish, and record history.
 
 **Phase 5 (later)**
@@ -767,3 +767,35 @@ All tests use `bun:test` and dependency injection, with no module mocks.
 4. **Who edits system workflows:** owners and admins only (5.4).
 5. **Agent steps in previews:** they run in Plan mode (4.3).
 6. **Workflow editor UI:** match comp-neo's React Flow editor (layout, canvas, nodes, edges, logs, timeline), with no coloured badges or states and only our design system (section 8).
+
+## As built (2026-11-28)
+
+Where the build on branch `workflows` differs from the sections above. The wave reports (`wave-1-reports.md`, `wave-2-reports.md`, `wave-3-reports.md`) hold the detail.
+
+- **IDs.** The workflow prefix is `wfk` (ADR 0016 already named it), not `wfl`. The other prefixes are `wfv`, `wft`, `wfe`, `wfr`, `wfs`, `wfi` (step item), `wfc` (draft checkpoint) and `wch` (`workflow_chat`). `ID_PREFIXES` keys are table names.
+- **Triggers are in the definition.** `triggers` and the `manual` block live in `WorkflowDefinition`, so each version keeps its own triggers. A preset's triggers are `definition.triggers`. A `manual` block counts as a way to start, so `fill-field` (manual only) can publish.
+- **Manual input names use the step-key pattern:** `{ field_id, refill }`, not `{ fieldId, refill? }`. Event runs keep their event in `workflow_run.input`, because events are pruned after 7 days and a run can wait 30.
+- **Preview versions.** `workflow_run.version_id` is required, so a preview saves the draft as a `workflow_version` row with `source = 'preview'`. It takes a revision, is never active, and the versions list leaves it out.
+- **Columns added:** `workflow_run.input`, `workflow_run.dedupe_key` (partial unique index on live runs), and the `workflow_chat` table (one editor session per workflow and member). `workflow.concurrency` defaults to 5. Reaper indexes on live runs and on step and item leases.
+- **Events come out in the result.** `crm.emit(type, subjectId)` adds to the runner's `emits`; the engine records them when the step ends `ok` or `skip`, drops them on `error`, and drops them in previews. Steps can emit only `*.researched` and `field.filled`. `member.joined` also fires for a workspace's creator.
+- **No system messages for previews.** The agent reads a preview's result with `get_run` and `waitSeconds` (at most 120), not from a `<preview_result>` message.
+- **Agent mounts.** `apps/agent` is an eve workspace (`agents/crm`, `agents/workflows`, `shared/`). Deployed: `/eve/crm/v1/*` and `/eve/workflows/v1/*`; in dev: ports 2000 and 2001. `agentRoute` joins paths. Production `AGENT_URL` must change to `https://<agent host>/eve/crm`; `WORKFLOWS_AGENT_URL` is new. The steps route is `/eve/workflows/v1/steps/run` when deployed (`/eve/v1/steps/run` from `eve dev`), keyed `runId:nodeKey[:itemIndex]`.
+- **Step tool route.** Steps call `POST /api/agent/workflows/step-tool` (`{ tool, connectionId?, input, seq }`), which accepts only step tokens. Only code steps get a step token (6 minutes, `LIMITS.stepTokenMs`). The token claim is `step: { runId, nodeKey, itemIndex, attempt, grants, preview }`; replays key on attempt and `seq`. The runner freezes its headers and `fetch` before step code loads. App grants use the integration id as `connectionId`.
+- **Editor agent.** Tools call `/api/agent/workflows/:id/*` with origin `workflow-editor` and a token bound to the workflow (`record: { kind: "workflow", id }`; the API refuses any other); the workflow comes only from `x-crm-workflow-id`, and a session refuses a second workflow. `check_step` runs `bun check`. The chat sandbox is `deny-all`. No undo tool (the API has undo).
+- **Slots.** `each` items take one slot each with limit `concurrency + 1`. An agent step keeps its slot until its lease ends. The run budget is approximate (each code step's last execution).
+- **Cut-over.** On startup the API provisions presets, empties the old `research` queue, and starts a manual research run for every company or contact still `pending` or `running`. `Research.ts`, `research-queue.ts`, `research-bullmq.ts`, `/api/agent/research/settle` and `RESEARCH_*` are deleted.
+- **Status mirror.** A canceled run gives `skipped`. `cancelRun` returns `{ canceled, txid }`.
+- **Closed to steps.** `crm__start_workflow` is never granted to a step, listed in the editor or served by the step-tool route (`hiddenFromWorkflows`). Deals have no `enrichment_status` column, so no mirror for deals.
+- **Fill the rest.** `POST /api/fields/:id/fill` takes `{ pressId, refill? }` and returns `{ runId, existing }`; above 2000 it answers `FillTooLarge`. `GET /api/fields/:id/fill/estimate` returns `{ count, max, entity, label }`. `plan` reads only the first 200 records per entity and makes one `list_fields` call per record, so the estimate and the run differ above 200.
+- **Canvas.** `cronstrue` is not installed, so uncommon cron expressions show as written. The canvas CSS loads as file links with `precedence`, not in `globals.css`. The selected ring, writing outlines and settle fade are in `workflow-canvas.css`. The each progress line uses `scaleX`. The log list anchors with `flex-col-reverse`.
+- **Built in wave 3.** The `fill-field` skill (`apps/agent/agents/crm/agent/skills/fill-field.md`). `get_company` and `get_contact` return `archivedAt` and `enrichedAt` (`get_deal` returns `archivedAt`), so the research `load` skip rules work; `RESEARCH_FRESH_DAYS` (30) applies to event runs only. The web app has the Workflows list, New workflow (`/workflows/new`, ⌥⇧W), the editor (`/workflows/$workflowId`, with `?run=`, `?step=` and `?pane=`), the Fill the rest UI and the record menu's Workflow runs dialog (`?runs=<kind>:<id>`). ADR 0039 describes the built editor.
+- **Open gaps.**
+  - **Preset versions are still 1.** The research code changed after the presets were first written. Bump `version` in `packages/workflows/src/presets/research.ts` and `fill-field.ts` before any environment provisions them.
+  - **Open transcript is not wired.** `StepDetail` has an `onOpenTranscript` prop, but the editor does not pass it, because the app has no page that shows an eve session.
+  - **No Playwright tests.** The E2E cases in section 11 (the 50-node canvas and the run of a new company) are not written. Only unit tests exist.
+  - **The publish dialog can go stale.** `publish` takes only `{ note }`, with no draft version check.
+  - **No suspension notice.** The editor header shows why a workflow is suspended (in a tooltip), but nothing tells the publisher when it happens. The list shows only the status word.
+  - **Fill the rest above 200 records.** `plan` reads only the first 200 records per entity and calls `list_fields` once per record, so the estimate and the run differ above 200, and a large workspace can reach the step's 5-minute limit.
+  - **Lists that do not sync.** The Workflow runs dialog is read when it opens. The column header's runs and batches shapes have no time limit.
+  - **Smaller items.** Links to the editor go through `workflowHref` with `router.navigate({ href })`, not typed routes. File attachments in the workflow chat are not sent (the composer shows a toast and sends the text). "Fill again with the new brief" uses the field's `updated_at`, so any field edit counts.
+  - **Not run for real.** Nothing has run against a real eve session, sandbox or connected app. Named mounts on Vercel, the dark theme, `RENDERER=redact` and the desktop app are not checked in the editor. The React DOM build is over the 150 kB cold-entry budget.

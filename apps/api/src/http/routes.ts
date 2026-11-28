@@ -33,6 +33,12 @@ import {
   USAGE_COSTS_SYNC_PATH,
   USAGE_EXPORT_PATH,
   USAGE_SYNC_PATH,
+  FillTooLarge,
+  WORKFLOWS_SYNC_PATH,
+  WORKFLOW_RUNS_SYNC_PATH,
+  WORKFLOW_STEP_ITEMS_SYNC_PATH,
+  WORKFLOW_STEP_RUNS_SYNC_PATH,
+  WORKFLOW_TRIGGERS_SYNC_PATH,
 } from "@crm/core/api";
 import { createGateway } from "@crm/integrations/gateway";
 import { clientMetadata } from "@crm/integrations/oauth";
@@ -49,12 +55,15 @@ import { Fields } from "../services/Fields.ts";
 import { ChatFiles, Images } from "../services/Images.ts";
 import { Records } from "../services/Records.ts";
 import { Intel } from "../services/Intel.ts";
-import { Research } from "../services/Research.ts";
 import { type AgentResult, Memory } from "../services/Memory.ts";
 import { Skills } from "../services/Skills.ts";
 import { Money } from "../services/Money.ts";
 import { SavedViews } from "../services/SavedViews.ts";
 import { Usage } from "../services/Usage.ts";
+import { WorkflowEngine } from "../services/WorkflowEngine.ts";
+import { Workflows } from "../services/Workflows.ts";
+import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
+import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
@@ -84,6 +93,11 @@ import {
   usageCostsSync,
   usageSync,
   contactFactsSync,
+  workflowRunsSync,
+  workflowStepItemsSync,
+  workflowStepRunsSync,
+  workflowsSync,
+  workflowTriggersSync,
   type SyncSpec,
 } from "./sync-proxy.ts";
 
@@ -219,40 +233,82 @@ const FieldsHandlers = HttpApiBuilder.group(
   "fields",
   Effect.fn(function* (handlers) {
     const fields = yield* Fields;
-    const research = yield* Research;
+    const workflows = yield* WorkflowEngine;
+    const workflowsService = yield* Workflows;
 
-    return handlers
-      .handle("create", ({ payload }) =>
-        Effect.flatMap(actor, (who) => fields.create(who, payload)),
-      )
-      .handle("update", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) => fields.update(who, params.id, payload)),
-      )
-      .handle("reorder", ({ payload }) =>
-        Effect.flatMap(actor, (who) => fields.reorder(who, payload.entity, payload.ids)),
-      )
-      .handle("createOption", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) => fields.createOption(who, params.id, payload)),
-      )
-      .handle("updateOption", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) =>
-          fields.updateOption(who, params.id, params.optionId, payload),
-        ),
-      )
-      .handle("reorderOptions", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) => fields.reorderOptions(who, params.id, payload.ids)),
-      )
-      .handle("putValue", ({ payload }) =>
-        Effect.flatMap(actor, (who) => fields.putValue(who, payload)),
-      )
-      .handle("fill", ({ params }) =>
-        Effect.flatMap(actor, (who) =>
-          fields.fillTarget(who, params.id).pipe(
-            Effect.flatMap((target) => Effect.promise(() => research.fill(who, target))),
-            Effect.map((queued) => ({ queued })),
+    return (
+      handlers
+        .handle("create", ({ payload }) =>
+          Effect.flatMap(actor, (who) => fields.create(who, payload)),
+        )
+        .handle("update", ({ params, payload }) =>
+          Effect.flatMap(actor, (who) => fields.update(who, params.id, payload)),
+        )
+        .handle("reorder", ({ payload }) =>
+          Effect.flatMap(actor, (who) => fields.reorder(who, payload.entity, payload.ids)),
+        )
+        .handle("createOption", ({ params, payload }) =>
+          Effect.flatMap(actor, (who) => fields.createOption(who, params.id, payload)),
+        )
+        .handle("updateOption", ({ params, payload }) =>
+          Effect.flatMap(actor, (who) =>
+            fields.updateOption(who, params.id, params.optionId, payload),
           ),
-        ),
-      );
+        )
+        .handle("reorderOptions", ({ params, payload }) =>
+          Effect.flatMap(actor, (who) => fields.reorderOptions(who, params.id, payload.ids)),
+        )
+        .handle("putValue", ({ payload }) =>
+          Effect.flatMap(actor, (who) => fields.putValue(who, payload)),
+        )
+        .handle("fillEstimate", ({ params, query }) =>
+          Effect.gen(function* () {
+            const who = yield* actor;
+            const refill = query.refill === "1" || query.refill === "true";
+            const target = yield* fields.fillTarget(who, params.id, refill);
+            const max = yield* workflowsService.fillLimit(who.activeWorkspaceId ?? "");
+
+            return { count: target.count, max, entity: target.entity, label: target.label };
+          }),
+        )
+        // "Fill the rest" is a manual run of the `fill-field` system workflow (spec 9.1): one
+        // live run per field, and a double press (the same `pressId`) starts one run.
+        .handle("fill", ({ params, payload }) =>
+          Effect.gen(function* () {
+            const who = yield* actor;
+            const refill = payload.refill === true;
+            const target = yield* fields.fillTarget(who, params.id, refill);
+            const max = yield* workflowsService.fillLimit(who.activeWorkspaceId ?? "");
+
+            if (target.count > max)
+              return yield* new FillTooLarge({
+                message: `${target.label} has ${target.count} empty records, more than one fill allows (${max}). An owner or admin can raise the limit in the Fill a field workflow.`,
+                count: target.count,
+                max,
+              });
+
+            return yield* workflows
+              .startPresetRun({
+                workspaceId: who.activeWorkspaceId ?? "",
+                presetKey: "fill-field",
+                kind: "manual",
+                input: { field_id: target.id, refill },
+                requestKey: `fill:${target.id}:${payload.pressId}`,
+                dedupeKey: `field:${target.id}`,
+                startedBy: who.userId,
+              })
+              .pipe(
+                Effect.catchTag(
+                  "WorkflowRunRefused",
+                  (refused): Effect.Effect<never, AgentUnavailable | Invalid> =>
+                    refused.reason === "unavailable"
+                      ? Effect.fail(new AgentUnavailable({ message: refused.message }))
+                      : Effect.fail(new Invalid({ message: refused.message })),
+                ),
+              );
+          }),
+        )
+    );
   }),
 );
 
@@ -546,6 +602,7 @@ const ApiRoutes = HttpApiBuilder.layer(CrmApi).pipe(
     ExchangeRatesHandlers,
     SavedViewsHandlers,
     TrackingHandlers,
+    WorkflowsHandlers,
   ]),
   Layer.provide(AuthenticationLive),
 );
@@ -634,6 +691,11 @@ const synced: ReadonlyArray<
   [CONTACT_BRIEFS_SYNC_PATH, (workspaceId) => contactBriefsSync(workspaceId)],
   [USAGE_SYNC_PATH, (workspaceId) => usageSync(workspaceId)],
   [USAGE_COSTS_SYNC_PATH, (workspaceId, userId) => usageCostsSync(workspaceId, userId)],
+  [WORKFLOWS_SYNC_PATH, (workspaceId) => workflowsSync(workspaceId)],
+  [WORKFLOW_TRIGGERS_SYNC_PATH, (workspaceId) => workflowTriggersSync(workspaceId)],
+  [WORKFLOW_RUNS_SYNC_PATH, (workspaceId) => workflowRunsSync(workspaceId)],
+  [WORKFLOW_STEP_RUNS_SYNC_PATH, (workspaceId) => workflowStepRunsSync(workspaceId)],
+  [WORKFLOW_STEP_ITEMS_SYNC_PATH, (workspaceId) => workflowStepItemsSync(workspaceId)],
 ];
 
 /**
@@ -908,8 +970,6 @@ function proxyFailure(error: typeof ProxyFailure.Type) {
 const AgentProxyRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
     const router = yield* HttpRouter.HttpRouter;
-    const intel = yield* Intel;
-    const research = yield* Research;
     const auth = yield* Auth;
     const chats = yield* Chats;
 
@@ -965,47 +1025,6 @@ const AgentProxyRoutes = Layer.effectDiscard(
     });
 
     yield* router.add("POST", "/api/agent/chats/title", () => HttpEffect.fromWebHandler(title));
-
-    // A research session ended (ADR 0025, 0030): the agent's hook reports how its turn ended. Its
-    // queue slot goes to the next job, and a record it left `running` stops showing
-    // "Researching" at once instead of waiting for the sweep.
-    const decodeSettle = Schema.decodeUnknownOption(
-      Schema.Struct({
-        job: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
-        record: Schema.NullOr(
-          Schema.Struct({ kind: Schema.Literals(["company", "contact"]), id: Schema.String }),
-        ),
-        outcome: Schema.String,
-      }),
-    );
-
-    const settle = auth.protectMcp(async (request, principal) => {
-      const body = Option.getOrNull(decodeSettle(await request.json().catch(() => null)));
-
-      if (body === null) return Response.json({ message: "Invalid request" }, { status: 400 });
-
-      const result = body.record
-        ? await Effect.runPromise(
-            Effect.result(
-              intel.settleResearch(
-                { userId: principal.userId, activeWorkspaceId: principal.workspaceId },
-                { ...body.record, outcome: body.outcome },
-              ),
-            ),
-          )
-        : null;
-
-      // The slot is freed whatever happened to the record; the queue checks the job's workspace.
-      if (body.job) await research.finished(principal.workspaceId, body.job);
-
-      return result === null || Result.isSuccess(result)
-        ? new Response(null, { status: 204, headers: noStore })
-        : proxyFailure(result.failure);
-    });
-
-    yield* router.add("POST", "/api/agent/research/settle", () =>
-      HttpEffect.fromWebHandler(settle),
-    );
   }),
 );
 
@@ -1067,4 +1086,6 @@ export const Routes = Layer.mergeAll(
   ConnectionRoutes,
   AgentMemoryRoutes,
   AgentProxyRoutes,
+  WorkflowAgentRoutes,
+  WorkflowRoutes,
 );

@@ -24,6 +24,12 @@ export const shortcuts = {
   newCompany: { code: "KeyC", alt: true, shift: true },
   newContact: { code: "KeyP", alt: true, shift: true },
   newDeal: { code: "KeyD", alt: true, shift: true },
+  // New workflow opens its composer page (`/workflows/new`), from any page.
+  newWorkflow: { code: "KeyW", alt: true, shift: true },
+  // The workflow canvas's camera (outside text fields). Never ⌘+ or ⌘−, which zoom the window.
+  zoomIn: { code: "Equal" },
+  zoomOut: { code: "Minus" },
+  fitView: { code: "Digit1", shift: true },
 } as const satisfies Record<string, Shortcut>;
 
 /** ⌥1 to ⌥9 open the first nine pinned pages and chats, in the order the user arranged. */
@@ -47,6 +53,8 @@ export function toHotkey(shortcut: Shortcut) {
 const KEY_LABELS = new Map([
   ["BracketLeft", "["],
   ["BracketRight", "]"],
+  ["Equal", "="],
+  ["Minus", "-"],
 ]);
 
 /** Key caps for display, e.g. ["⌘", "K"] on a Mac and ["Ctrl", "K"] elsewhere. */

@@ -5,6 +5,7 @@ import type {
   RecordTable,
   RecordTx,
 } from "./record-store.ts";
+import type { WorkflowEventInput } from "./workflow-events.ts";
 
 type Tables = Record<RecordTable, Map<string, RecordRow>>;
 
@@ -30,6 +31,8 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
   const memberships = new Set(members);
   let tables = emptyTables();
   let dealContacts = new Map<string, DealContactRow>();
+  // Workflow events recorded by committed transactions only (spec 4.5).
+  let workflowEvents: WorkflowEventInput[] = [];
   let txid = 1000;
   // Transactions run one at a time, as if each held every lock.
   let queue: Promise<unknown> = Promise.resolve();
@@ -51,6 +54,7 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
   async function transactNow<A>(fn: (tx: RecordTx) => Promise<A>) {
     const draft = copy(tables);
     const draftLinks = new Map(dealContacts);
+    const draftEvents = [...workflowEvents];
 
     const inWorkspace = (table: RecordTable, workspaceId: string, id: string) => {
       const row = draft[table].get(id);
@@ -117,12 +121,16 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
 
         return draftLinks.get(key)?.workspaceId === workspaceId && draftLinks.delete(key);
       },
+      event: async (event) => {
+        draftEvents.push(event);
+      },
     };
 
     const result = await fn(tx);
 
     tables = draft;
     dealContacts = draftLinks;
+    workflowEvents = draftEvents;
     txid += 1;
 
     return { result, txid };
@@ -134,6 +142,8 @@ export function createMemoryRecordStore(members: Iterable<string>, now = () => D
     rows: () => tables.company,
     table: (name: RecordTable) => tables[name],
     dealContacts: () => dealContacts,
+    /** The workflow events committed writes recorded, oldest first. */
+    workflowEvents: () => workflowEvents,
   };
 }
 

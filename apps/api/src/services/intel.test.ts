@@ -62,97 +62,6 @@ async function outcome<A, E extends object>(effect: Effect.Effect<A, E>) {
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
-describe("enrichment status", () => {
-  test("running, then complete stamps the time and clears the error", async () => {
-    const env = setup();
-    const input = { kind: "company", id: env.companyId };
-
-    await run(env.intel.setEnrichment(alice, { ...input, status: "failed", error: "No site" }));
-    expect(env.record("company", env.companyId)?.enrichmentError).toBe("No site");
-
-    await run(env.intel.setEnrichment(alice, { ...input, status: "complete" }));
-
-    const row = env.record("company", env.companyId);
-
-    expect(row?.enrichmentStatus).toBe("complete");
-    expect(row?.enrichedAt).toEqual(now);
-    expect(row?.enrichmentError).toBeNull();
-  });
-
-  test("another workspace's record and unknown statuses are refused", async () => {
-    const env = setup();
-
-    expect(
-      await outcome(
-        env.intel.setEnrichment(bob, { kind: "company", id: env.companyId, status: "running" }),
-      ),
-    ).toBe("NotFound");
-    expect(
-      await outcome(
-        env.intel.setEnrichment(alice, { kind: "company", id: env.companyId, status: "pending" }),
-      ),
-    ).toBe("Invalid");
-  });
-});
-
-describe("research settles when its session ends", () => {
-  test("a finished turn completes research the agent left open", async () => {
-    const env = setup();
-    const input = { kind: "contact", id: env.contactId };
-
-    await run(env.intel.setEnrichment(alice, { ...input, status: "running" }));
-
-    const result = await run(env.intel.settleResearch(alice, { ...input, outcome: "completed" }));
-    const row = env.record("contact", env.contactId);
-
-    expect(result.settled).toBe(true);
-    expect(row?.enrichmentStatus).toBe("complete");
-    expect(row?.enrichedAt).toEqual(now);
-  });
-
-  test.each(["failed", "cancelled", "paused"])(
-    "a %s turn marks open research failed, never forever running",
-    async (ended) => {
-      const env = setup();
-
-      await run(
-        env.intel.settleResearch(alice, { kind: "company", id: env.companyId, outcome: ended }),
-      );
-
-      const row = env.record("company", env.companyId);
-
-      expect(row?.enrichmentStatus).toBe("failed");
-      expect(row?.enrichmentError).toBe("Research stopped before it finished");
-    },
-  );
-
-  test("a status the agent already set stays", async () => {
-    const env = setup();
-    const input = { kind: "contact", id: env.contactId };
-
-    await run(env.intel.setEnrichment(alice, { ...input, status: "skipped" }));
-
-    const result = await run(env.intel.settleResearch(alice, { ...input, outcome: "failed" }));
-
-    expect(result.settled).toBe(false);
-    expect(env.record("contact", env.contactId)?.enrichmentStatus).toBe("skipped");
-  });
-
-  test("another workspace's record is refused", async () => {
-    const env = setup();
-
-    expect(
-      await outcome(
-        env.intel.settleResearch(bob, {
-          kind: "company",
-          id: env.companyId,
-          outcome: "completed",
-        }),
-      ),
-    ).toBe("NotFound");
-  });
-});
-
 describe("contact facts", () => {
   const sourced = { field: "title", sourceUrl: "https://example.com" };
 
@@ -402,7 +311,6 @@ describe("agent tools", () => {
     const tools = intelTools(env.intel, caller, researchMemory().memory);
 
     expect(tools.map((item) => item.tool.name)).toEqual([
-      "crm__set_enrichment_status",
       "crm__record_contact_fact",
       "crm__write_contact_brief",
       "crm__write_deal_brief",

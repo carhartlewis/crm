@@ -12,12 +12,25 @@ export function preloadable<P extends object>(load: () => Promise<{ default: Com
   let Loaded: ComponentType<P> | undefined;
   let pending: Promise<ComponentType<P>> | undefined;
 
-  const preload = () =>
-    (pending ??= load().then((module) => {
+  const preload = () => {
+    if (pending) return pending;
+
+    const loading = load().then((module) => {
       Loaded = module.default;
 
       return Loaded;
-    }));
+    });
+
+    // A failed load is forgotten, so the next preload or render (an error boundary's retry)
+    // loads the chunk again.
+    loading.catch(() => {
+      if (pending === loading) pending = undefined;
+    });
+
+    pending = loading;
+
+    return loading;
+  };
 
   function Preloadable(props: P) {
     return createElement(Loaded ?? use(preload()), props);

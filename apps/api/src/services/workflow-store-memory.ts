@@ -1,0 +1,720 @@
+import type { JsonValue } from "@crm/workflows/json";
+import type { TriggerConfig } from "@crm/workflows/presets";
+import type { StoredTrigger } from "@crm/workflows/presets";
+import type {
+  CreatedRun,
+  EventRow,
+  ItemRow,
+  RunRow,
+  StepRow,
+  TriggerRow,
+  VersionRow,
+  WorkflowRow,
+  WorkflowStore,
+} from "./workflow-store.ts";
+import { definitionJson } from "./workflow-store.ts";
+
+/** A trigger config as stored JSON. */
+function configJson(config: TriggerConfig): JsonValue {
+  const json: JsonValue = JSON.parse(JSON.stringify(config));
+
+  return json;
+}
+
+const stepKey = (runId: string, nodeKey: string) => `${runId}:${nodeKey}`;
+
+const itemKey = (runId: string, nodeKey: string, index: number) => `${runId}:${nodeKey}:${index}`;
+
+const live = (status: string) =>
+  status === "queued" || status === "running" || status === "waiting";
+
+const created = (run: RunRow): CreatedRun => ({
+  id: run.id,
+  workspaceId: run.workspaceId,
+  workflowId: run.workflowId,
+  eventId: run.eventId,
+});
+
+/**
+ * An in-memory `WorkflowStore` with the Postgres store's rules (unique keys, conditional
+ * updates, the live dedupe index), for engine tests. Each method runs as if in one transaction.
+ */
+export function createMemoryWorkflowStore(options: {
+  readonly now: () => number;
+  /** `workspaceId:userId` pairs; an owner is listed first. */
+  readonly members?: Iterable<string>;
+  readonly users?: Readonly<Record<string, { name: string; email: string }>>;
+}) {
+  const { now } = options;
+  const members = new Set(options.members ?? []);
+  const workflows = new Map<string, WorkflowRow>();
+  const versions = new Map<string, VersionRow>();
+  const triggers = new Map<string, TriggerRow>();
+  const events = new Map<string, EventRow & { processedAt: Date | null }>();
+  const runs = new Map<string, RunRow>();
+  const steps = new Map<string, StepRow>();
+  const items = new Map<string, ItemRow>();
+  const enrichment = new Map<string, { status: string; error: string | null }>();
+
+  const records = new Map<
+    string,
+    { kind: "company" | "contact"; workspaceId: string; createdAt: Date }
+  >();
+
+  let sequence = 0;
+  let txids = 0;
+
+  const id = (prefix: string) => `${prefix}_${(sequence += 1).toString().padStart(6, "0")}`;
+
+  const insert = (run: Parameters<WorkflowStore["insertRun"]>[0]): RunRow => {
+    const row: RunRow = {
+      id: run.id,
+      workspaceId: run.workspaceId,
+      workflowId: run.workflowId,
+      versionId: run.versionId,
+      triggerType: run.triggerType,
+      eventId: run.eventId,
+      triggerId: run.triggerId,
+      scheduledSlot: run.scheduledSlot,
+      requestKey: run.requestKey,
+      dedupeKey: run.dedupeKey,
+      input: run.input,
+      subjectKind: run.subjectKind,
+      subjectId: run.subjectId,
+      status: "queued",
+      skippedReason: null,
+      error: null,
+      startedBy: run.startedBy,
+      actsAs: run.actsAs,
+      createdAt: new Date(now()),
+      startedAt: null,
+      finishedAt: null,
+    };
+
+    runs.set(row.id, row);
+
+    for (const step of run.steps)
+      steps.set(stepKey(row.id, step.nodeKey), {
+        id: step.id,
+        runId: row.id,
+        nodeKey: step.nodeKey,
+        nodeName: step.nodeName,
+        status: "pending",
+        output: null,
+        error: null,
+        wouldDo: null,
+        log: null,
+        attempt: 0,
+        resumeAt: null,
+        resumeState: null,
+        eveSessionId: null,
+        leaseUntil: null,
+        startedAt: null,
+        finishedAt: null,
+      });
+
+    return row;
+  };
+
+  /** Open records (`pending` or `running`), oldest first. */
+  const openRecords = () =>
+    [...records.entries()]
+      .flatMap(([recordId, record]) => {
+        const status = enrichment.get(`${record.kind}:${recordId}`)?.status ?? "pending";
+
+        return status === "pending" || status === "running"
+          ? [
+              {
+                kind: record.kind,
+                id: recordId,
+                workspaceId: record.workspaceId,
+                createdAt: record.createdAt,
+              },
+            ]
+          : [];
+      })
+      .toSorted(
+        (a, b) =>
+          a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      );
+
+  const researchWorkflow = (record: { kind: string; workspaceId: string }) =>
+    [...workflows.values()].find(
+      (w) => w.workspaceId === record.workspaceId && w.presetKey === `research-${record.kind}`,
+    );
+
+  const liveResearch = (record: { kind: string; id: string; workspaceId: string }) => {
+    const workflow = researchWorkflow(record);
+
+    return [...runs.values()].some(
+      (run) =>
+        run.workflowId === workflow?.id &&
+        run.subjectKind === record.kind &&
+        run.subjectId === record.id &&
+        live(run.status),
+    );
+  };
+
+  const store: WorkflowStore = {
+    recordEvents: async (list) => {
+      for (const event of list) {
+        const row = { ...event, id: id("wfe"), occurredAt: new Date(now()), processedAt: null };
+
+        events.set(row.id, row);
+      }
+    },
+    claimEvents: async (limit, plan) => {
+      const claimed = [...events.values()]
+        .filter((event) => event.processedAt === null)
+        .toSorted((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+        .slice(0, limit);
+
+      const made: CreatedRun[] = [];
+
+      for (const event of claimed) {
+        const listening = [...triggers.values()]
+          .filter(
+            (trigger) => trigger.workspaceId === event.workspaceId && trigger.type === "event",
+          )
+          .flatMap((trigger) => {
+            const workflow = workflows.get(trigger.workflowId);
+
+            return workflow
+              ? [
+                  {
+                    trigger,
+                    workflow,
+                    version: workflow.activeVersionId
+                      ? (versions.get(workflow.activeVersionId) ?? null)
+                      : null,
+                  },
+                ]
+              : [];
+          });
+
+        for (const run of plan(event, listening)) {
+          const clash = [...runs.values()].some(
+            (existing) =>
+              (existing.eventId === run.eventId && existing.triggerId === run.triggerId) ||
+              // The live dedupe index: one live run per key.
+              (run.dedupeKey !== null &&
+                existing.workflowId === run.workflowId &&
+                existing.dedupeKey === run.dedupeKey &&
+                live(existing.status)),
+          );
+
+          if (!clash) made.push(created(insert(run)));
+        }
+
+        events.set(event.id, { ...event, processedAt: new Date(now()) });
+      }
+
+      return { events: claimed, runs: made };
+    },
+    claimSchedules: async (at, limit, plan) => {
+      const due = [...triggers.values()]
+        .filter(
+          (trigger) =>
+            trigger.enabled &&
+            trigger.type === "schedule" &&
+            trigger.nextRunAt !== null &&
+            trigger.nextRunAt.getTime() <= at.getTime(),
+        )
+        .slice(0, limit);
+
+      const made: CreatedRun[] = [];
+
+      for (const trigger of due) {
+        const workflow = workflows.get(trigger.workflowId);
+
+        if (!workflow) continue;
+
+        const version = workflow.activeVersionId
+          ? (versions.get(workflow.activeVersionId) ?? null)
+          : null;
+
+        const { run, nextRunAt } = plan(trigger, workflow, version);
+
+        if (
+          run &&
+          ![...runs.values()].some(
+            (existing) =>
+              existing.triggerId === run.triggerId &&
+              existing.scheduledSlot?.getTime() === run.scheduledSlot?.getTime(),
+          )
+        )
+          made.push(created(insert(run)));
+
+        triggers.set(trigger.id, { ...trigger, nextRunAt });
+      }
+
+      return made;
+    },
+    pruneEvents: async (before) => {
+      let count = 0;
+
+      for (const event of events.values())
+        if (event.processedAt !== null && event.occurredAt.getTime() < before.getTime()) {
+          events.delete(event.id);
+          count += 1;
+        }
+
+      return count;
+    },
+    insertRun: async (run) => {
+      const same = [...runs.values()].find(
+        (existing) =>
+          existing.workflowId === run.workflowId &&
+          ((run.requestKey !== null && existing.requestKey === run.requestKey) ||
+            (run.dedupeKey !== null &&
+              existing.dedupeKey === run.dedupeKey &&
+              live(existing.status))),
+      );
+
+      if (same) return { kind: "existing", run: created(same) };
+
+      return { kind: "created", run: created(insert(run)) };
+    },
+    run: async (runId) => runs.get(runId) ?? null,
+    claimRun: async (runId) => {
+      const run = runs.get(runId);
+
+      if (!run || (run.status !== "queued" && run.status !== "waiting")) return null;
+
+      runs.set(runId, { ...run, status: "running" });
+
+      return run;
+    },
+    updateRun: async (runId, patch, from) => {
+      const run = runs.get(runId);
+
+      if (!run || !from.includes(run.status)) return false;
+
+      runs.set(runId, { ...run, ...patch });
+
+      return true;
+    },
+    workflow: async (workflowId) => workflows.get(workflowId) ?? null,
+    version: async (versionId) => versions.get(versionId) ?? null,
+    insertPreviewVersion: async (workflow, definition, startedBy, versionId) => {
+      const revision = Math.max(
+        0,
+        ...[...versions.values()].flatMap((v) =>
+          v.workflowId === workflow.id ? [v.revision] : [],
+        ),
+      );
+
+      const row: VersionRow = {
+        id: versionId,
+        workspaceId: workflow.workspaceId,
+        workflowId: workflow.id,
+        revision: revision + 1,
+        definition: definitionJson(definition),
+        source: "preview",
+        publishedBy: startedBy,
+      };
+
+      versions.set(row.id, row);
+
+      return row;
+    },
+    steps: async (runId) => [...steps.values()].filter((step) => step.runId === runId),
+    updateStep: async (runId, nodeKey, patch, from) => {
+      const step = steps.get(stepKey(runId, nodeKey));
+
+      if (!step || (from && !from.includes(step.status))) return false;
+
+      steps.set(stepKey(runId, nodeKey), { ...step, ...patch });
+
+      return true;
+    },
+    items: async (runId, nodeKey) =>
+      [...items.values()]
+        .filter((item) => item.runId === runId && item.nodeKey === nodeKey)
+        .toSorted((a, b) => a.index - b.index),
+    insertItems: async (run, nodeKey, batches) => {
+      batches.forEach((batch, index) => {
+        const key = itemKey(run.id, nodeKey, index);
+
+        if (items.has(key)) return;
+
+        items.set(key, {
+          id: batch.id,
+          runId: run.id,
+          nodeKey,
+          index,
+          items: batch.items,
+          status: "pending",
+          output: null,
+          error: null,
+          attempt: 0,
+          eveSessionId: null,
+          leaseUntil: null,
+          startedAt: null,
+          finishedAt: null,
+        });
+      });
+    },
+    updateItem: async (runId, nodeKey, index, patch, from) => {
+      const item = items.get(itemKey(runId, nodeKey, index));
+
+      if (!item || (from && !from.includes(item.status))) return false;
+
+      items.set(itemKey(runId, nodeKey, index), { ...item, ...patch });
+
+      return true;
+    },
+    cancelPendingItems: async (runId) => {
+      for (const [key, item] of items)
+        if (item.runId === runId && item.status === "pending")
+          items.set(key, { ...item, status: "canceled" });
+    },
+    cancelRun: async (runId, finishedAt) => {
+      const run = runs.get(runId);
+
+      if (!run || !["queued", "running", "waiting"].includes(run.status)) return null;
+
+      runs.set(runId, { ...run, status: "canceled", finishedAt });
+
+      for (const [key, item] of items)
+        if (item.runId === runId && item.status === "pending")
+          items.set(key, { ...item, status: "canceled" });
+
+      txids += 1;
+
+      return { txid: txids };
+    },
+    countRun: async (workflowId, failed) => {
+      const workflow = workflows.get(workflowId);
+
+      if (!workflow) return 0;
+
+      const consecutiveFailures = failed ? workflow.consecutiveFailures + 1 : 0;
+
+      workflows.set(workflowId, { ...workflow, consecutiveFailures });
+
+      return consecutiveFailures;
+    },
+    suspendWorkflow: async (workflowId, reason) => {
+      const workflow = workflows.get(workflowId);
+
+      if (workflow) workflows.set(workflowId, { ...workflow, suspendedReason: reason });
+    },
+    hasLiveRun: async (workspaceId, workflowId, subjectKind, subjectId) =>
+      [...runs.values()].some(
+        (run) =>
+          run.workspaceId === workspaceId &&
+          run.workflowId === workflowId &&
+          run.subjectKind === subjectKind &&
+          run.subjectId === subjectId &&
+          live(run.status),
+      ),
+    presetWorkflow: async (workspaceId, presetKey) =>
+      [...workflows.values()].find(
+        (w) => w.workspaceId === workspaceId && w.presetKey === presetKey,
+      ) ?? null,
+    isMember: async (workspaceId, userId) => members.has(`${workspaceId}:${userId}`),
+    workspaceOwner: async (workspaceId) => {
+      for (const pair of members) {
+        const [workspace, user] = pair.split(":");
+
+        if (workspace === workspaceId && user) return user;
+      }
+
+      return null;
+    },
+    user: async (userId) =>
+      options.users?.[userId] ?? { name: userId, email: `${userId}@example.com` },
+    setEnrichment: async (kind, workspaceId, recordId, status, error) => {
+      if (records.get(recordId)?.workspaceId === workspaceId || !records.has(recordId))
+        enrichment.set(`${kind}:${recordId}`, { status, error });
+    },
+    expiredLeases: async (at) => [
+      ...[...steps.values()].flatMap((step) => {
+        const run = runs.get(step.runId);
+
+        return step.status === "waiting" &&
+          step.leaseUntil !== null &&
+          step.leaseUntil.getTime() < at.getTime() &&
+          step.eveSessionId &&
+          run
+          ? [
+              {
+                runId: step.runId,
+                workspaceId: run.workspaceId,
+                nodeKey: step.nodeKey,
+                itemIndex: null,
+                sessionId: step.eveSessionId,
+              },
+            ]
+          : [];
+      }),
+      ...[...items.values()].flatMap((item) => {
+        const run = runs.get(item.runId);
+
+        return item.status === "waiting" &&
+          item.leaseUntil !== null &&
+          item.leaseUntil.getTime() < at.getTime() &&
+          item.eveSessionId &&
+          run
+          ? [
+              {
+                runId: item.runId,
+                workspaceId: run.workspaceId,
+                nodeKey: item.nodeKey,
+                itemIndex: item.index,
+                sessionId: item.eveSessionId,
+              },
+            ]
+          : [];
+      }),
+    ],
+    liveRuns: async (statuses, before, limit) =>
+      [...runs.values()]
+        .filter(
+          (run) => statuses.includes(run.status) && run.createdAt.getTime() < before.getTime(),
+        )
+        .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, limit),
+    stalledSteps: async (before) => {
+      const stalled = (row: {
+        status: string;
+        eveSessionId: string | null;
+        startedAt: Date | null;
+      }) =>
+        row.status === "running" &&
+        row.eveSessionId === null &&
+        row.startedAt !== null &&
+        row.startedAt.getTime() < before.getTime();
+
+      return [
+        ...[...steps.values()].flatMap((step) =>
+          stalled(step) ? [{ runId: step.runId, nodeKey: step.nodeKey, itemIndex: null }] : [],
+        ),
+        ...[...items.values()].flatMap((item) =>
+          stalled(item)
+            ? [{ runId: item.runId, nodeKey: item.nodeKey, itemIndex: item.index }]
+            : [],
+        ),
+      ];
+    },
+    idleWaits: async (at, before) => {
+      const later = (time: Date | null) => time !== null && time.getTime() > at.getTime();
+
+      return [...runs.values()].flatMap((run) => {
+        if (run.status !== "waiting" || run.createdAt.getTime() >= before.getTime()) return [];
+
+        const wakes =
+          [...steps.values()].some(
+            (step) =>
+              step.runId === run.id &&
+              step.status === "waiting" &&
+              (later(step.resumeAt) || later(step.leaseUntil)),
+          ) ||
+          [...items.values()].some(
+            (item) =>
+              item.runId === run.id &&
+              (item.status === "running" || item.status === "waiting") &&
+              later(item.leaseUntil),
+          );
+
+        return wakes ? [] : [run.id];
+      });
+    },
+    workspaces: async () => [...new Set([...members].map((pair) => pair.split(":")[0] ?? ""))],
+    materialize: async (plan) => {
+      if (
+        [...workflows.values()].some(
+          (w) =>
+            w.workspaceId === plan.workflow.workspaceId && w.presetKey === plan.workflow.presetKey,
+        )
+      )
+        return false;
+
+      workflows.set(plan.workflow.id, {
+        ...plan.workflow,
+        draftDefinition: definitionJson(plan.workflow.draftDefinition),
+        consecutiveFailures: 0,
+        suspendedReason: null,
+      });
+      versions.set(plan.version.id, {
+        ...plan.version,
+        definition: definitionJson(plan.version.definition),
+      });
+
+      for (const trigger of plan.triggers)
+        triggers.set(trigger.id, { ...trigger, config: configJson(trigger.config) });
+
+      return true;
+    },
+    outdatedPresetWorkflows: async (presetKey, version) =>
+      [...workflows.values()].filter(
+        (w) => w.presetKey === presetKey && (w.presetVersion ?? 0) < version,
+      ),
+    latestRevision: async (workflowId) =>
+      Math.max(
+        0,
+        ...[...versions.values()].flatMap((v) => (v.workflowId === workflowId ? [v.revision] : [])),
+      ),
+    triggers: async (workflowId): Promise<StoredTrigger[]> =>
+      [...triggers.values()].flatMap((trigger) =>
+        trigger.workflowId === workflowId
+          ? [
+              {
+                id: trigger.id,
+                type: trigger.type,
+                config: trigger.config,
+                enabled: trigger.enabled,
+              },
+            ]
+          : [],
+      ),
+    applyPresetUpdate: async (workflowId, fromVersion, plan) => {
+      const workflow = workflows.get(workflowId);
+
+      if (!workflow || workflow.customizedAt !== null || workflow.presetVersion !== fromVersion)
+        return false;
+
+      const revision =
+        Math.max(
+          0,
+          ...[...versions.values()].flatMap((v) =>
+            v.workflowId === workflowId ? [v.revision] : [],
+          ),
+        ) + 1;
+
+      const active = workflow.activeVersionId ? versions.get(workflow.activeVersionId) : undefined;
+
+      // Unpublished edits stay: only a draft that is still the active version takes the preset's.
+      const keepDraft =
+        active !== undefined && !Bun.deepEquals(workflow.draftDefinition, active.definition);
+
+      versions.set(plan.version.id, {
+        ...plan.version,
+        revision,
+        definition: definitionJson(plan.version.definition),
+      });
+      workflows.set(workflowId, {
+        ...workflow,
+        ...plan.workflowPatch,
+        draftDefinition: keepDraft
+          ? workflow.draftDefinition
+          : definitionJson(plan.workflowPatch.draftDefinition),
+      });
+
+      for (const entry of plan.triggers.enable) {
+        const row = triggers.get(entry.id);
+
+        if (row) triggers.set(entry.id, { ...row, enabled: true, nextRunAt: entry.nextRunAt });
+      }
+
+      for (const triggerId of plan.triggers.disable) {
+        const row = triggers.get(triggerId);
+
+        if (row) triggers.set(triggerId, { ...row, enabled: false, nextRunAt: null });
+      }
+
+      for (const trigger of plan.triggers.add)
+        triggers.set(trigger.id, { ...trigger, config: configJson(trigger.config) });
+
+      return true;
+    },
+    pendingRecords: async (limit, after) =>
+      openRecords()
+        .filter(
+          (record) =>
+            !after ||
+            record.createdAt.getTime() > after.createdAt.getTime() ||
+            (record.createdAt.getTime() === after.createdAt.getTime() && record.id > after.id),
+        )
+        .filter((record) => !liveResearch(record))
+        .slice(0, limit),
+    unresearchedRecords: async (workspaceId, kind, limit) =>
+      [...records.entries()]
+        .filter(([recordId, record]) => {
+          const status = enrichment.get(`${record.kind}:${recordId}`)?.status ?? "pending";
+
+          return (
+            record.workspaceId === workspaceId &&
+            record.kind === kind &&
+            status === "pending" &&
+            ![...runs.values()].some(
+              (run) =>
+                run.workflowId === researchWorkflow(record)?.id &&
+                run.subjectKind === kind &&
+                run.subjectId === recordId,
+            )
+          );
+        })
+        .slice(0, limit)
+        .map(([recordId, record]) => ({
+          kind: record.kind,
+          id: recordId,
+          workspaceId: record.workspaceId,
+          createdAt: record.createdAt,
+        })),
+    staleRecords: async (before, limit) =>
+      openRecords()
+        .filter((record) => record.createdAt.getTime() < before.getTime() && !liveResearch(record))
+        .slice(0, limit)
+        .map((record) => {
+          const workflow = researchWorkflow(record);
+
+          const last = [...runs.values()]
+            .filter(
+              (run) =>
+                run.workflowId === workflow?.id &&
+                run.subjectKind === record.kind &&
+                run.subjectId === record.id,
+            )
+            .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+
+          return {
+            kind: record.kind,
+            id: record.id,
+            workspaceId: record.workspaceId,
+            createdAt: record.createdAt,
+            lastRun: last
+              ? {
+                  id: last.id,
+                  status: last.status,
+                  skippedReason: last.skippedReason,
+                  error: last.error,
+                }
+              : null,
+          };
+        }),
+  };
+
+  return {
+    store,
+    /** Test setup and reads. */
+    addWorkflow: (row: WorkflowRow) => workflows.set(row.id, row),
+    addVersion: (row: VersionRow) => versions.set(row.id, row),
+    addTrigger: (row: TriggerRow) => triggers.set(row.id, row),
+    addRecord: (
+      kind: "company" | "contact",
+      recordId: string,
+      workspaceId: string,
+      createdAt = new Date(now()),
+    ) => records.set(recordId, { kind, workspaceId, createdAt }),
+    addMember: (pair: string) => members.add(pair),
+    removeMember: (pair: string) => members.delete(pair),
+    patchWorkflow: (workflowId: string, patch: Partial<WorkflowRow>) => {
+      const row = workflows.get(workflowId);
+
+      if (row) workflows.set(workflowId, { ...row, ...patch });
+    },
+    workflows: () => [...workflows.values()],
+    versions: () => [...versions.values()],
+    triggerRows: () => [...triggers.values()],
+    runs: () => [...runs.values()],
+    events: () => [...events.values()],
+    stepOf: (runId: string, nodeKey: string) => steps.get(stepKey(runId, nodeKey)) ?? null,
+    itemsOf: (runId: string, nodeKey: string) =>
+      [...items.values()].filter((item) => item.runId === runId && item.nodeKey === nodeKey),
+    enrichmentOf: (kind: string, recordId: string) => enrichment.get(`${kind}:${recordId}`) ?? null,
+    setEnrichmentRow: (kind: string, recordId: string, status: string) =>
+      enrichment.set(`${kind}:${recordId}`, { status, error: null }),
+  };
+}

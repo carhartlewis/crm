@@ -2,15 +2,23 @@ import { SessionUser } from "@crm/core/api";
 import { createAuth } from "@crm/core/auth";
 import { registerAgentClient, WORKSPACE_CLAIM } from "@crm/core/auth/mcp";
 import { requireMcpAuth } from "@better-auth/mcp";
-import { isAgentToken, verifyAgentToken } from "@crm/core/auth/agent-token";
+import {
+  type AgentTokenOrigin,
+  isAgentToken,
+  type StepScope,
+  verifyAgentToken,
+} from "@crm/core/auth/agent-token";
+import { isUsageOrigin, type UsageOrigin } from "@crm/core/usage";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
 import type { DesktopCallback, DesktopStart } from "../http/desktop.ts";
+import { agentRoute } from "./agent-route.ts";
 import { makeDesktopHandoff } from "./desktop-handoff.ts";
 import { Images } from "./Images.ts";
 import { Kv } from "./Kv.ts";
 import { Memory, supermemoryKey } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
+import { WorkflowEvents } from "./WorkflowEvents.ts";
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect(),
@@ -27,8 +35,36 @@ export interface McpPrincipal {
   readonly userId: string;
   readonly workspaceId: string;
   /** From an agent token: what runs the turn and its record, for usage (ADR 0027). */
-  readonly origin?: "chat" | "research" | "sheet";
+  readonly origin?: UsageOrigin;
   readonly record?: { readonly kind: string; readonly id: string } | null;
+  /** An agent token's own origin (`workflow` for an agent step's session); none for OAuth. */
+  readonly agentOrigin?: AgentTokenOrigin;
+  /** A step token's step (spec 5.2). Only routes that ask for step tokens get one. */
+  readonly step?: StepScope;
+}
+
+/** What a guarded route accepts besides chat and OAuth tokens. */
+export interface ProtectOptions {
+  /** Only step tokens (the step gateway); every other route refuses them. */
+  readonly steps?: boolean;
+  /**
+   * Only workflow editor tokens (origin `workflow-editor`, the editor's own routes); every other
+   * route refuses them, so an editor token can never call the gateway's tools.
+   */
+  readonly editor?: boolean;
+}
+
+/**
+ * Whether an agent token may reach a route: a step token reaches only the step gateway, an
+ * editor token only the editor routes, and those routes take no other agent token.
+ */
+export function agentTokenFits(
+  principal: Pick<McpPrincipal, "step" | "agentOrigin">,
+  options: ProtectOptions,
+): boolean {
+  if (Boolean(principal.step) !== Boolean(options.steps)) return false;
+
+  return (principal.agentOrigin === "workflow-editor") === Boolean(options.editor);
 }
 
 export interface AuthService {
@@ -43,6 +79,7 @@ export interface AuthService {
    */
   readonly protectMcp: (
     handler: (request: Request, principal: McpPrincipal) => Promise<Response>,
+    options?: ProtectOptions,
   ) => (request: Request) => Promise<Response>;
   /** Desktop sign-in, step 1: record the attempt and send the browser to Google. */
   readonly desktopStart: (
@@ -79,12 +116,13 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
       const kv = yield* Kv;
       const images = yield* Images;
       const memory = yield* Memory;
+      const workflowEvents = yield* WorkflowEvents;
 
       const gateway = new URL("/api/mcp", config.authUrl).href;
 
-      const agentCallbackPrefix = new URL(
-        "/eve/v1/connections/connections/callback/",
+      const agentCallbackPrefix = agentRoute(
         config.agentUrl,
+        "/eve/v1/connections/connections/callback/",
       ).href;
 
       const auth = createAuth({
@@ -105,7 +143,25 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
           agentCallbackPrefix,
         },
         // Researches the new workspace's website into its memory (ADR 0014).
-        onWorkspaceCreated: (workspaceId) => void memory.researchWorkspace(workspaceId),
+        onWorkspaceCreated: (workspaceId) => {
+          void memory.researchWorkspace(workspaceId);
+          // The workspace's system workflows (spec 5.4), on the engine's queue.
+          workflowEvents.jobs
+            .provision(workspaceId)
+            .catch((cause: unknown) =>
+              Effect.runFork(Effect.logWarning("workflows: provision failed", cause)),
+            );
+        },
+        // `member.joined` (spec 4.5): better-auth writes the member outside our transactions.
+        onMemberJoined: (workspaceId, userId) => {
+          workflowEvents
+            .recordNow([
+              { type: "member.joined", workspaceId, subjectId: userId, actorUserId: userId },
+            ])
+            .catch((cause: unknown) =>
+              Effect.runFork(Effect.logWarning("workflows: member.joined failed", cause)),
+            );
+        },
         memoryEnabled: Option.isSome(supermemoryKey(config.supermemoryApiKey)),
       });
 
@@ -134,10 +190,20 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
           [claims.workspaceId, claims.userId],
         );
 
-        return member.rowCount ? claims : null;
+        if (!member.rowCount) return null;
+
+        return {
+          userId: claims.userId,
+          workspaceId: claims.workspaceId,
+          record: claims.record ?? null,
+          agentOrigin: claims.origin,
+          // Usage is filed under the origins it knows; a workflow chat is a chat.
+          origin: claims.origin && isUsageOrigin(claims.origin) ? claims.origin : undefined,
+          step: claims.step,
+        };
       };
 
-      const protectMcp: AuthService["protectMcp"] = (handler) => {
+      const protectMcp: AuthService["protectMcp"] = (handler, options = {}) => {
         const oauth = requireMcpAuth(
           auth,
           async (request, claims) =>
@@ -153,13 +219,19 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
         return async (request) => {
           const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
 
-          if (!isAgentToken(token)) return oauth(request);
+          if (!isAgentToken(token))
+            return options.steps
+              ? Response.json({ error: "invalid_token" }, { status: 401 })
+              : oauth(request);
 
           const principal = await agentPrincipal(token);
 
-          return principal
-            ? handler(request, principal)
-            : Response.json({ error: "invalid_token" }, { status: 401 });
+          if (!principal) return Response.json({ error: "invalid_token" }, { status: 401 });
+
+          if (!agentTokenFits(principal, options))
+            return Response.json({ error: "invalid_token" }, { status: 403 });
+
+          return handler(request, principal);
         };
       };
 
@@ -228,5 +300,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
 
       return Auth.of({ handler: auth.handler, session, protectMcp, desktopStart, desktopFinish });
     }),
-  ).pipe(Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer]));
+  ).pipe(
+    Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer, WorkflowEvents.layer]),
+  );
 }

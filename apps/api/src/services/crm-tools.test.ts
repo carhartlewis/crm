@@ -3,7 +3,13 @@ import type { LocalTool } from "@crm/integrations/gateway";
 import { makeCompanies } from "./Companies.ts";
 import { makeRecords } from "./Records.ts";
 import { createMemoryCompanyStore } from "./record-store-memory.ts";
-import { agentContext, type CrmDirectory, type CrmToolDeps, crmTools } from "./crm-tools.ts";
+import {
+  agentContext,
+  type CrmDirectory,
+  type CrmToolDeps,
+  crmTools,
+  type DirectoryCompany,
+} from "./crm-tools.ts";
 
 const caller = { userId: "user_ana", workspaceId: "ws_a" };
 
@@ -23,6 +29,8 @@ const directory: CrmDirectory = {
             openDeals: 0,
             lastActivityAt: null,
             createdAt: "2026-11-26T00:00:00.000Z",
+            archivedAt: null,
+            enrichedAt: null,
           },
         ]
       : [],
@@ -130,7 +138,7 @@ describe("CRM tools", () => {
     const missing = await byName(tools, "list_companies").call({ limit: 0 });
 
     expect(text(missing)).toBe(
-      "Invalid input for crm__list_companies. crm__list_companies takes query?, limit?.",
+      "Invalid input for crm__list_companies. crm__list_companies takes query?, limit?, order?, after?.",
     );
   });
 
@@ -219,6 +227,112 @@ describe("CRM tools", () => {
     expect(asked.toSorted()).toEqual(["contacts ws_a com_1|", "deals ws_a com_1||"]);
   });
 
+  test("a record's read says when it was archived and last researched", async () => {
+    const acme = (await directory.companies("ws_a", "", 1))[0];
+
+    if (!acme) throw new Error("no Acme");
+
+    const archived: CrmDirectory = {
+      ...directory,
+      company: async () => ({
+        ...acme,
+        archivedAt: "2026-11-01T00:00:00.000Z",
+        enrichedAt: "2026-10-01T00:00:00.000Z",
+      }),
+    };
+
+    const result = await byName(setup({ directory: archived }).tools, "get_company").call({
+      id: "com_1",
+    });
+
+    expect(JSON.parse(text(result))).toMatchObject({
+      archivedAt: "2026-11-01T00:00:00.000Z",
+      enrichedAt: "2026-10-01T00:00:00.000Z",
+    });
+  });
+
+  test("list tools page through every record in creation order", async () => {
+    const pages: unknown[] = [];
+    const acme = (await directory.companies("ws_a", "", 1))[0];
+
+    if (!acme) throw new Error("no Acme");
+
+    const withId = (id: string): DirectoryCompany => ({ ...acme, id });
+    const rows = ["com_1", "com_2", "com_3"].map(withId);
+
+    const paged: CrmDirectory = {
+      ...directory,
+      companies: async (_, __, limit, page) => {
+        pages.push({ limit, page });
+
+        const after = page?.order === "oldest" ? page.after : null;
+        const start = after ? rows.findIndex((row) => row.id === after) + 1 : 0;
+
+        return rows.slice(start, start + limit);
+      },
+      contacts: async (_, __, ___, limit, page) => {
+        pages.push({ limit, page });
+
+        return [];
+      },
+      deals: async (_, __, ___, limit, page) => {
+        pages.push({ limit, page });
+
+        return [];
+      },
+    };
+
+    const { tools } = setup({ directory: paged });
+    const list = byName(tools, "list_companies");
+
+    const first = JSON.parse(text(await list.call({ order: "oldest", limit: 2 })));
+
+    expect(first.companies.map((row: { id: string }) => row.id)).toEqual(["com_1", "com_2"]);
+    expect(first.next).toBe("com_2");
+
+    const last = JSON.parse(text(await list.call({ order: "oldest", limit: 2, after: "com_2" })));
+
+    expect(last.companies.map((row: { id: string }) => row.id)).toEqual(["com_3"]);
+    expect(last.next).toBeNull();
+
+    // A row's cursor (creation time and id) is what `next` names, so the page still follows when
+    // that record is deleted; the cursor itself is never in the answer.
+    const withCursor: DirectoryCompany[] = rows.map((row, index) =>
+      Object.assign({}, row, { cursor: `2026-11-2${index}|${row.id}` }),
+    );
+
+    const cursored = setup({
+      directory: { ...paged, companies: async (_, __, limit) => withCursor.slice(0, limit) },
+    });
+
+    const page = JSON.parse(
+      text(await byName(cursored.tools, "list_companies").call({ order: "oldest", limit: 2 })),
+    );
+
+    expect(page.next).toBe("2026-11-21|com_2");
+    expect(page.companies[0]).not.toHaveProperty("cursor");
+
+    // Name order answers as before: no `next`.
+    const byNameAnswer = JSON.parse(text(await list.call({ limit: 5 })));
+
+    expect(byNameAnswer).not.toHaveProperty("next");
+    expect((await list.call({ after: "com_1" })).isError).toBe(true);
+
+    await byName(tools, "list_contacts").call({ order: "oldest", after: "ctc_1" });
+    await byName(tools, "list_deals").call({ order: "oldest" });
+
+    expect(pages).toEqual([
+      { limit: 2, page: { order: "oldest", after: null } },
+      { limit: 2, page: { order: "oldest", after: "com_2" } },
+      { limit: 5, page: { order: "name" } },
+      { limit: 50, page: { order: "oldest", after: "ctc_1" } },
+      { limit: 50, page: { order: "oldest", after: null } },
+    ]);
+
+    for (const name of ["list_companies", "list_contacts", "list_deals"])
+      expect(byName(tools, name).tool.annotations?.readOnlyHint).toBe(true);
+  });
+
   test("refuses input that doesn't match the schema", async () => {
     expect((await byName(setup().tools, "get_company").call({ id: 4 })).isError).toBe(true);
   });
@@ -251,6 +365,8 @@ describe("CRM tools", () => {
         expectedCloseDate: null,
         description: null,
         closedReason: null,
+        archivedAt: null,
+        enrichedAt: null,
       };
 
       const knowledge = {
@@ -369,7 +485,10 @@ const EMPTY_PROFILE = {
 describe("the agent's crm-tools skill", () => {
   // The agent calls these tools without their schemas in view, from the signatures in this
   // skill; a stale line there makes it send names the tool drops.
-  const skill = new URL("../../../agent/agent/skills/crm-tools/SKILL.md", import.meta.url);
+  const skill = new URL(
+    "../../../agent/agents/crm/agent/skills/crm-tools/SKILL.md",
+    import.meta.url,
+  );
 
   test("lists every CRM tool with the parameters it takes", async () => {
     // SAFETY: listing tools never calls these services; each only decides that its tools exist.
@@ -408,5 +527,73 @@ describe("the agent's crm-tools skill", () => {
       .filter((line) => /^[RW] connections__crm__/.test(line));
 
     expect(listed).toEqual(signatures);
+  });
+});
+
+describe("crm__start_workflow", () => {
+  test("is listed only when workflows can start, as a write that is not destructive", () => {
+    expect(setup().tools.some((entry) => entry.tool.name === "crm__start_workflow")).toBe(false);
+
+    const { tools } = setup({ startWorkflow: async () => ({ ok: true, id: "wfk_1" }) });
+
+    expect(byName(tools, "start_workflow").tool.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+    });
+  });
+
+  test("is not listed for a workflow's own steps and agent sessions", () => {
+    const store = createMemoryCompanyStore(["ws_a:user_ana"]).store;
+
+    const tools = crmTools(
+      {
+        directory,
+        companies: makeCompanies(store),
+        records: makeRecords(store),
+        memory,
+        web: null,
+        jev: null,
+        startWorkflow: async () => ({ ok: true, id: "wfk_1" }),
+      },
+      { ...caller, origin: "workflow" },
+    );
+
+    expect(tools.some((entry) => entry.tool.name === "crm__start_workflow")).toBe(false);
+  });
+
+  test("starts a draft with the member's request and answers its link", async () => {
+    const started: unknown[] = [];
+
+    const { tools } = setup({
+      startWorkflow: async (who, input) => {
+        started.push({ who, input });
+
+        return { ok: true, id: "wfk_1" };
+      },
+    });
+
+    const result = await byName(tools, "start_workflow").call({
+      name: "Research deal contacts",
+      request: "When a deal is created, research its contacts",
+    });
+
+    expect(JSON.parse(text(result))).toMatchObject({ id: "wfk_1", link: "/workflows/wfk_1" });
+    expect(started).toEqual([
+      {
+        who: caller,
+        input: {
+          name: "Research deal contacts",
+          request: "When a deal is created, research its contacts",
+        },
+      },
+    ]);
+
+    const refused = setup({
+      startWorkflow: async () => ({ ok: false, message: "The workflow agent is not available." }),
+    });
+
+    const failed = await byName(refused.tools, "start_workflow").call({ name: "x", request: "y" });
+
+    expect(failed.isError).toBe(true);
   });
 });
