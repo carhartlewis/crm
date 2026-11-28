@@ -22,8 +22,9 @@
     "just-bash": "^3.6.1"
   },
   "scripts": {
-    "dev": "bun run --parallel dev:crm dev:workflows",
+    "dev": "bun run --parallel dev:crm dev:workflows dev:slack",
     "dev:crm": "eve dev --agent crm --no-ui --resume --port 2000",
+    "dev:slack": "bun slack/socket.ts",
     "dev:workflows": "eve dev --agent workflows --no-ui --resume --port 2001",
     "build": "eve build",
     "check-types": "bun check --no-script --project tsconfig.json"
