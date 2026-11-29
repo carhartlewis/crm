@@ -4,13 +4,14 @@ import { EntityLogo } from "@crm/ui/components/entity-logo";
 import type { ReactiveIslands } from "@crm/ui/components/markdown";
 import { RecordChip, RecordList, type RecordListItem } from "@crm/ui/patterns/record-list";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useRouteContext } from "@tanstack/react-router";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import { companiesCollection } from "../../lib/companies.ts";
 import { contactsCollection } from "../../lib/contacts.ts";
 import { dealsCollection } from "../../lib/deals.ts";
 import { type RecordKind, useOpenRecord } from "../../lib/records.ts";
-import { type MentionableRecord, tidyReply } from "../../lib/reply-markdown.ts";
+import { memberMarkdown, type MentionableRecord, tidyReply } from "../../lib/reply-markdown.ts";
+import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import { CompanyLogo, ContactAvatar } from "../records/record-visuals.tsx";
 
 /** ```` ```island-records ```` : CRM records the reply lists, by id, in the reply's order. */
@@ -32,6 +33,27 @@ function useWorkspaceId() {
   const { session } = useRouteContext({ from: "/_authed/_workspace" });
 
   return session.session.activeOrganizationId ?? "";
+}
+
+function useActiveWorkspace() {
+  const id = useWorkspaceId();
+
+  return useWorkspaces(id).find((workspace) => workspace.id === id);
+}
+
+function WorkspaceChip({ id, label }: { id: string; label: string }) {
+  const workspace = useActiveWorkspace();
+  const navigate = useNavigate();
+
+  if (workspace?.id !== id) return <>{label}</>;
+
+  return (
+    <RecordChip
+      icon={<EntityLogo src={workspace.logo} name={workspace.name} size="xs" />}
+      label={label}
+      onOpen={() => void navigate({ to: "/settings" })}
+    />
+  );
 }
 
 function useCompanies() {
@@ -197,6 +219,14 @@ export const replyIslands: ReactiveIslands = {
         onSome: (records) => <RecordsList ids={records.ids} kind={records.kind} />,
       }),
   },
+  workspace: {
+    inline: true,
+    render: (data) =>
+      Option.match(decodeMention(data), {
+        onNone: () => null,
+        onSome: (found) => <WorkspaceChip id={found.record} label={found.label} />,
+      }),
+  },
   company: mention("company"),
   contact: mention("contact"),
   deal: mention("deal"),
@@ -212,16 +242,21 @@ export function ReplyResponse({
   text,
   streaming,
   touched = NO_RECORDS,
+  role,
 }: {
   text: string;
+  role: "user" | "assistant";
   streaming: boolean;
   touched?: readonly MentionableRecord[];
 }) {
   const companies = useCompanies();
+  const workspace = useActiveWorkspace();
 
   return (
     <MessageResponse isAnimating={streaming} islands={replyIslands}>
-      {tidyReply(text, companies, touched)}
+      {role === "user"
+        ? memberMarkdown(text, companies, workspace)
+        : tidyReply(text, companies, touched, workspace)}
     </MessageResponse>
   );
 }

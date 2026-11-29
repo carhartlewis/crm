@@ -1,3 +1,4 @@
+import { parse } from "csv-parse/browser/esm/sync";
 import { unzipSync, strFromU8 } from "fflate";
 import { XMLParser } from "fast-xml-parser";
 
@@ -35,11 +36,30 @@ function chunks(text: string) {
   return text.match(/[\s\S]{1,4800}(?:\n|$)|[\s\S]{1,4800}/g) ?? [""];
 }
 
-export function artifactPages(bytes: Uint8Array, ext: string): string[] {
+export type ArtifactPage = string | string[][];
+
+function rowPages(rows: string[][]): string[][][] {
+  const pages: string[][][] = [];
+
+  for (let i = 0; i < rows.length; i += 40) pages.push(rows.slice(i, i + 40));
+
+  return pages;
+}
+
+export function artifactPages(bytes: Uint8Array, ext: string): ArtifactPage[] {
   if (!["docx", "pptx", "xlsx", "odt", "odp", "ods"].includes(ext)) {
     const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
     if (source.includes("\0")) return [];
+
+    if (ext === "csv" || ext === "tsv")
+      return rowPages(
+        parse(source, {
+          delimiter: ext === "tsv" ? "\t" : ",",
+          relax_column_count: true,
+          bom: true,
+        }),
+      );
 
     return chunks(source);
   }
@@ -80,7 +100,7 @@ export function artifactPages(bytes: Uint8Array, ext: string): string[] {
   return Object.entries(files)
     .filter(([name]) => !name.endsWith("sharedStrings.xml"))
     .toSorted(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))
-    .flatMap(([name, file]) => {
+    .flatMap(([name, file]): ArtifactPage[] => {
       const tree = nodes(file);
 
       if (name.startsWith("xl/")) {
@@ -96,14 +116,29 @@ export function artifactPages(bytes: Uint8Array, ext: string): string[] {
                 Object.entries(attrs).some(([key, value]) => key === "@_t" && value === "s")
                 ? (dictionary[Number(val)] ?? "")
                 : val || strings(cell.c, "t").join("");
-            })
-            .join("\t"),
+            }),
         );
 
-        return chunks(rows.join("\n"));
+        return rowPages(rows);
       }
 
       const tag = ext === "pptx" ? "a:p" : ext === "docx" ? "w:p" : "text:p";
+
+      if (ext === "odp")
+        return elements(tree, "draw:page").map((slide) =>
+          elements(slide, "text:p")
+            .map((p) => strings(p, "#text").join(""))
+            .join("\n\n"),
+        );
+
+      if (ext === "ods")
+        return elements(tree, "table:table").flatMap((sheet) =>
+          rowPages(
+            elements(sheet, "table:table-row").map((row) =>
+              elements(row, "table:table-cell").map((cell) => strings(cell, "#text").join("")),
+            ),
+          ),
+        );
 
       const paras = elements(tree, tag).map((p) =>
         strings(p, ext === "pptx" ? "a:t" : ext === "docx" ? "w:t" : "#text").join(""),

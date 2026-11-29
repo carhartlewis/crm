@@ -1046,8 +1046,13 @@ const Target = {
 /** Request bodies of the agent's memory endpoints. */
 const AgentBodies = {
   recall: Schema.Struct({ query: Schema.String }),
-  search: Schema.Struct({ ...Target, query: Schema.String }),
+  search: Schema.Struct({
+    ...Target,
+    scope: Schema.optional(Schema.Literal("personal")),
+    query: Schema.String,
+  }),
   remember: Schema.Struct({
+    scope: Schema.optional(Schema.Literal("personal")),
     ...Target,
     text: Schema.String,
     kind: Schema.Literals(["agent_fact", "email"]),

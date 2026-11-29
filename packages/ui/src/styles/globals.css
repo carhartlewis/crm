@@ -228,6 +228,7 @@
   --text-caption--font-weight: 400;
 
   /* Widest a record sheet grows; see `w-record-fit`. */
+  --container-activity-chip: min(16rem, 66%);
   --container-record: 1600px;
 }
 
@@ -670,6 +671,19 @@
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
+  }
+}
+
+[data-slot="artifact-chat"][data-file-open][data-settling] {
+  transition: flex-basis 200ms var(--ease-out);
+}
+[data-slot="artifact-chat"][data-dragging],
+:root[data-modality="keyboard"] [data-slot="artifact-chat"][data-file-open][data-settling] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="artifact-chat"][data-file-open][data-settling] {
+    transition: none;
   }
 }
 

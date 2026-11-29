@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { tidyReply } from "./reply-markdown.ts";
+import { memberMarkdown, tidyReply } from "./reply-markdown.ts";
 
 const companies = [
   { id: "com_a", name: "Capgo" },
@@ -64,6 +64,15 @@ describe("tidyReply", () => {
     );
   });
 
+  test("the first workspace mention in prose gets a chip, preserving its possessive", () => {
+    const workspace = { id: "ws_a", name: "Comp AI" };
+    const text = "See [Comp AI](/docs) for Comp AI’s logo. Comp AI also has a wordmark.";
+
+    expect(tidyReply(text, companies, [], workspace)).toBe(
+      'See [Comp AI](/docs) for :workspace[Comp AI]{record="ws_a"}’s logo. Comp AI also has a wordmark.',
+    );
+  });
+
   test("a nickname before the contact's given name stays in the chip", () => {
     const touched = [{ kind: "contact" as const, id: "ctc_m", name: "Maximilian Tagher" }];
 
@@ -115,4 +124,14 @@ describe("tidyReply", () => {
 
     expect(tidyReply(steps, companies)).toBe(steps);
   });
+});
+
+test("a sent pitch request links its workspace and target company before a tool runs", () => {
+  const mercury = { id: "com_m", name: "Mercury" };
+  const workspace = { id: "ws_a", name: "Comp AI" };
+
+  expect(memberMarkdown("Make a one pager pitching Comp AI to Mercury", [mercury], workspace)).toBe(
+    'Make a one pager pitching :workspace[Comp AI]{record="ws_a"} to :company[Mercury]{record="com_m"}',
+  );
+  expect(memberMarkdown("Mercury", [mercury, { ...mercury, id: "com_other" }])).toBe("Mercury");
 });

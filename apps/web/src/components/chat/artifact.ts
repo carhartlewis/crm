@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import type { EveMessagePart } from "eve/client";
 
-const file = Schema.Struct({ path: Schema.String, title: Schema.String, data: Schema.String });
+const file = Schema.Struct({
+  path: Schema.String,
+  title: Schema.String,
+  data: Schema.String,
+  preview: Schema.optional(Schema.String),
+});
+
 const isFile = Schema.is(file);
 
 export type Artifact = typeof file.Type & { id: string };

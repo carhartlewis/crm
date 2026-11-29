@@ -85,7 +85,7 @@ export function RecordChip({
       {icon && (
         <span className="inline-flex size-4 shrink-0 items-center justify-center">{icon}</span>
       )}
-      {label}
+      <span className="self-baseline">{label}</span>
     </button>
   );
 }

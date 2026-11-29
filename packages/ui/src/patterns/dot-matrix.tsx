@@ -63,14 +63,16 @@ export function DotMatrix({
 }
 
 /** "Thinking", with the dots, while the agent works on a reply before its first words. */
-export function ThinkingIndicator({ label = "Thinking" }: { label?: string }) {
+export function ThinkingIndicator({ label = "Working" }: { label?: string }) {
   return (
     <output
       data-slot="thinking-indicator"
-      className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground select-none"
+      className="inline-flex w-fit max-w-activity-chip min-w-0 items-center gap-2 self-start rounded-full rounded-bl-sm bg-muted px-3 py-1 text-xs text-muted-foreground select-none"
     >
       <DotMatrix decorative />
-      <span className="text-shimmer">{label}</span>
+      <span className="truncate" title={label}>
+        {label}
+      </span>
     </output>
   );
 }

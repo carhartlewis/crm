@@ -99,6 +99,13 @@ describe("nextCollapsed", () => {
     expect(nextCollapsed(PANES.logs, threshold + 40, true)).toBe(false);
   });
 
+  test("chat snaps closed and reopens at the sidebar thresholds", () => {
+    expect(nextCollapsed(PANES.chat, 263, false)).toBe(true);
+    expect(nextCollapsed(PANES.chat, 264, false)).toBe(false);
+    expect(nextCollapsed(PANES.chat, 280, true)).toBe(true);
+    expect(nextCollapsed(PANES.chat, 281, true)).toBe(false);
+  });
+
   test("panes that do not collapse never do", () => {
     expect(nextCollapsed(PANES.detail, 0, false)).toBe(false);
   });
@@ -166,7 +173,7 @@ describe("createPaneStore", () => {
     const store = createPaneStore(fakeJar);
 
     expect(store.size("chat")).toBe(PANES.chat.default);
-    expect(store.collapsed()).toBe(false);
+    expect(store.collapsed("logs")).toBe(false);
   });
 
   test("keeps a size and the collapsed state, and tells listeners", () => {
@@ -179,10 +186,11 @@ describe("createPaneStore", () => {
     });
 
     store.setSize("detail", 412.4);
-    store.setCollapsed(true);
+    store.setCollapsed("logs", true);
+    expect(store.collapsed("chat")).toBe(false);
 
     expect(store.size("detail")).toBe(412);
-    expect(store.collapsed()).toBe(true);
+    expect(store.collapsed("logs")).toBe(true);
     expect(jar.cookie).toContain(`${LOGS_COLLAPSED_COOKIE}=true`);
     expect(calls).toBe(2);
 

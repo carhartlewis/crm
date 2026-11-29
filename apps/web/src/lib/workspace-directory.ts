@@ -29,12 +29,13 @@ export function preloadDirectory(workspaceId: string) {
 }
 
 export function useWorkspaces(workspaceId: string) {
+  const collection = directoryCollection(workspaceId);
+
   return (
     useLiveQuery({
+      queryKey: ["workspace-directory", workspaceId],
       query: (q) =>
-        q
-          .from({ workspace: directoryCollection(workspaceId) })
-          .orderBy(({ workspace }) => workspace.name, "asc"),
+        q.from({ workspace: collection }).orderBy(({ workspace }) => workspace.name, "asc"),
     }).data ?? []
   );
 }

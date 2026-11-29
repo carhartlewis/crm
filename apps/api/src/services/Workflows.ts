@@ -1,3 +1,4 @@
+import { codeStorage } from "@crm/core/code-storage";
 import {
   AgentUnavailable,
   Forbidden,
@@ -1072,7 +1073,10 @@ export class Workflows extends Context.Service<Workflows, WorkflowsService>()(
       );
 
       return makeWorkflows({
-        store: pgWorkflowAdminStore(pool),
+        store: pgWorkflowAdminStore(
+          pool,
+          codeStorage(process.env["PIERRE_ORG"], process.env["PIERRE_PRIVATE_KEY"]),
+        ),
         engine,
         agent: Option.match(config.agentProxySecret, {
           onNone: () => null,

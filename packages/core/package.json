@@ -9,6 +9,7 @@
     "./auth/client": "./src/auth/client.ts",
     "./auth/mcp": "./src/auth/mcp.ts",
     "./auth/agent-token": "./src/auth/agent-token.ts",
+    "./code-storage": "./src/code-storage.ts",
     "./brand": "./src/brand/index.ts",
     "./db": "./src/prisma/db.ts",
     "./kv": "./src/kv/index.ts",
@@ -42,6 +43,7 @@
     "@vercel/blob": "2.9.0",
     "better-auth": "1.7.28",
     "effect": "4.1.6",
+    "jose": "^6",
     "pg": "8.23.1",
     "temporal-polyfill": "1.0.8",
     "zod": "4.6.7"

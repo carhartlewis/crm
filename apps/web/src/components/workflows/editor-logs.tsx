@@ -5,7 +5,7 @@ import { type WorkflowLogView, WorkflowLogs } from "@crm/ui/patterns/workflow/wo
 import type { WorkflowRunOption } from "@crm/ui/patterns/workflow/types";
 import { useState } from "react";
 import { logEntries, runTimeline } from "./editor-model.ts";
-import { paneStore, useLogsCollapsed } from "./pane-resize.ts";
+import { paneStore, usePaneCollapsed } from "./pane-resize.ts";
 
 export interface EditorLogsProps {
   readonly run: RunView | null;
@@ -35,7 +35,7 @@ export function EditorLogs({
   selectedId,
   onSelect,
 }: EditorLogsProps) {
-  const collapsed = useLogsCollapsed();
+  const collapsed = usePaneCollapsed("logs");
   // Clear view: lines up to this moment are hidden. Not linkable, so not in the URL.
   const [clear, setClear] = useState<{ runId: string | null; at: string } | null>(null);
   const clearedAt = clear?.runId === runId ? clear.at : null;
@@ -63,7 +63,7 @@ export function EditorLogs({
       runId={runId}
       onRunChange={onRunChange}
       collapsed={collapsed}
-      onToggle={() => paneStore.setCollapsed(!collapsed)}
+      onToggle={() => paneStore.setCollapsed("logs", !collapsed)}
       onClear={() => setClear({ runId, at: new Date().toISOString() })}
       timeline={clearedAt === null ? timeline : null}
       steps={view.nodes}

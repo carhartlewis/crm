@@ -117,6 +117,9 @@ export interface BrandResearch {
   readonly phone: string | null;
   readonly stock: string | null;
   readonly homepage: string | null;
+  /** Unabridged provider records, including nested assets and unrecognized fields. */
+  readonly brandProfile?: string;
+  readonly websiteStyleguide?: string;
 }
 
 /** Who to look up: a company's website domain, its name, or a work email at it. */
@@ -131,7 +134,10 @@ export type BrandQuery =
  */
 export interface WebReader {
   /** `POST /brand/retrieve` (10 credits, free when no brand is found). Null when none is found. */
-  readonly lookup: (query: BrandQuery) => Promise<Omit<BrandResearch, "homepage"> | null>;
+  readonly lookup: (
+    query: BrandQuery,
+    includeStyleguide?: boolean,
+  ) => Promise<Omit<BrandResearch, "homepage"> | null>;
   /**
    * `POST /people/enrich` (20 credits per match, beta): the best candidate for a person, with
    * context.dev's identity-match score. Null when it finds none or the clues aren't enough.
@@ -207,43 +213,41 @@ const text = z
 /** One line of an address; a value that isn't text reads as missing. */
 const addressPart = text.catch(null);
 
-const Full = z.object({
-  brand: z
+const Summary = z.object({
+  domain: text,
+  title: text,
+  description: text,
+  slogan: text,
+  email: text,
+  phone: text,
+  socials: z.array(z.object({ type: z.string().nullish(), url: z.string().nullish() })).nullish(),
+  address: z
     .object({
-      domain: text,
-      title: text,
-      description: text,
-      slogan: text,
-      email: text,
-      phone: text,
-      socials: z
-        .array(z.object({ type: z.string().nullish(), url: z.string().nullish() }))
-        .nullish(),
-      address: z
-        .object({
-          street: addressPart,
-          city: addressPart,
-          state_province: addressPart,
-          postal_code: addressPart,
-          country: addressPart,
-        })
-        .nullish(),
-      stock: z.object({ ticker: text, exchange: text }).nullish(),
-      industries: z
-        .object({
-          eic: z.array(z.object({ industry: text, subindustry: text })).nullish(),
-        })
-        .nullish(),
-      links: z.record(z.string(), z.string().nullish()).nullish(),
+      street: addressPart,
+      city: addressPart,
+      state_province: addressPart,
+      postal_code: addressPart,
+      country: addressPart,
     })
     .nullish(),
+  stock: z.object({ ticker: text, exchange: text }).nullish(),
+  industries: z
+    .object({
+      eic: z.array(z.object({ industry: text, subindustry: text })).nullish(),
+    })
+    .nullish(),
+  links: z.record(z.string(), z.string().nullish()).nullish(),
 });
+
+const JsonObject = z.record(z.string(), z.json());
+const Full = z.object({ brand: JsonObject.nullish() });
+const Styleguide = z.object({ styleguide: JsonObject });
 
 const Markdown = z.object({ markdown: z.string().nullish() });
 
 const ADDRESS_PARTS = ["street", "city", "state_province", "postal_code", "country"] as const;
 
-type Brand = NonNullable<z.infer<typeof Full>["brand"]>;
+type Brand = z.infer<typeof Summary>;
 
 function addressOf(address: Brand["address"]) {
   if (!address) return null;
@@ -261,9 +265,19 @@ function https(url: string | null | undefined): url is string {
   return !!url?.startsWith("https://");
 }
 
-function researchOf(domain: string, brand: Brand | null, homepage: string | null): BrandResearch {
+function researchOf(
+  domain: string,
+  raw: z.infer<typeof JsonObject> | null,
+  homepage: string | null,
+  styleguide?: z.infer<typeof Styleguide> | null,
+): BrandResearch {
+  const summary = Summary.safeParse(raw);
+  const brand = summary.success ? summary.data : null;
+
   return {
     domain,
+    ...(raw && { brandProfile: JSON.stringify(raw, null, 2) }),
+    ...(styleguide && { websiteStyleguide: JSON.stringify(styleguide.styleguide, null, 2) }),
     name: brand?.title ?? null,
     description: brand?.description ?? null,
     slogan: brand?.slogan ?? null,
@@ -448,8 +462,11 @@ export function createContextDev({
     }
   };
 
+  const styleFor = (domain: string) =>
+    get(Styleguide, `${BASE}/web/styleguide?${new URLSearchParams({ domain })}`);
+
   return {
-    async lookup(query) {
+    async lookup(query, includeStyleguide = false) {
       let body: Record<string, string> | null = null;
 
       if ("domain" in query) {
@@ -473,10 +490,14 @@ export function createContextDev({
 
       if (!full?.brand) return null;
 
+      const domain =
+        brandDomain(body["domain"] ?? z.string().catch("").parse(full.brand["domain"])) ?? "";
+
       const { homepage: _homepage, ...profile } = researchOf(
-        "domain" in body ? (body["domain"] ?? "") : (full.brand.domain ?? ""),
+        domain,
         full.brand,
         null,
+        includeStyleguide && domain ? await styleFor(domain) : null,
       );
 
       return profile;
@@ -554,7 +575,7 @@ export function createContextDev({
 
       if (!domain) return null;
 
-      const [full, page] = await Promise.all([
+      const [full, page, styleguide] = await Promise.all([
         get(Full, `${BASE}/brand/retrieve`, {
           body: JSON.stringify({ type: "by_domain", domain }),
         }),
@@ -567,13 +588,14 @@ export function createContextDev({
           })}`,
           { hitTtl: PAGE_TTL_SECONDS },
         ),
+        styleFor(domain),
       ]);
 
       const homepage = page?.markdown?.trim() || null;
 
-      if (!full?.brand && !homepage) return null;
+      if (!full?.brand && !homepage && !styleguide) return null;
 
-      return researchOf(domain, full?.brand ?? null, homepage);
+      return researchOf(domain, full?.brand ?? null, homepage, styleguide);
     },
 
     async iconUrls(value) {

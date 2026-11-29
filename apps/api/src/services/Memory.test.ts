@@ -36,6 +36,10 @@ const ARCHIVED = "ctc_gone00000000000000000000";
 const acme: BrandResearch = {
   domain: "acme.test",
   name: "Acme",
+  brandProfile:
+    '{"logos":[{"url":"https://assets.example/wordmark.svg"}],"colors":[{"hex":"#123456"}]}',
+  websiteStyleguide:
+    '{"typography":{"fontFamily":"Acme Sans"},"components":{"button":{"css":"border-radius: 4px"}}}',
   description: "Acme sells rockets to coyotes.",
   slogan: null,
   industries: ["Aerospace — Rockets"],
@@ -201,7 +205,7 @@ function setup(
       },
     },
     directory: createMemoryDirectory({
-      members: ["ws1:alice", "ws2:mallory"],
+      members: ["ws1:alice", "ws1:bob", "ws2:mallory"],
       workspaces: [
         { id: "ws1", name: "Roadrunner Inc", website: "https://acme.test" },
         { id: "ws2", name: "Other", website: "https://other.test" },
@@ -341,7 +345,7 @@ async function drawn(ctx: ReturnType<typeof setup>, target: Target, title: strin
 }
 
 describe("website research", () => {
-  test("a new workspace's website becomes one research source in its memory", async () => {
+  test("repeated workspace research keeps branding in its own source", async () => {
     const { memory, store } = setup();
 
     await memory.researchWorkspace("ws1");
@@ -349,10 +353,15 @@ describe("website research", () => {
 
     const sources = store.sources(ns("ws1"));
 
-    expect(sources).toHaveLength(1);
-    expect(sources[0]?.kind).toBe("website_research");
-    expect(sources[0]?.content).toContain("Acme sells rockets to coyotes.");
-    expect(sources[0]?.content).toContain("retrieved on 2026-11-26");
+    expect(sources).toHaveLength(2);
+    const core = sources.find((source) => source.sourceId === RESEARCH_SOURCE);
+    expect(core?.content).not.toContain("Acme Sans");
+    expect(core?.kind).toBe("website_research");
+    expect(core?.content).toContain("Acme sells rockets to coyotes.");
+    expect(core?.content).toContain("retrieved on 2026-11-26");
+    const result = await memory.agent.brandGuidelines({ userId: "alice", workspaceId: "ws1" }, {});
+    expect(result.ok && result.value.source).toContain("Acme Sans");
+    expect(result.ok && result.value.source).toContain("https://assets.example/wordmark.svg");
     expect(store.context(ns("ws1"))).toContain("Roadrunner Inc");
   });
 
@@ -363,7 +372,7 @@ describe("website research", () => {
     await memory.researchCompany("ws1", "com_beta00000000000000000000");
 
     expect(researched).toEqual(["acme.test"]);
-    expect(store.sources(ns("ws1", "com_acme00000000000000000000"))).toHaveLength(1);
+    expect(store.sources(ns("ws1", "com_acme00000000000000000000"))).toHaveLength(2);
     expect(store.context(ns("ws1", "com_acme00000000000000000000"))).toContain(
       "that Roadrunner Inc tracks",
     );
@@ -575,6 +584,29 @@ describe("a member's note is optimistic (ADR 0037)", () => {
 describe("the agent", () => {
   const caller = { userId: "alice", workspaceId: "ws1" };
 
+  test("personal feedback stays with its member across chats and corrections", async () => {
+    const { memory } = setup();
+    await memory.agent.remember(caller, {
+      scope: "personal",
+      kind: "agent_fact",
+      text: "Use shorter headings.",
+    });
+    const found = await memory.agent.search(caller, { scope: "personal", query: "headings" });
+
+    if (!found.ok || !found.value[0]) throw new Error("Missing preference");
+    await memory.agent.remember(caller, {
+      scope: "personal",
+      kind: "agent_fact",
+      text: "Use descriptive headings.",
+      replaces: found.value[0].factId,
+    });
+    const own = await memory.agent.recall(caller, "Unrelated project");
+    const other = await memory.agent.recall({ ...caller, userId: "bob" }, "headings");
+    expect(own.ok && own.value.preferences).toEqual(["Use descriptive headings."]);
+    expect(other.ok && other.value.preferences).toEqual([]);
+    expect(own.ok && own.value.workspace.profile).toEqual([]);
+  });
+
   test("recalls the workspace and the companies a message names, nothing from elsewhere", async () => {
     const { memory } = setup();
 
@@ -678,9 +710,12 @@ describe("the graph drawn from the copy", () => {
 
     expect(graph.documents.map((document) => document.documentType).toSorted()).toEqual([
       "member_note",
+      "website_research",
       "workspace",
     ]);
-    expect(graph.totals.sources).toBe(2);
+    expect(graph.totals.sources).toBe(3);
+    const branding = graph.documents.find((document) => document.id === "website-branding");
+    expect(branding?.memories[0]?.memoryRelations).toEqual({ [RESEARCH_SOURCE]: "derives" });
 
     const note = graph.documents.find((document) => document.documentType === "member_note");
 
@@ -1109,6 +1144,8 @@ describe("the memory copy (ADR 0037)", () => {
 
     expect(sources.map((source) => source.id).toSorted()).toEqual(
       [
+        copiedSourceId("ws1", "website-branding"),
+        copiedSourceId(ACME, "website-branding"),
         copiedSourceId("ws1", RESEARCH_SOURCE),
         copiedSourceId(ACME, RESEARCH_SOURCE),
         copiedSourceId(CONTACT, RESEARCH_SOURCE),

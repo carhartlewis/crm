@@ -96,6 +96,7 @@ function ChatPage() {
         </PageShellActions>
       </WorkspacePageHeader>
       <ChatView
+        workspaceId={workspaceId}
         // Another chat is another session: a fresh store and stream.
         key={chatId}
         chatId={chatId}

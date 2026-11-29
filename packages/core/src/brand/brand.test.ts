@@ -266,7 +266,11 @@ describe("context.dev cache", () => {
     const cache = createMemoryKv();
 
     const api = counted((url) =>
-      url.includes("/scrape/") ? Response.json({ markdown: "# Acme" }) : Response.json(acme),
+      url.includes("/styleguide")
+        ? Response.json({ styleguide: { typography: { fontFamily: "Inter" } } })
+        : url.includes("/scrape/")
+          ? Response.json({ markdown: "# Acme" })
+          : Response.json(acme),
     );
 
     const first = createContextDev({ apiKey: "k", fetch: api.fetch, cache });
@@ -275,7 +279,10 @@ describe("context.dev cache", () => {
     expect(await first.research("https://acme.com")).toMatchObject({ name: "Acme" });
     expect(await second.research("acme.com")).toMatchObject({ name: "Acme" });
     expect(await second.lookup({ domain: "www.acme.com" })).toMatchObject({ name: "Acme" });
-    expect(api.requests).toHaveLength(2);
+    expect((await second.lookup({ domain: "acme.com" }, true))?.websiteStyleguide).toContain(
+      "Inter",
+    );
+    expect(api.requests).toHaveLength(3);
   });
 
   test("remembers 'not found', but asks again after an outage or a rate limit", async () => {

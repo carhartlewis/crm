@@ -65,6 +65,8 @@ export interface KnownFact {
   readonly text: string;
 }
 
+export const MEMBER_SUBJECT = "member_preference";
+
 export const WORKSPACE_SUBJECT = "workspace";
 
 const NONE = "none";
@@ -92,16 +94,17 @@ export function jevQuestions(subjects: readonly SubjectChoice[], knownFacts: rea
     lasting: {
       type: "boolean",
       instructions:
-        "`candidate.text` states a lasting fact about a company: the member's own company or a customer, prospect or partner.",
+        "`candidate.text` states a lasting personal preference about how Eve should work, or a lasting fact about a company: the member's own company or a customer, prospect or partner.",
       criteria: {
-        true: "`candidate.text` says something that stays true after this conversation, such as what a company does, who works there and in which role, which tools it uses, what it needs, its budget or timeline, a decision, a commitment, a price that was agreed, a preference, or how the member's own company works.",
+        true: "`candidate.text` says something that stays true after this conversation, such as what a company does, who works there and in which role, which tools it uses, what it needs, its budget or timeline, a decision, a commitment, a price that was agreed, a reusable correction to Eve’s style, formatting or process (for example, always show totals first), a preference, or how the member's own company works.",
         false:
           "`candidate.text` is a greeting, a thank-you, a question to the assistant, a request to do a task now, an opinion about the conversation, or a status update with no lasting meaning, such as 'send it' or 'what do we know about Acme?'.",
       },
     },
     subject: {
       type: "choice",
-      instructions: "Which company is `candidate.text` about?",
+      instructions:
+        "Choose the personal preference subject for reusable feedback about how this member wants Eve to work. Otherwise choose the company the fact describes.",
       criteria: {
         ...Object.fromEntries(subjects.map((subject) => [subject.id, subject.description])),
         [NONE]: "`candidate.text` is about none of these companies.",

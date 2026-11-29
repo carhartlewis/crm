@@ -91,7 +91,7 @@ export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
         "provision",
         { kind: "provision", workspaceId },
         {
-          jobId: `provision:${workspaceId}`,
+          jobId: `provision-${workspaceId}`,
           attempts: PROVISION_ATTEMPTS,
           backoff: { type: "exponential", delay: PROVISION_BACKOFF_MS },
           removeOnComplete: true,

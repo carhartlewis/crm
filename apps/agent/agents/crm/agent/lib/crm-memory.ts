@@ -18,6 +18,7 @@ export interface CrmMemoryOptions {
 const Strings = Schema.Array(Schema.String);
 
 const RecallBody = Schema.Struct({
+  preferences: Schema.optional(Schema.Array(Schema.String)),
   workspace: Schema.Struct({ name: Schema.String, profile: Strings, relevant: Strings }),
   companies: Schema.Array(
     Schema.Struct({
@@ -57,9 +58,10 @@ export class CrmMemoryError extends Error {
 }
 
 /** Without `companyId`, the member's own company. */
-export type MemorySearch = { query: string; companyId?: string };
+export type MemorySearch = { query: string; companyId?: string; scope?: "personal" };
 
 export type MemoryNote = {
+  scope?: "personal";
   text: string;
   kind: "agent_fact" | "email";
   companyId?: string;

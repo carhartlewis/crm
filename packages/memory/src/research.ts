@@ -4,6 +4,8 @@
  */
 
 export interface ResearchInput {
+  readonly brandProfile?: string;
+  readonly websiteStyleguide?: string;
   readonly domain: string;
   readonly name: string | null;
   readonly description: string | null;
@@ -95,7 +97,8 @@ export function researchText(input: ResearchInput, retrievedAt: Date): string | 
     .slice(0, MAX_HOMEPAGE_CHARACTERS);
 
   // The name and domain alone are what we asked with, not something research found.
-  if (found.length === 0 && !homepage) return null;
+  if (found.length === 0 && !homepage && !input.brandProfile && !input.websiteStyleguide)
+    return null;
 
   const profile = [...line("Name", input.name), ...line("Website", input.domain), ...found];
 
@@ -109,6 +112,28 @@ export function researchText(input: ResearchInput, retrievedAt: Date): string | 
     ...profile,
     "",
     ...(homepage ? ["## Home page", "", nestHeadings(homepage)] : []),
+  ]
+    .join("\n")
+    .trim();
+}
+
+export function brandingText(input: ResearchInput): string | null {
+  const example = dropChrome(input.homepage ?? "")
+    .trim()
+    .slice(0, 4000);
+
+  if (!input.brandProfile && !input.websiteStyleguide && !example) return null;
+
+  return [
+    `# Branding for ${input.name ?? input.domain}`,
+    "",
+    ...(example ? [`## Public copy from https://${input.domain}`, "", example, ""] : []),
+    ...(input.brandProfile
+      ? ["## Brand guidelines and assets from context.dev", "", input.brandProfile, ""]
+      : []),
+    ...(input.websiteStyleguide
+      ? ["## Website design system from context.dev", "", input.websiteStyleguide, ""]
+      : []),
   ]
     .join("\n")
     .trim();

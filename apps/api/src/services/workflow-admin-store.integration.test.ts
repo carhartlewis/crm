@@ -45,7 +45,19 @@ afterAll(async () => {
 describe.skipIf(!connected)("the admin store on Postgres", () => {
   // SAFETY: the suite is skipped when `connected` is null, so its tests only run with a pool.
   const pool = connected as Pool;
-  const store = pgWorkflowAdminStore(pool);
+  const snapshots: Record<string, string>[] = [];
+  let refuseArchive = false;
+
+  const store = pgWorkflowAdminStore(pool, {
+    provision: async () => {},
+    commit: async (_repo, files) => {
+      if (refuseArchive) throw new Error("Storage unavailable");
+      snapshots.push({ ...files });
+
+      return "commit";
+    },
+  });
+
   const workspaceId = `ws_test_${crypto.randomUUID()}`;
   const userId = `user_test_${crypto.randomUUID()}`;
   const workflowId = createId(ID_PREFIXES.workflow);
@@ -97,6 +109,24 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
       ).created,
     ).toBe(false);
 
+    refuseArchive = true;
+    await expect(
+      store.editDraft(
+        workspaceId,
+        workflowId,
+        { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+        2,
+        () => ({
+          ok: true,
+          draft: { name: "unsaved" },
+          label: "Refused",
+          rename: { name: "unsaved" },
+        }),
+      ),
+    ).rejects.toThrow("Storage unavailable");
+    expect((await store.workflow(workspaceId, workflowId))?.name).toBe("Test");
+    refuseArchive = false;
+
     // Three edits keep two checkpoints; undo puts back the draft before the newest edit.
     for (const name of ["one", "two", "three"]) {
       // oxlint-disable-next-line no-await-in-loop -- edits are ordered.
@@ -122,6 +152,13 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
     expect((await store.workflow(workspaceId, workflowId))?.draftDefinition).toEqual({
       name: "two",
     });
+
+    expect(snapshots.map((files) => JSON.parse(files["draft.json"] ?? "null").name)).toEqual([
+      "one",
+      "two",
+      "three",
+      "two",
+    ]);
 
     const refused = await store.editDraft(
       workspaceId,

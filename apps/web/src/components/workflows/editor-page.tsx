@@ -1,3 +1,5 @@
+import chatIcon from "@carbon/icons/es/chat/16.js";
+import { carbonIcon } from "@crm/ui/components/icon";
 import { Button } from "@crm/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@crm/ui/components/sheet";
 import { Skeleton } from "@crm/ui/components/skeleton";
@@ -55,9 +57,11 @@ import {
   EditorVersions,
   ResetConfirm,
 } from "./editor-sheets.tsx";
-import { PANES, useLogsCollapsed, usePaneSize } from "./pane-resize.ts";
+import { PANES, paneStore, usePaneCollapsed, usePaneSize } from "./pane-resize.ts";
 import { PanelBoundary } from "./panel-boundary.tsx";
 import { WorkflowChat } from "./workflow-chat.tsx";
+
+const ChatIcon = carbonIcon(chatIcon);
 
 export interface WorkflowEditorProps {
   readonly workflowId: string;
@@ -165,7 +169,8 @@ function EditorBody({
   const chatWidth = usePaneSize("chat");
   const detailWidth = usePaneSize("detail");
   const logsHeight = usePaneSize("logs");
-  const logsCollapsed = useLogsCollapsed();
+  const chatCollapsed = usePaneCollapsed("chat");
+  const logsCollapsed = usePaneCollapsed("logs");
 
   // The synced runs of this workflow, and the steps and batches of the run on the canvas.
   const runRows =
@@ -334,7 +339,7 @@ function EditorBody({
 
   // SAFETY: the keys are CSS custom properties (`--workflow-*`), which React sets as written.
   const vars = {
-    [PANES.chat.cssVar]: `${chatWidth}px`,
+    [PANES.chat.cssVar]: `${chatCollapsed ? PANES.chat.collapsed : chatWidth}px`,
     [PANES.detail.cssVar]: `${detailWidth}px`,
     [PANES.logs.cssVar]: `${logsCollapsed ? PANES.logs.collapsed : logsHeight}px`,
   } as CSSProperties;
@@ -407,16 +412,36 @@ function EditorBody({
               hidden={!parts.split && params.pane !== "chat"}
               className={
                 parts.split
-                  ? "flex min-h-0 w-(--workflow-chat-width) max-w-1/2 min-w-0 shrink-0 flex-col"
+                  ? "@container/chat flex min-h-0 overflow-hidden w-(--workflow-chat-width) max-w-1/2 min-w-0 shrink-0 flex-col in-data-chat-resizing:max-w-none"
                   : "flex min-h-0 min-w-0 flex-1 flex-col"
               }
             >
-              <WorkflowChat
-                workflowId={workflowId}
-                userId={userId}
-                workspaceId={workspaceId}
-                history={chat.data}
-              />
+              {parts.split && (
+                <Button
+                  aria-label="Open workflow chat"
+                  title="Open workflow chat"
+                  variant="ghost"
+                  size="icon"
+                  className="mx-auto mt-2 @3xs/chat:hidden"
+                  onClick={() => paneStore.setCollapsed("chat", false)}
+                >
+                  <ChatIcon />
+                </Button>
+              )}
+              <div
+                className={
+                  parts.split
+                    ? "hidden min-h-0 flex-1 flex-col @3xs/chat:flex"
+                    : "flex min-h-0 flex-1 flex-col"
+                }
+              >
+                <WorkflowChat
+                  workflowId={workflowId}
+                  userId={userId}
+                  workspaceId={workspaceId}
+                  history={chat.data}
+                />
+              </div>
             </section>
             {parts.split && <PaneHandle pane="chat" label="Resize the chat" />}
             <section

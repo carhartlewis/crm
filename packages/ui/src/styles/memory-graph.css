@@ -38,3 +38,8 @@
 [data-slot="memory-graph"] [tabindex]:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* Keep long URLs and unbroken text inside the graph's scrollable note cards. */
+[data-slot="memory-graph"] {
+  overflow-wrap: anywhere;
+}

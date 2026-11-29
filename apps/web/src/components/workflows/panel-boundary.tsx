@@ -33,7 +33,7 @@ export function PanelBoundary({ what, resetKey, className, children }: PanelBoun
   );
 }
 
-function PanelError({ error, reset }: ErrorComponentProps) {
+function PanelError({ reset }: ErrorComponentProps) {
   const what = use(PanelWhat);
   const className = use(PanelClass);
   const queries = useQueryErrorResetBoundary();
@@ -42,7 +42,6 @@ function PanelError({ error, reset }: ErrorComponentProps) {
     <div className={cn("flex flex-col items-start gap-3 p-4 text-sm select-none", className)}>
       <p role="alert" className="text-pretty text-muted-foreground">
         {`CRM couldn't load ${what}.`}
-        {error instanceof Error && error.message ? ` ${error.message}` : ""}
       </p>
       <Button
         size="sm"

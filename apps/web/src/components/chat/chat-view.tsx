@@ -1,4 +1,7 @@
+import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
+import { PanelBoundary } from "../workflows/panel-boundary.tsx";
+import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import { ArtifactPane, ArtifactButton } from "./artifact-pane.tsx";
 import {
   Conversation,
@@ -8,6 +11,7 @@ import {
 } from "@crm/ui/components/ai-elements/conversation";
 import copy from "@carbon/icons/es/copy/16.js";
 import edit from "@carbon/icons/es/edit/16.js";
+import flow from "@carbon/icons/es/flow/16.js";
 import fork from "@carbon/icons/es/fork/16.js";
 import renew from "@carbon/icons/es/renew/16.js";
 import {
@@ -16,17 +20,12 @@ import {
   MessageActions,
   MessageContent,
 } from "@crm/ui/components/ai-elements/message";
+import { EntityLogo } from "@crm/ui/components/entity-logo";
 import { carbonIcon } from "@crm/ui/components/icon";
-import {
-  Reasoning,
-  ReasoningContent,
-  ReasoningTrigger,
-} from "@crm/ui/components/ai-elements/reasoning";
 import { ApprovalCard, type ApprovalItem } from "@crm/ui/patterns/approval-card";
 import { QuestionCard, type QuestionOption } from "@crm/ui/patterns/question-card";
 import { ThinkingIndicator } from "@crm/ui/patterns/dot-matrix";
-import { ToolStep, ToolStepGroup, ToolStepResult } from "@crm/ui/patterns/tool-step";
-import { Button } from "@crm/ui/components/button";
+import { Button, buttonVariants } from "@crm/ui/components/button";
 import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
 import { chatAgentBase, type ChatHistory } from "@crm/core/api";
 import type { EveMessage, EveMessagePart, SessionStreamEvent } from "eve/client";
@@ -48,34 +47,35 @@ import {
 import { askToNotify, chatNotice, newQuestion, notifyChat } from "../../lib/chat-notify.ts";
 import { PERMISSION_MODE_OPTIONS, RUN_PLAN_MODE } from "../../lib/permission-mode.ts";
 import { type SlashCommand, skillCommandName, skillMessage } from "../../lib/slash-commands.ts";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { PermissionModeMenu } from "./permission-mode-menu.tsx";
-import { MentionChip, ReplyResponse } from "./reply-islands.tsx";
+import { ReplyResponse } from "./reply-islands.tsx";
 import { ToolResultTable } from "./tool-results.tsx";
 import {
   callUsage,
   listResult,
+  startedWorkflow,
   peopleResult,
   withoutRepeatedTable,
 } from "../../lib/tool-results.ts";
-import { callUsageLabel, formatUsage, totalUsage } from "@crm/core/usage";
+import { formatUsage, totalUsage } from "@crm/core/usage";
 import { PeopleResults } from "./people-results.tsx";
-import { callRecord, type TurnRecord, turnRecords } from "../../lib/turn-records.ts";
+import { type TurnRecord, turnRecords } from "../../lib/turn-records.ts";
 import { Composer } from "./composer.tsx";
 
 import {
   messageBlocks,
-  runDetail,
-  runState,
-  shownCall,
   stepDetail,
   stepLabel,
   messageText,
-  stepState,
+  transcriptParts,
   type ToolPart,
   transcriptUpTo,
-  turnSummaries,
+  workflowForTurn,
+  activityLabel,
 } from "./tool-steps.ts";
+
+const WorkflowIcon = carbonIcon(flow);
 
 type InteractionPart = Extract<EveMessagePart, { type: "interaction" }>;
 
@@ -132,6 +132,7 @@ export function latestQuestions(messages: readonly EveMessage[]): WaitingQuestio
 }
 
 export interface ChatViewProps {
+  readonly workspaceId: string;
   readonly chatId: string;
   readonly userId: string;
   /** The chat's title, for notifications while the window is in the background. */
@@ -161,6 +162,7 @@ const NO_SKILLS: readonly ChatSkill[] = [];
  * through the agent proxy (ADR 0018). Remount it (`key`) for another chat.
  */
 export function ChatView({
+  workspaceId,
   chatId,
   userId,
   title,
@@ -173,6 +175,7 @@ export function ChatView({
 }: ChatViewProps) {
   // The composer's text box, for Edit to put a message back.
   const field = useRef<HTMLTextAreaElement | null>(null);
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
   const queryClient = useQueryClient();
   // Questions asked before this moment were seen when the chat was last open.
   const [openedAt] = useState(Date.now);
@@ -191,6 +194,11 @@ export function ChatView({
     // notification (as in T3 Code); catching up on the chat never does.
     onFinish: (snapshot) => {
       const reply = snapshot.messages.findLast((message) => message.role === "assistant");
+
+      const settled = snapshot.events.findLast((event) => event.type === "turn.settled");
+      const workflowId = settled && workflowForTurn(snapshot.messages, settled.data.turnId);
+
+      if (workflowId) void navigate({ to: "/workflows/$workflowId", params: { workflowId } });
 
       notifyChat(chatNotice("finished", title, reply ? messageText(reply) : ""));
     },
@@ -261,21 +269,12 @@ export function ChatView({
 
   const working = agent.status === "busy";
 
-  // Something on screen already shows the agent at work: text streaming in, or a tool running.
-  const visiblyWorking = agent.messages.some((message) =>
-    message.parts.some(
-      (part) =>
-        ((part.type === "text" || part.type === "reasoning") && part.state === "streaming") ||
-        (part.type === "tool" && shownCall(part) && stepState(part) === "pending"),
-    ),
-  );
-
   const lastUser = agent.messages.findLast((message) => message.role === "user");
   const lastReply = agent.messages.findLast((message) => message.role === "assistant");
 
   /** Copy for every message; Retry and Edit on the latest ones while the agent is idle. */
   const messageActions = (message: EveMessage): MessageActionsSpec => {
-    const text = messageText(message);
+    const text = messageText(displayMessage(message));
     const idle = !working;
 
     return {
@@ -303,9 +302,6 @@ export function ChatView({
           : undefined,
     };
   };
-
-  // "Worked for 14s · 5 steps · $0.31" under each finished turn.
-  const summaries = turnSummaries(agent.events, agent.messages);
 
   // What the chat's paid lookups cost so far (ADR 0027).
   const chatCost = totalUsage(
@@ -414,12 +410,7 @@ export function ChatView({
     respond.mutate(ids.map((interactionId) => ({ interactionId, optionId })));
 
   return (
-    <ArtifactPane
-      messages={agent.messages}
-      onAsk={async (text) => {
-        await send.mutateAsync({ text });
-      }}
-    >
+    <ArtifactPane brand={workspace} messages={agent.messages}>
       <div className="flex min-h-0 flex-1 flex-col">
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
@@ -433,19 +424,18 @@ export function ChatView({
               />
             ) : (
               agent.messages.map((message) => (
-                <ChatMessage
-                  key={message.id}
-                  message={message}
-                  summary={summaries.get(message.id)}
-                  onAnswer={answer}
-                  onAsk={(text) => send.mutate({ text })}
-                  actions={messageActions(message)}
-                />
+                <PanelBoundary key={message.id} resetKey={message.id} what="this message">
+                  <ChatMessage
+                    workspace={workspace}
+                    message={message}
+                    onAnswer={answer}
+                    onAsk={(text) => send.mutate({ text })}
+                    actions={messageActions(message)}
+                  />
+                </PanelBoundary>
               ))
             )}
-            {working && !visiblyWorking && waiting.length === 0 && !question && (
-              <ThinkingIndicator />
-            )}
+
             {chatCost > 0 && !working ? (
               <p className="text-xs text-muted-foreground tabular-nums select-none">
                 Lookups in this chat · {formatUsage(chatCost)}
@@ -453,7 +443,7 @@ export function ChatView({
             ) : null}
             {agent.error && (
               <p role="alert" className="text-sm text-pretty text-destructive">
-                {agent.error.message}
+                Eve couldn’t finish this response. Send a message to try again.
               </p>
             )}
           </ConversationContent>
@@ -492,6 +482,11 @@ export function ChatView({
               disabled={respond.isPending}
               onApprove={(ids) => decide(ids, "approve")}
               onDeny={(ids) => decide(ids, "deny")}
+            />
+          )}
+          {working && waiting.length === 0 && !question && (
+            <ThinkingIndicator
+              label={activityLabel(agent.messages, activeTurn(agent.view)?.turnId)}
             />
           )}
           <Composer
@@ -537,24 +532,26 @@ export async function copyText(text: string) {
   }
 }
 
+type WorkflowBrand = { name: string; logo: string | null };
+
 export function ChatMessage({
-  message,
-  summary,
+  workspace,
+  message: original,
   onAnswer,
   onAsk,
   actions,
 }: {
   message: EveMessage;
-  /** How long the finished turn took, how many steps it ran and what they cost. */
-  summary: string | undefined;
+  workspace?: WorkflowBrand | undefined;
   onAnswer: (interactionId: string, optionId: string) => void;
   /** Sends a follow-up message, as a result table's actions do. */
   onAsk: (text: string) => void;
   actions: MessageActionsSpec;
 }) {
+  const message = displayMessage(original);
   const branchedFrom = message.role === "user" ? branchOf(messageText(message)) : null;
   const any = actions.copy ?? actions.retry ?? actions.edit ?? actions.branch;
-  const blocks = messageBlocks(message.parts);
+  const blocks = messageBlocks(transcriptParts(message));
 
   // The records this message's calls touched: the reply's names for them open them.
   const touched = turnRecords(
@@ -562,7 +559,7 @@ export function ChatMessage({
   );
 
   // Only the turn's latest call keeps its result open: a table an earlier call showed is out
-  // of date once another call runs, so it folds into its step, which opens it again.
+  // of date once another call runs, so it stays available under Earlier results.
   const lastCalls = blocks.findLast((block) => block.kind === "calls");
   const latestCallId = lastCalls?.kind === "calls" ? lastCalls.calls.at(-1)?.callId : undefined;
 
@@ -588,39 +585,44 @@ export function ChatMessage({
     );
   }
 
+  const content = blocks.flatMap((block, index) => {
+    if (block.kind === "calls") {
+      return block.calls.flatMap((part) => {
+        const output = renderToolOutput(
+          part,
+          part.callId === latestCallId,
+          onAnswer,
+          onAsk,
+          workspace,
+        );
+
+        return output ? [output] : [];
+      });
+    }
+
+    const part =
+      tableAt !== -1 && index > tableAt && block.part.type === "text"
+        ? { ...block.part, text: withoutRepeatedTable(block.part.text) }
+        : block.part;
+
+    if (part.type === "reasoning" || (part.type === "text" && !part.text.trim())) return [];
+
+    return [
+      <ChatPart
+        role={message.role}
+        key={block.key}
+        part={part}
+        touched={touched}
+        onAnswer={onAnswer}
+      />,
+    ];
+  });
+
+  if (!content.length) return null;
+
   return (
     <Message from={message.role}>
-      <MessageContent>
-        {blocks.map((block, index) => {
-          if (block.kind === "calls") {
-            return (
-              <ToolCalls
-                key={block.key}
-                calls={block.calls}
-                latestCallId={latestCallId}
-                onAnswer={onAnswer}
-                onAsk={onAsk}
-              />
-            );
-          }
-
-          const part =
-            tableAt !== -1 && index > tableAt && block.part.type === "text"
-              ? { ...block.part, text: withoutRepeatedTable(block.part.text) }
-              : block.part;
-
-          return (
-            <ChatPart
-              key={block.key}
-              part={part}
-              touched={touched}
-              onAnswer={onAnswer}
-              onAsk={onAsk}
-            />
-          );
-        })}
-      </MessageContent>
-      {summary && <p className="text-xs text-muted-foreground select-none">{summary}</p>}
+      <MessageContent>{content}</MessageContent>
       {any && (
         <MessageActions>
           {actions.copy && (
@@ -650,32 +652,26 @@ export function ChatMessage({
 }
 
 function ChatPart({
+  role,
   part,
   touched,
   onAnswer,
-  onAsk,
 }: {
+  role: EveMessage["role"];
   part: EveMessagePart;
   touched: readonly TurnRecord[];
   onAnswer: (interactionId: string, optionId: string) => void;
-  onAsk: (text: string) => void;
 }) {
   switch (part.type) {
     case "text":
       return (
-        <ReplyResponse text={part.text} streaming={part.state === "streaming"} touched={touched} />
+        <ReplyResponse
+          role={role}
+          text={part.text}
+          streaming={part.state === "streaming"}
+          touched={touched}
+        />
       );
-    case "reasoning":
-      return (
-        // Closed while the agent thinks too: the row shimmers "Thinking", and the thinking itself
-        // (long with GLM) opens only on a click.
-        <Reasoning isStreaming={part.state === "streaming"} defaultOpen={false}>
-          <ReasoningTrigger />
-          <ReasoningContent>{part.text}</ReasoningContent>
-        </Reasoning>
-      );
-    case "tool":
-      return shownCall(part) ? <ToolCall part={part} onAnswer={onAnswer} onAsk={onAsk} /> : null;
     case "interaction":
       return <InteractionPrompt interaction={part} onAnswer={onAnswer} />;
     case "file":
@@ -732,137 +728,71 @@ function MessageFile({
 /** "PDF", "XLSX": what a file is, from its name. */
 const fileKind = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toUpperCase() ?? "File";
 
-/** One call as a step; a run of two or more calls to one tool as a group that opens. */
-function ToolCalls({
-  calls,
-  latestCallId,
-  onAnswer,
-  onAsk,
-}: {
-  calls: readonly ToolPart[];
-  /** The message's last call: only its result shows open. */
-  latestCallId: string | undefined;
-  onAnswer: (interactionId: string, optionId: string) => void;
-  onAsk: (text: string) => void;
-}) {
-  const [first] = calls;
+/** Only user-facing output goes into the transcript. Live call labels belong to the composer. */
+function renderToolOutput(
+  part: ToolPart,
+  latest: boolean,
+  onAnswer: (interactionId: string, optionId: string) => void,
+  onAsk: (text: string) => void,
+  workspace: WorkflowBrand | undefined,
+) {
+  const workflowId = startedWorkflow(part);
 
-  if (!first) return null;
-
-  const artifacts = calls.map(publishedArtifact);
-
-  if (artifacts.every((a) => a !== null))
-    return artifacts.map((a) => <ArtifactButton key={a.id} path={a.path} title={a.title} />);
-
-  if (calls.length === 1) {
+  if (workflowId) {
     return (
-      <ToolCall
-        part={first}
-        latest={first.callId === latestCallId}
-        onAnswer={onAnswer}
-        onAsk={onAsk}
-      />
+      <Link
+        key={part.callId}
+        to="/workflows/$workflowId"
+        params={{ workflowId }}
+        aria-label={`Open workflow: ${stepDetail(part) ?? "Untitled draft"}`}
+        className={buttonVariants({
+          variant: "outline",
+          size: "sm",
+          className: "max-w-full self-start",
+        })}
+      >
+        {workspace ? (
+          <EntityLogo size="xs" src={workspace.logo} name={workspace.name} />
+        ) : (
+          <WorkflowIcon />
+        )}
+        <span className="truncate">{stepDetail(part) ?? "Open workflow draft"}</span>
+      </Link>
     );
   }
 
-  // What the run cost together, when any call in it was paid (ADR 0027).
-  const usages = calls.flatMap((call) => {
-    const usage = callUsage(call);
+  const artifact = publishedArtifact(part);
 
-    return usage ? [usage] : [];
-  });
+  if (artifact)
+    return <ArtifactButton key={part.callId} path={artifact.path} title={artifact.title} />;
 
-  // A sign-in or open question asked inside a call must be seen, so its group opens.
-  const asking = calls.some(
-    (call) =>
-      call.interaction?.status === "open" &&
-      call.interaction.request.kind !== "approval" &&
-      !isChoiceQuestion(call.interaction),
-  );
+  const interaction = part.interaction;
 
-  return (
-    <ToolStepGroup
-      label={stepLabel(first)}
-      detail={runDetail(calls.map(stepDetail))}
-      cost={usages.length > 0 ? formatUsage(totalUsage(usages)) : undefined}
-      state={runState(calls.map(stepState))}
-      defaultOpen={asking}
-    >
-      {calls.map((call) => (
-        <ToolCall
-          key={call.callId}
-          part={call}
-          latest={call.callId === latestCallId}
-          onAnswer={onAnswer}
-          onAsk={onAsk}
-        />
-      ))}
-    </ToolStepGroup>
-  );
-}
+  if (
+    interaction?.status === "open" &&
+    interaction.request.kind !== "approval" &&
+    !isChoiceQuestion(interaction)
+  )
+    return <InteractionPrompt key={part.callId} interaction={interaction} onAnswer={onAnswer} />;
 
-function ToolCall({
-  part,
-  latest = true,
-  onAnswer,
-  onAsk,
-}: {
-  part: ToolPart;
-  /** The turn's latest call: its result starts open. */
-  latest?: boolean;
-  onAnswer: (interactionId: string, optionId: string) => void;
-  onAsk: (text: string) => void;
-}) {
-  // CRM list calls show their rows as a table (ADR 0024); a people search shows its people.
-  const result = listResult(part);
   const people = peopleResult(part);
-  // A paid call's price at the end of its line (ADR 0027).
-  const usage = callUsage(part);
-  const cost = usage ? callUsageLabel(usage) : undefined;
-  // A record the call wrote or read shows as its name, from the call's answer, not the reply.
-  const record = callRecord(part);
+  const result = listResult(part);
 
-  const detail = record ? (
-    <MentionChip
-      fallback={stepDetail(part)}
-      id={record.id}
-      kind={record.kind}
-      label={record.name}
-      mark={record.kind === "contact"}
-    />
-  ) : (
-    stepDetail(part)
-  );
+  const table = people ? (
+    <PeopleResults rows={people} onAsk={onAsk} />
+  ) : result ? (
+    <ToolResultTable result={result} />
+  ) : null;
+
+  if (!table) return null;
+
+  if (latest) return <div key={part.callId}>{table}</div>;
 
   return (
-    <div className="flex flex-col gap-2">
-      {result || people ? (
-        // Keyed on `latest`, so the table folds away when a later call runs.
-        <ToolStepResult
-          key={String(latest)}
-          label={stepLabel(part)}
-          detail={detail}
-          cost={cost}
-          state={stepState(part)}
-          defaultOpen={latest}
-        >
-          {people ? (
-            <PeopleResults rows={people} onAsk={onAsk} />
-          ) : result ? (
-            <ToolResultTable result={result} />
-          ) : null}
-        </ToolStepResult>
-      ) : (
-        <ToolStep label={stepLabel(part)} detail={detail} cost={cost} state={stepState(part)} />
-      )}
-      {/* Approvals and questions with choices wait above the composer; sign-ins and open
-          questions stay with their call. */}
-      {part.interaction?.status === "open" &&
-        part.interaction.request.kind !== "approval" &&
-        !isChoiceQuestion(part.interaction) && (
-          <InteractionPrompt interaction={part.interaction} onAnswer={onAnswer} />
-        )}
-    </div>
+    <details key={part.callId}>
+      <summary className="cursor-pointer text-xs text-muted-foreground">Earlier results</summary>
+      {table}
+    </details>
   );
 }
 
@@ -959,7 +889,5 @@ export function QuestionPrompt({
 function lastRequest(messages: readonly EveMessage[]) {
   const request = messages.findLast((message) => message.role === "user");
 
-  return (
-    request?.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n") ?? ""
-  );
+  return request ? messageText(displayMessage(request)) : "";
 }

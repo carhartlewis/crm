@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   Invalid,
   Knowledge,
@@ -31,6 +32,7 @@ import {
   memoryNamespace,
   memoryPrefix,
   mentionedCompanies,
+  brandingText,
   researchText,
 } from "@crm/memory";
 import type { CompanyRecall, Recall } from "@crm/memory/recall";
@@ -195,17 +197,26 @@ export interface MemoryService {
   readonly backfill: () => Promise<number>;
 
   readonly agent: {
+    readonly brandGuidelines: (
+      caller: AgentCaller,
+      input: Pick<Target, "companyId">,
+    ) => Promise<AgentResult<{ domain: string | null; source: string | null }>>;
     /** Saved knowledge for a record read, without a relevance filter. */
     readonly knowledge: (caller: AgentCaller, input: Target) => Promise<AgentResult<Knowledge>>;
     readonly recall: (caller: AgentCaller, query: string) => Promise<AgentResult<Recall>>;
     readonly companies: (caller: AgentCaller) => Promise<AgentResult<readonly CompanyRow[]>>;
     readonly search: (
       caller: AgentCaller,
-      input: Target & { query: string },
+      input: Target & { query: string; scope?: "personal" | undefined },
     ) => Promise<AgentResult<readonly Hit[]>>;
     readonly remember: (
       caller: AgentCaller,
-      input: Target & { text: string; kind: "agent_fact" | "email"; replaces?: string | undefined },
+      input: Target & {
+        scope?: "personal" | undefined;
+        text: string;
+        kind: "agent_fact" | "email";
+        replaces?: string | undefined;
+      },
     ) => Promise<AgentResult<null>>;
     readonly forget: (
       caller: AgentCaller,
@@ -481,15 +492,20 @@ function jobSubject(job: MemoryCopyJob) {
 
 // Supermemory keeps only what the context calls worth remembering. Naming public facts matters:
 // with only relationship facts in the brief, website research about a company yields few or none.
+const BRANDING_SOURCE = "website-branding";
+
+const BRAND_FACTS =
+  "Remember brand guidelines as concrete facts about this company. Preserve exact palette values, logo variants and asset URLs, font families, weights and files, type scale, spacing, shadows, component styles and taglines. Attribute observed design choices to the website.";
+
 function workspaceContext(workspace: WorkspaceRow) {
-  return `Memory of ${workspace.name} (${workspace.website}), the company that uses this CRM. Remember every concrete fact about ${workspace.name} as its own memory: what it does and sells, its industry, locations, people and their roles, customers, products, pricing, tools and ways of working. Public facts from its website are worth remembering.`;
+  return `Memory of ${workspace.name} (${workspace.website}), the company that uses this CRM. Remember every concrete fact about ${workspace.name} as its own memory: what it does and sells, its industry, locations, people and their roles, customers, products, pricing, tools and ways of working. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
 }
 
 function companyContext(workspace: WorkspaceRow | null, company: CompanyRow) {
   const owner = workspace?.name ?? "the workspace";
   const site = company.domain ? ` (${company.domain})` : "";
 
-  return `Memory of ${company.name}${site}, a customer, prospect or partner that ${owner} tracks in its CRM. Remember every concrete fact about ${company.name} as its own memory: what it does and sells, its industry, locations and offices, people and their roles, customers, portfolio or partners, products, size and contact details, and its needs, deals, tools, decisions and history with ${owner}. Public facts from its website are worth remembering.`;
+  return `Memory of ${company.name}${site}, a customer, prospect or partner that ${owner} tracks in its CRM. Remember every concrete fact about ${company.name} as its own memory: what it does and sells, its industry, locations and offices, people and their roles, customers, portfolio or partners, products, size and contact details, and its needs, deals, tools, decisions and history with ${owner}. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
 }
 
 function contactContext(workspace: WorkspaceRow | null, contact: ContactRow) {
@@ -519,6 +535,13 @@ function toCompany(row: { id: string; name: string; domain: string | null }): Co
 export function makeMemory(deps: MemoryDependencies): MemoryService {
   const { store, directory } = deps;
   const researching = new Set<string>();
+
+  const personal = (caller: AgentCaller) =>
+    deps.prefix +
+    "_prefs_" +
+    createHash("sha256")
+      .update(JSON.stringify([caller.workspaceId, caller.userId]))
+      .digest("hex");
 
   const namespace = (workspaceId: string, subject: MemorySubject) =>
     memoryNamespace(deps.prefix, workspaceId, subject);
@@ -987,14 +1010,29 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         return;
       }
 
-      await write(store, workspaceId, subject, {
-        sourceId: RESEARCH_SOURCE,
-        workspaceId,
-        kind: "website_research",
-        title: `Website research: ${found.domain}`,
-        content,
-        supportingContext,
-      });
+      try {
+        await store.describeNamespace(ns, supportingContext);
+        const shared = { workspaceId, kind: "website_research" as const, supportingContext };
+        const branding = brandingText(found);
+
+        if (branding) {
+          await store.putSource(ns, {
+            ...shared,
+            sourceId: BRANDING_SOURCE,
+            title: `Branding: ${found.domain}`,
+            content: branding,
+          });
+        }
+
+        await store.putSource(ns, {
+          ...shared,
+          sourceId: RESEARCH_SOURCE,
+          title: `Website research: ${found.domain}`,
+          content,
+        });
+      } finally {
+        await afterWrite(workspaceId, subject);
+      }
     } catch (cause) {
       deps.log(`memory: research for ${website} failed`, cause);
     } finally {
@@ -1328,6 +1366,26 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     },
 
     agent: {
+      brandGuidelines: (caller, input) =>
+        agentCall(caller, async (memory) => {
+          const subject = await agentTarget(caller, input);
+
+          if (!subject) return noRecord;
+          const ns = namespace(caller.workspaceId, subject);
+
+          const [source, domain] = await Promise.all([
+            memory
+              .getSource(ns, BRANDING_SOURCE)
+              .then((brand) => brand ?? memory.getSource(ns, RESEARCH_SOURCE)),
+            input.companyId
+              ? directory
+                  .company(caller.workspaceId, input.companyId)
+                  .then((row) => row?.domain ?? null)
+              : directory.workspace(caller.workspaceId).then((row) => row?.website ?? null),
+          ]);
+
+          return { ok: true, value: { domain, source: source?.content ?? null } };
+        }),
       knowledge: (caller, input) =>
         agentCall(caller, async () => {
           const subject = await agentTarget(caller, input);
@@ -1351,7 +1409,8 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
           const text = query.slice(0, 1_000);
           const named = mentionedCompanies(text, companies).slice(0, RECALL_COMPANIES);
 
-          const [profile, relevant, recalled] = await Promise.all([
+          const [preferences, profile, relevant, recalled] = await Promise.all([
+            quietly(EMPTY_PROFILE, () => memory.profile(personal(caller))),
             quietly(EMPTY_PROFILE, () => memory.profile(own)),
             quietly([], () =>
               text.trim() ? memory.search(own, { query: text, limit: 6 }) : Promise.resolve([]),
@@ -1391,6 +1450,9 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
                   .map((entry) => entry.text),
                 relevant: relevant.map((hit) => hit.text),
               },
+              preferences: [...preferences.static, ...preferences.dynamic]
+                .slice(0, 15)
+                .map((entry) => entry.text),
               companies: recalled,
             },
           };
@@ -1408,10 +1470,13 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           if (!subject) return noRecord;
 
-          const hits = await memory.search(namespace(caller.workspaceId, subject), {
-            query: input.query.slice(0, 1_000),
-            limit: 10,
-          });
+          const hits = await memory.search(
+            input.scope === "personal" ? personal(caller) : namespace(caller.workspaceId, subject),
+            {
+              query: input.query.slice(0, 1_000),
+              limit: 10,
+            },
+          );
 
           return {
             ok: true,
@@ -1429,6 +1494,22 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
 
           if (!text || text.length > MAX_NOTE_CHARACTERS) {
             return { ok: false, status: 400, message: "A fact must be 1 to 4,000 characters." };
+          }
+
+          if (input.scope === "personal") {
+            const ns = personal(caller);
+            await put(memory, ns, {
+              workspaceId: caller.workspaceId,
+              kind: "agent_fact",
+              title: "Member preference",
+              content: text,
+              sourceId: "pref-" + createHash("sha256").update(text).digest("hex"),
+              supportingContext: "Keep this member’s stated working preferences in their words.",
+            });
+
+            if (input.replaces) await memory.forgetFacts(ns, [input.replaces]);
+
+            return { ok: true, value: null };
           }
 
           const subject = await agentTarget(caller, input);

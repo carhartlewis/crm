@@ -1,4 +1,5 @@
 import type { Json } from "@crm/core/chat";
+import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
 import { Option, Schema } from "effect";
 
 /**
@@ -94,6 +95,16 @@ function outputReader<S extends Schema.Top & { readonly DecodingServices: never 
 
     return null;
   };
+}
+
+const readWorkflow = outputReader(Schema.Struct({ id: Schema.String }));
+
+export function startedWorkflow(call: ToolCallResult): string | null {
+  if (call.state !== "completed" || !/(?:^|__)crm__start_workflow$/.test(call.name)) return null;
+
+  const id = readWorkflow(call.output)?.id;
+
+  return id && isRecordId(ID_PREFIXES.workflow, id) ? id : null;
 }
 
 const readDeals = outputReader(Schema.Struct({ deals: Schema.Array(DealRow) }));

@@ -5,6 +5,7 @@ import {
   type KnownFact,
   type SubjectChoice,
   WORKSPACE_SUBJECT,
+  MEMBER_SUBJECT,
   judge,
   noteText,
 } from "@crm/memory/jev";
@@ -84,6 +85,11 @@ function subjectsFor(turn: TurnCandidate, companies: readonly CrmCompany[], work
     companies: unique,
     choices: [
       {
+        id: MEMBER_SUBJECT,
+        description:
+          "Only this member’s lasting preferences for Eve. A one-off revision applies to the current artifact only.",
+      },
+      {
         id: WORKSPACE_SUBJECT,
         description: `${workspace}, the member's own company: how it works, what it sells, its team and its plans.`,
       },
@@ -113,10 +119,11 @@ export function crmMemoryProvider(options: CrmMemoryProviderOptions) {
 
     // An email to no CRM company could still be about the member's own company.
     const searches = await Promise.all(
-      [null, ...subjects.companies].map(async (company) => {
+      [null, { id: MEMBER_SUBJECT }, ...subjects.companies].map(async (company) => {
         const search: MemorySearch = { query: turn.candidate.text };
 
-        if (company) search.companyId = company.id;
+        if (company?.id === MEMBER_SUBJECT) search.scope = "personal";
+        else if (company) search.companyId = company.id;
 
         const hits = await memory.search(search).catch(() => []);
 
@@ -144,10 +151,11 @@ export function crmMemoryProvider(options: CrmMemoryProviderOptions) {
     if (decision.action === "replaced") {
       const fact = byId.get(decision.factId);
 
-      if (fact) {
+      if (fact && (fact.companyId ?? WORKSPACE_SUBJECT) === decision.subject) {
         const correction: MemoryNote = { kind, text, replaces: fact.factId };
 
-        if (fact.companyId) correction.companyId = fact.companyId;
+        if (fact.companyId === MEMBER_SUBJECT) correction.scope = "personal";
+        else if (fact.companyId) correction.companyId = fact.companyId;
 
         await memory.remember(correction);
 
@@ -157,7 +165,8 @@ export function crmMemoryProvider(options: CrmMemoryProviderOptions) {
 
     const note: MemoryNote = { kind, text };
 
-    if (decision.subject !== WORKSPACE_SUBJECT) note.companyId = decision.subject;
+    if (decision.subject === MEMBER_SUBJECT) note.scope = "personal";
+    else if (decision.subject !== WORKSPACE_SUBJECT) note.companyId = decision.subject;
 
     await memory.remember(note);
   };

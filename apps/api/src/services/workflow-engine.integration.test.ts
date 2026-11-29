@@ -4,6 +4,7 @@ import { createMemoryKv } from "@crm/core/kv";
 import { RedisClient } from "bun";
 import { Pool } from "pg";
 import { type EngineIdKind, makeWorkflowEngine } from "./workflow-engine.ts";
+import { createWorkflowQueue } from "./workflow-bullmq.ts";
 import { createRedisSlots } from "./workflow-slots.ts";
 import type { StepReply } from "./workflow-step-client.ts";
 import { pgWorkflowStore } from "./workflow-store-pg.ts";
@@ -64,6 +65,21 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
   const userId = `user_test_${crypto.randomUUID()}`;
   const companyId = createId(ID_PREFIXES.company);
   const queued: { runId: string; at: number | undefined }[] = [];
+
+  test("workspace creation queues one provisioning job across repeated requests", async () => {
+    const { queue, jobs } = createWorkflowQueue(REDIS_URL, `crm-test-${workspaceId}`);
+
+    try {
+      await jobs.provision(workspaceId);
+      await jobs.provision(workspaceId);
+      const waiting = await queue.getWaiting();
+
+      expect(waiting.map((job) => job.data)).toEqual([{ kind: "provision", workspaceId }]);
+    } finally {
+      await queue.obliterate();
+      await queue.close();
+    }
+  });
 
   let sessionResult: JsonObject = { outcome: "complete", summary: "Found it." };
 

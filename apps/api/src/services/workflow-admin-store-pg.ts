@@ -1,3 +1,4 @@
+import type { CodeStorage } from "@crm/core/code-storage";
 import type { JsonValue } from "@crm/workflows/json";
 import type { SuspendedReason, WorkflowStatusValue } from "@crm/workflows/model";
 import type { StoredTrigger } from "@crm/workflows/presets";
@@ -233,7 +234,17 @@ const LOCK = "SELECT * FROM workflow WHERE id = $1 AND workspace_id = $2 FOR UPD
 const INSERT_TRIGGER = `INSERT INTO workflow_trigger (id, workspace_id, workflow_id, type, config, enabled, next_run_at)
   VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)`;
 
-export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
+export function pgWorkflowAdminStore(
+  pool: Pool,
+  storage?: Pick<CodeStorage, "provision" | "commit"> | null,
+): WorkflowAdminStore {
+  async function archive(id: string, stage: string, definition: JsonValue | null, message: string) {
+    if (!storage) return;
+    const repo = "crm-workflow-" + id;
+    await storage.provision(repo);
+    await storage.commit(repo, { [stage + ".json"]: JSON.stringify(definition, null, 2) }, message);
+  }
+
   return {
     role: async (workspaceId, userId) =>
       one(
@@ -365,6 +376,7 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
             [id, keep],
           );
 
+          await archive(id, "draft", decision.draft, "Edit workflow draft");
           const rename = decision.rename ?? null;
           const values: unknown[] = [id, rename?.name ?? null, rename?.description ?? null];
 
@@ -402,6 +414,7 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
 
         if (!checkpoint) return false;
 
+        await archive(id, "draft", checkpoint.definition, "Restore workflow draft");
         await client.query("DELETE FROM workflow_draft_checkpoint WHERE id = $1", [checkpoint.id]);
 
         const values: unknown[] = [id];
@@ -436,6 +449,8 @@ export function pgWorkflowAdminStore(pool: Pool): WorkflowAdminStore {
           if (!decision.ok) throw new Refused(decision.error);
 
           const { version, patch, triggers: sync } = decision.plan;
+
+          await archive(id, "published", version.definition, "Save workflow version " + version.id);
 
           const revision =
             (await one(

@@ -1,6 +1,24 @@
+import type { ArtifactPage } from "./artifact-pages.ts";
 import { MessageResponse } from "@crm/ui/components/ai-elements/message";
 
-export function ArtifactText({ ext, text }: { ext: string; text: string }) {
+export function ArtifactText({ ext, text }: { ext: string; text: ArtifactPage }) {
+  if (Array.isArray(text))
+    return (
+      <table className="w-full border-collapse text-sm">
+        <tbody>
+          {Array.from(text.entries(), ([rowNumber, row]) => (
+            <tr key={rowNumber}>
+              {Array.from(row.entries(), ([columnNumber, cell]) => (
+                <td key={columnNumber} className="border px-3 py-1 align-top whitespace-pre-wrap">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+
   if (ext === "md" || ext === "markdown") return <MessageResponse>{text}</MessageResponse>;
 
   if (ext === "pptx" || ext === "odp") {

@@ -1,0 +1,9 @@
+import { defineSkill } from "eve/skills";
+
+export default defineSkill({
+  description:
+    "Create or revise a branded HTML landing page, microsite or web one-pager for the artifact viewer.",
+  content: `Build end-user websites as Bun and TypeScript projects with React, TanStack Start SSR and file-based TanStack Router routes. Create a fresh router and query client per request. Load critical data in route loaders, render meaningful HTML on first response and hydrate it on the client. Use TanStack DB collections and useLiveQuery for interactive records, with workspace-scoped server reads and authorized mutations. Static marketing copy can render directly. Keep secrets and database access in server-only modules. Include the package manifest, lockfile, entry points, route sources, styles and editable assets. Build the project and inspect the SSR response and hydration when execution is available. Commit the complete editable text source through save_website_source before publishing a self-contained HTML preview. Encode binary assets as data URLs in source. Preserve the site slug when revising and report the commit receipt.
+Read the sender’s saved brand guidelines before choosing assets. For each logo use the recorded variant with contrast against the actual header background. Download the asset in the sandbox when available, check its image type and dimensions, then embed its bytes as an image data URL. A webpage URL, local path or remote CSS background will not travel with the download. When the image bytes are unavailable, typeset the brand name once. Use the workspace brand name as the alt text for its logo.
+The preview displays passive HTML. Use inline stylesheets, a normal document scroll, fluid widths and semantic headings. Keep calls to action readable with scripts disabled. Inspect the narrow and wide layouts, confirm the last section is reachable, and check every embedded image decodes before publishing.`,
+});

@@ -54,6 +54,10 @@ const directory: CrmDirectory = {
 const memoryCalls: string[] = [];
 
 const memory: CrmToolDeps["memory"] = {
+  brandGuidelines: async () => ({
+    ok: true,
+    value: { domain: "acme.test", source: "Acme uses navy." },
+  }),
   knowledge: async () => ({
     ok: true,
     value: { enabled: true, profile: [], facts: [], sources: [] },
@@ -618,7 +622,7 @@ describe("crm__start_workflow", () => {
       request: "When a deal is created, research its contacts",
     });
 
-    expect(JSON.parse(text(result))).toMatchObject({ id: "wfk_1", link: "/workflows/wfk_1" });
+    expect(JSON.parse(text(result))).toEqual({ id: "wfk_1", note: expect.any(String) });
     expect(started).toEqual([
       {
         who: caller,

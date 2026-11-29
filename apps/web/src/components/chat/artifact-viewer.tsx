@@ -1,49 +1,88 @@
-import { useState, useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { ArtifactStatus } from "./artifact-status.tsx";
+import type { ArtifactPage } from "./artifact-pages.ts";
+import { useState, useRef, type ReactNode } from "react";
+import { carbonIcon } from "@crm/ui/components/icon";
+import download from "@carbon/icons/es/download/16.js";
+import previous from "@carbon/icons/es/chevron--left/16.js";
+import next from "@carbon/icons/es/chevron--right/16.js";
+import comment from "@carbon/icons/es/chat/16.js";
 import { useHotkeys } from "react-hotkeys-hook";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+} from "@crm/ui/components/dropdown-menu";
+import more from "@carbon/icons/es/overflow-menu--horizontal/16.js";
 import { Button } from "@crm/ui/components/button";
-import { Input } from "@crm/ui/components/input";
+
 import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
 import workerUrl from "worker:./artifact.worker.ts";
 import type { Artifact } from "./artifact.ts";
+import { HtmlPreview } from "./artifact-html-preview.tsx";
 import { ArtifactText } from "./artifact-text.tsx";
 import { PdfPage } from "./pdf-page.tsx";
 
+const Download = carbonIcon(download),
+  Previous = carbonIcon(previous),
+  Next = carbonIcon(next),
+  Comment = carbonIcon(comment);
+
+const More = carbonIcon(more);
+const ZOOM_LEVELS = [75, 100, 125, 150, 200];
+
 interface Preview {
+  html: string | undefined;
   url: string;
   type: string;
-  pages: string[];
+  document: Blob;
+  pages: ArtifactPage[];
 }
 
 export default function ArtifactViewer({
+  brand,
   artifact,
   page,
   onPage,
   onClose,
-  onAsk,
+  onComment,
+  tabs,
+  controls,
 }: {
+  brand?: { name: string; logo: string | null } | undefined;
   artifact: Artifact;
   page: number;
   onPage: (p: number) => void;
   onClose: () => void;
-  onAsk: (text: string) => Promise<void>;
+  onComment: (quote: string, page: number) => void;
+  tabs: ReactNode;
+  controls: ReactNode;
 }) {
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
   const [pdfCount, setPdfCount] = useState(1);
   const [quote, setQuote] = useState("");
-  const [comment, setComment] = useState("");
+  const [zoom, setZoom] = useState(100);
   const ext = artifact.path.split(".").at(-1)?.toLowerCase() ?? "";
   const article = useRef<HTMLElement>(null);
-  const field = useRef<HTMLInputElement>(null);
 
   const count =
     preview?.type === "application/pdf" ? pdfCount : Math.max(1, preview?.pages.length ?? 1);
 
   const current = Math.min(count, Math.max(1, page));
 
+  const selectedPage = useRef<number | undefined>(undefined);
+
   function go(n: number) {
+    selectedPage.current = undefined;
     setQuote("");
+
+    if (preview?.type !== "application/pdf") article.current?.scrollTo(0, 0);
     onPage(Math.max(1, Math.min(n, count)));
   }
 
@@ -54,13 +93,31 @@ export default function ArtifactViewer({
     onPage,
   ]);
   useHotkeys("alt+left", () => go(current - 1), { preventDefault: true }, [current, count, onPage]);
-  useHotkeys("alt+m", () => field.current?.focus(), { preventDefault: true });
+  useHotkeys(
+    "alt+m",
+    () => onComment(quote, quote ? (selectedPage.current ?? current) : current),
+    { preventDefault: true },
+    [onComment, quote, current],
+  );
   useMountEffect(() => {
-    const worker = new Worker(workerUrl, { type: "module" });
+    const worker = new Worker(
+      new URL(workerUrl, workerUrl.startsWith("/") ? location.href : import.meta.url),
+      { type: "module" },
+    );
+
     let url: string | undefined;
+
     worker.addEventListener(
       "message",
-      (event: MessageEvent<{ blob: Blob; pages: string[]; error?: string }>) => {
+      (
+        event: MessageEvent<{
+          blob: Blob;
+          pdf?: Blob;
+          html?: string;
+          pages: ArtifactPage[];
+          error?: string;
+        }>,
+      ) => {
         if (event.data.error) {
           setError(event.data.error);
 
@@ -68,13 +125,22 @@ export default function ArtifactViewer({
         }
 
         url = URL.createObjectURL(event.data.blob);
-        setPreview({ url, type: event.data.blob.type, pages: event.data.pages });
+
+        setPreview({
+          url,
+          html: event.data.html,
+          document: event.data.pdf ?? event.data.blob,
+          type: event.data.pdf?.type ?? event.data.blob.type,
+          pages: event.data.pages,
+        });
       },
     );
     worker.addEventListener("error", () => setError("The file preview could not start."));
     worker.postMessage(
       {
+        brand: brand && { name: brand.name, logo: brand.logo },
         data: artifact.data,
+        preview: artifact.preview,
         ext,
       },
       [],
@@ -88,8 +154,13 @@ export default function ArtifactViewer({
         !sel.isCollapsed &&
         article.current?.contains(sel.anchorNode) &&
         article.current.contains(sel.focusNode)
-      )
+      ) {
+        const anchor = sel.anchorNode;
+        const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+        selectedPage.current =
+          Number(element?.closest<HTMLElement>("[data-pdf-page]")?.dataset.pdfPage) || undefined;
         setQuote(sel.toString().slice(0, 4000));
+      }
     }
 
     document.addEventListener("selectionchange", capture);
@@ -98,102 +169,182 @@ export default function ArtifactViewer({
       worker.terminate();
 
       if (url) URL.revokeObjectURL(url);
+
       document.removeEventListener("selectionchange", capture);
     };
   });
 
-  const edit = useMutation({
-    mutationFn: () =>
-      onAsk(
-        `Edit artifact ${JSON.stringify(artifact.path)} (revision ${artifact.id}, page ${current}).\n${quote ? `Selected text: ${JSON.stringify(quote)}\n` : ""}Requested change: ${comment.trim()}`,
-      ),
-    onSuccess: () => {
-      setComment("");
-      setQuote("");
-    },
-  });
+  const content =
+    preview &&
+    (preview.html && preview.type === "text/html" ? (
+      <HtmlPreview
+        title={artifact.title}
+        html={preview.html}
+        onQuote={setQuote}
+        onClose={onClose}
+        onComment={(text) => onComment(text, current)}
+      />
+    ) : preview.type.startsWith("image/") ? (
+      <img src={preview.url} alt={artifact.title} className="mx-auto max-w-full" />
+    ) : preview.type.startsWith("video/") ? (
+      /* oxlint-disable-next-line jsx-a11y/media-has-caption -- plays the original file, including its embedded tracks. */
+      <video controls src={preview.url} aria-label={artifact.title} />
+    ) : preview.type.startsWith("audio/") ? (
+      /* oxlint-disable-next-line jsx-a11y/media-has-caption -- plays the original audio file. */
+      <audio controls src={preview.url} aria-label={artifact.title} />
+    ) : preview.type === "application/pdf" ? (
+      <PdfPage file={preview.document} page={current} onCount={setPdfCount} onPage={onPage} />
+    ) : preview.pages.length ? (
+      <ArtifactText ext={ext} text={preview.pages[current - 1] ?? ""} />
+    ) : (
+      <p>Download this file to open it.</p>
+    ));
 
   return (
     <>
+      <header className="flex h-10 shrink-0 items-center gap-1 border-b bg-muted/30 px-2 select-none">
+        {tabs}
+        {quote && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Comment in chat"
+            title="Comment in chat (Alt+M)"
+            onClick={() => onComment(quote, quote ? (selectedPage.current ?? current) : current)}
+          >
+            <Comment />
+          </Button>
+        )}
+        <div className="hidden @xl/artifact:block">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="sm" aria-label="Preview zoom">
+                  {zoom}%
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup value={zoom} onValueChange={setZoom}>
+                {ZOOM_LEVELS.map((n) => (
+                  <DropdownMenuRadioItem key={n} value={n}>
+                    {n}%
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {preview && (
+          <div className="hidden @xl/artifact:block">
+            <Button
+              nativeButton={false}
+              render={
+                <a
+                  aria-label="Download file"
+                  href={preview.url}
+                  download={artifact.path.split("/").at(-1)}
+                />
+              }
+              size="icon-sm"
+              variant="ghost"
+              title="Download file"
+              aria-label="Download file"
+            >
+              <Download />
+            </Button>
+          </div>
+        )}
+        <div className="@xl/artifact:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Artifact options"
+                  title="Artifact options"
+                >
+                  <More />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Zoom · {zoom}%</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {ZOOM_LEVELS.map((n) => (
+                    <DropdownMenuItem key={n} onClick={() => setZoom(n)}>
+                      {n}%
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {preview && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    const link = document.createElement("a");
+                    link.href = preview.url;
+                    link.download = artifact.path.split("/").at(-1) ?? artifact.title;
+                    link.click();
+                  }}
+                >
+                  Download file
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {controls}
+      </header>
       <article
         ref={article}
-        className="min-h-0 flex-1 overflow-auto p-5 select-text"
+        className={
+          preview?.html
+            ? "min-h-0 flex-1 overflow-hidden select-text"
+            : "min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain select-text"
+        }
+        style={{ zoom: zoom / 100 }}
         aria-label={artifact.title}
       >
-        {error || (!preview && "Opening file…")}
-        {preview &&
-          (preview.type.startsWith("image/") ? (
-            <img src={preview.url} alt={artifact.title} className="mx-auto max-w-full" />
-          ) : preview.type.startsWith("video/") ? (
-            /* oxlint-disable-next-line jsx-a11y/media-has-caption -- plays the original file, including its embedded tracks. */
-            <video controls src={preview.url} aria-label={artifact.title} />
-          ) : preview.type.startsWith("audio/") ? (
-            /* oxlint-disable-next-line jsx-a11y/media-has-caption -- plays the original audio file. */
-            <audio controls src={preview.url} aria-label={artifact.title} />
-          ) : preview.type === "application/pdf" ? (
-            <PdfPage url={preview.url} page={current} onCount={setPdfCount} />
-          ) : preview.pages.length ? (
-            <ArtifactText ext={ext} text={preview.pages[current - 1] ?? ""} />
-          ) : (
-            <p>Download this file to open it.</p>
-          ))}
+        {!preview ? (
+          <ArtifactStatus message={error || undefined} />
+        ) : preview.html ? (
+          content
+        ) : (
+          <div className="p-2 @xl/artifact:p-5">{content}</div>
+        )}
       </article>
-      <footer className="flex flex-col gap-2 border-t p-3">
-        <div className="flex items-center gap-2">
-          {preview && (
-            <a
-              download={artifact.path.split("/").at(-1)}
-              href={preview.url}
-              className="mr-auto text-sm underline"
-            >
-              Download
-            </a>
-          )}
-          {count > 1 && (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={current === 1}
-                onClick={() => go(current - 1)}
-              >
-                Previous
-              </Button>
-              <span className="text-xs">
-                {current} / {count}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={current === count}
-                onClick={() => go(current + 1)}
-              >
-                Next
-              </Button>
-            </>
-          )}
-        </div>
-        {quote && <blockquote className="truncate border-l pl-2 text-xs">{quote}</blockquote>}
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            if (comment.trim() && !edit.isPending) edit.mutate();
-          }}
+      {preview?.type !== "application/pdf" && count > 1 && (
+        <nav
+          aria-label="Artifact pages"
+          className="flex shrink-0 items-center justify-center gap-2 py-1"
         >
-          <Input
-            ref={field}
-            aria-label="Edit request"
-            placeholder={quote ? "Comment on selection" : "Ask for an edit"}
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-          />
-          <Button size="sm" type="submit" loading={edit.isPending} disabled={!comment.trim()}>
-            Send
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            title="Previous page (Alt+Left)"
+            aria-label="Previous page"
+            disabled={current === 1}
+            onClick={() => go(current - 1)}
+          >
+            <Previous />
           </Button>
-        </form>
-      </footer>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {current} / {count}
+          </span>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            title="Next page (Alt+Right)"
+            aria-label="Next page"
+            disabled={current === count}
+            onClick={() => go(current + 1)}
+          >
+            <Next />
+          </Button>
+        </nav>
+      )}
     </>
   );
 }

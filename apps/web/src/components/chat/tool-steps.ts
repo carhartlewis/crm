@@ -2,9 +2,24 @@ import type { ToolStepState } from "@crm/ui/patterns/tool-step";
 import { Option, Schema } from "effect";
 import { formatUsage, totalUsage } from "@crm/core/usage";
 import type { EveMessage, EveMessagePart } from "eve/client";
-import { callUsage } from "../../lib/tool-results.ts";
+import { callUsage, startedWorkflow } from "../../lib/tool-results.ts";
 
 export type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
+
+/** The last draft created in this turn, including calls before its final reply. */
+export function workflowForTurn(messages: readonly EveMessage[], turnId: string) {
+  for (const message of messages.toReversed()) {
+    if (message.role !== "assistant" || message.metadata?.turnId !== turnId) continue;
+
+    for (const part of message.parts.toReversed()) {
+      const id = part.type === "tool" && startedWorkflow(part);
+
+      if (id) return id;
+    }
+  }
+
+  return null;
+}
 
 /** eve's call states as tool-step states. */
 export function stepState(part: ToolPart): ToolStepState {
@@ -57,6 +72,29 @@ export function stepDetail(part: ToolPart): string | undefined {
 /** Tool search and task controls are the agent's own housekeeping, not steps to show. */
 export function shownCall(part: ToolPart) {
   return !part.hidden && part.kind !== "control" && !part.name.startsWith("eve__");
+}
+
+/** The newest visible action still running in the current turn. */
+export function activityLabel(messages: readonly EveMessage[], turnId: string | undefined) {
+  if (turnId) {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index];
+
+      if (message?.role !== "assistant" || message.metadata?.turnId !== turnId) continue;
+
+      const call = message.parts.findLast(
+        (part): part is ToolPart =>
+          part.type === "tool" && shownCall(part) && stepState(part) === "pending",
+      );
+
+      if (call) return [stepLabel(call), stepDetail(call)].filter(Boolean).join(" · ");
+
+      if (message.parts.some((part) => part.type === "reasoning" && part.state === "streaming"))
+        return "Thinking";
+    }
+  }
+
+  return "Working";
 }
 
 /** A message's parts as shown: runs of calls to one tool become one group. */
@@ -220,9 +258,26 @@ export function turnSummaries(events: readonly unknown[], messages: readonly Eve
   return summaries;
 }
 
-/** A message's own words: its text parts, without steps or thinking. */
+/** Tool-step commentary is provisional until the turn settles and its final reply is known. */
+export function transcriptParts(message: EveMessage) {
+  if (message.role === "user") return message.parts;
+
+  const lastCallIndex = message.parts.findLastIndex((part) => part.type === "tool");
+  const lastCall = message.parts[lastCallIndex];
+
+  return message.parts.filter((part, index) => {
+    if (part.type !== "text") return true;
+
+    if (message.metadata?.status === "streaming") return false;
+
+    return lastCall?.type === "tool" && part.stepIndex !== undefined
+      ? part.stepIndex > lastCall.stepIndex
+      : index > lastCallIndex;
+  });
+}
+
 export function messageText(message: EveMessage) {
-  return message.parts
+  return transcriptParts(message)
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n\n")
     .trim();

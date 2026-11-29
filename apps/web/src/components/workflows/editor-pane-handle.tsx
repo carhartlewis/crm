@@ -13,7 +13,7 @@ import {
   rawPaneSize,
   resolvePaneSize,
   settledPaneSize,
-  useLogsCollapsed,
+  usePaneCollapsed,
   usePaneSize,
 } from "./pane-resize.ts";
 
@@ -48,7 +48,7 @@ const WORKFLOW_PANE = '[data-slot="workflow-pane"]';
 /**
  * One pane edge of the workflow editor (spec 8.2), on the sidebar rail model: drag to resize,
  * arrow keys resize, Escape cancels a drag, and a haptic ticks at each snap (the default, a
- * limit, collapse and reopen). A click on the logs edge collapses or opens the logs.
+ * limit, collapse and reopen). Clicking the chat or logs edge toggles that pane.
  *
  * A drag writes the pane's CSS variable straight onto the editor, so React does not render while
  * the pointer moves. The release keeps the size in its cookie, which the editor reads.
@@ -56,7 +56,7 @@ const WORKFLOW_PANE = '[data-slot="workflow-pane"]';
 export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
   const spec: PaneSpec = PANES[pane];
   const size = usePaneSize(pane);
-  const collapsed = useLogsCollapsed();
+  const collapsed = usePaneCollapsed(pane);
   const vertical = spec.axis === "x";
 
   const handleRef = useCallback(
@@ -79,7 +79,7 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
         return undefined;
       };
 
-      const isCollapsed = () => pane === "logs" && paneStore.collapsed();
+      const isCollapsed = () => edge.collapsed !== undefined && paneStore.collapsed(pane);
 
       const finish = (commit: boolean) => {
         if (!drag) return;
@@ -90,20 +90,22 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
         delete handle.dataset["resizing"];
         delete handle.dataset["limit"];
 
+        if (pane === "chat") delete editor.dataset["chatResizing"];
+
         if (handle.hasPointerCapture(current.pointerId))
           handle.releasePointerCapture(current.pointerId);
 
         if (!current.moved) return;
 
         if (!commit) {
-          writeVar(current.start);
+          writeVar(current.startCollapsed ? current.start : paneStore.size(pane));
 
           return;
         }
 
         if (current.collapsed) {
           writeVar(edge.collapsed ?? current.start);
-          paneStore.setCollapsed(true);
+          paneStore.setCollapsed(pane, true);
 
           return;
         }
@@ -117,17 +119,21 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
         writeVar(kept);
         paneStore.setSize(pane, kept);
 
-        if (current.startCollapsed) paneStore.setCollapsed(false);
+        if (current.startCollapsed) paneStore.setCollapsed(pane, false);
       };
 
       const onPointerDown = (event: PointerEvent) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || drag) return;
 
         event.preventDefault();
         handle.setPointerCapture(event.pointerId);
 
         const startCollapsed = isCollapsed();
-        const start = startCollapsed ? (edge.collapsed ?? 0) : paneStore.size(pane);
+        const container = containerSize();
+
+        const start = startCollapsed
+          ? (edge.collapsed ?? 0)
+          : Math.min(paneStore.size(pane), paneLimits(edge, container).max);
 
         drag = {
           pointerId: event.pointerId,
@@ -135,7 +141,7 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
           startY: event.clientY,
           start,
           startCollapsed,
-          container: containerSize(),
+          container,
           raw: start,
           zone: "free",
           collapsed: startCollapsed,
@@ -154,6 +160,8 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
 
           drag.moved = true;
           handle.dataset["resizing"] = "";
+
+          if (pane === "chat") editor.dataset["chatResizing"] = "";
         }
 
         drag.raw = rawPaneSize(edge, drag.start, edge.axis === "x" ? dx : dy);
@@ -192,8 +200,9 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
       const onPointerUp = (event: PointerEvent) => {
         if (drag?.pointerId !== event.pointerId) return;
 
-        // A press that never moved is a click: on the logs edge it collapses or opens them.
-        if (!drag.moved && pane === "logs") paneStore.setCollapsed(!isCollapsed());
+        // A press that never moved is a click: toggle a collapsible pane.
+        if (!drag.moved && edge.collapsed !== undefined)
+          paneStore.setCollapsed(pane, !isCollapsed());
 
         finish(true);
       };
@@ -209,9 +218,9 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
       };
 
       const onKeyDown = (event: KeyboardEvent) => {
-        if (pane === "logs" && (event.key === "Enter" || event.key === " ")) {
+        if (edge.collapsed !== undefined && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
-          paneStore.setCollapsed(!isCollapsed());
+          paneStore.setCollapsed(pane, !isCollapsed());
 
           return;
         }
@@ -229,7 +238,7 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
 
         // Collapsed logs open at their kept height on any resize key.
         if (isCollapsed()) {
-          paneStore.setCollapsed(false);
+          if (pane !== "chat" || event.key === "ArrowRight") paneStore.setCollapsed(pane, false);
 
           return;
         }
@@ -262,14 +271,14 @@ export function PaneHandle({ pane, label }: { pane: PaneId; label: string }) {
     [pane],
   );
 
-  const shown = pane === "logs" && collapsed ? undefined : size;
+  const shown = collapsed ? spec.collapsed : size;
 
   return (
     <hr
       ref={handleRef}
       aria-label={label}
       aria-orientation={vertical ? "vertical" : "horizontal"}
-      aria-valuemin={spec.min}
+      aria-valuemin={spec.collapsed ?? spec.min}
       aria-valuemax={spec.max}
       aria-valuenow={shown}
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA window splitter: a focusable separator that arrow keys resize.

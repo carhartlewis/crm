@@ -1,3 +1,4 @@
+import { codeStorage } from "@crm/core/code-storage";
 import { Auth, type AuthService } from "./Auth.ts";
 import { calendarTool } from "./google-calendar.ts";
 import { MailSync, type makeMailSync } from "./mail-sync.ts";
@@ -195,7 +196,7 @@ export interface CrmToolDeps {
   readonly records: RecordsService;
   readonly memory: Pick<
     MemoryService["agent"],
-    "knowledge" | "search" | "remember" | "forget" | "research"
+    "brandGuidelines" | "knowledge" | "search" | "remember" | "forget" | "research"
   >;
   /** context.dev, when the API has a key; without it the web tools aren't listed. */
   readonly web: WebReader | null;
@@ -230,7 +231,7 @@ function workflowTools(
       {
         name: "start_workflow",
         description:
-          "Start a new workflow when the member asks for something that should run on its own: when an event happens (a company, contact or deal is created, a deal changes stage), on a schedule, or many times over. It creates a draft with the member's request as the first message of the workflow agent's chat, which writes, tests and publishes the steps with them. Nothing runs until they publish. Give the member the link it returns.",
+          "Start a new workflow when the member asks for something that should run on its own: when an event happens (a company, contact or deal is created, a deal changes stage), on a schedule, or many times over. It creates a draft with the member's request as the first message of the workflow agent's chat, which writes, tests and publishes the steps with them. Nothing runs until they publish. The chat displays a named workflow chip and opens the editor. Confirm the draft briefly by name. Omit the workflow ID, path and link from your reply.",
         readOnly: false,
         input: Schema.Struct({
           name: Schema.String.annotate({
@@ -247,8 +248,7 @@ function workflowTools(
         return started.ok
           ? answer({
               id: started.id,
-              link: `/workflows/${started.id}`,
-              note: "The draft is open; the workflow agent continues there. Nothing runs until it is published.",
+              note: "The workflow agent continues in the editor. Confirm the draft by name only. It runs once published.",
             })
           : refuse(started.message);
       },
@@ -457,9 +457,10 @@ function webTools(web: WebReader): readonly LocalTool[] {
       {
         name: "lookup_company",
         description:
-          "Look up any company on the web: name, description, industries, address, social profiles, key pages, public email and phone, stock ticker. Pass its website domain (best), its name, or a work email at it. Use it to research a company before adding it to the CRM or meeting it.",
+          "Look up any company on the web: full brand profile, logos, colors, social profiles and company details. Set includeStyleguide to retrieve the website design system, font files and component CSS. Pass its website domain (best), its name, or a work email at it. Use it to research a company before adding it to the CRM or meeting it.",
         readOnly: true,
         input: Schema.Struct({
+          includeStyleguide: Schema.optional(Schema.Boolean),
           domain: Schema.optional(Schema.String).annotate({ description: "Such as acme.com." }),
           name: Schema.optional(Schema.String).annotate({ description: "3 to 30 characters." }),
           email: Schema.optional(Schema.String).annotate({ description: "A work email." }),
@@ -476,7 +477,7 @@ function webTools(web: WebReader): readonly LocalTool[] {
 
         if (!query) return refuse("Pass a domain, a name or a work email.");
 
-        const profile = await web.lookup(query);
+        const profile = await web.lookup(query, input.includeStyleguide);
 
         return profile ? answer(profile) : refuse("No company profile was found for that.");
       },
@@ -931,6 +932,16 @@ export function crmTools(deps: CrmToolDeps, caller: EnrichmentToolCaller): reado
     ),
     tool(
       {
+        name: "get_brand_guidelines",
+        description:
+          "Read the complete saved brand and website design source for branded content. Omit companyId for the workspace’s own brand. For a client brand pass its companyId. Use the exact recorded assets, colors and typography.",
+        readOnly: true,
+        input: Schema.Struct({ companyId: MemoryTarget.companyId }),
+      },
+      async (input) => fromAgent(await deps.memory.brandGuidelines(caller, input), {}),
+    ),
+    tool(
+      {
         name: "search_memory",
         description:
           "Search what the CRM remembers: research, members' notes, past chats and sent emails. Pass contactId, dealId or companyId to search that record. Without an id this searches only workspace memory, not all records; a name in the query does not choose a record. No matches does not mean the record has no facts: get_contact and get_deal include saved knowledge without a relevance filter.",
@@ -1063,7 +1074,10 @@ export class CrmTools extends Context.Service<
               const exit = await Effect.runPromiseExit(
                 createWorkflowDraft(
                   {
-                    store: pgWorkflowAdminStore(pool),
+                    store: pgWorkflowAdminStore(
+                      pool,
+                      codeStorage(process.env["PIERRE_ORG"], process.env["PIERRE_PRIVATE_KEY"]),
+                    ),
                     agent: editor.value,
                     newId: (kind) => createId(ID_PREFIXES[kind]),
                   },

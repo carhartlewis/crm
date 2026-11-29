@@ -11,5 +11,6 @@
     "lib": ["ESNext", "DOM"],
     "types": ["bun"]
   },
+  "exclude": ["agents/crm/agent/sandbox/workspace"],
   "include": ["agents", "shared"]
 }

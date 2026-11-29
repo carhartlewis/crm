@@ -1,3 +1,6 @@
+import { displayMessage } from "../chat/artifact-context.ts";
+import { activeTurn } from "eve/events";
+import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import { ArtifactPane } from "../chat/artifact-pane.tsx";
 import {
   Conversation,
@@ -21,14 +24,7 @@ import {
   waitingApprovals,
 } from "../chat/chat-view.tsx";
 import { Composer } from "../chat/composer.tsx";
-import {
-  messageText,
-  shownCall,
-  stepDetail,
-  stepLabel,
-  stepState,
-  turnSummaries,
-} from "../chat/tool-steps.ts";
+import { messageText, stepDetail, stepLabel, activityLabel } from "../chat/tool-steps.ts";
 import { workflowKeys } from "../../lib/workflows.ts";
 import { writingStore } from "../../lib/workflow-writing.ts";
 
@@ -48,6 +44,7 @@ export interface WorkflowChatProps {
  * and pause asks wait in the approval card, its questions in the question card.
  */
 export function WorkflowChat({ workflowId, userId, workspaceId, history }: WorkflowChatProps) {
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
   const queryClient = useQueryClient();
 
   const agent = useEveAgent({
@@ -83,17 +80,6 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
 
   const working = agent.status === "busy";
 
-  // Something on screen already shows the agent at work: text streaming in, or a tool running.
-  const visiblyWorking = agent.messages.some((message) =>
-    message.parts.some(
-      (part) =>
-        ((part.type === "text" || part.type === "reasoning") && part.state === "streaming") ||
-        (part.type === "tool" && shownCall(part) && stepState(part) === "pending"),
-    ),
-  );
-
-  const summaries = turnSummaries(agent.events, agent.messages);
-
   const answer = (interactionId: string, optionId: string) =>
     respond.mutate([{ interactionId, optionId }]);
 
@@ -124,12 +110,7 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
   const report = writingStore.reportRef(workflowId, agent.messages);
 
   return (
-    <ArtifactPane
-      messages={agent.messages}
-      onAsk={async (text) => {
-        await send.mutateAsync(text);
-      }}
-    >
+    <ArtifactPane brand={workspace} messages={agent.messages}>
       <div ref={report} className="flex min-h-0 flex-1 flex-col" data-slot="workflow-chat">
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
@@ -141,13 +122,12 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
               />
             ) : (
               agent.messages.map((message) => {
-                const text = messageText(message);
+                const text = messageText(displayMessage(message));
 
                 return (
                   <ChatMessage
                     key={message.id}
                     message={message}
-                    summary={summaries.get(message.id)}
                     onAnswer={answer}
                     onAsk={(ask) => send.mutate(ask)}
                     actions={{
@@ -160,12 +140,10 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
                 );
               })
             )}
-            {working && !visiblyWorking && waiting.length === 0 && !question && (
-              <ThinkingIndicator />
-            )}
+
             {agent.error && (
               <p role="alert" className="text-sm text-pretty text-foreground">
-                {agent.error.message}
+                Eve couldn’t finish this response. Send a message to try again.
               </p>
             )}
           </ConversationContent>
@@ -197,6 +175,11 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
               disabled={respond.isPending}
               onApprove={(ids) => decide(ids, "approve")}
               onDeny={(ids) => decide(ids, "deny")}
+            />
+          )}
+          {working && waiting.length === 0 && !question && (
+            <ThinkingIndicator
+              label={activityLabel(agent.messages, activeTurn(agent.view)?.turnId)}
             />
           )}
           <Composer

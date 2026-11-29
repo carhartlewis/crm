@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,12 @@ import {
   type SlashCommand,
   slashQuery,
 } from "../../lib/slash-commands.ts";
+
+import { ArtifactContext, withArtifact } from "./artifact-context.ts";
+import close from "@carbon/icons/es/close/16.js";
+import { Button } from "@crm/ui/components/button";
+
+const CloseIcon = carbonIcon(close);
 
 const AttachIcon = carbonIcon(attachment);
 
@@ -89,6 +96,7 @@ export function Composer({
   commands = NO_COMMANDS,
   placeholder = "Work on anything",
 }: ComposerProps) {
+  const artifact = useContext(ArtifactContext);
   const field = useRef<HTMLTextAreaElement | null>(null);
 
   const setField = useCallback(
@@ -219,7 +227,8 @@ export function Composer({
         }
 
         setFiles([]);
-        onSend(message, files);
+        onSend(withArtifact(message, artifact?.attached ?? artifact?.active ?? null), files);
+        artifact?.clear();
       }}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes("Files")) event.preventDefault();
@@ -243,6 +252,22 @@ export function Composer({
           setFiles((held) => held.filter((file) => file.id !== id));
         }}
       />
+      {artifact?.attached && (
+        <div className="mx-3 mt-2 flex min-w-0 items-center gap-2 border-l-2 pl-2 text-xs">
+          <span className="truncate" title={artifact.attached.quote}>
+            {artifact.attached.quote || artifact.attached.title}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Remove artifact reference"
+            onClick={artifact.clear}
+          >
+            <CloseIcon />
+          </Button>
+        </div>
+      )}
       <PromptInputBody>
         <PromptInputTextarea
           name="message"

@@ -238,6 +238,7 @@ function RecordConversation({
 
   return (
     <ChatView
+      workspaceId={workspaceId}
       chatId={chatId}
       firstMessage={peekFirstMessage(chatId)?.text}
       history={history}

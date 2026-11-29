@@ -87,7 +87,7 @@ describe("capture", () => {
       turnContext([{ role: "user", content: "Acme moved from Salesforce to HubSpot this month." }]),
     );
 
-    expect(calls.map((call) => call.method)).toEqual(["search", "search", "remember"]);
+    expect(calls.map((call) => call.method)).toEqual(["search", "search", "search", "remember"]);
     expect(calls.find((call) => call.method === "remember")?.input).toEqual({
       kind: "agent_fact",
       text: 'On 2026-11-26, Alice said in a CRM chat: "Acme moved from Salesforce to HubSpot this month."',

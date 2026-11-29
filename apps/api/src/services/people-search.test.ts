@@ -282,6 +282,7 @@ const EMPTY_DIRECTORY: CrmDirectory = {
 };
 
 const NO_MEMORY = {
+  brandGuidelines: async () => ({ ok: true as const, value: { domain: null, source: null } }),
   knowledge: async () => ({
     ok: true as const,
     value: { enabled: true, profile: [], facts: [], sources: [] },

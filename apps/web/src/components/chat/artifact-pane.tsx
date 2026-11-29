@@ -1,11 +1,32 @@
+import { PanelBoundary } from "../workflows/panel-boundary.tsx";
+import { ArtifactStatus } from "./artifact-status.tsx";
 import type { EveMessage } from "eve/client";
 import { parseAsBoolean, parseAsInteger, parseAsString, useQueryStates } from "nuqs";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode, useRef, useState, useMemo } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@crm/ui/components/dropdown-menu";
 import { Button } from "@crm/ui/components/button";
 import { preloadable } from "@crm/ui/lib/preloadable";
 import { whenIdle } from "@crm/ui/lib/when-idle";
 import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { ArtifactDivider, savedChatWidth } from "./artifact-divider.tsx";
+import { ArtifactContext, type ArtifactReference } from "./artifact-context.ts";
+import { carbonIcon } from "@crm/ui/components/icon";
+import close from "@carbon/icons/es/close/16.js";
+import expand from "@carbon/icons/es/maximize/16.js";
+import shrink from "@carbon/icons/es/minimize/16.js";
+import documentIcon from "@carbon/icons/es/document/16.js";
 import { publishedArtifact } from "./artifact.ts";
+
+const Close = carbonIcon(close),
+  Expand = carbonIcon(expand),
+  Shrink = carbonIcon(shrink),
+  File = carbonIcon(documentIcon);
 
 const Viewer = preloadable(() => import("./artifact-viewer.tsx"));
 
@@ -20,106 +41,253 @@ export function ArtifactButton({ path, title }: { path: string; title: string })
 
   return (
     <Button
+      className="max-w-full self-start"
       variant="outline"
       onPointerEnter={() => void Viewer.preload()}
       onFocus={() => void Viewer.preload()}
       onClick={() => void set({ artifact: path, artifactPage: null })}
     >
-      {title}
+      <File />
+      <span className="truncate">{title}</span>
     </Button>
   );
 }
 
-export function ArtifactPane({
-  messages,
-  children,
-  onAsk,
-}: {
-  messages: readonly EveMessage[];
-  children: ReactNode;
-  onAsk: (text: string) => Promise<void>;
-}) {
-  const [state, set] = useQueryStates(params, { history: "push" });
-  useMountEffect(() => whenIdle(() => void Viewer.preload()));
+function useComposerContext(
+  id: string | undefined,
+  path: string | undefined,
+  title: string | undefined,
+  page: number,
+  attached: ArtifactReference | null,
+  attach: (reference: ArtifactReference | null) => void,
+) {
+  return useMemo(
+    () => ({
+      active: id && path && title ? { title, path, revision: id, page, quote: "" } : null,
+      attached,
+      clear: () => attach(null),
+    }),
+    [id, path, title, page, attached, attach],
+  );
+}
 
+function filesIn(messages: readonly EveMessage[], open: boolean) {
   const files = new Map<string, NonNullable<ReturnType<typeof publishedArtifact>>>();
 
-  if (state.artifact) {
-    for (const message of messages) {
+  if (open)
+    for (const message of messages)
       for (const part of message.parts) {
         const file = publishedArtifact(part);
 
         if (file) files.set(file.path, file);
       }
-    }
+
+  return files;
+}
+
+export function ArtifactPane({
+  brand,
+  messages,
+  children,
+}: {
+  brand?: { name: string; logo: string | null } | undefined;
+  messages: readonly EveMessage[];
+  children: ReactNode;
+}) {
+  const [state, set] = useQueryStates(params, { history: "push" });
+  useMountEffect(() => whenIdle(() => void Viewer.preload()));
+
+  const files = filesIn(messages, state.artifact !== null);
+  const active = files.get(state.artifact ?? "");
+  const [attached, attach] = useState<ArtifactReference | null>(null);
+  const [chatWidth, setChatWidth] = useState(savedChatWidth);
+  const chat = useRef<HTMLDivElement>(null);
+
+  const context = useComposerContext(
+    active?.id,
+    active?.path,
+    active?.title,
+    state.artifactPage,
+    attached,
+    attach,
+  );
+
+  const current = context.active;
+
+  function comment(quote: string, page: number) {
+    if (!current) return;
+    attach({ ...current, quote, page });
+
+    if (!chat.current?.getClientRects().length)
+      void set({ artifact: null, expanded: null, artifactPage: null });
+    requestAnimationFrame(() =>
+      chat.current?.querySelector<HTMLTextAreaElement>('textarea[name="message"]')?.focus(),
+    );
   }
 
-  const active = files.get(state.artifact ?? "");
-
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1">
-      <div
-        className={
-          active && state.expanded
-            ? "hidden"
-            : active
-              ? "hidden min-h-0 min-w-0 flex-1 flex-col @3xl:flex"
-              : "flex min-h-0 min-w-0 flex-1 flex-col"
-        }
-      >
-        {children}
-      </div>
-      {active && (
-        <aside
-          aria-label="Artifact viewer"
-          className="flex min-h-0 min-w-0 flex-1 flex-col border-l"
+    <ArtifactContext.Provider value={context}>
+      <div className="@container/split flex min-h-0 min-w-0 flex-1">
+        <div
+          data-slot="artifact-chat"
+          ref={chat}
+          data-file-open={active ? "" : undefined}
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget && event.propertyName === "flex-basis")
+              event.currentTarget.removeAttribute("data-settling");
+          }}
+          style={active ? { flex: `0 0 ${chatWidth}%` } : undefined}
+          className={
+            active && state.expanded
+              ? "hidden"
+              : active
+                ? "hidden min-h-0 min-w-0 flex-1 flex-col @3xl/split:flex"
+                : "flex min-h-0 min-w-0 flex-1 flex-col"
+          }
         >
-          <header className="flex items-center justify-between gap-3 border-b p-3">
-            {files.size > 1 ? (
-              <select
-                aria-label="Artifact"
-                className="min-w-0 flex-1 truncate bg-transparent text-sm"
-                value={active.path}
-                onChange={(event) => void set({ artifact: event.target.value, artifactPage: null })}
-              >
-                {Array.from(files.values(), (file) => (
-                  <option key={file.path} value={file.path}>
-                    {file.title}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <h2 className="mr-auto truncate text-sm font-medium">{active.title}</h2>
-            )}
-            <div className="hidden @3xl:block">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void set({ expanded: !state.expanded })}
-              >
-                {state.expanded ? "Show chat" : "Expand"}
-              </Button>
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void set({ artifact: null, artifactPage: null, expanded: null })}
-            >
-              Close
-            </Button>
-          </header>
-          <Suspense fallback={<output>Opening file…</output>}>
-            <Viewer
-              key={active.id}
-              artifact={active}
-              page={state.artifactPage}
-              onPage={(page) => void set({ artifactPage: page }, { history: "replace" })}
-              onClose={() => void set({ artifact: null, artifactPage: null, expanded: null })}
-              onAsk={onAsk}
+          {children}
+        </div>
+        {active && (
+          <aside
+            aria-label="Artifact viewer"
+            className="@container/artifact relative mx-4 my-4 flex min-h-0 min-w-0 flex-1 flex-col @3xl/split:ms-0 data-resizing-artifact:cursor-col-resize data-resizing-artifact:select-none"
+          >
+            <ArtifactDivider
+              chat={chat}
+              width={chatWidth}
+              save={setChatWidth}
+              expanded={state.expanded}
+              onExpand={(expanded) =>
+                void set({ expanded: expanded || null }, { history: "replace" })
+              }
             />
-          </Suspense>
-        </aside>
-      )}
-    </div>
+            <div
+              data-slot="artifact-frame"
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background text-foreground"
+            >
+              <PanelBoundary resetKey={active.id} what="this preview">
+                <Suspense
+                  fallback={
+                    <>
+                      <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted/30 px-3 text-sm font-medium">
+                        <File />
+                        <span className="truncate">{active.title}</span>
+                      </div>
+                      <ArtifactStatus />
+                    </>
+                  }
+                >
+                  <Viewer
+                    key={JSON.stringify([active.id, brand?.logo])}
+                    brand={brand}
+                    artifact={active}
+                    page={state.artifactPage}
+                    onPage={(page) => void set({ artifactPage: page }, { history: "replace" })}
+                    onClose={() => void set({ artifact: null, artifactPage: null, expanded: null })}
+                    onComment={comment}
+                    tabs={
+                      <>
+                        <div
+                          className={
+                            files.size > 1
+                              ? "flex min-w-0 flex-1 items-center gap-2 px-1 @xl/artifact:hidden"
+                              : "flex min-w-0 flex-1 items-center gap-2 px-1"
+                          }
+                        >
+                          <File />
+                          {files.size > 1 ? (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    className="min-w-0"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label="Choose artifact"
+                                  >
+                                    <span className="truncate">{active.title}</span>
+                                  </Button>
+                                }
+                              />
+                              <DropdownMenuContent align="start">
+                                <DropdownMenuRadioGroup
+                                  value={active.path}
+                                  onValueChange={(path) =>
+                                    void set({ artifact: path, artifactPage: null })
+                                  }
+                                >
+                                  {Array.from(files.values(), (file) => (
+                                    <DropdownMenuRadioItem key={file.path} value={file.path}>
+                                      {file.title}
+                                    </DropdownMenuRadioItem>
+                                  ))}
+                                </DropdownMenuRadioGroup>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          ) : (
+                            <span className="truncate text-sm font-medium" title={active.title}>
+                              {active.title}
+                            </span>
+                          )}
+                        </div>
+                        <nav
+                          aria-label="Artifact files"
+                          className={
+                            files.size > 1
+                              ? "hidden min-w-0 flex-1 items-center gap-1 overflow-auto @xl/artifact:flex"
+                              : "hidden"
+                          }
+                        >
+                          {Array.from(files.values(), (file) => (
+                            <Button
+                              key={file.path}
+                              size="sm"
+                              variant={file.path === active.path ? "secondary" : "ghost"}
+                              aria-current={file.path === active.path ? "page" : undefined}
+                              title={file.title}
+                              className="min-w-0 max-w-64 shrink"
+                              onClick={() => void set({ artifact: file.path, artifactPage: null })}
+                            >
+                              <File />
+                              <span className="truncate">{file.title}</span>
+                            </Button>
+                          ))}
+                        </nav>
+                      </>
+                    }
+                    controls={
+                      <>
+                        <div className="hidden @3xl/split:block">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title={state.expanded ? "Show chat" : "Expand viewer"}
+                            aria-label={state.expanded ? "Show chat" : "Expand viewer"}
+                            onClick={() => void set({ expanded: !state.expanded })}
+                          >
+                            {state.expanded ? <Shrink /> : <Expand />}
+                          </Button>
+                        </div>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          title="Close viewer (Esc)"
+                          aria-label="Close viewer"
+                          onClick={() =>
+                            void set({ artifact: null, artifactPage: null, expanded: null })
+                          }
+                        >
+                          <Close />
+                        </Button>
+                      </>
+                    }
+                  />
+                </Suspense>
+              </PanelBoundary>
+            </div>
+          </aside>
+        )}
+      </div>
+    </ArtifactContext.Provider>
   );
 }

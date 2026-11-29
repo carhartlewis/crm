@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { EveMessagePart } from "eve/client";
 import {
+  activityLabel,
+  workflowForTurn,
   formatWorked,
   messageBlocks,
+  transcriptParts,
   transcriptUpTo,
   runDetail,
   runState,
@@ -14,7 +17,7 @@ const call = (
   callId: string,
   label: string,
   input: Readonly<Record<string, string>> = {},
-): ToolPart => ({
+): ToolPart & { state: "completed" } => ({
   type: "tool",
   callId,
   stepIndex: 0,
@@ -61,6 +64,32 @@ const reply = (id: string, turnId: string, parts: EveMessagePart[]) => ({
   role: "assistant" as const,
   metadata: { turnId },
   parts,
+});
+
+test("composer activity follows visible work in the active turn", () => {
+  const lookup: ToolPart = { ...call("a", "Find company", { query: "Mercury" }), state: "running" };
+
+  const messages = [
+    reply("old", "previous", [lookup]),
+    reply("new", "current", [
+      { type: "reasoning", id: "reason", text: "", state: "streaming" },
+      { ...lookup, hidden: true },
+    ]),
+  ];
+
+  expect(activityLabel(messages, "current")).toBe("Thinking");
+  expect(activityLabel(messages, "next")).toBe("Working");
+  expect(activityLabel(messages, "previous")).toBe("Find company · Mercury");
+});
+
+test("the status chip covers work until the final reply is ready", () => {
+  const lookup = call("a", "Find company");
+  const answer = text("Found Mercury.");
+  const message = reply("a1", "t1", [text("Checking the CRM."), lookup, answer]);
+
+  expect(transcriptParts({ ...message, metadata: { status: "streaming" } })).toEqual([lookup]);
+  expect(transcriptParts(message)).toEqual([lookup, answer]);
+  expect(transcriptUpTo([message], "a1")).toBe("Assistant: Found Mercury.");
 });
 
 describe("tool step runs", () => {
@@ -164,4 +193,33 @@ describe("tool step runs", () => {
 
     expect(transcriptUpTo(messages, "a1")).toBe("Me: Find Capgo\n\nAssistant: Found it");
   });
+});
+
+test("only a completed workflow draft in the finishing turn opens its editor", () => {
+  const id = "wfk_0123456789ABCDEFGHIJKLMN";
+
+  const part = {
+    ...call("draft", "Start workflow"),
+    name: "connections__crm__start_workflow",
+    output: { content: [{ type: "text", text: JSON.stringify({ id }) }] },
+  };
+
+  const message = {
+    id: "reply",
+    role: "assistant" as const,
+    metadata: { turnId: "created" },
+    parts: [part],
+  };
+
+  expect(workflowForTurn([message], "created")).toBe(id);
+  expect(workflowForTurn([message], "later")).toBeNull();
+  expect(
+    workflowForTurn([{ ...message, parts: [{ ...part, state: "failed" }] }], "created"),
+  ).toBeNull();
+  expect(
+    workflowForTurn(
+      [{ ...message, parts: [{ ...part, output: { id: "../settings" } }] }],
+      "created",
+    ),
+  ).toBeNull();
 });

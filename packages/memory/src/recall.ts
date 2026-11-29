@@ -17,6 +17,7 @@ export interface CompanyRecall extends SubjectRecall {
 }
 
 export interface Recall {
+  readonly preferences?: readonly string[] | undefined;
   readonly workspace: SubjectRecall & { readonly name: string };
   /** Companies the message names, best match first. */
   readonly companies: readonly CompanyRecall[];
@@ -51,6 +52,7 @@ export function formatRecall(recall: Recall, maxCharacters = 6_000): string | nu
   const own = recall.workspace.name || "the member's company";
 
   const lines = [
+    ...section("This member’s preferences for how Eve works:", recall.preferences ?? [], seen),
     ...section(`About ${own} (the member's own company):`, recall.workspace.profile, seen),
     ...section(`About ${own}, matching this message:`, recall.workspace.relevant, seen),
     ...recall.companies.flatMap((company) =>

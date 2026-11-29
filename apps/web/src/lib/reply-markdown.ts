@@ -14,7 +14,7 @@ export interface NamedRecord {
 
 /** A record this turn's tool calls touched (`turnRecords`), so the reply's name for it can open it. */
 export interface MentionableRecord {
-  readonly kind: "company" | "contact" | "deal";
+  readonly kind: "company" | "contact" | "deal" | "workspace";
   readonly id: string;
   readonly name: string | undefined;
 }
@@ -101,10 +101,10 @@ function listsToTables(lines: readonly string[], byName: ReadonlyMap<string, Nam
   return out;
 }
 
-const QUOTED_MENTION = /`(:(?:company|contact|deal)\[[^\]`\n]*\]\{record="[^"`\n]*"\})`/g;
+const QUOTED_MENTION = /`(:(?:company|contact|deal|workspace)\[[^\]`\n]*\]\{record="[^"`\n]*"\})`/g;
 
 const NAMED_MENTION =
-  /(\*\*|__)([^*_\n]+)\1\s*\(\s*(:(?:company|contact|deal)\[([^\]\n]*)\]\{record="[^"\n]*"\})\s*\)/g;
+  /(\*\*|__)([^*_\n]+)\1\s*\(\s*(:(?:company|contact|deal|workspace)\[([^\]\n]*)\]\{record="[^"\n]*"\})\s*\)/g;
 
 /**
  * Mentions as the agent should have written them: never inside inline code (where they show as
@@ -135,7 +135,7 @@ function proseLines(lines: readonly string[], change: (line: string) => string) 
 
 /** Text a name must never be linked inside: inline code, a mention, a link, a heading. */
 const PROTECTED =
-  /`[^`\n]*`|:(?:company|contact|deal)\[[^\]\n]*\]\{[^}\n]*\}|!?\[[^\]\n]*\]\([^)\n]*\)|^\s*#.*$/g;
+  /https?:\/\/[^\s<>]+|`[^`\n]*`|:(?:company|contact|deal|workspace)\[[^\]\n]*\]\{[^}\n]*\}|!?\[[^\]\n]*\]\([^)\n]*\)|^\s*#.*$/g;
 
 const NO_RECORDS: readonly MentionableRecord[] = [];
 
@@ -193,7 +193,10 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
     .flatMap((record) => {
       const name = record.name?.trim();
 
-      return name && name.length >= 3 && !/[[\]\n|]/.test(name) && !text.includes(record.id)
+      return name &&
+        (record.kind === "workspace" || name.length >= 3) &&
+        !/[[\]\n|]/.test(name) &&
+        !text.includes(record.id)
         ? [{ ...record, name }]
         : [];
     })
@@ -222,10 +225,37 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
   return out;
 }
 
+/** Resolve names in a member's message against the workspace and its synced companies. */
+export function memberMarkdown(
+  text: string,
+  companies: readonly NamedRecord[],
+  workspace?: NamedRecord,
+) {
+  const prose = text.toLowerCase();
+  const matches = new Map<string, NamedRecord | null>();
+
+  for (const company of companies) {
+    const name = key(company.name);
+
+    if (name && prose.includes(name) && name !== (workspace && key(workspace.name))) {
+      matches.set(name, matches.has(name) ? null : company);
+    }
+  }
+
+  const records: MentionableRecord[] = workspace ? [{ ...workspace, kind: "workspace" }] : [];
+
+  for (const company of matches.values()) {
+    if (company) records.push({ ...company, kind: "company" });
+  }
+
+  return linkNames(text.split("\n"), records).join("\n");
+}
+
 export function tidyReply(
   text: string,
   companies: readonly NamedRecord[],
   touched: readonly MentionableRecord[] = NO_RECORDS,
+  workspace?: NamedRecord,
 ) {
   const byName = new Map(companies.map((company) => [key(company.name), company]));
   const shown = shownIds(text);
@@ -236,7 +266,7 @@ export function tidyReply(
 
   const lines = linkNames(
     listsToTables(proseLines(text.split("\n"), bareMentions), byName),
-    touched,
+    workspace ? [...touched, { ...workspace, kind: "workspace" }] : touched,
   );
 
   const out: string[] = [];

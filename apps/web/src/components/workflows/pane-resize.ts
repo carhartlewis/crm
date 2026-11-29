@@ -1,11 +1,12 @@
+import { nextOpenState } from "@crm/ui/lib/sidebar-width";
 import { rubberBand } from "@crm/ui/lib/rubber-band";
 import { useSyncExternalStore } from "react";
 
 /**
  * The workflow editor's three pane edges (spec 8.2): chat | workflow, canvas | detail and
  * canvas | logs. They use the sidebar rail model (`@crm/ui/lib/sidebar-width`): the size follows
- * the pointer between the limits, sticks at the default, and resists past a limit. The logs dock
- * also collapses to its header when it is dragged past its minimum, and opens again when it is
+ * the pointer between the limits, sticks at the default, and resists past a limit. The chat and logs
+ * also collapse to a rail and header respectively when dragged past their minima, and open again when
  * dragged back. Sizes live in cookies, as `sidebar_width` does, and components read them with
  * `useSyncExternalStore`. This module is pure apart from the cookie store, which takes its
  * document as a dependency.
@@ -27,7 +28,7 @@ export interface PaneSpec {
   readonly grow: 1 | -1;
   /** The pane's axis: the chat and the detail change width, the logs height. */
   readonly axis: "x" | "y";
-  /** The collapsed size (the logs header), when the pane collapses. */
+  /** The collapsed size (chat rail or logs header), when the pane collapses. */
   readonly collapsed?: number;
 }
 
@@ -35,6 +36,7 @@ export const PANES = {
   chat: {
     cookie: "workflow_chat_width",
     cssVar: "--workflow-chat-width",
+    collapsed: 56,
     min: 320,
     max: 960,
     default: 448,
@@ -143,6 +145,8 @@ export function rawPaneSize(spec: PaneSpec, start: number, travel: number): numb
  * they open again only a little further back, so the edge does not flicker.
  */
 export function nextCollapsed(spec: PaneSpec, raw: number, collapsed: boolean): boolean {
+  if (spec === PANES.chat) return !nextOpenState(raw, !collapsed, spec.min);
+
   if (spec.collapsed === undefined) return false;
 
   const threshold = spec.min - COLLAPSE_DISTANCE;
@@ -199,7 +203,7 @@ function readCookie(jar: CookieJar, name: string) {
   return new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(jar.cookie)?.[1];
 }
 
-/** The pane sizes and the logs' collapsed state, kept in cookies. */
+/** The pane sizes and collapsed states, kept in cookies. */
 export function createPaneStore(jar: () => CookieJar | undefined) {
   const listeners = new Set<() => void>();
 
@@ -228,14 +232,14 @@ export function createPaneStore(jar: () => CookieJar | undefined) {
       write(spec.cookie, String(Math.round(Math.min(spec.max, Math.max(spec.min, size)))));
     },
 
-    collapsed(): boolean {
+    collapsed(pane: PaneId): boolean {
       const target = jar();
 
-      return target ? readCookie(target, LOGS_COLLAPSED_COOKIE) === "true" : false;
+      return Boolean(target && readCookie(target, `workflow_${pane}_collapsed`) === "true");
     },
 
-    setCollapsed(collapsed: boolean) {
-      write(LOGS_COLLAPSED_COOKIE, String(collapsed));
+    setCollapsed(pane: PaneId, collapsed: boolean) {
+      write(`workflow_${pane}_collapsed`, String(collapsed));
     },
 
     subscribe(listener: () => void) {
@@ -262,7 +266,11 @@ export function usePaneSize(pane: PaneId, store: PaneStore = paneStore): number 
   );
 }
 
-/** Whether the logs dock is collapsed, live. */
-export function useLogsCollapsed(store: PaneStore = paneStore): boolean {
-  return useSyncExternalStore(store.subscribe, store.collapsed, () => false);
+/** Whether the pane is collapsed, live. */
+export function usePaneCollapsed(pane: PaneId, store: PaneStore = paneStore): boolean {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.collapsed(pane),
+    () => false,
+  );
 }

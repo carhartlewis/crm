@@ -50,13 +50,24 @@ export type Observe<E extends Measurable> = (
 ) => () => void;
 
 const resizeObserve: Observe<HTMLElement> = (element, onWidth) => {
+  let frame = 0;
+
   const observer = new ResizeObserver(([entry]) => {
-    if (entry) onWidth(entry.contentRect.width);
+    if (!entry) return;
+
+    // A breakpoint change remounts panes and resizes the elements watched by the canvas.
+    const width = entry.contentRect.width;
+
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => onWidth(width));
   });
 
   observer.observe(element);
 
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
 };
 
 /** The editor's width and layout, and the ref that measures them. */

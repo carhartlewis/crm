@@ -77,7 +77,9 @@ import { newKeys, revealDelay } from "./writing-steps";
 // xyflow hides a node it has not measured, and forgets a node's size whenever
 // it gets a new node object. The canvas makes new node objects on every
 // render, so each one carries the size xyflow already measured
-// (`getInternalNode(...).measured`), and a starting size.
+// (`getInternalNode(...).measured`). Let the content set the height from the
+// first layout. xyflow removes initialHeight during measurement, which would
+// resize the observed node again inside the same ResizeObserver delivery.
 
 const NODE_TYPES: NodeTypes = { step: StepNodeView, trigger: TriggerNodeView };
 
@@ -327,8 +329,7 @@ function Graph({
       position: layout.positions.get(TRIGGER_ID) ?? { x: 0, y: 0 },
       selected: selectedId === TRIGGER_ID,
       measured: flow.getInternalNode(TRIGGER_ID)?.measured,
-      initialWidth: TRIGGER_WIDTH,
-      initialHeight: measured.get(TRIGGER_ID) ?? 48,
+      width: TRIGGER_WIDTH,
       data: triggerData,
       ariaLabel: triggerAriaLabel(triggerData),
     },
@@ -357,8 +358,7 @@ function Graph({
           position: layout.positions.get(key) ?? { x: 0, y: 0 },
           selected: selectedId === key,
           measured: flow.getInternalNode(key)?.measured,
-          initialWidth: NODE_WIDTH,
-          initialHeight: measured.get(key) ?? 104,
+          width: NODE_WIDTH,
           data,
           ariaLabel: stepAriaLabel(data),
         },

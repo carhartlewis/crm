@@ -37,7 +37,7 @@ string, and `name` stays outside `input`.
 `?` marks an optional parameter. `R` reads; `W` changes the CRM.
 
 ```text
-R connections__crm__lookup_company(domain?, name?, email?)
+R connections__crm__lookup_company(includeStyleguide?, domain?, name?, email?)
 R connections__crm__read_web_page(url)
 R connections__crm__find_people(q?, company_domain?, title?, full_name?, country?, location?, keywords?, limit?, cursor?)
 R connections__crm__find_email(full_name?, domain?, linkedin_url?)
@@ -64,6 +64,7 @@ W connections__crm__update_deal(id, name?, stage?, closed_reason?, amount?, curr
 W connections__crm__add_deal_contact(deal_id, contact_id, role?)
 W connections__crm__log_activity(type, subject?, body?, due_at?, company_id?, contact_id?, deal_id?)
 R connections__crm__list_members()
+R connections__crm__get_brand_guidelines(companyId?)
 R connections__crm__search_memory(query, companyId?, contactId?, dealId?)
 W connections__crm__remember(text, companyId?, contactId?, dealId?, replaces?)
 W connections__crm__forget(factId, companyId?, contactId?, dealId?)
