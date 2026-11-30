@@ -6,8 +6,13 @@
  * Needs CRM_WEB_URL and CRM_API_URL (the production origins, baked in). Signed macOS builds read
  * CSC_LINK and CSC_KEY_PASSWORD (Developer ID Application .p12) and notarize with APPLE_API_KEY
  * (path to the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER.
+ *
+ * Runs under Node, the runtime electron-builder supports: under Bun it hung on Windows while
+ * converting the icon.
  */
-import { build, Platform, type Configuration } from "electron-builder";
+import type { Configuration } from "electron-builder";
+import electronBuilder from "electron-builder";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -41,7 +46,8 @@ const { values: flags } = parseArgs({
   },
 });
 
-const here = import.meta.dir;
+const { build, Platform } = electronBuilder;
+const here = import.meta.dirname;
 const assets = join(here, "assets");
 const require = createRequire(join(here, "package.json"));
 const desktop = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
@@ -52,14 +58,13 @@ const [owner, repo] = UPDATE_REPOSITORY.split("/");
 
 if (!owner || !repo) throw new Error(`CRM_DESKTOP_UPDATE_REPOSITORY must be owner/repo`);
 
-const compiled = Bun.spawnSync(["bun", "build.ts"], {
+const compiled = spawnSync("bun", ["build.ts"], {
   cwd: here,
   env: { ...process.env, CRM_DESKTOP_RELEASE: "1" },
-  stdout: "inherit",
-  stderr: "inherit",
+  stdio: "inherit",
 });
 
-if (!compiled.success) process.exit(1);
+if (compiled.status !== 0) process.exit(1);
 
 // The packaged app is the bundle plus the one native addon; everything else is inlined.
 const stage = mkdtempSync(join(tmpdir(), "crm-desktop-"));

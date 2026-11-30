@@ -20,7 +20,7 @@
     "dev": "bun build.ts && bun dev.ts",
     "build": "bun build.ts",
     "check-types": "bun check --no-script --project tsconfig.json",
-    "package": "bun package.ts",
+    "package": "node package.ts",
     "dmg-background": "bun dmg-background.ts"
   },
   "optionalDependencies": {

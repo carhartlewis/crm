@@ -67,7 +67,7 @@
     },
     "apps/desktop": {
       "name": "@crm/desktop",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@crm/core": "workspace:*",
         "effect": "4.1.6",

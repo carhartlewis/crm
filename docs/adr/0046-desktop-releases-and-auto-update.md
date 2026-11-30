@@ -13,7 +13,8 @@ electron-builder, electron-updater and the repository's GitHub Releases as the f
 
 - **Platforms.** macOS (a dmg and a zip for each of arm64 and x64) and Windows (an NSIS installer for
   x64). The repository is public, so the feed needs no token.
-- **Packaging.** `bun run package` in `apps/desktop` runs `build.ts` with `CRM_DESKTOP_RELEASE=1`
+- **Packaging.** `bun run package` in `apps/desktop` runs `package.ts` under Node, the runtime
+  electron-builder supports (under Bun it hung on Windows). It runs `build.ts` with `CRM_DESKTOP_RELEASE=1`
   and stages a minimal app: the bundled `dist/` (workspace code and electron-updater inlined) plus the
   universal `macos-haptics` addon, unpacked from the asar. electron-builder never reads the Bun
   workspace. Fuses: no run-as-node, no `NODE_OPTIONS`, no inspector flags, cookie encryption, asar
@@ -28,7 +29,9 @@ electron-builder, electron-updater and the repository's GitHub Releases as the f
   Windows builds are unsigned until we have a certificate: they update, but SmartScreen warns on
   first install.
 - **Releasing.** Raise `version` in `apps/desktop/package.json` and push a `desktop-v<version>`
-  tag. `.github/workflows/release-desktop.yml` packages each platform, then publishes one release
+  tag. `.github/workflows/release-desktop.yml` packages each platform on WarpBuild runners, as
+  comp-neo does (a 12-core M4 Pro Mac and an 8-core Windows machine, installing only
+  `@crm/desktop`'s dependencies), then publishes one release
   with every installer, blockmap and `latest*.yml` and marks it latest. electron-updater reads the
   repository's latest release, so this repository's other releases, if any, must not be marked
   latest.
