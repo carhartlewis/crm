@@ -81,7 +81,7 @@ The API checks the chat starter and exact Eve session on every desktop exchange.
 The sandbox uses its existing scoped browser token. The preload accepts only chat
 and session identifiers; it cannot supply a relay URL. Main validates the app's
 top-level sender and constructs the endpoint at the configured app origin, using
-Electron's authenticated session. Only public destinations on ports 80 and 443
+Electron's authenticated session. Public destinations on valid TCP ports (1–65535), including sites on 8080 or 8443,
 are supported. DNS results are checked and pinned before connecting; local,
 private, link-local, metadata and reserved addresses are refused. Connections,
 message sizes, queues and idle lifetimes are bounded.
@@ -114,3 +114,17 @@ References: [agent-browser introduction](https://agent-browser.dev/introduction)
 [Eve integration](https://agent-browser.dev/eve),
 [proxy configuration](https://agent-browser.dev/proxy),
 [T3 Code preview UI](https://github.com/pingdotgg/t3code/tree/main/apps/web/src/components/preview).
+
+## Browser permissions
+
+Auto and Bypass run browser calls without per-action tool approval. The agent
+judges intent and existing user authorization from the conversation and page
+context, and asks only when authorization or necessary information is missing.
+Manual asks before interactions; Plan refuses changes. Ownership, takeover,
+private-network blocking and credential isolation apply in every mode.
+
+This follows T3 Code's separation of browser capability checks from agent/provider
+approval decisions: its [preview tools](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/mcp/toolkits/preview/tools.ts)
+annotate interactions as potentially destructive, while its
+[handlers](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/mcp/toolkits/preview/handlers.ts)
+check caller capabilities without adding a per-click human approval gate.

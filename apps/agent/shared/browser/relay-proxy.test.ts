@@ -25,7 +25,7 @@ test("sandbox SOCKS proxy tunnels bytes, accepts a new desktop lease, and closes
       peer.accept(packet, (frame) => {
         if (frame.type === "open") {
           expect(frame.host).toBe("example.com");
-          expect(frame.port).toBe(443);
+          expect(frame.port).toBe(8443);
           opens++;
           peer.push({ type: "ready", id: frame.id });
         } else if (frame.type === "data") peer.push(frame);
@@ -50,7 +50,7 @@ test("sandbox SOCKS proxy tunnels bytes, accepts a new desktop lease, and closes
       Buffer.concat([
         Buffer.from([5, 1, 0, 3, 11]),
         Buffer.from("example.com"),
-        Buffer.from([1, 187]),
+        Buffer.from([32, 251]),
       ]),
     );
     expect((await ready)[1]).toBe(0);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { browserReadsOnly } from "./permissions.ts";
+import { browserReadsOnly, browserDecision } from "./permissions.ts";
 
 test("research can navigate while side-effecting browser actions require the chat's approval policy", () => {
   expect(browserReadsOnly("open")).toBe(true);
@@ -7,5 +7,19 @@ test("research can navigate while side-effecting browser actions require the cha
 
   for (const action of ["click", "fill", "press", "eval", "upload", "dialog", "unknown"]) {
     expect(browserReadsOnly(action)).toBe(false);
+  }
+});
+
+test("Auto and Bypass leave browser decisions to the agent; Manual and Plan enforce their modes", () => {
+  for (const action of ["click", "fill", "press", "eval", "upload", "dialog", "tab"]) {
+    expect(browserDecision("auto", action)).toBe("run");
+    expect(browserDecision("bypass", action)).toBe("run");
+    expect(browserDecision("manual", action)).toBe("ask");
+    expect(browserDecision("plan", action)).toBe("refuse");
+  }
+
+  for (const mode of ["auto", "bypass", "manual", "plan"] as const) {
+    expect(browserDecision(mode, "snapshot")).toBe("run");
+    expect(browserDecision(mode, "tab", ["list"])).toBe("run");
   }
 });

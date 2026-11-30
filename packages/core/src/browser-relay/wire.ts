@@ -7,7 +7,7 @@ export const relayFrame = z.discriminatedUnion("type", [
     type: z.literal("open"),
     id,
     host: z.string().min(1).max(253),
-    port: z.union([z.literal(80), z.literal(443)]),
+    port: z.number().int().min(1).max(65535),
   }),
   z.object({ type: z.literal("ready"), id }),
   z.object({

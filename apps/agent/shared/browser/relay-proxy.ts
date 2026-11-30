@@ -88,7 +88,7 @@ export async function startRelayProxy(
 
       const port = buffered.readUInt16BE(offset + length);
 
-      if ((port !== 80 && port !== 443) || buffered.length !== offset + length + 2) {
+      if (port === 0 || buffered.length !== offset + length + 2) {
         socket.destroy();
 
         return;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RelayWire, relayPacket, type RelayFrame } from "./wire.ts";
+import { RelayWire, relayPacket, relayFrame, type RelayFrame } from "./wire.ts";
 import { publicRelayAddress, resolveRelayTarget } from "./target.ts";
 
 const resolve = async () => [{ address: "93.184.216.34", family: 4 }];
@@ -33,7 +33,7 @@ test("rejects gaps, cross-session acknowledgements and unbounded input", () => {
       lease,
       seq: 1,
       ack: 0,
-      frames: [{ type: "open", id, host: "example.com", port: 22 }],
+      frames: [{ type: "open", id, host: "example.com", port: 65536 }],
     }).success,
   ).toBe(false);
 
@@ -75,4 +75,14 @@ test("pins public DNS answers and rejects a mixed public/private response", asyn
     ]),
   ).rejects.toThrow();
   expect(resolveRelayTarget("localhost")).rejects.toThrow();
+});
+
+test("public relay supports nonstandard web ports and rejects invalid ports", () => {
+  const frame = { type: "open", id, host: "example.com" };
+
+  for (const port of [80, 443, 8080, 8443, 65535])
+    expect(relayFrame.safeParse({ ...frame, port }).success).toBe(true);
+
+  for (const port of [0, -1, 65536, 1.5])
+    expect(relayFrame.safeParse({ ...frame, port }).success).toBe(false);
 });
