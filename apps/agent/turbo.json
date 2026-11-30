@@ -12,7 +12,9 @@
         "REDIS_URL",
         "SLACK_SIGNING_SECRET",
         "SLACK_APP_TOKEN",
-        "AGENT_PROXY_SECRET"
+        "AGENT_PROXY_SECRET",
+        "BROWSER_BRIDGE_ORIGIN",
+        "BROWSER_PROXY_URL"
       ],
       "with": ["@crm/api#dev"]
     }

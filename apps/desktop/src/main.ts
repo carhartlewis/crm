@@ -13,6 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createHaptics, nativeHaptics } from "./haptics.ts";
+import { startBrowserRelay } from "./browser-relay.ts";
 import { startLoopback } from "./loopback.ts";
 import {
   allowsPermission,
@@ -165,7 +166,11 @@ function createWindow() {
 
   void win.loadURL(pendingLink ?? WEB_URL.href);
   pendingLink = undefined;
+  win.webContents.on("did-start-navigation", (_event, _url, _inPlace, isMainFrame) => {
+    if (isMainFrame && !_inPlace) stopBrowserRelays();
+  });
   win.on("closed", () => {
+    stopBrowserRelays();
     window = null;
   });
 
@@ -259,6 +264,63 @@ ipcMain.handle(DESKTOP_IPC.authorizeSlack, async (event, state: string, href: st
     focusWindow();
   }
 });
+
+const browserRelays = new Map<
+  string,
+  { abort: AbortController; ready: Promise<void>; idle: () => boolean }
+>();
+
+function stopBrowserRelays() {
+  for (const relay of browserRelays.values()) relay.abort.abort();
+  browserRelays.clear();
+}
+
+ipcMain.handle(DESKTOP_IPC.startBrowserRelay, async (event, chatId: string, sessionId: string) => {
+  assertTrustedSender(event);
+
+  if (
+    String(chatId) !== chatId ||
+    String(sessionId) !== sessionId ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(chatId) ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)
+  )
+    throw new Error("Invalid browser session");
+  const key = `${chatId}/${sessionId}`;
+  const existing = browserRelays.get(key);
+
+  if (existing) return existing.ready;
+
+  if (browserRelays.size >= 8) {
+    const unused = [...browserRelays].find(([, relay]) => relay.idle());
+
+    if (!unused)
+      throw new Error(
+        "Eight browsers are using your network. Wait for one to finish before opening another.",
+      );
+    unused[1].abort.abort();
+    browserRelays.delete(unused[0]);
+  }
+
+  const abort = new AbortController();
+  const endpoint = new URL(`/api/chats/${chatId}/agent/eve/v1/browser/${sessionId}/relay`, WEB_URL);
+
+  const relay = startBrowserRelay(
+    endpoint.href,
+    (input, init) => session.defaultSession.fetch(input, init),
+    abort.signal,
+  );
+
+  browserRelays.set(key, { abort, ready: relay.ready, idle: relay.idle });
+  void relay.done
+    .catch(() => undefined)
+    .finally(() => {
+      if (browserRelays.get(key)?.abort === abort) browserRelays.delete(key);
+    });
+
+  return relay.ready;
+});
+
+app.on("before-quit", stopBrowserRelays);
 
 const haptics = createHaptics({
   platform: process.platform,

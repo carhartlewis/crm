@@ -21,6 +21,8 @@ export interface DesktopBridge {
    * snapping into a new slot. Fire-and-forget; a no-op where the hardware can't do it.
    */
   haptic(): void;
+  /** Starts the chat browser relay through this device before a desktop turn is sent. */
+  startBrowserRelay(chatId: string, sessionId: string): Promise<void>;
 }
 
 export const DESKTOP_BRIDGE_KEY = "crmDesktop";
@@ -30,6 +32,7 @@ export const DESKTOP_IPC = {
   prepareSlack: "slack:prepare",
   authorizeSlack: "slack:authorize",
   haptic: "haptics:perform",
+  startBrowserRelay: "browser:relay:start",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

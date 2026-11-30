@@ -1,8 +1,9 @@
+import { desktopBridge } from "@crm/core/desktop";
 import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
 import { PanelBoundary } from "../workflows/panel-boundary.tsx";
 import { useWorkspaces } from "../../lib/workspace-directory.ts";
-import { ArtifactPane, ArtifactButton } from "./artifact-pane.tsx";
+import { ArtifactPane, ArtifactButton, BrowserButton } from "./artifact-pane.tsx";
 import {
   Conversation,
   ConversationContent,
@@ -232,6 +233,7 @@ export function ChatView({
     // follow-up judge); the person never chooses.
     mutationFn: async ({ text, files = [] }: { text: string; files?: readonly Attachment[] }) => {
       askToNotify();
+      await desktopBridge()?.startBrowserRelay(chatId, history.session.sessionId);
 
       const sent = await uploadFiles(files);
       const task = activeTurn(agent.view) === undefined ? null : lastRequest(agent.messages);
@@ -257,6 +259,22 @@ export function ChatView({
     mutationFn: () => agent.cancel(),
     onSettled: historyChanged,
     onError: (error) => toast.error(error.message),
+  });
+
+  // Subscribe the desktop process to this chat's browser, including resumed/background turns.
+  useMountEffect(() => {
+    const desktop = desktopBridge();
+
+    if (!desktop) return;
+
+    const connect = () => {
+      void desktop.startBrowserRelay(chatId, history.session.sessionId).catch(() => undefined);
+    };
+
+    connect();
+    const retry = setInterval(connect, 5000);
+
+    return () => clearInterval(retry);
   });
 
   // The first message was typed on New chat, before this chat existed; send it once the session
@@ -410,8 +428,15 @@ export function ChatView({
     respond.mutate(ids.map((interactionId) => ({ interactionId, optionId })));
 
   return (
-    <ArtifactPane brand={workspace} messages={agent.messages}>
+    <ArtifactPane
+      brand={workspace}
+      messages={agent.messages}
+      browserSession={{ chatId, sessionId: history.session.sessionId }}
+    >
       <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex justify-end px-4">
+          <BrowserButton />
+        </div>
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {agent.messages.length === 0 &&

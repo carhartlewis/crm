@@ -272,7 +272,9 @@ export interface ChatsService {
  * Never session creation, and never end or reset, which would retire the chat's session.
  */
 export function proxiedSession(path: string): string | undefined {
-  const match = /^\/eve\/v1\/session\/([^/]+)(?:\/(?:stream|cancel|compact|clear))?$/.exec(path);
+  const match =
+    /^\/eve\/v1\/session\/([^/]+)(?:\/(?:stream|cancel|compact|clear))?$/.exec(path) ??
+    /^\/eve\/v1\/browser\/([^/]+)\/(?:stream|action|relay)$/.exec(path);
 
   return match?.[1] ? decodeURIComponent(match[1]) : undefined;
 }
@@ -827,6 +829,9 @@ export function makeChats(
 
         // Only the chat's own session, and never `POST /eve/v1/session` (creation).
         if (proxiedSession(path) !== chat.value.sessionId) return fail(notFound());
+
+        if (path.startsWith("/eve/v1/browser/") && chat.value.createdById !== actor.id)
+          return fail(notFound());
 
         if (!agent) return fail(agentDown());
 

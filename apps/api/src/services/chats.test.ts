@@ -399,6 +399,33 @@ describe("the agent proxy", () => {
     );
   });
 
+  test("browser access is limited to the starter and the chat session", async () => {
+    const { chats } = setup();
+    const space = spaceId();
+    const id = chatId();
+    await run(chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
+    await run(chats.create(alice, { id, title: "Hi", spaceId: space }));
+    await run(chats.joinSpace(bob, space));
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/stream", get()))).toBe(
+      "Success",
+    );
+    expect(await outcome(chats.forward(bob, id, "/eve/v1/browser/ses_1/stream", get()))).toBe(
+      "NotFound",
+    );
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_9/action", get()))).toBe(
+      "NotFound",
+    );
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/relay", get()))).toBe(
+      "Success",
+    );
+    expect(await outcome(chats.forward(bob, id, "/eve/v1/browser/ses_1/relay", get()))).toBe(
+      "NotFound",
+    );
+    expect(proxiedSession("/eve/v1/browser-relay/ses_1")).toBeUndefined();
+    expect(proxiedSession("/eve/v1/browser-bridge/ses_1")).toBeUndefined();
+    expect(proxiedSession("/eve/v1/browser/ses_1/cookies")).toBeUndefined();
+  });
+
   test("session paths: the session itself and its stream, nothing else", () => {
     expect(proxiedSession("/eve/v1/session/ses_1")).toBe("ses_1");
     expect(proxiedSession("/eve/v1/session/ses_1/stream")).toBe("ses_1");

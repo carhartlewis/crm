@@ -30,7 +30,12 @@
     "./memory": "./src/memory/index.ts",
     "./enrichment": "./src/enrichment/index.ts",
     "./usage": "./src/usage/index.ts",
-    "./email": "./src/email/index.ts"
+    "./email": "./src/email/index.ts",
+    "./browser": "./src/browser.ts",
+    "./browser-relay": "./src/browser-relay/wire.ts",
+    "./browser-relay/sockets": "./src/browser-relay/sockets.ts",
+    "./browser-relay/target": "./src/browser-relay/target.ts",
+    "./browser-relay/sources": "./src/browser-relay/sources.ts"
   },
   "scripts": {
     "check-types": "bun check --no-script --project tsconfig.json",
