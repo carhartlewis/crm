@@ -52,6 +52,19 @@ describe("handleRunStep", () => {
     expect(calls[0]?.options.auth.principalId).toBe("crm-api");
   });
 
+  test("leaves Docker invocations unkeyed", async () => {
+    const { invokeTool, calls } = fakeInvoke(completed);
+
+    const response = await handleRunStep(request({ authorization: `Bearer ${secret}` }), {
+      auth,
+      invokeTool,
+      ephemeral: true,
+    });
+
+    expect(response.status).toBe(200);
+    expect(calls[0]?.options).not.toHaveProperty("key");
+  });
+
   test("replaces an arrival time the caller sent with its own", async () => {
     const { invokeTool, calls } = fakeInvoke(completed);
 

@@ -12,7 +12,12 @@ import {
 import worker from "./worker.ts?raw";
 // oxlint-disable-next-line import/default -- Standalone sources copied into the sandbox.
 import proxySource from "./relay-proxy.ts?raw";
-import { wireSource, socketsSource } from "@crm/core/browser-relay/sources";
+import {
+  wireSource,
+  socketsSource,
+  linkSource,
+  streamSource,
+} from "@crm/core/browser-relay/sources";
 import { desktopRelay } from "./relay.ts";
 
 export async function ensureBrowser(ctx: ToolContext) {
@@ -67,16 +72,19 @@ export async function ensureBrowser(ctx: ToolContext) {
   await sandbox.writeTextFile({ path: "browser/relay-proxy.ts", content: proxySource });
   await sandbox.writeTextFile({ path: "browser/wire.ts", content: wireSource });
   await sandbox.writeTextFile({ path: "browser/sockets.ts", content: socketsSource });
+  await sandbox.writeTextFile({ path: "browser/link.ts", content: linkSource });
+  await sandbox.writeTextFile({ path: "browser/stream.ts", content: streamSource });
   // The outbound bridge works across Docker and Vercel without exposing CDP or a sandbox port.
   const origin = process.env["BROWSER_BRIDGE_ORIGIN"] ?? "http://host.docker.internal:2000";
 
+  // The worker's stream socket (ADR 0047): `<endpoint>/ws`.
   const endpoint = new URL(
-    publicRoutePath(`/eve/v1/browser-bridge/${encodeURIComponent(ctx.session.id)}`),
+    publicRoutePath(`/eve/v1/browser-stream/${encodeURIComponent(ctx.session.id)}`),
     origin,
   ).href;
 
   const env: BrowserEnvironment = {
-    CRM_BROWSER_ENDPOINT: endpoint,
+    CRM_BROWSER_STREAM_ENDPOINT: endpoint,
     CRM_BROWSER_TOKEN: registration.token,
     AGENT_BROWSER_SCREENSHOT_FORMAT: "jpeg",
     AGENT_BROWSER_SCREENSHOT_QUALITY: "55",
@@ -103,7 +111,7 @@ export async function ensureBrowser(ctx: ToolContext) {
 
 interface BrowserEnvironment {
   [key: string]: string;
-  CRM_BROWSER_ENDPOINT: string;
+  CRM_BROWSER_STREAM_ENDPOINT: string;
   CRM_BROWSER_TOKEN: string;
   AGENT_BROWSER_PROFILE: string;
 }

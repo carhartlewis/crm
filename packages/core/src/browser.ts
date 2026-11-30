@@ -18,6 +18,9 @@ export const browserCookie = z.object({
     .optional(),
 });
 
+/** A whole browser profile's cookies, such as one imported from the desktop's Chrome. */
+export const BROWSER_COOKIE_LIMIT = 10_000;
+
 /** Cookie exports and Playwright storage state; local storage is deliberately not imported. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Cookie JSON is an external boundary; validate before using any field.
 export function parseBrowserCookies(value: unknown) {
@@ -28,7 +31,7 @@ export function parseBrowserCookies(value: unknown) {
   return z
     .array(browserCookie)
     .min(1)
-    .max(500)
+    .max(BROWSER_COOKIE_LIMIT)
     .parse(Array.isArray(cookies) ? cookies : cookies.cookies)
     .map(({ expirationDate, sameSite, ...cookie }) =>
       Object.assign(cookie, {
@@ -43,12 +46,15 @@ export function parseBrowserCookies(value: unknown) {
     );
 }
 
+/** Chromium target ids name a tab the same way in the agent's and the viewer's sessions. */
+const browserTabId = z.string().regex(/^[A-F0-9]{16,64}$/i);
+
 export const browserAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("navigate"), url: z.url().refine((url) => /^https?:\/\//.test(url)) }),
   z.object({ type: z.enum(["back", "forward", "reload", "clearCookies"]) }),
-  z.object({ type: z.literal("tab"), id: z.string().regex(/^t\d+$/) }),
+  z.object({ type: z.literal("tab"), id: browserTabId }),
   z.object({ type: z.literal("newTab") }),
-  z.object({ type: z.literal("closeTab"), id: z.string().regex(/^t\d+$/) }),
+  z.object({ type: z.literal("closeTab"), id: browserTabId }),
   z.object({
     type: z.literal("click"),
     x: z.number().min(0).max(4096),
@@ -67,24 +73,22 @@ export const browserAction = z.discriminatedUnion("type", [
     direction: z.enum(["up", "down"]),
     amount: z.number().int().min(1).max(2000),
   }),
-  z.object({ type: z.literal("cookies"), cookies: z.array(browserCookie).min(1).max(500) }),
+  z.object({
+    type: z.literal("cookies"),
+    cookies: z.array(browserCookie).min(1).max(BROWSER_COOKIE_LIMIT),
+  }),
   z.object({ type: z.literal("control"), owner: z.enum(["user", "agent"]) }),
+  /** The pane's size in CSS pixels; pages lay out for the space they are shown in. */
+  z.object({
+    type: z.literal("resize"),
+    width: z.number().int().min(320).max(3840),
+    height: z.number().int().min(240).max(3840),
+    /** Device pixels per CSS pixel: the screen's density times the pane's zoom. */
+    scale: z.number().min(0.25).max(4).default(1),
+  }),
 ]);
 
 export type BrowserAction = z.infer<typeof browserAction>;
 
-export const browserView = z.object({
-  connected: z.boolean(),
-  network: z.enum(["device", "cloud"]).default("cloud"),
-  networkConnected: z.boolean().default(true),
-  owner: z.enum(["user", "agent"]),
-  url: z.string().max(8192),
-  title: z.string().max(1024),
-  image: z.string().max(3_000_000).nullable(),
-  tabs: z
-    .array(z.object({ id: z.string(), title: z.string(), url: z.string(), active: z.boolean() }))
-    .max(100),
-  updatedAt: z.number(),
-});
-
-export type BrowserView = z.infer<typeof browserView>;
+/** The message a failed viewer action returns, safe to show the person. */
+export const browserActionError = z.object({ error: z.string().max(500) });

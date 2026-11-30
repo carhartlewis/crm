@@ -1,63 +1,243 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
-import { parseBrowserCookies } from "@crm/core/browser";
-import { Button } from "@crm/ui/components/button";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { desktopBridge } from "@crm/core/desktop";
+import { CookieImportDialog } from "./cookie-import-dialog.tsx";
+import { browserAction, parseBrowserCookies } from "@crm/core/browser";
+import { STREAM_MAX_FPS, type BrowserState, type ViewerInput } from "@crm/core/browser-stream";
+import { AgentCursor } from "@crm/ui/components/agent-cursor";
+import { Button, buttonVariants } from "@crm/ui/components/button";
+import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
 import { Input } from "@crm/ui/components/input";
 import { carbonIcon } from "@crm/ui/components/icon";
 import arrowLeft from "@carbon/icons/es/arrow--left/16.js";
 import arrowRight from "@carbon/icons/es/arrow--right/16.js";
 import renew from "@carbon/icons/es/renew/16.js";
-import close from "@carbon/icons/es/close/16.js";
-import maximize from "@carbon/icons/es/maximize/16.js";
+import more from "@carbon/icons/es/overflow-menu--horizontal/16.js";
+import { cn } from "@crm/ui/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@crm/ui/components/dropdown-menu";
 import add from "@carbon/icons/es/add/16.js";
-import { browserActionOptions, browserBase, createBrowserStore } from "../../lib/browser.ts";
+import {
+  browserActionOptions,
+  browserBase,
+  browserDisplayStore,
+  importSignInsOptions,
+  signInImportStore,
+  signInSourceOptions,
+  browserViewport,
+  stepZoom,
+  type BrowserDisplay,
+} from "../../lib/browser.ts";
+import { canvasTarget, createFramePainter } from "../../lib/browser-painter.ts";
+import {
+  createBrowserStream,
+  pagePoint,
+  readBrowserFrame,
+  type BrowserStream,
+} from "../../lib/browser-stream.ts";
 
 const Back = carbonIcon(arrowLeft),
   Forward = carbonIcon(arrowRight),
   Reload = carbonIcon(renew),
-  Close = carbonIcon(close),
-  Expand = carbonIcon(maximize),
+  More = carbonIcon(more),
   Add = carbonIcon(add);
 
-export default function BrowserViewer({
-  chatId,
-  sessionId,
-  onClose,
-  onExpand,
+type BrowserSession = { chatId: string; sessionId: string };
+
+export function BrowserPreview({
+  session,
+  callId,
+  onOpen,
 }: {
-  chatId: string;
-  sessionId: string;
-  onClose: () => void;
-  onExpand: () => void;
+  session: BrowserSession;
+  callId: string;
+  onOpen: () => void;
 }) {
-  const base = browserBase(chatId, sessionId);
-  const store = useMemo(() => createBrowserStore(base), [base]);
-  const view = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
+  const base = browserBase(session.chatId, session.sessionId);
+
+  const frame = useQuery({
+    queryKey: ["browser", base, "preview", callId],
+    queryFn: async ({ signal }) => {
+      const read = await readBrowserFrame(base, signal);
+
+      return read && { src: jpegUrl(read.jpeg), title: read.title };
+    },
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+
+  if (!frame.data) return null;
+
+  return (
+    <button
+      type="button"
+      className="flex w-64 max-w-full flex-col overflow-hidden rounded-lg border bg-background text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label="Open shared browser"
+      title={frame.data.title}
+      onClick={onOpen}
+    >
+      <img
+        src={frame.data.src}
+        alt=""
+        className="aspect-video w-full object-cover object-top"
+        draggable={false}
+      />
+      <span className="w-full truncate px-2.5 py-1.5 text-xs">{frame.data.title || "Browser"}</span>
+    </button>
+  );
+}
+
+export default function BrowserViewer({ session }: { session: BrowserSession | undefined }) {
+  return session ? <SharedBrowser session={session} /> : <ExternalAddress />;
+}
+
+function addressAction(value: string) {
+  const address = value.trim();
+  const url = /^https?:\/\//i.test(address) ? address : `https://${address}`;
+
+  return browserAction.safeParse({ type: "navigate", url });
+}
+
+function ExternalAddress() {
+  const form = useForm({
+    defaultValues: { address: "" },
+    onSubmit: ({ value }) => {
+      const action = addressAction(value.address);
+
+      if (action.success && action.data.type === "navigate")
+        window.open(action.data.url, "_blank", "noopener,noreferrer");
+    },
+  });
+
+  return (
+    <div className="shrink-0 border-b p-2">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.Field
+          name="address"
+          validators={{
+            onSubmit: ({ value }) =>
+              addressAction(value).success ? undefined : "Enter a valid website address.",
+          }}
+        >
+          {(field) => (
+            <div className="min-w-0 flex-1">
+              <Input
+                aria-label="Website address"
+                aria-invalid={field.state.meta.errors.length > 0}
+                placeholder="Enter a website address"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+              {field.state.meta.errors.length > 0 && (
+                <p role="alert" className="mt-1 text-xs text-destructive">
+                  {field.state.meta.errors[0]}
+                </p>
+              )}
+            </div>
+          )}
+        </form.Field>
+      </form>
+    </div>
+  );
+}
+
+/** A frame as an image address, for the chat card's still preview. */
+function jpegUrl(jpeg: Uint8Array) {
+  let binary = "";
+
+  for (let index = 0; index < jpeg.length; index += 0x8000)
+    binary += String.fromCharCode(...jpeg.subarray(index, index + 0x8000));
+
+  return `data:image/jpeg;base64,${btoa(binary)}`;
+}
+
+function SharedBrowser({ session }: { session: BrowserSession }) {
+  const base = browserBase(session.chatId, session.sessionId);
+  // The stream connects when the pane subscribes, and closes with it (ADR 0047).
+  const stream = useMemo(() => createBrowserStream(base), [base]);
+  const view = useSyncExternalStore(stream.subscribe, stream.snapshot, () => null);
   const action = useMutation(browserActionOptions(base));
+  const signInSource = useQuery(signInSourceOptions);
+  const importSignIns = useMutation(importSignInsOptions(session.chatId, session.sessionId));
+
+  const signIns = useSyncExternalStore(
+    signInImportStore.subscribe,
+    signInImportStore.snapshot,
+    signInImportStore.server,
+  );
+
+  const resize = useMutation({
+    ...browserActionOptions(base),
+    mutationKey: ["browser", base, "resize"],
+  });
+
+  const display = useSyncExternalStore(
+    browserDisplayStore.subscribe,
+    browserDisplayStore.snapshot,
+    browserDisplayStore.server,
+  );
+
+  // The page area's last measured size, so a zoom change can resize without measuring again.
+  const pane = useRef<{ width: number; height: number } | null>(null);
+
+  function sizePage(next: BrowserDisplay) {
+    if (pane.current && view?.connected)
+      resize.mutate({
+        type: "resize",
+        ...browserViewport(pane.current, next, globalThis.devicePixelRatio ?? 1),
+      });
+  }
+
+  function changeDisplay(next: BrowserDisplay) {
+    browserDisplayStore.set(next);
+    sizePage(next);
+  }
+
+  // Tab switches only change what this pane shows; tracked apart so the tab highlights at once.
+  const select = useMutation({
+    ...browserActionOptions(base),
+    mutationKey: ["browser", base, "tab"],
+  });
 
   const addressForm = useForm({
     defaultValues: { address: "" },
     validationLogic: revalidateLogic(),
     onSubmit: async ({ value }) => {
-      await action.mutateAsync({
-        type: "navigate",
-        url: /^https?:\/\//.test(value.address) ? value.address : `https://${value.address}`,
-      });
-    },
-  });
+      const navigation = addressAction(value.address);
 
-  const typingForm = useForm({
-    defaultValues: { text: "" },
-    validationLogic: revalidateLogic(),
-    onSubmit: async ({ value, formApi }) => {
-      await action.mutateAsync({ type: "text", text: value.text });
-      formApi.reset();
-      action.reset();
+      if (navigation.success) await action.mutateAsync(navigation.data);
     },
   });
 
   const [focused, setFocused] = useState(false);
+  // Import cookies in Browser options opens the same offer the pane makes by itself.
+  const [importerOpen, setImporterOpen] = useState(false);
+  // Not now: this chat's browser stops asking until the pane opens again.
+  const [dismissed, setDismissed] = useState(false);
   const [cookies, setCookies] = useState<ReturnType<typeof parseBrowserCookies> | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -71,164 +251,341 @@ export default function BrowserViewer({
     gcTime: 0,
   });
 
-  const controlling = view?.owner === "user";
-  const disabled = !view?.connected || action.isPending || !controlling;
-  const error = action.error ?? loadCookies.error;
+  if (!view) return <ExternalAddress />;
+
+  // A picked tab shows at once from its last frame; the browser catches up.
+  const visible = stream.visibleTab();
+  const shown = view.tabs.find((tab) => tab.id === visible);
+  const controlling = view.owner === "user";
+  const onAgentTab = Boolean(shown?.agent);
+  // The agent's tab needs Take control; every other tab is the person's to use.
+  const usable = view.connected && (controlling || !onAgentTab);
+  const error = action.error ?? select.error ?? loadCookies.error;
+  const source = signInSource.data;
+
+  // The desktop offers its browser's cookies once per chat browser, until they are imported.
+  const waiting = source && view.connected && !view.cookiesImported && !importSignIns.isSuccess;
+  const askNow = Boolean(waiting && signIns.mode === "ask" && !dismissed);
+  const autoImport = Boolean(waiting && signIns.mode === "always" && !importSignIns.isError);
 
   return (
     <>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 select-none">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">Browser</span>
-        <span className="text-xs text-muted-foreground">
-          {view ? (controlling ? "You have control" : "Agent has control") : "Disconnected"}
-          {view &&
-            ` · ${view.network === "device" ? (view.networkConnected ? "Your network" : "Waiting for desktop") : "Cloud network"}`}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!view}
-          loading={action.isPending}
-          onClick={() => action.mutate({ type: "control", owner: controlling ? "agent" : "user" })}
+      <div className="flex shrink-0 items-center gap-1 border-b p-2 select-none">
+        <nav
+          aria-label="Browser tabs"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
-          {controlling ? "Return to agent" : "Take control"}
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Expand browser" onClick={onExpand}>
-          <Expand />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Close browser viewer" onClick={onClose}>
-          <Close />
-        </Button>
-      </div>
-      {view && (
-        <>
-          <nav
-            aria-label="Browser tabs"
-            className="flex shrink-0 items-center gap-1 overflow-auto border-b px-2 py-1"
-          >
-            {view.tabs.map((tab) => (
-              <Button
-                key={tab.id}
-                size="sm"
-                variant={tab.active ? "secondary" : "ghost"}
-                disabled={disabled}
-                className="min-w-0 max-w-48"
-                onClick={() => action.mutate({ type: "tab", id: tab.id })}
-              >
-                <span className="truncate">{tab.title || "New tab"}</span>
-              </Button>
-            ))}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="New browser tab"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "newTab" })}
-            >
-              <Add />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Close current browser tab"
-              disabled={disabled || view.tabs.length < 2}
-              onClick={() => {
-                const tab = view.tabs.find((candidate) => candidate.active);
-
-                if (tab) action.mutate({ type: "closeTab", id: tab.id });
-              }}
-            >
-              <Close />
-            </Button>
-          </nav>
-          <form
-            className="flex shrink-0 items-center gap-1 border-b p-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addressForm.handleSubmit().catch(() => undefined);
-            }}
-          >
-            <Button
+          {view.tabs.map((tab) => (
+            <button
+              key={tab.id}
               type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Back"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "back" })}
-            >
-              <Back />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Forward"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "forward" })}
-            >
-              <Forward />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Reload"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "reload" })}
-            >
-              <Reload />
-            </Button>
-            <addressForm.Field name="address">
-              {(field) => (
-                <Input
-                  aria-label="Browser address"
-                  value={focused ? field.state.value : view.url}
-                  disabled={disabled}
-                  onFocus={() => {
-                    field.handleChange(view.url);
-                    setFocused(true);
-                  }}
-                  onBlur={() => {
-                    field.handleBlur();
-                    setFocused(false);
-                  }}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                />
+              className={cn(
+                buttonVariants({ size: "sm", variant: tab === shown ? "secondary" : "ghost" }),
+                "max-w-40",
               )}
-            </addressForm.Field>
-          </form>
-          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => file.current?.click()}
-            >
-              Import cookies
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "clearCookies" })}
-            >
-              Clear cookies
-            </Button>
-            <input
-              ref={file}
-              type="file"
-              accept="application/json,.json"
-              aria-label="Cookie JSON export"
-              className="hidden"
-              onChange={(event) => {
-                const selected = event.target.files?.[0];
+              title={tab.agent ? `${tab.title || "New tab"} (agent is working here)` : tab.title}
+              aria-current={tab === shown ? "page" : undefined}
+              disabled={!view.connected}
+              onClick={() => {
+                if (tab === shown) return;
 
-                if (selected) loadCookies.mutate(selected);
-                event.target.value = "";
+                stream.showTab(tab.id);
+                select.mutate({ type: "tab", id: tab.id }, { onError: () => stream.revertTab() });
               }}
-            />
-          </div>
-        </>
+            >
+              <span className="min-w-0 truncate">{tab.title || "New tab"}</span>
+            </button>
+          ))}
+        </nav>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="New tab"
+          aria-label="New browser tab"
+          disabled={!view.connected}
+          onClick={() => select.mutate({ type: "newTab" })}
+        >
+          <Add />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Browser options"
+                title="Browser options"
+              >
+                <More />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              {!controlling && (
+                <DropdownMenuItem
+                  disabled={!view.connected}
+                  onClick={() => action.mutate({ type: "control", owner: "user" })}
+                >
+                  Pause agent and take control
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                disabled={!usable || view.tabs.length < 2 || !shown}
+                onClick={() => {
+                  if (shown) action.mutate({ type: "closeTab", id: shown.id });
+                }}
+              >
+                Close tab
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Page size</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={display.fit}
+                onValueChange={(fit: BrowserDisplay["fit"]) => changeDisplay({ ...display, fit })}
+              >
+                <DropdownMenuRadioItem value="pane">Fit pane</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="desktop">Desktop (1280×800)</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            {display.fit === "pane" && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Zoom {Math.round(display.zoom * 100)}%</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    closeOnClick={false}
+                    disabled={display.zoom === stepZoom(display.zoom, 1)}
+                    onClick={() => changeDisplay({ ...display, zoom: stepZoom(display.zoom, 1) })}
+                  >
+                    Zoom in
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    closeOnClick={false}
+                    disabled={display.zoom === stepZoom(display.zoom, -1)}
+                    onClick={() => changeDisplay({ ...display, zoom: stepZoom(display.zoom, -1) })}
+                  >
+                    Zoom out
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    closeOnClick={false}
+                    disabled={display.zoom === 1}
+                    onClick={() => changeDisplay({ ...display, zoom: 1 })}
+                  >
+                    Actual size
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                disabled={!view.connected}
+                onClick={() => {
+                  // In the desktop app the browser's sign-ins are the import; a file is the
+                  // fallback where there is no browser to read.
+                  if (!desktopBridge()) {
+                    file.current?.click();
+
+                    return;
+                  }
+
+                  setImporterOpen(true);
+                  void signInSource.refetch();
+                }}
+              >
+                Import cookies
+              </DropdownMenuItem>
+              {source && (
+                <DropdownMenuCheckboxItem
+                  checked={signIns.mode === "always"}
+                  onCheckedChange={(checked) =>
+                    signInImportStore.set({ ...signIns, mode: checked ? "always" : "never" })
+                  }
+                >
+                  Import in every chat
+                </DropdownMenuCheckboxItem>
+              )}
+              <DropdownMenuItem
+                disabled={!controlling || !view.connected}
+                title={controlling ? undefined : "Take control to clear cookies"}
+                onClick={() => action.mutate({ type: "clearCookies" })}
+              >
+                Clear cookies
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <form
+        className="flex shrink-0 items-center gap-1 border-b p-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void addressForm.handleSubmit().catch(() => undefined);
+        }}
+      >
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Back"
+          disabled={!usable}
+          onClick={() => action.mutate({ type: "back" })}
+        >
+          <Back />
+        </Button>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Forward"
+          disabled={!usable}
+          onClick={() => action.mutate({ type: "forward" })}
+        >
+          <Forward />
+        </Button>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Reload"
+          disabled={!usable}
+          onClick={() => action.mutate({ type: "reload" })}
+        >
+          <Reload />
+        </Button>
+        <addressForm.Field
+          name="address"
+          validators={{
+            onSubmit: ({ value }) =>
+              addressAction(value).success ? undefined : "Enter a valid website address.",
+          }}
+        >
+          {(field) => {
+            const url = shown?.url ?? view.url;
+            const address = url === "about:blank" ? "" : url;
+
+            return (
+              <Input
+                aria-label="Browser address"
+                aria-invalid={field.state.meta.errors.length > 0}
+                title={field.state.meta.errors[0]}
+                placeholder="Enter a website address"
+                value={focused ? field.state.value : address}
+                disabled={!usable}
+                onFocus={() => {
+                  field.handleChange(address);
+                  setFocused(true);
+                }}
+                onBlur={() => {
+                  field.handleBlur();
+                  setFocused(false);
+                }}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+            );
+          }}
+        </addressForm.Field>
+        {controlling ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="shrink-0"
+            disabled={!view.connected}
+            loading={action.isPending && action.variables.type === "control"}
+            onClick={() => action.mutate({ type: "control", owner: "agent" })}
+          >
+            Return to agent
+          </Button>
+        ) : (
+          onAgentTab && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="shrink-0"
+              title="Pause the agent and use this tab yourself"
+              disabled={!view.connected}
+              loading={action.isPending && action.variables.type === "control"}
+              onClick={() => action.mutate({ type: "control", owner: "user" })}
+            >
+              Take control
+            </Button>
+          )
+        )}
+      </form>
+      <input
+        ref={file}
+        type="file"
+        accept="application/json,.json"
+        aria-label="Cookie JSON export"
+        className="hidden"
+        onChange={(event) => {
+          const selected = event.target.files?.[0];
+
+          if (selected) loadCookies.mutate(selected);
+          event.target.value = "";
+        }}
+      />
+      {importerOpen && !source && (
+        <SignInNotice
+          message={
+            signInSource.isFetching
+              ? "Looking for your browser…"
+              : signInSource.isError
+                ? `Couldn't read your browsers: ${signInSource.error.message}`
+                : "No supported browser was found (Chrome, Arc, Brave, Edge, Vivaldi or Chromium). Import a cookie file instead?"
+          }
+          action="Choose a file"
+          dismiss="Cancel"
+          onAction={() => {
+            setImporterOpen(false);
+            file.current?.click();
+          }}
+          onDismiss={() => setImporterOpen(false)}
+        />
+      )}
+      {source && (
+        <CookieImportDialog
+          open={importerOpen || askNow}
+          source={source}
+          savedSites={signIns.sites}
+          pending={importSignIns.isPending}
+          error={importSignIns.error?.message}
+          onClose={() => {
+            setImporterOpen(false);
+            setDismissed(true);
+            importSignIns.reset();
+          }}
+          onNever={() => {
+            signInImportStore.set({ ...signIns, mode: "never" });
+            setImporterOpen(false);
+          }}
+          onRetry={() => void signInSource.refetch()}
+          onImport={(sites) =>
+            importSignIns.mutate(sites, {
+              onSuccess: (result) => {
+                // The sites chosen here are imported into every chat's browser from now on.
+                signInImportStore.set({ mode: "always", sites });
+                setImporterOpen(false);
+                announceImport(result);
+              },
+            })
+          }
+        />
+      )}
+      {autoImport && (
+        <AutoImport
+          key={session.sessionId}
+          run={() =>
+            importSignIns.mutate(signIns.sites, {
+              onError: (failure) => toast.error(failure.message),
+            })
+          }
+        />
       )}
       {cookies && (
         <div className="flex flex-col gap-2 border-b p-3">
@@ -269,111 +626,344 @@ export default function BrowserViewer({
           </div>
         </div>
       )}
-      {view && controlling && (
-        <form
-          className="flex shrink-0 items-center gap-2 border-b p-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void typingForm.handleSubmit().catch(() => undefined);
-          }}
-        >
-          <typingForm.Field name="text">
-            {(field) => (
-              <Input
-                type="password"
-                autoComplete="off"
-                aria-label="Text to type into the focused browser field"
-                placeholder="Type into the focused field"
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-              />
-            )}
-          </typingForm.Field>
-          <Button size="sm" type="submit" disabled={disabled}>
-            Type
-          </Button>
-          <Button
-            size="sm"
-            type="button"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => action.mutate({ type: "key", key: "Tab" })}
-          >
-            Tab
-          </Button>
-          <Button
-            size="sm"
-            type="button"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => action.mutate({ type: "key", key: "Enter" })}
-          >
-            Enter
-          </Button>
-        </form>
-      )}
       {error && (
         <p role="alert" className="px-3 py-2 text-sm text-destructive">
           {error.message}
         </p>
       )}
-      <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-muted/20">
-        {view?.image ? (
-          <button
-            type="button"
-            aria-label="Remote browser viewport; click a field, then use the typing controls"
-            disabled={disabled}
-            className="block w-full select-none"
-            onClick={(event) => {
-              if (event.detail === 0) return;
-              const image = event.currentTarget.querySelector("img");
-
-              if (!image) return;
-              const rect = image.getBoundingClientRect();
-              action.mutate({
-                type: "click",
-                x: ((event.clientX - rect.left) * image.naturalWidth) / rect.width,
-                y: ((event.clientY - rect.top) * image.naturalHeight) / rect.height,
-              });
-            }}
-          >
-            <img
-              src={`data:image/jpeg;base64,${view.image}`}
-              alt={view.title || "Remote browser page"}
-              className="block h-auto w-full"
-              draggable={false}
-            />
-          </button>
-        ) : (
-          <p className="m-auto max-w-sm p-6 text-center text-sm text-muted-foreground">
-            Ask the agent to open a website. Its browser will appear here. If the sandbox has gone
-            idle, ask the agent to reopen it.
-          </p>
-        )}
-      </div>
-      {view && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
-          <span>Browser runs in this chat's sandbox</span>
-          <div className="flex gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "scroll", direction: "up", amount: 500 })}
-            >
-              Scroll up
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => action.mutate({ type: "scroll", direction: "down", amount: 500 })}
-            >
-              Scroll down
-            </Button>
-          </div>
-        </div>
-      )}
+      <PageArea
+        // A fresh connection starts at the default size; measuring again sends this pane's size.
+        key={String(view.connected)}
+        onResize={(width, height) => {
+          pane.current = { width, height };
+          sizePage(display);
+        }}
+      >
+        {view.connected ? (
+          <Viewport stream={stream} state={view} shownTab={shown?.id} interactive={usable} />
+        ) : null}
+      </PageArea>
     </>
+  );
+}
+
+/** Reports the space the page is shown in, so the remote browser lays out for exactly that. */
+function PageArea({
+  onResize,
+  children,
+}: {
+  onResize: (width: number, height: number) => void;
+  children: ReactNode;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const report = useEffectEvent(onResize);
+
+  useMountEffect(() => {
+    const node = area.current;
+
+    if (!node) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = "";
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+
+      const width = Math.round(entry.contentRect.width);
+      const height = Math.round(entry.contentRect.height);
+
+      clearTimeout(timer);
+      // Wait for a divider drag to settle; every size change reflows the remote page.
+      timer = setTimeout(() => {
+        if (`${width}x${height}` === last) return;
+        last = `${width}x${height}`;
+        report(width, height);
+      }, 200);
+    });
+
+    observer.observe(node);
+
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  });
+
+  return (
+    <div
+      ref={area}
+      className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-muted/20"
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Keys the pane sends as keys; characters arrive as text. */
+const forwardedKeys = new Set([
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "Backspace",
+  "Delete",
+  "End",
+  "Enter",
+  "Escape",
+  "Home",
+  "PageDown",
+  "PageUp",
+  "Tab",
+]);
+
+/** The character a forwarded key types. */
+const keyText = new Map([
+  ["Enter", "\r"],
+  ["Tab", "\t"],
+]);
+
+const BUTTONS = ["left", "middle", "right"] as const;
+
+/** Alt 1, Control 2, Meta 4, Shift 8, as the browser counts them. */
+function modifiers(event: {
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}) {
+  return (
+    (event.altKey ? 1 : 0) |
+    (event.ctrlKey ? 2 : 0) |
+    (event.metaKey ? 4 : 0) |
+    (event.shiftKey ? 8 : 0)
+  );
+}
+
+/**
+ * The live page (ADR 0047): frames painted to a canvas outside React, and the person's mouse,
+ * wheel and keys sent straight to the browser, pointer moves batched per frame. The agent's cursor
+ * is drawn on top.
+ */
+function Viewport({
+  stream,
+  state,
+  shownTab,
+  interactive,
+}: {
+  stream: BrowserStream;
+  state: BrowserState;
+  shownTab: string | undefined;
+  interactive: boolean;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const keyboard = useRef<HTMLInputElement>(null);
+  const size = state.viewport ?? { width: 1280, height: 800 };
+
+  function toPage(event: { clientX: number; clientY: number }) {
+    const node = canvas.current;
+
+    return node
+      ? pagePoint({ x: event.clientX, y: event.clientY }, node.getBoundingClientRect(), size)
+      : null;
+  }
+
+  function mouse(
+    event: React.MouseEvent<HTMLCanvasElement>,
+    kind: "pressed" | "released" | "moved",
+  ) {
+    if (!interactive) return;
+
+    const point = toPage(event);
+
+    if (!point) return;
+
+    const button =
+      kind === "moved" ? (event.buttons & 1 ? "left" : "none") : (BUTTONS[event.button] ?? "left");
+
+    stream.input({
+      type: "mouse",
+      event: kind,
+      ...point,
+      button,
+      clickCount: kind === "moved" ? 0 : Math.min(3, Math.max(1, event.detail)),
+      modifiers: modifiers(event),
+    });
+  }
+
+  // React's wheel handler is passive; this one keeps the pane from scrolling instead of the page.
+  const wheel = useEffectEvent((event: WheelEvent) => {
+    if (!interactive || event.ctrlKey) return;
+
+    event.preventDefault();
+    const point = toPage(event);
+
+    if (!point) return;
+
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 600 : 1;
+    stream.input({
+      type: "wheel",
+      ...point,
+      deltaX: event.deltaX * scale,
+      deltaY: event.deltaY * scale,
+    });
+  });
+
+  // The canvas is the stream's painter while it's mounted; a hidden window gets no frames.
+  useMountEffect(() => {
+    const node = canvas.current;
+    const target = node && canvasTarget(node);
+
+    if (!node || !target) return;
+
+    const painter = createFramePainter(target);
+    const detach = stream.attach(painter);
+    const onWheel = (event: WheelEvent) => wheel(event);
+    const onVisibility = () => stream.setMaxFps(document.hidden ? 0 : STREAM_MAX_FPS);
+
+    node.addEventListener("wheel", onWheel, { passive: false });
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
+
+    return () => {
+      node.removeEventListener("wheel", onWheel);
+      document.removeEventListener("visibilitychange", onVisibility);
+      detach();
+      painter.stop();
+    };
+  });
+
+  function key(event: React.KeyboardEvent<HTMLInputElement>, kind: "down" | "up") {
+    const command = event.ctrlKey || event.metaKey;
+
+    if (event.key === "Escape" && kind === "down" && !command) {
+      event.preventDefault();
+      keyboard.current?.blur();
+
+      return;
+    }
+
+    // Special keys, and shortcuts such as select all or undo, go as keys.
+    if (!forwardedKeys.has(event.key) && !(command && event.key.length === 1)) return;
+
+    event.preventDefault();
+
+    const input: ViewerInput = {
+      type: "key",
+      event: kind,
+      key: event.key,
+      code: event.code,
+      modifiers: modifiers(event),
+    };
+
+    const text = kind === "down" ? keyText.get(event.key) : undefined;
+
+    if (text) input.text = text;
+    stream.input(input);
+  }
+
+  return (
+    <div className="relative w-full">
+      <canvas
+        ref={canvas}
+        aria-label={state.title || "Remote browser page"}
+        className={cn("block h-auto w-full select-none", !interactive && "cursor-not-allowed")}
+        style={{ aspectRatio: `${size.width} / ${size.height}` }}
+        onMouseDown={(event) => {
+          keyboard.current?.focus({ preventScroll: true });
+          mouse(event, "pressed");
+        }}
+        onMouseUp={(event) => mouse(event, "released")}
+        onMouseMove={(event) => mouse(event, "moved")}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+      <ViewportCursor stream={stream} state={state} shownTab={shownTab} />
+      {interactive && (
+        <input
+          ref={keyboard}
+          type="password"
+          autoComplete="off"
+          tabIndex={-1}
+          aria-label="Shared browser keyboard input. Press Escape to leave."
+          className="sr-only"
+          onChange={(event) => {
+            const text = event.currentTarget.value;
+            event.currentTarget.value = "";
+
+            if (text) stream.input({ type: "text", text: text.slice(0, 10000) });
+          }}
+          onKeyDown={(event) => key(event, "down")}
+          onKeyUp={(event) => key(event, "up")}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The agent's cursor on its own tab, while the agent has control. */
+function ViewportCursor({
+  stream,
+  state,
+  shownTab,
+}: {
+  stream: BrowserStream;
+  state: BrowserState;
+  shownTab: string | undefined;
+}) {
+  const pointer = useSyncExternalStore(stream.subscribePointer, stream.pointerSnapshot, () => null);
+  const size = state.viewport;
+
+  if (!pointer || !size || state.owner === "user" || pointer.tab !== shownTab) return null;
+
+  return (
+    <AgentCursor
+      x={Math.min(1, Math.max(0, pointer.x / size.width))}
+      y={Math.min(1, Math.max(0, pointer.y / size.height))}
+      phase={pointer.phase}
+      sequence={pointer.sequence}
+    />
+  );
+}
+
+function announceImport(result: { browser: string; count: number }) {
+  toast.success(`Imported ${result.count.toLocaleString()} cookies from ${result.browser}`);
+}
+
+/** Starts the import once when the pane opens on a browser without the person's sign-ins. */
+function AutoImport({ run }: { run: () => void }) {
+  const start = useEffectEvent(run);
+
+  // Importing is an action against the desktop app, which this mount starts once.
+  useMountEffect(() => {
+    start();
+  });
+
+  return null;
+}
+
+function SignInNotice({
+  message,
+  action,
+  dismiss = "Don't import",
+  pending = false,
+  onAction,
+  onDismiss,
+}: {
+  message: string;
+  action: string;
+  dismiss?: string;
+  pending?: boolean;
+  onAction: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-3 border-b px-3 py-2 select-none">
+      <p className="min-w-0 flex-1 text-sm text-pretty text-muted-foreground">{message}</p>
+      <Button size="sm" variant="ghost" onClick={onDismiss}>
+        {dismiss}
+      </Button>
+      <Button size="sm" loading={pending} onClick={onAction}>
+        {action}
+      </Button>
+    </div>
   );
 }

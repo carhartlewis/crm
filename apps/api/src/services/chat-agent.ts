@@ -44,7 +44,12 @@ export interface ChatAgent {
   endSession(sessionId: string): Promise<void>;
   /** Forwards a browser request to `path` on the agent, as the caller. */
   forward(caller: AgentCaller, path: string, request: Request): Promise<Response>;
+  /** Opens a WebSocket to `path` on the agent, as the caller. */
+  socket(caller: AgentCaller, path: string): AgentSocket;
 }
+
+/** The part of a WebSocket the relay proxy uses. */
+export type AgentSocket = Pick<WebSocket, "send" | "close" | "addEventListener" | "readyState">;
 
 /** Headers the agent's `crmProxy` auth trusts, because only the API knows the secret. */
 export interface CallerHeaders {
@@ -163,6 +168,13 @@ export function eveChatAgent(agentUrl: URL, secret: string): ChatAgent {
       });
 
       return proxiedResponse(upstream);
+    },
+
+    socket: (caller, path) => {
+      const target = agentRoute(agentUrl, path);
+      target.protocol = target.protocol === "https:" ? "wss:" : "ws:";
+
+      return new WebSocket(target, { headers: { ...callerHeaders(secret, caller) } });
     },
   };
 }

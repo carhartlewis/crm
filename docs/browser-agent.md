@@ -5,24 +5,57 @@ Eve sandbox. Open **Browser** above the conversation to watch it. The pane share
 the artifact viewer's frame, divider, expand behavior and URL state (`?browser=true`).
 Its tab strip, address bar and takeover control follow T3 Code's browser interaction.
 
-The agent starts the browser on its first browser tool call. **Take control** takes
-effect after the current command finishes. While the user owns the browser, agent
-commands are refused. Click a field in the preview, enter text in the protected
-text input and choose **Type**; **Tab**, **Enter** and scroll controls operate the
-remote page. **Return to agent** allows agent commands again. Closing the pane
-only closes the viewer. Eve stops idle sandbox compute after its configured timeout;
-a subsequent browser tool call restarts the bridge and browser.
+The agent starts the browser on its first browser tool call, and the pane opens by itself
+once per turn when the agent starts browsing. The page lays out at the pane's size: the
+pane sends its size (`resize`) and the viewer session sets the viewport for every tab, as in
+T3 Code's Fill viewport. Browser options set **Fit pane** or **Desktop (1280×800)** and a zoom
+(50–200%); Fit lays the page out at the pane's size divided by the zoom, so zooming out in a
+narrow pane keeps a site's desktop layout. Both are kept per device. The agent sees the page
+at the same size. Chromium streams frames at CSS pixel size, so on a high-density screen the
+worker replaces a page that has stopped changing with a screenshot at the device scale. The agent and the pane
+each drive their own agent-browser session attached to the same Chromium, so each
+keeps its own active tab. Switching tabs in the pane only changes what you watch;
+the agent keeps working in its tab. The pane
+follows the agent to a new tab only while you were watching the agent's tab.
+
+Any tab the agent is not in is yours to use without interrupting it. To use the
+agent's tab, **Take control**: agent commands are refused until you hand it back. Sending a
+message in the chat hands it back, for a new turn or one that's running, before the agent's next
+step (the `browser-control` hook), so "I'm in, carry on" needs no extra click. **Return to agent**
+hands it back without a message.
+Cookie changes affect every tab, so they also need control. The agent's tab is kept
+live (`tab keep live`) so it does not throttle while you watch another one.
+Closing the pane only closes the viewer. Eve stops idle sandbox compute after its
+configured timeout; a subsequent browser tool call restarts the bridge and browser.
 
 ## Cookie import
 
-Take control and choose **Import cookies**. Select a JSON array from a cookie
-exporter, or a Playwright storage-state JSON file. The confirmation lists the
-cookie domains before importing. Local storage from storage-state files is ignored.
-**Clear cookies** removes cookies from this browser. It does not revoke sessions
-at the original website or clear that website's other browser storage.
+In the desktop app on macOS, the first time a chat's browser opens, a dialog asks to
+import the cookies of the person's main browser: the installed Chromium browser (Chrome,
+Arc, Brave, Edge, Vivaldi or Chromium) whose cookies changed last, in its last used
+profile. It shows that browser's own app icon, says only cookies are imported and that
+the person chooses the sites, then lists the sites (from host names only, nothing
+decrypted) to choose from. The choice is kept per device: later chats' browsers import
+the same sites without asking. **Not now** asks again next time, **Don't show again**
+stops asking. In Browser options, **Import cookies** opens the dialog at any time and
+**Import in every chat** turns the automatic import on or off.
 
-Imported cookie payloads are not sent as messages or model tool inputs. The upload
-is limited to 1 MB / 500 cookies, validated on both client and server, encrypted
+The desktop main process does the import (`apps/desktop/src/browser-cookies.ts`): it
+reads a copy of the browser's `Cookies` database, gets the cookie key from the Keychain
+with `security find-generic-password` (macOS asks the person to allow it), decrypts the
+`v10` values (PBKDF2 key, AES-128-CBC; from database version 24 without the 32-byte host
+hash), drops expired and invalid cookies, and posts them to the chat browser's action
+route with its own session. The renderer only learns the browser's name and how many
+cookies were imported. Importing adds cookies, so it needs no takeover.
+
+Where the desktop app cannot import (in a web browser, or with no supported browser), **Import cookies** takes a JSON array
+from a cookie exporter, or a Playwright storage-state JSON file. The confirmation lists the cookie domains before importing.
+Local storage from storage-state files is ignored. **Clear cookies** (with control)
+removes cookies from this browser. It does not revoke sessions at the original website
+or clear that website's other browser storage.
+
+Imported cookie payloads are not sent as messages or model tool inputs. A file upload
+is limited to 1 MB and any import to 10,000 cookies, validated on both client and server, encrypted
 with AES-256-GCM while queued in Redis, and passed through a temporary mode-0600
 file that is removed after import. Screenshots and command results also have
 encrypted Redis storage and short TTLs. The browser profile stays in the isolated
@@ -68,17 +101,32 @@ The viewer labels this **Your network**, or **Waiting for desktop** when disconn
 Web-only chats use the sandbox's cloud network; `BROWSER_PROXY_URL` remains an
 optional server-side proxy for those chats. It never overrides a desktop relay.
 
-Chromium connects to a loopback SOCKS5 proxy inside its sandbox. Ordered,
-acknowledged batches carry opaque TCP bytes through authenticated Eve routes and
-encrypted, short-lived Redis queues to Electron's main process. Electron resolves
+Chromium connects to a loopback SOCKS5 proxy inside its sandbox. Opaque TCP bytes
+travel in batches through authenticated Eve routes and encrypted, short-lived Redis
+queues to Electron's main process ([ADR 0045](adr/0045-browser-relay-websockets.md)).
+Each end holds one WebSocket to the agent. It sends a batch when it has bytes, the agent stores
+it and acknowledges it, and the agent pushes the other side's batches as soon as they're stored
+(Redis pub/sub), one at a time until each is acknowledged. A keepalive every 15 seconds keeps an
+idle relay's state alive. Batches leave Redis only once acknowledged, so a socket that drops, or
+ends at the host's time limit, reconnects and loses or repeats nothing. A sandbox worker that
+starts again asks the desktop for a new lease, so the two never resume each other's old sequences. If WebSockets can't open
+(a proxy blocks them), the relay falls back to HTTP long polling
+([ADR 0043](adr/0043-browser-relay-long-poll.md)) for five minutes, then tries again. A batch holds up to 32 frames of 16 KB, and Redis queues up to 8 batches per side.
+A socket stops reading while 128 frames wait to be sent, and reads again at 32. Electron resolves
 website DNS and opens the outbound socket. HTTPS remains encrypted between
 Chromium and the website; the relay does not install certificates or intercept TLS.
 QUIC and non-proxied WebRTC UDP are disabled, and Chromium's implicit loopback
 proxy bypass is removed. Both relay endpoints make outbound requests, so the
 user does not need to expose a port or change their router.
 
-The API checks the chat starter and exact Eve session on every desktop exchange.
-The sandbox uses its existing scoped browser token. The preload accepts only chat
+The desktop's socket presents a single-use ticket (30 seconds) that it gets from the API with
+its session. The API checks the chat starter and the exact Eve session first, then proxies the
+socket to the agent with the proxy secret, so the agent still accepts only the API. The API ends
+each desktop socket after a minute and the desktop takes a new ticket, so signing out, removing
+a member or deleting the chat stops the relay within a minute. Over the HTTP fallback the API
+checks the session on every request and keeps an allowed chat check for 30 seconds. Successful
+relay requests aren't logged. The sandbox
+uses its existing scoped browser token. The preload accepts only chat
 and session identifiers; it cannot supply a relay URL. Main validates the app's
 top-level sender and constructs the endpoint at the configured app origin, using
 Electron's authenticated session. Public destinations on valid TCP ports (1–65535), including sites on 8080 or 8443,
@@ -90,10 +138,14 @@ A desktop session never silently falls back to cloud egress. Its network choice
 survives in the sandbox's owner file. When the desktop disconnects, browser network
 requests fail until it reconnects. An open chat retries the relay automatically;
 reopening a chat also reconnects it. Changing desktop connections closes old TCP
-streams, so an interrupted page may need reload. Relays continue while navigating
-to another chat (up to eight per app instance), and close on window reload, window
-close, app exit or rejected authentication. Existing sockets expire after 30 idle
-seconds. Relay batching is suitable for research and ordinary websites, not a
+streams, so an interrupted page may need reload. As in T3 Code, a relay follows the
+chat's browser rather than the open view. It keeps running after you navigate to another
+chat while that chat's browser runs, so a background turn keeps using your network. It stops
+once nothing uses it: no open chat view for 30 minutes, no open connection, and the browser
+gone for a minute. Up to eight run per app instance; at the cap, the idle relay that was
+opened longest ago gives way. Relays also close on window reload, window close, app exit
+or rejected authentication (sign-out, a deleted chat). Existing sockets expire after 30
+idle seconds. Relay batching is suitable for research and ordinary websites, not a
 low-latency media or VPN transport. Device egress changes the exit IP but does not
 guarantee that a site will accept automation.
 
@@ -104,8 +156,10 @@ Browser-specific tests cover cookie normalization and limits, allowed viewer
 commands, encrypted transport integrity, and chat/session access restrictions.
 A native Chromium smoke check also exercised frames, tabs, cookie import/clear
 and takeover refusing an agent command. Relay tests cover duplicate delivery,
-sequence gaps, destination filtering, DNS pinning, TCP byte preservation and socket
-cleanup. A native Chromium smoke test loaded an HTTPS page through the full
+sequence gaps, congestion, long-poll wakeups (including a batch stored between the read and
+the subscribe), backpressure, destination filtering, DNS pinning, TCP byte preservation,
+relay lifetime and socket cleanup. The relay's before and after measurements are in
+ADR 0043. A native Chromium smoke test loaded an HTTPS page through the full
 SOCKS5 → Redis → device connector path, including a deliberately lost response.
 A deployed end-to-end check still needs
 a reachable bridge origin and a running Eve sandbox.

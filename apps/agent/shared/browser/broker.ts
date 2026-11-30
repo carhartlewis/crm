@@ -3,7 +3,24 @@ import { encryptBrowserValue, decryptBrowserValue } from "./cipher.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "redis";
 import { z } from "zod";
-import { browserCookie, browserView, type BrowserView } from "@crm/core/browser";
+import {
+  browserCommand,
+  browserState,
+  commandResult,
+  type BrowserCommand,
+  type BrowserState,
+  type CommandResult,
+} from "@crm/core/browser-stream";
+import {
+  COMMAND_WAKE,
+  commandResultChannel,
+  jsonMessage,
+  redisBus,
+  toWorker,
+  type BrowserBus,
+} from "./bus.ts";
+
+export { browserCommand, commandResult, type BrowserCommand };
 
 const registration = z.object({ userId: z.string(), workspaceId: z.string(), token: z.string() });
 
@@ -37,7 +54,7 @@ function secret() {
   return process.env["AGENT_PROXY_SECRET"] ?? "";
 }
 
-function seal(value: Registration | BrowserView | BrowserCommand | z.infer<typeof commandResult>) {
+function seal(value: Registration | BrowserState | BrowserCommand | CommandResult) {
   return encryptBrowserValue(JSON.stringify(value), secret());
 }
 
@@ -66,32 +83,16 @@ export async function registerBrowser(session: string, userId: string, workspace
   return value;
 }
 
-export async function readBrowserView(session: string): Promise<BrowserView | null> {
+/** The browser's state without its pixels, refreshed by the worker; gone 30 s after it stops. */
+export async function readBrowserView(session: string): Promise<BrowserState | null> {
   const raw = await (await browserRedis()).get(key(session, "view"));
 
-  return raw ? unseal(raw, browserView) : null;
+  return raw ? unseal(raw, browserState) : null;
 }
 
-export async function writeBrowserView(session: string, view: BrowserView) {
+export async function writeBrowserView(session: string, view: BrowserState) {
   await (await browserRedis()).set(key(session, "view"), seal(view), { EX: 30 });
 }
-
-export const browserCommand = z.object({
-  id: z.string(),
-  expiresAt: z.number(),
-  args: z.array(z.string()),
-  cookies: z.array(browserCookie).optional(),
-  owner: z.enum(["user", "agent"]).optional(),
-  source: z.enum(["user", "agent"]),
-});
-
-export type BrowserCommand = z.infer<typeof browserCommand>;
-
-export const commandResult = z.object({
-  id: z.string(),
-  ok: z.boolean(),
-  output: z.string().max(100000),
-});
 
 export async function nextBrowserCommand(session: string) {
   const raw = await (await browserRedis()).lPop(key(session, "commands"));
@@ -99,48 +100,81 @@ export async function nextBrowserCommand(session: string) {
   return raw ? unseal(raw, browserCommand) : null;
 }
 
-export async function completeBrowserCommand(
-  session: string,
-  result: z.infer<typeof commandResult>,
-) {
+export async function completeBrowserCommand(session: string, result: CommandResult) {
   await (await browserRedis()).set(key(session, `result:${result.id}`), seal(result), { EX: 45 });
 }
 
-export async function sendBrowserCommand(
-  session: string,
-  command: Omit<BrowserCommand, "id" | "expiresAt">,
-  signal?: AbortSignal,
-) {
-  const redis = await browserRedis();
-  const id = randomBytes(16).toString("hex");
-  const payload = seal({ ...command, id, expiresAt: Date.now() + 30000 });
-  await redis
+/** Puts a command on the queue and wakes the worker's socket, which sends it on at once. */
+async function enqueue(session: string, payload: string, bus: BrowserBus) {
+  await (await browserRedis())
     .multi()
     .rPush(key(session, "commands"), payload)
     .expire(key(session, "commands"), 35)
     .exec();
+  await bus.publish(toWorker(session), jsonMessage(COMMAND_WAKE));
+}
+
+/** Queues a command without waiting for its result, for a change that needs no answer. */
+export async function queueBrowserCommand(
+  session: string,
+  command: Omit<BrowserCommand, "id" | "expiresAt">,
+  bus: BrowserBus = redisBus,
+) {
+  const id = randomBytes(16).toString("hex");
+
+  await enqueue(session, seal({ ...command, id, expiresAt: Date.now() + 30000 }), bus);
+}
+
+/** A failure reported by the sandbox worker, safe to show the person. */
+export class BrowserCommandError extends Error {}
+
+/** How long a command may take, including the worker picking it up. */
+const COMMAND_TIMEOUT_MS = 40000;
+
+/**
+ * Sends a command and waits for its result: woken by the worker's answer on the bus, with a
+ * read every second in case a wake is lost.
+ */
+export async function sendBrowserCommand(
+  session: string,
+  command: Omit<BrowserCommand, "id" | "expiresAt">,
+  signal?: AbortSignal,
+  bus: BrowserBus = redisBus,
+) {
+  const redis = await browserRedis();
+  const id = randomBytes(16).toString("hex");
+  const payload = seal({ ...command, id, expiresAt: Date.now() + 30000 });
+  let wake: (() => void) | undefined;
+  const stop = await bus.subscribe(commandResultChannel(session, id), () => wake?.());
 
   try {
-    // Wait for this command only; each read depends on the preceding delay.
-    /* oxlint-disable no-await-in-loop */
-    for (let attempt = 0; attempt < 160; attempt++) {
+    await enqueue(session, payload, bus);
+    const deadline = Date.now() + COMMAND_TIMEOUT_MS;
+
+    /* oxlint-disable no-await-in-loop -- each read follows the last wake */
+    while (Date.now() < deadline) {
       signal?.throwIfAborted();
       const raw = await redis.getDel(key(session, `result:${id}`));
 
       if (raw) {
         const result = unseal(raw, commandResult);
 
-        if (!result.ok) throw new Error(result.output);
+        if (!result.ok) throw new BrowserCommandError(result.output);
 
         return result.output;
       }
 
-      await delay(250, undefined, signal ? { signal } : undefined);
+      const { promise, resolve } = Promise.withResolvers<void>();
+      wake = resolve;
+      await Promise.race([promise, delay(1000, undefined, signal ? { signal } : undefined)]);
     }
-
     /* oxlint-enable no-await-in-loop */
-    throw new Error("The browser did not respond. Ask the agent to reopen it before retrying.");
+
+    throw new BrowserCommandError(
+      "The browser did not respond. Ask the agent to reopen it before retrying.",
+    );
   } finally {
+    stop();
     // Cancellation must remove an action that the sandbox has not claimed yet.
     await redis.lRem(key(session, "commands"), 1, payload);
   }

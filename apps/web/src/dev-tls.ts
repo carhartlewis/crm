@@ -37,7 +37,13 @@ interface Socket {
  * them all on one connection, as in production. Bun ignores `http2` while HMR is on, so this
  * server forwards every request, and the HMR socket, to the dev server on `inner`.
  */
-export function serveHttp2Front(options: { port: number; cert: DevCert; inner: URL }) {
+export function serveHttp2Front(options: {
+  port: number;
+  cert: DevCert;
+  inner: URL;
+  /** Where `/api/*` WebSockets go, such as the desktop relay's: straight to the API. */
+  api: URL;
+}) {
   return Bun.serve<Socket>({
     port: options.port,
     tls: { cert: Bun.file(options.cert.cert), key: Bun.file(options.cert.key) },
@@ -49,6 +55,8 @@ export function serveHttp2Front(options: { port: number; cert: DevCert; inner: U
       const target = new URL(url.pathname + url.search, options.inner);
 
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+        if (url.pathname.startsWith("/api/")) target.host = options.api.host;
+
         target.protocol = "ws:";
 
         const protocols = (request.headers.get("sec-websocket-protocol") ?? "")

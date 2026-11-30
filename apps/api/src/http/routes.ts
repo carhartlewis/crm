@@ -57,10 +57,17 @@ import {
 import { createGateway } from "@crm/integrations/gateway";
 import { clientMetadata } from "@crm/integrations/oauth";
 import { Effect, Layer, Option, Result, Schema } from "effect";
-import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpEffect,
+  HttpMiddleware,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Auth, type McpPrincipal } from "../services/Auth.ts";
-import { type ChatActor, Chats } from "../services/Chats.ts";
+import { type ChatActor, Chats, isRelayPath, isRelaySocketPath } from "../services/Chats.ts";
+import { pipeRelaySocket } from "./relay-socket.ts";
 import { Companies } from "../services/Companies.ts";
 import { CrmTools } from "../services/crm-tools.ts";
 import { type Actor, Connections } from "../services/Connections.ts";
@@ -1119,6 +1126,20 @@ const AgentMemoryRoutes = Layer.effectDiscard(
 
 const AGENT_PATH = /^\/api\/chats\/([^/]+)\/agent(\/.*)$/;
 
+/** `POST …/relay/ticket` or `…/view/ticket` on a chat's browser: the socket's path, less `/ticket`. */
+const RELAY_TICKET_PATH = /^(\/eve\/v1\/browser\/[^/]+\/(?:relay|view))\/ticket$/;
+
+/** The desktop relay calls for every batch of browser traffic: log only its failures. */
+const quietRelay = (response: HttpServerResponse.HttpServerResponse) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const path = AGENT_PATH.exec(new URL(request.url, "http://api").pathname)?.[2] ?? "";
+
+    return response.status < 400 && isRelayPath(path)
+      ? yield* HttpMiddleware.withLoggerDisabled(Effect.succeed(response))
+      : response;
+  });
+
 const ProxyFailure = Schema.Union([
   Unauthorized,
   NotFound,
@@ -1179,6 +1200,19 @@ const AgentProxyRoutes = Layer.effectDiscard(
         activeWorkspaceId,
       };
 
+      // The desktop relay's WebSocket ticket (ADR 0045), checked like a relay request.
+      const ticket = RELAY_TICKET_PATH.exec(match[2]);
+
+      if (ticket?.[1] && web.method === "POST") {
+        const issued = await Effect.runPromise(
+          Effect.result(chats.relayTicket(caller, decodeURIComponent(match[1]), `${ticket[1]}/ws`)),
+        );
+
+        return Result.isSuccess(issued)
+          ? Response.json(issued.success, { headers: noStore })
+          : proxyFailure(issued.failure);
+      }
+
       const result = await Effect.runPromise(
         Effect.result(chats.forward(caller, decodeURIComponent(match[1]), match[2], web)),
       );
@@ -1186,7 +1220,43 @@ const AgentProxyRoutes = Layer.effectDiscard(
       return Result.isSuccess(result) ? result.success : proxyFailure(result.failure);
     };
 
-    yield* router.add("*", "/api/chats/:id/agent/*", () => HttpEffect.fromWebHandler(handler));
+    // The desktop relay's WebSocket: the ticket names the caller, then frames pass straight
+    // through to the agent's socket, as the caller (ADR 0045).
+    const relaySocket = Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const url = new URL(request.url, "http://api");
+      const match = AGENT_PATH.exec(url.pathname);
+
+      if (!match?.[1] || !match[2] || !isRelaySocketPath(match[2]))
+        return HttpServerResponse.empty({ status: 404 });
+
+      const caller = yield* chats.redeemRelayTicket(
+        url.searchParams.get("ticket") ?? "",
+        decodeURIComponent(match[1]),
+        match[2],
+      );
+
+      if (Option.isNone(caller)) return HttpServerResponse.empty({ status: 401 });
+
+      const upstream = yield* Effect.result(chats.relaySocket(caller.value, match[2]));
+
+      if (Result.isFailure(upstream)) return HttpServerResponse.empty({ status: 502 });
+
+      const socket = yield* request.upgrade;
+      yield* pipeRelaySocket(socket, upstream.success);
+
+      return HttpServerResponse.empty();
+    }).pipe(
+      Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400 }))),
+      HttpMiddleware.withLoggerDisabled,
+    );
+
+    yield* router.add("GET", "/api/chats/:id/agent/eve/v1/browser/:session/relay/ws", relaySocket);
+    yield* router.add("GET", "/api/chats/:id/agent/eve/v1/browser/:session/view/ws", relaySocket);
+
+    yield* router.add("*", "/api/chats/:id/agent/*", () =>
+      HttpEffect.fromWebHandler(handler).pipe(Effect.flatMap(quietRelay)),
+    );
 
     // The agent names a chat after its first turn (a small model, in the agent; ADR 0018). Same
     // tokens as the gateway: the agent's own, signed for the chat's caller and workspace.

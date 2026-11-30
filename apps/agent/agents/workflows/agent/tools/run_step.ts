@@ -2,7 +2,7 @@ import { RUNNER_SOURCE } from "@crm/workflows/runner";
 import { defineTool } from "eve/tools";
 import { runStep, runStepInput } from "../lib/run-step.ts";
 import { CRM_API_PRINCIPAL } from "../lib/steps-route.ts";
-import { environment } from "../sandbox.ts";
+import { environment, localWorkflows } from "../sandbox.ts";
 
 /**
  * Runs one code step in this call's sandbox (spec 5.2). Only the steps channel calls it, through
@@ -23,6 +23,6 @@ export default defineTool({
 
     const sandbox = await ctx.getSandbox(environment);
 
-    return runStep(sandbox, input, RUNNER_SOURCE);
+    return runStep(sandbox, input, RUNNER_SOURCE, { useStdioGateway: localWorkflows });
   },
 });

@@ -67,10 +67,10 @@ export const AppConfig = Config.all({
   // client (see @crm/core/auth/mcp).
   agentUrl: Config.URL("AGENT_URL").pipe(Config.withDefault(new URL("http://localhost:2000"))),
   // Where the `workflows` eve agent's routes are mounted: its origin under `eve dev`
-  // (http://localhost:2001), or its workspace mount when deployed (https://<agent host>/eve/workflows).
+  // (http://localhost:2011), or its workspace mount when deployed (https://<agent host>/eve/workflows).
   // The workflow engine sends each code step to its steps route (spec 5.2).
   workflowsAgentUrl: Config.URL("WORKFLOWS_AGENT_URL").pipe(
-    Config.withDefault(new URL("http://localhost:2001")),
+    Config.withDefault(new URL("http://localhost:2011")),
   ),
   // Workflow jobs that run at once across every API instance (BullMQ's global concurrency). Each
   // workflow also has its own limit per workspace (`workflow.concurrency`).

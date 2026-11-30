@@ -23,3 +23,19 @@ export function AppMark() {
     </div>
   );
 }
+
+/**
+ * The desktop app's icon beside other apps' 48 px icons: the Comp AI logo on a tile, with the
+ * same margin macOS icons keep. White with a dark logo in dark mode, as in the Dock.
+ */
+export function AppIcon({ className }: { className?: string }) {
+  return (
+    <div className={className}>
+      <div className="flex size-12 items-center justify-center p-1">
+        <div className="flex size-full items-center justify-center rounded-lg bg-foreground text-background shadow-sm ring-1 ring-border">
+          <CompLogo className="size-6" />
+        </div>
+      </div>
+    </div>
+  );
+}

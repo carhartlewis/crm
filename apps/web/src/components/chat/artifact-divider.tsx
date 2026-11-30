@@ -42,11 +42,13 @@ export function ArtifactDivider({
   save,
   expanded,
   onExpand,
+  resizableOnly = false,
 }: {
   chat: RefObject<HTMLDivElement | null>;
   width: number;
   save: (value: number) => void;
   expanded: boolean;
+  resizableOnly?: boolean;
   onExpand: (value: boolean) => void;
 }) {
   const drag = useRef<Drag | null>(null);
@@ -89,7 +91,7 @@ export function ArtifactDivider({
     delete handle.dataset["limit"];
 
     if (!move.moved) {
-      if (accept) onExpand(!expanded);
+      if (accept && !resizableOnly) onExpand(!expanded);
 
       return;
     }
@@ -113,7 +115,13 @@ export function ArtifactDivider({
       aria-valuetext={`Artifact occupies ${Math.round(100 - width)} percent`}
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard-operable window splitter.
       tabIndex={0}
-      title={expanded ? "Drag to resize · Click to show chat" : "Drag to resize · Click to expand"}
+      title={
+        resizableOnly
+          ? "Drag to resize"
+          : expanded
+            ? "Drag to resize · Click to show chat"
+            : "Drag to resize · Click to expand"
+      }
       className="absolute inset-y-0 left-0 z-20 m-0 hidden h-auto w-2 -translate-x-1/2 cursor-col-resize touch-none select-none border-0 outline-none before:absolute before:inset-y-3 before:left-1/2 before:w-px before:rounded-full before:transition-colors hover:before:bg-foreground/15 data-[limit=min]:cursor-e-resize data-[limit=max]:cursor-w-resize focus-visible:before:bg-ring @3xl/split:block"
       onPointerDown={(event) => {
         const pane = chat.current;
@@ -150,7 +158,7 @@ export function ArtifactDivider({
         chat.current?.setAttribute("data-dragging", "");
         move.current = move.start + dx;
         const limits = limitsFor(move.total);
-        const open = nextOpenState(move.current, move.open, limits.min);
+        const open = resizableOnly || nextOpenState(move.current, move.open, limits.min);
 
         if (open !== move.open) {
           move.open = open;
@@ -186,7 +194,7 @@ export function ArtifactDivider({
 
         if (drag.current) return;
 
-        if (event.key === "Enter" || event.key === " ") {
+        if (!resizableOnly && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
           onExpand(!expanded);
 

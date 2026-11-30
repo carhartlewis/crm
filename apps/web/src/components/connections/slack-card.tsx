@@ -5,13 +5,7 @@ import {
   DropdownMenuItem,
 } from "@crm/ui/components/dropdown-menu";
 import { Button } from "@crm/ui/components/button";
-import {
-  Card,
-  CardContent,
-  StackedCard,
-  CardTitle,
-  CardDescription,
-} from "@crm/ui/components/card";
+import { Card, CardContent, CardTitle, CardDescription } from "@crm/ui/components/card";
 import { ConnectorLogo } from "./connector-logo.tsx";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 
@@ -80,26 +74,22 @@ export function SidebarSlackCard({ userId, workspaceId }: { userId: string; work
   if (!isReady || data?.length) return null;
 
   return (
-    <StackedCard beam="continuous" size="sm">
-      <CardContent>
-        <div className="flex items-center gap-3">
-          <ConnectorLogo logo={logos?.["@native/slack"] ?? null} name="Slack" whiteDisc />
-          <div className="min-w-0">
-            <CardTitle>Slack</CardTitle>
-            <CardDescription>Ask CRM in a direct message</CardDescription>
-          </div>
+    <CardContent>
+      <div className="flex items-center gap-3">
+        <ConnectorLogo logo={logos?.["@native/slack"] ?? null} name="Slack" whiteDisc />
+        <div className="min-w-0">
+          <CardTitle>Slack</CardTitle>
+          <CardDescription>Ask CRM in a direct message</CardDescription>
         </div>
-      </CardContent>
-      <CardContent>
-        <Button
-          className="w-full"
-          size="sm"
-          loading={change.isPending}
-          onClick={() => change.mutate(false)}
-        >
-          Connect Slack
-        </Button>
-      </CardContent>
-    </StackedCard>
+      </div>
+      <Button
+        className="mt-3 w-full"
+        size="sm"
+        loading={change.isPending}
+        onClick={() => change.mutate(false)}
+      >
+        Connect Slack
+      </Button>
+    </CardContent>
   );
 }

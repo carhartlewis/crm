@@ -98,7 +98,7 @@ resume and no cost check, and a second press a minute later started a second ful
   `get_run` (`waitSeconds`), and publishes only after the member approves.
 - **`apps/agent` is an eve workspace.** `agents/crm` is the chat and research agent and
   `agents/workflows` is the workflow agent. Deployed, they are named mounts (`/eve/crm/v1/*`,
-  `/eve/workflows/v1/*`); in `turbo dev` they are ports 2000 and 2001. The API joins paths with
+  `/eve/workflows/v1/*`); in `turbo dev` they are ports 2000 and 2011. The API joins paths with
   `agentRoute` (`AGENT_URL`, `WORKFLOWS_AGENT_URL`).
 - **Live state comes through Electric.** Shapes for `workflow`, `workflow_trigger`,
   `workflow_run`, `workflow_step_run` and `workflow_step_item`, without step code, run input,

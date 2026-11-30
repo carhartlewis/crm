@@ -121,6 +121,7 @@ export interface StepSandbox extends Pick<SandboxSession, "spawn"> {
 }
 
 export interface RunStepOptions {
+  readonly useStdioGateway?: boolean;
   /** The clock, in milliseconds; tests pass their own. */
   readonly now?: () => number;
   /** The call's budget; {@link CALL_BUDGET_MS} unless a test passes its own. */
@@ -201,14 +202,14 @@ export async function runStep(
   sandbox: StepSandbox,
   input: RunStepInput,
   runnerSource: string,
-  { now = Date.now, callBudgetMs = CALL_BUDGET_MS }: RunStepOptions = {},
+  { now = Date.now, callBudgetMs = CALL_BUDGET_MS, useStdioGateway = false }: RunStepOptions = {},
 ): Promise<RunStepOutput> {
   const receivedAt = input.receivedAt ?? now();
   const paths = stepPaths(input.nodeKey);
 
   // Before any step code runs: the sandbox reaches the API and nothing else (spec 5.2). The
   // template opens with `deny-all`, so a failure here leaves the sandbox closed.
-  const local = needsLocalGateway(input.apiUrl);
+  const local = useStdioGateway || needsLocalGateway(input.apiUrl);
 
   await sandbox.setNetworkPolicy(local ? "deny-all" : stepNetworkPolicy(input.apiUrl));
 

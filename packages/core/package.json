@@ -32,8 +32,10 @@
     "./usage": "./src/usage/index.ts",
     "./email": "./src/email/index.ts",
     "./browser": "./src/browser.ts",
+    "./browser-stream": "./src/browser-stream.ts",
     "./browser-relay": "./src/browser-relay/wire.ts",
     "./browser-relay/sockets": "./src/browser-relay/sockets.ts",
+    "./browser-relay/link": "./src/browser-relay/link.ts",
     "./browser-relay/target": "./src/browser-relay/target.ts",
     "./browser-relay/sources": "./src/browser-relay/sources.ts"
   },

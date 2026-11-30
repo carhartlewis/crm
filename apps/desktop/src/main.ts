@@ -3,6 +3,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  nativeImage,
   nativeTheme,
   session,
   shell,
@@ -11,9 +12,35 @@ import {
 } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { execFile } from "node:child_process";
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getCACertificates, setDefaultCACertificates } from "node:tls";
+import { promisify } from "node:util";
 import { createHaptics, nativeHaptics } from "./haptics.ts";
-import { startBrowserRelay } from "./browser-relay.ts";
+import { relayUnused, startBrowserRelay } from "./browser-relay.ts";
+import {
+  COOKIE_BROWSERS,
+  cookieKey,
+  cookieSites,
+  cookiesFromRows,
+  decodeChosenSites,
+  decodeCookieRow,
+  findCookieSource,
+  type CookieBrowser,
+  type CookieSource,
+} from "./browser-cookies.ts";
+import { Option } from "effect";
 import { startLoopback } from "./loopback.ts";
 import {
   allowsPermission,
@@ -21,6 +48,15 @@ import {
   isAllowedExternal,
   isAppUrl,
 } from "./security.ts";
+
+// Node's fetch and WebSocket here trust what the system trusts, as Chromium does: the relay's
+// socket needs it, and in dev so does mkcert's local certificate.
+setDefaultCACertificates([...getCACertificates("default"), ...getCACertificates("system")]);
+
+// The data folder keeps the package's name, so renaming the app keeps sign-ins and settings.
+app.setPath("userData", join(app.getPath("appData"), "@crm", "desktop"));
+
+app.setName("Comp AI");
 
 const WEB_URL = new URL(process.env["CRM_WEB_URL"] ?? "https://localhost:3000");
 const API_URL = new URL(process.env["CRM_API_URL"] ?? "http://localhost:3001");
@@ -267,31 +303,67 @@ ipcMain.handle(DESKTOP_IPC.authorizeSlack, async (event, state: string, href: st
 
 const browserRelays = new Map<
   string,
-  { abort: AbortController; ready: Promise<void>; idle: () => boolean }
+  {
+    abort: AbortController;
+    ready: Promise<void>;
+    idle: () => boolean;
+    browserSeenAt: () => number | undefined;
+    /** The last time an open chat view asked for this relay (every 5 s while it's open). */
+    wantedAt: number;
+  }
 >();
+
+let relaySweep: ReturnType<typeof setInterval> | undefined;
 
 function stopBrowserRelays() {
   for (const relay of browserRelays.values()) relay.abort.abort();
   browserRelays.clear();
+  clearInterval(relaySweep);
+  relaySweep = undefined;
+}
+
+/** Ends relays that nothing uses any more (see relayUnused). */
+function sweepBrowserRelays() {
+  const now = Date.now();
+
+  for (const [key, relay] of browserRelays)
+    if (
+      relayUnused({
+        now,
+        wantedAt: relay.wantedAt,
+        idle: relay.idle(),
+        browserSeenAt: relay.browserSeenAt(),
+      })
+    ) {
+      relay.abort.abort();
+      browserRelays.delete(key);
+    }
+
+  if (!browserRelays.size) {
+    clearInterval(relaySweep);
+    relaySweep = undefined;
+  }
 }
 
 ipcMain.handle(DESKTOP_IPC.startBrowserRelay, async (event, chatId: string, sessionId: string) => {
   assertTrustedSender(event);
 
-  if (
-    String(chatId) !== chatId ||
-    String(sessionId) !== sessionId ||
-    !/^[A-Za-z0-9_-]{1,128}$/.test(chatId) ||
-    !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)
-  )
-    throw new Error("Invalid browser session");
+  chatBrowserIds(chatId, sessionId);
   const key = `${chatId}/${sessionId}`;
   const existing = browserRelays.get(key);
 
-  if (existing) return existing.ready;
+  // Relay failures retry on the renderer's next call; rejecting would only log each attempt.
+  if (existing) {
+    existing.wantedAt = Date.now();
+
+    return existing.ready.catch(() => undefined);
+  }
 
   if (browserRelays.size >= 8) {
-    const unused = [...browserRelays].find(([, relay]) => relay.idle());
+    // As T3 Code reclaims tab slots: the idle relay a chat view wanted longest ago gives way.
+    const unused = [...browserRelays]
+      .filter(([, relay]) => relay.idle())
+      .toSorted(([, a], [, b]) => a.wantedAt - b.wantedAt)[0];
 
     if (!unused)
       throw new Error(
@@ -310,17 +382,218 @@ ipcMain.handle(DESKTOP_IPC.startBrowserRelay, async (event, chatId: string, sess
     abort.signal,
   );
 
-  browserRelays.set(key, { abort, ready: relay.ready, idle: relay.idle });
+  browserRelays.set(key, {
+    abort,
+    ready: relay.ready,
+    idle: relay.idle,
+    browserSeenAt: relay.browserSeenAt,
+    wantedAt: Date.now(),
+  });
+  relaySweep ??= setInterval(sweepBrowserRelays, 60_000);
   void relay.done
     .catch(() => undefined)
     .finally(() => {
       if (browserRelays.get(key)?.abort === abort) browserRelays.delete(key);
     });
 
-  return relay.ready;
+  return relay.ready.catch(() => undefined);
 });
 
 app.on("before-quit", stopBrowserRelays);
+
+const run = promisify(execFile);
+
+function chatBrowserIds(chatId: string, sessionId: string) {
+  if (
+    String(chatId) !== chatId ||
+    String(sessionId) !== sessionId ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(chatId) ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)
+  )
+    throw new Error("Invalid browser session");
+}
+
+/** The person's main browser, read from disk; only macOS Chromium browsers are supported. */
+/** What the desktop can read: a browser's cookies, or a browser macOS keeps private. */
+interface CookieAccess {
+  readonly source?: CookieSource;
+  readonly blocked?: CookieBrowser;
+}
+
+/**
+ * The person's main browser, read from disk; only macOS Chromium browsers are supported. macOS
+ * keeps other apps' data private until the person allows it (Full Disk Access), so a browser
+ * that is installed but unreadable comes back as `blocked`.
+ */
+function cookieSource(): CookieAccess {
+  if (process.platform !== "darwin") return {};
+
+  let denied = false;
+
+  function guard<T>(read: () => T) {
+    try {
+      return read();
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        (error.code === "EPERM" || error.code === "EACCES")
+      )
+        denied = true;
+
+      return undefined;
+    }
+  }
+
+  const source = findCookieSource(join(app.getPath("appData")), {
+    readText: (path) => guard(() => readFileSync(path, "utf8")),
+    modifiedAt: (path) => guard(() => statSync(path).mtimeMs),
+  });
+
+  // Reading the file is what macOS guards; finding it is not enough.
+  if (source) guard(() => closeSync(openSync(source.path, "r")));
+
+  if (!denied) return source ? { source } : {};
+
+  return {
+    blocked:
+      source?.browser ??
+      COOKIE_BROWSERS.find((browser) => existsSync(browser.app)) ??
+      COOKIE_BROWSERS[0],
+  };
+}
+
+/** The browser's cookie database, read from a copy: the browser keeps the file open. */
+async function readCookieDatabase(path: string) {
+  const folder = mkdtempSync(join(tmpdir(), "crm-cookies-"));
+
+  try {
+    for (const suffix of ["", "-journal", "-wal"])
+      if (existsSync(path + suffix)) copyFileSync(path + suffix, join(folder, `Cookies${suffix}`));
+
+    const { DatabaseSync } = await import("node:sqlite");
+    const database = new DatabaseSync(join(folder, "Cookies"), { readOnly: true });
+
+    try {
+      const meta = database.prepare("select value from meta where key = 'version'").get();
+
+      const statement = database.prepare(
+        "select host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite, has_expires from cookies",
+      );
+
+      // Expiry times count microseconds since 1601, past the safe integer range.
+      statement.setReadBigInts(true);
+
+      return {
+        version: Number(meta?.["value"] ?? 0),
+        rows: statement.all().flatMap((row) => Option.toArray(decodeCookieRow(row))),
+      };
+    } finally {
+      database.close();
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** The installed supported browsers' own app icons, the cookie source's first. */
+async function browserIcons(first: string) {
+  const installed = COOKIE_BROWSERS.filter((browser) => existsSync(browser.app)).toSorted(
+    (a, b) => Number(b.name === first) - Number(a.name === first),
+  );
+
+  const icons = await Promise.all(
+    installed.slice(0, 3).map((browser) =>
+      // The app's own icon, through Quick Look. `app.getFileIcon` returns the generic app icon for
+      // a bundle, and its `large` size aborts the whole process on macOS.
+      nativeImage.createThumbnailFromPath(browser.app, { width: 128, height: 128 }).then(
+        (icon) => icon.toDataURL(),
+        () => undefined,
+      ),
+    ),
+  );
+
+  return icons.filter((icon) => icon !== undefined);
+}
+
+ipcMain.handle(DESKTOP_IPC.browserCookieSource, async (event) => {
+  assertTrustedSender(event);
+  const { source, blocked } = cookieSource();
+  const browser = source?.browser ?? blocked;
+
+  return browser
+    ? { name: browser.name, icons: await browserIcons(browser.name), blocked: Boolean(blocked) }
+    : null;
+});
+
+ipcMain.on(DESKTOP_IPC.openPrivacySettings, (event) => {
+  assertTrustedSender(event);
+  void shell.openExternal(
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  );
+});
+
+/** The sites the browser has cookies for. Host names only: nothing is decrypted. */
+ipcMain.handle(DESKTOP_IPC.browserCookieSites, async (event) => {
+  assertTrustedSender(event);
+  const { source } = cookieSource();
+
+  return source ? cookieSites((await readCookieDatabase(source.path)).rows) : [];
+});
+
+/**
+ * Copies the person's browser cookies for the chosen sites (all when null) into a chat's shared
+ * browser. The values stay in this process: it reads them, decrypts them with the browser's
+ * Keychain key (macOS asks first) and posts them to the chat's browser itself. The renderer only
+ * learns how many were imported.
+ */
+ipcMain.handle(
+  DESKTOP_IPC.importBrowserCookies,
+  async (event, chatId: string, sessionId: string, sites: readonly string[] | null) => {
+    assertTrustedSender(event);
+    chatBrowserIds(chatId, sessionId);
+    const chosen = decodeChosenSites(sites);
+    const only = chosen ? new Set(chosen) : undefined;
+    const { source, blocked } = cookieSource();
+
+    if (blocked)
+      throw new Error(
+        `macOS is blocking access to ${blocked.name}. Allow Full Disk Access for this app in System Settings.`,
+      );
+
+    if (!source) throw new Error("No supported browser with cookies was found.");
+
+    const password = await run("security", [
+      "find-generic-password",
+      "-w",
+      "-s",
+      source.browser.keychain,
+    ]).then(
+      (result) => result.stdout.trim(),
+      () => {
+        throw new Error(`Allow access to ${source.browser.name}'s cookies in the Keychain prompt.`);
+      },
+    );
+
+    const { rows, version } = await readCookieDatabase(source.path);
+    const cookies = cookiesFromRows(rows, cookieKey(password), version, Date.now(), only);
+
+    if (!cookies.length) throw new Error(`${source.browser.name} has no cookies for those sites.`);
+
+    const response = await session.defaultSession.fetch(
+      new URL(`/api/chats/${chatId}/agent/eve/v1/browser/${sessionId}/action`, WEB_URL).href,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "cookies", cookies }),
+      },
+    );
+
+    if (!response.ok) throw new Error("The browser could not import the cookies. Try again.");
+
+    return { browser: source.browser.name, count: cookies.length };
+  },
+);
 
 const haptics = createHaptics({
   platform: process.platform,

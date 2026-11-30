@@ -13,6 +13,7 @@ import {
   type ChatMenuRequest,
   MenuIcon,
 } from "../../../../components/chat/chat-menu.tsx";
+import { BrowserButton } from "../../../../components/chat/artifact-pane.tsx";
 import { ChatView } from "../../../../components/chat/chat-view.tsx";
 import { NameDialog } from "../../../../components/chat/name-dialog.tsx";
 import { useChats } from "../../../../components/chat/use-chats.ts";
@@ -79,6 +80,7 @@ function ChatPage() {
           <PageShellTitle className="select-text">{chat?.title ?? "Chat"}</PageShellTitle>
         </PageShellHeading>
         <PageShellActions>
+          <BrowserButton />
           {chat && (
             <ChatMenu
               chat={chat}

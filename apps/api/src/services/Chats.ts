@@ -24,9 +24,10 @@ import {
 import type { Db } from "@crm/core/db";
 import { isChatRecordKind, isRecordOfKind } from "@crm/core/records";
 import type { Kv as KvStore } from "@crm/core/kv";
+import { createHash, randomBytes } from "node:crypto";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
-import { type AgentCaller, type ChatAgent, eveChatAgent } from "./chat-agent.ts";
+import { type AgentCaller, type AgentSocket, type ChatAgent, eveChatAgent } from "./chat-agent.ts";
 import { Database } from "./Database.ts";
 import { Kv } from "./Kv.ts";
 import { type DbTx, transactWithTxid } from "./txid.ts";
@@ -265,6 +266,24 @@ export interface ChatsService {
     path: string,
     request: Request,
   ) => Effect.Effect<Response, Failure>;
+  /**
+   * A single-use ticket for the desktop relay's WebSocket (ADR 0045), after the same checks as a
+   * relay request: a visible chat, its own session, its starter. A WebSocket carries no cookie
+   * through the dev front or most proxies, so the socket presents the ticket instead.
+   */
+  readonly relayTicket: (
+    actor: ChatActor,
+    chatId: string,
+    path: string,
+  ) => Effect.Effect<{ ticket: string }, Failure>;
+  /** Takes a ticket for `path` on the chat; the caller it was issued to, or none. */
+  readonly redeemRelayTicket: (
+    ticket: string,
+    chatId: string,
+    path: string,
+  ) => Effect.Effect<Option.Option<AgentCaller>, never>;
+  /** Opens the relay WebSocket on the agent for a redeemed caller. */
+  readonly relaySocket: (caller: AgentCaller, path: string) => Effect.Effect<AgentSocket, Failure>;
 }
 
 /**
@@ -274,10 +293,52 @@ export interface ChatsService {
 export function proxiedSession(path: string): string | undefined {
   const match =
     /^\/eve\/v1\/session\/([^/]+)(?:\/(?:stream|cancel|compact|clear))?$/.exec(path) ??
-    /^\/eve\/v1\/browser\/([^/]+)\/(?:stream|action|relay)$/.exec(path);
+    /^\/eve\/v1\/browser\/([^/]+)\/(?:stream|action|relay\/up|relay\/down|relay\/ws|view\/ws)$/.exec(
+      path,
+    );
 
   return match?.[1] ? decodeURIComponent(match[1]) : undefined;
 }
+
+/**
+ * A browser socket on the agent that takes a ticket: the desktop relay's (ADR 0045) and the
+ * pane's view socket (ADR 0047).
+ */
+export const isRelaySocketPath = (path: string) =>
+  /^\/eve\/v1\/browser\/[^/]+\/(?:relay|view)\/ws$/.test(path);
+
+/** How long a relay ticket can wait to be used. */
+const RELAY_TICKET_TTL_SECONDS = 30;
+
+const relayTicketKey = (ticket: string) =>
+  `chat:relay-ticket:${createHash("sha256").update(ticket).digest("hex")}`;
+
+const relayGrant = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      chatId: Schema.String,
+      sessionId: Schema.String,
+      id: Schema.String,
+      name: Schema.String,
+      email: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  ),
+);
+
+/** The desktop relay's paths, which it calls for every batch of browser traffic. */
+export const isRelayPath = (path: string) =>
+  /^\/eve\/v1\/browser\/[^/]+\/relay\/(?:up|down)$/.test(path);
+
+/** How long an allowed relay check is kept (ADR 0043). Sign-out still applies at once. */
+const RELAY_ACCESS_TTL_SECONDS = 30;
+
+const relayAccessKey = (actor: ChatActor, chatId: string) =>
+  `chat:relay-access:${actor.id}:${actor.activeWorkspaceId ?? ""}:${chatId}`;
+
+const relayAccess = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ sessionId: Schema.String, workspaceId: Schema.String })),
+);
 
 /** Runs a store or agent call; a store failure is logged and becomes a defect (500). */
 const run = <A>(label: string, fn: () => Promise<Outcome<A>>) =>
@@ -823,6 +884,21 @@ export function makeChats(
 
     forward: (actor, chatId, path, request) =>
       run("forward", async () => {
+        const relay = isRelayPath(path);
+
+        // The relay checked out in the last 30 s: skip the membership and chat reads.
+        if (relay && agent) {
+          const cached = Option.getOrNull(relayAccess(await kv.get(relayAccessKey(actor, chatId))));
+
+          if (cached && cached.sessionId === proxiedSession(path)) {
+            const response = await agent
+              .forward(callerIn(actor, cached.workspaceId), path, request)
+              .catch(() => null);
+
+            return response === null ? fail(agentDown()) : ok(response);
+          }
+        }
+
         const chat = await visibleChat(actor, chatId);
 
         if (!chat.ok) return chat;
@@ -834,6 +910,16 @@ export function makeChats(
           return fail(notFound());
 
         if (!agent) return fail(agentDown());
+
+        if (relay)
+          await kv.set(
+            relayAccessKey(actor, chatId),
+            JSON.stringify({
+              sessionId: chat.value.sessionId,
+              workspaceId: chat.value.workspaceId,
+            }),
+            RELAY_ACCESS_TTL_SECONDS,
+          );
 
         const isMessage = request.method === "POST" && path.endsWith(chat.value.sessionId);
 
@@ -851,6 +937,64 @@ export function makeChats(
 
         return ok(response);
       }),
+
+    relayTicket: (actor, chatId, path) =>
+      run("relay ticket", async () => {
+        const chat = await visibleChat(actor, chatId);
+
+        if (!chat.ok) return chat;
+
+        if (
+          !isRelaySocketPath(path) ||
+          proxiedSession(path) !== chat.value.sessionId ||
+          chat.value.createdById !== actor.id
+        )
+          return fail(notFound());
+
+        if (!agent) return fail(agentDown());
+
+        const ticket = randomBytes(32).toString("base64url");
+
+        await kv.set(
+          relayTicketKey(ticket),
+          JSON.stringify({
+            chatId,
+            sessionId: chat.value.sessionId,
+            id: actor.id,
+            name: actor.name,
+            email: actor.email,
+            workspaceId: chat.value.workspaceId,
+          }),
+          RELAY_TICKET_TTL_SECONDS,
+        );
+
+        return ok({ ticket });
+      }),
+
+    redeemRelayTicket: (ticket, chatId, path) =>
+      Effect.promise(async () => {
+        const grant = Option.getOrNull(
+          relayGrant(ticket ? await kv.take(relayTicketKey(ticket)).catch(() => null) : null),
+        );
+
+        if (!grant || grant.chatId !== chatId || grant.sessionId !== proxiedSession(path))
+          return Option.none();
+
+        return Option.some(
+          callerIn(
+            {
+              id: grant.id,
+              name: grant.name,
+              email: grant.email,
+              activeWorkspaceId: grant.workspaceId,
+            },
+            grant.workspaceId,
+          ),
+        );
+      }),
+
+    relaySocket: (caller, path) =>
+      agent ? Effect.sync(() => agent.socket(caller, path)) : Effect.fail(agentDown()),
   };
 }
 

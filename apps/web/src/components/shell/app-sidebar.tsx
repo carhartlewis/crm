@@ -1,3 +1,4 @@
+import { StackedCard } from "@crm/ui/components/card";
 import { SidebarSlackCard } from "../connections/slack-card.tsx";
 import { GoogleMailCard } from "../connections/google-mail-card.tsx";
 import plug from "@carbon/icons/es/plug/16.js";
@@ -138,8 +139,12 @@ function WideContent({
         )}
       </SidebarContent>
       <SidebarFooter>
-        <GoogleMailCard workspaceId={workspaceId} sidebar={{ userId, workspaceId }} />
-        <SidebarSlackCard userId={userId} workspaceId={workspaceId} />
+        <div className="not-has-data-[slot=card-content]:hidden">
+          <StackedCard beam="continuous" size="sm">
+            <GoogleMailCard workspaceId={workspaceId} sidebar={{ userId, workspaceId }} />
+            <SidebarSlackCard userId={userId} workspaceId={workspaceId} />
+          </StackedCard>
+        </div>
         {/* Settings has its own Connections row in SettingsNav. */}
         {inSettings ? null : (
           <SidebarMenu>

@@ -4,6 +4,11 @@ import type { SandboxSession } from "eve/sandbox";
 import { installBun } from "../../../../shared/bun-sandbox.ts";
 
 async function prepare(sandbox: SandboxSession) {
+  // Docker builds these dependencies in cached layers. Vercel captures them in its snapshot.
+  const prebuilt = await sandbox.run({ command: "test -f /usr/local/share/crm-browser-runtime" });
+
+  if (prebuilt.exitCode === 0) return;
+
   await installAgentBrowser(sandbox, {
     installSpec: "agent-browser@0.45.0",
     installBrowser: false,

@@ -884,6 +884,38 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   }
 }
 
+/* AgentCursor (@crm/ui/components/agent-cursor): a click's ripple bursts out and fades; the
+   pointer dims 700 ms after the agent last pointed. Reduced motion keeps the fades only. */
+@theme {
+  --animate-cursor-ripple: crm-cursor-ripple 450ms var(--ease-out) both;
+  --animate-cursor-rest: crm-cursor-rest 200ms var(--ease-out) 700ms both;
+}
+
+@keyframes crm-cursor-ripple {
+  from {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes crm-cursor-rest {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cursor-ripple {
+    animation-name: crm-fade;
+    animation-direction: reverse;
+  }
+}
+
 /* DotMatrix (@crm/ui/patterns/dot-matrix): dots brighten in rings from the center out (the
    rings' delays are inline). Still at half strength under reduced motion. */
 @theme {

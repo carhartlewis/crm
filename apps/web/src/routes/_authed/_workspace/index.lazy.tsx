@@ -1,10 +1,11 @@
-import { PageShell } from "@crm/ui/patterns/page-shell";
+import { PageShell, PageShellActions } from "@crm/ui/patterns/page-shell";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChatMark } from "../../../components/brand.tsx";
+import { ArtifactPane, BrowserButton } from "../../../components/chat/artifact-pane.tsx";
 import { Composer } from "../../../components/chat/composer.tsx";
 import { PermissionModeMenu } from "../../../components/chat/permission-mode-menu.tsx";
 import { lastPermissionMode, rememberPermissionMode } from "../../../lib/permission-mode.ts";
@@ -49,43 +50,49 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
   return (
     <PageShell contained width="full">
       <WorkspacePageHeader>
-        <span />
+        <PageShellActions>
+          <BrowserButton />
+        </PageShellActions>
       </WorkspacePageHeader>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="animate-enter flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center select-none">
-          <ChatMark />
-          <h1 className="text-2xl font-medium tracking-tight text-balance">What's on your mind?</h1>
-          <p className="text-sm text-pretty text-muted-foreground">
-            Ask a question, find something, or work through an idea.
-          </p>
+      <ArtifactPane allowBrowser messages={[]}>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="animate-enter flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center select-none">
+            <ChatMark />
+            <h1 className="text-2xl font-medium tracking-tight text-balance">
+              What's on your mind?
+            </h1>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Ask a question, find something, or work through an idea.
+            </p>
+          </div>
+          <div className="animate-enter enter-delay-1 mx-auto w-full max-w-3xl px-4 pb-4">
+            <Composer
+              focusOnMount
+              status={start.isPending || start.isSuccess ? "submitted" : "ready"}
+              disabled={start.isPending || start.isSuccess}
+              onTypingStart={() => prewarmChat()}
+              tools={
+                <PermissionModeMenu
+                  value={permissionMode}
+                  onChange={(mode) => {
+                    setPermissionMode(mode);
+                    rememberPermissionMode(userId, mode);
+                  }}
+                />
+              }
+              onSend={(text, files) =>
+                start.mutate({
+                  workspaceId,
+                  userId,
+                  text,
+                  files,
+                  permissionMode,
+                })
+              }
+            />
+          </div>
         </div>
-        <div className="animate-enter enter-delay-1 mx-auto w-full max-w-3xl px-4 pb-4">
-          <Composer
-            focusOnMount
-            status={start.isPending || start.isSuccess ? "submitted" : "ready"}
-            disabled={start.isPending || start.isSuccess}
-            onTypingStart={() => prewarmChat()}
-            tools={
-              <PermissionModeMenu
-                value={permissionMode}
-                onChange={(mode) => {
-                  setPermissionMode(mode);
-                  rememberPermissionMode(userId, mode);
-                }}
-              />
-            }
-            onSend={(text, files) =>
-              start.mutate({
-                workspaceId,
-                userId,
-                text,
-                files,
-                permissionMode,
-              })
-            }
-          />
-        </div>
-      </div>
+      </ArtifactPane>
     </PageShell>
   );
 }

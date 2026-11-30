@@ -1,7 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { connect } from "node:net";
-import { setTimeout as delay } from "node:timers/promises";
-import { RelayWire, relayPacket, type RelayFrame } from "@crm/core/browser-relay";
+import {
+  RELAY_CLOSE,
+  RELAY_REQUEST_TIMEOUT_MS,
+  RELAY_STALE_MS,
+  RelayWire,
+  relayTicket,
+  type RelayDown,
+  type RelayFrame,
+  type RelayUp,
+} from "@crm/core/browser-relay";
+import { RelayRefused, runRelayLink, type RelaySocket } from "@crm/core/browser-relay/link";
 import { RelaySockets } from "@crm/core/browser-relay/sockets";
 import { resolveRelayTarget } from "@crm/core/browser-relay/target";
 
@@ -11,9 +20,17 @@ export function startBrowserRelay(
   signal: AbortSignal,
   resolve = resolveRelayTarget,
   dial = connect,
+  now = Date.now,
+  /** Opens the relay WebSocket; null uses HTTP long polling only. */
+  openSocket: ((url: string) => RelaySocket) | null = (url) => new WebSocket(url),
 ) {
-  const wire = new RelayWire(randomBytes(16).toString("hex"));
-  const sockets = new RelaySockets((frame) => wire.push(frame));
+  let wire = new RelayWire(randomBytes(16).toString("hex"));
+
+  const sockets = new RelaySockets(
+    (frame) => wire.push(frame),
+    () => wire.backlog,
+  );
+
   const opening = new Set<string>();
   const cancelled = new Set<string>();
 
@@ -68,49 +85,106 @@ export function startBrowserRelay(
     }
   }
 
-  let denied = false;
+  let browserSeenAt: number | undefined;
+  const { promise: ready, resolve: connected, reject: failed } = Promise.withResolvers<void>();
+  const deniedCodes = new Set([401, 403, 404, RELAY_CLOSE.unauthorized, RELAY_CLOSE.gone]);
 
-  async function exchange() {
-    const response = await request(endpoint, {
+  const post = (path: "up" | "down", body: RelayUp | RelayDown, abort: AbortSignal) =>
+    request(`${endpoint}/${path}`, {
       method: "POST",
       credentials: "include",
       redirect: "error",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(wire.packet()),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      body: JSON.stringify(body),
+      signal: abort,
     });
 
-    denied = [401, 403, 404].includes(response.status);
+  // A single-use ticket through the authenticated API, then the socket (ADR 0045).
+  const socket = openSocket
+    ? async (abort: AbortSignal) => {
+        const response = await request(`${endpoint}/ticket`, {
+          method: "POST",
+          credentials: "include",
+          redirect: "error",
+          signal: AbortSignal.any([abort, AbortSignal.timeout(RELAY_REQUEST_TIMEOUT_MS)]),
+        });
 
-    if (!response.ok) throw new Error(`Browser relay unavailable (${response.status})`);
-    wire.accept(relayPacket.parse(await response.json()), receive);
-  }
+        if (!response.ok) throw new RelayRefused(response.status);
 
-  const ready = exchange();
+        const { ticket } = relayTicket.parse(await response.json());
+        const url = new URL(`${endpoint}/ws`);
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        url.searchParams.set("ticket", ticket);
+
+        return openSocket(url.href);
+      }
+    : null;
 
   const done = (async () => {
     try {
-      await ready;
-      let lastSuccess = Date.now();
+      await runRelayLink({
+        wire: () => wire,
+        receive,
+        drained: () => sockets.drain(),
+        answered: (answer) => {
+          if (answer.browser) browserSeenAt = now();
 
-      // Ordered exchanges are required for TCP acknowledgement and retransmission.
-      /* oxlint-disable no-await-in-loop */
-      while (!signal.aborted) {
-        await delay(sockets.sockets.size || opening.size ? 100 : 1000, undefined, { signal });
+          // The sandbox started again: its old streams are gone, and a new lease starts clean.
+          if (answer.rotate && answer.lease === wire.lease) {
+            sockets.close();
+            wire.close();
+            wire = new RelayWire(randomBytes(16).toString("hex"));
+          }
 
-        try {
-          await exchange();
-          lastSuccess = Date.now();
-        } catch (error) {
-          if (denied || signal.aborted || Date.now() - lastSuccess > 15000) throw error;
-          await delay(1000, undefined, { signal });
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
+          connected();
+        },
+        post,
+        socket,
+        // Signed out, the chat deleted, or no longer its starter: stop.
+        refused: (status) => (deniedCodes.has(status) ? "stop" : "retry"),
+        unreachable: (ms) => ms > RELAY_STALE_MS,
+        signal,
+        now,
+      });
     } finally {
       sockets.close();
+      wire.close();
     }
   })();
 
-  return { ready, done, idle: () => sockets.sockets.size === 0 && opening.size === 0 };
+  done.catch(failed);
+  // Callers read `ready` when they need it; a relay that stops first isn't an unhandled error.
+  ready.catch(() => undefined);
+
+  return {
+    ready,
+    done,
+    idle: () => sockets.sockets.size === 0 && opening.size === 0,
+    /** When the agent last said the session's browser was running. */
+    browserSeenAt: () => browserSeenAt,
+  };
+}
+
+/** How long a relay outlives the last chat view that wanted it, as T3 Code's idle agent tabs. */
+export const RELAY_UNWANTED_MS = 30 * 60_000;
+
+/** How long a relay outlives the session's browser. */
+export const RELAY_BROWSER_GONE_MS = 60_000;
+
+/**
+ * A relay ends once nothing uses it: no chat view has wanted it for RELAY_UNWANTED_MS, it has no
+ * open connections, and the session's browser has been gone for RELAY_BROWSER_GONE_MS. A
+ * background turn keeps its relay while its browser runs.
+ */
+export function relayUnused(relay: {
+  now: number;
+  wantedAt: number;
+  idle: boolean;
+  browserSeenAt: number | undefined;
+}) {
+  return (
+    relay.idle &&
+    relay.now - relay.wantedAt > RELAY_UNWANTED_MS &&
+    (relay.browserSeenAt === undefined || relay.now - relay.browserSeenAt > RELAY_BROWSER_GONE_MS)
+  );
 }

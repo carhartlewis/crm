@@ -11,13 +11,7 @@ import {
   DropdownMenuContent,
 } from "@crm/ui/components/dropdown-menu";
 import { desktopBridge } from "@crm/core/desktop";
-import {
-  Card,
-  StackedCard,
-  CardContent,
-  CardTitle,
-  CardDescription,
-} from "@crm/ui/components/card";
+import { Card, CardContent, CardTitle, CardDescription } from "@crm/ui/components/card";
 import { connectMailMutation, disconnectMailMutation } from "../../lib/session.ts";
 
 export function GoogleMailCard({
@@ -68,32 +62,28 @@ export function GoogleMailCard({
 
   if (sidebar)
     return (
-      <StackedCard beam="continuous" size="sm">
-        <CardContent>
-          <div className="flex items-center gap-3">
-            <SidebarGoogleLogo {...sidebar} />
-            <div className="min-w-0">
-              <CardTitle>{permissionTitle}</CardTitle>
-              <CardDescription>
-                {missing
-                  ? "Read access needed"
-                  : state === "needs_reconnect"
-                    ? "Access expired"
-                    : state === "read_only"
-                      ? "Send access needed"
-                      : state === "disconnected"
-                        ? "Disconnected"
-                        : "Connect your mailbox"}
-              </CardDescription>
-            </div>
+      <CardContent>
+        <div className="flex items-center gap-3">
+          <SidebarGoogleLogo {...sidebar} />
+          <div className="min-w-0">
+            <CardTitle>{permissionTitle}</CardTitle>
+            <CardDescription>
+              {missing
+                ? "Read access needed"
+                : state === "needs_reconnect"
+                  ? "Access expired"
+                  : state === "read_only"
+                    ? "Send access needed"
+                    : state === "disconnected"
+                      ? "Disconnected"
+                      : "Connect your mailbox"}
+            </CardDescription>
           </div>
-        </CardContent>
-        <CardContent>
-          <Button className="w-full" size="sm" loading={loading} onClick={connect}>
-            {missing ? "Update Google permissions" : connectLabel}
-          </Button>
-        </CardContent>
-      </StackedCard>
+        </div>
+        <Button className="mt-3 w-full" size="sm" loading={loading} onClick={connect}>
+          {missing ? "Update Google permissions" : connectLabel}
+        </Button>
+      </CardContent>
     );
 
   return (

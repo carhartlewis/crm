@@ -18,6 +18,13 @@ const bob = person("bob");
 const dana = person("dana");
 const mallory = person("mallory", "ws_b");
 
+/** A WebSocket that never connects. */
+class FakeSocket extends EventTarget {
+  readonly readyState = 0;
+  send() {}
+  close() {}
+}
+
 /** Stand-ins for eve stream events. */
 interface FakeEvent {
   readonly type: string;
@@ -57,6 +64,11 @@ function fakeAgent() {
       records.push(caller.record ? `${caller.record.kind} ${caller.record.id}` : "none");
 
       return new Response("{}", { status: 202 });
+    },
+    socket: (caller, path) => {
+      calls.push(`socket ${path} as ${caller.id} in ${caller.workspaceId}`);
+
+      return new FakeSocket();
     },
   };
 
@@ -415,15 +427,120 @@ describe("the agent proxy", () => {
     expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_9/action", get()))).toBe(
       "NotFound",
     );
-    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/relay", get()))).toBe(
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/relay/up", get()))).toBe(
       "Success",
     );
-    expect(await outcome(chats.forward(bob, id, "/eve/v1/browser/ses_1/relay", get()))).toBe(
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/relay/down", get()))).toBe(
+      "Success",
+    );
+    // Alice's cached check never lets Bob in.
+    expect(await outcome(chats.forward(bob, id, "/eve/v1/browser/ses_1/relay/up", get()))).toBe(
       "NotFound",
     );
+    expect(proxiedSession("/eve/v1/browser/ses_1/relay")).toBeUndefined();
     expect(proxiedSession("/eve/v1/browser-relay/ses_1")).toBeUndefined();
     expect(proxiedSession("/eve/v1/browser-bridge/ses_1")).toBeUndefined();
     expect(proxiedSession("/eve/v1/browser/ses_1/cookies")).toBeUndefined();
+  });
+
+  test("a relay check is kept for 30 seconds; other paths check every time", async () => {
+    let now = 0;
+    const memory = createMemoryChatStore(["ws_a:alice:owner", "ws_a:bob"]);
+    const reads: string[] = [];
+
+    const store = {
+      ...memory.store,
+      role: (...args: Parameters<typeof memory.store.role>) => {
+        reads.push("role");
+
+        return memory.store.role(...args);
+      },
+      chat: (...args: Parameters<typeof memory.store.chat>) => {
+        reads.push("chat");
+
+        return memory.store.chat(...args);
+      },
+    };
+
+    const chats = makeChats(
+      store,
+      fakeAgent().agent,
+      createMemoryKv(() => now),
+    );
+
+    const id = chatId();
+    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    const relay = "/eve/v1/browser/ses_1/relay/down";
+
+    reads.length = 0;
+    await run(chats.forward(alice, id, relay, get()));
+    await run(chats.forward(alice, id, relay, get()));
+    expect(reads).toEqual(["role", "chat"]);
+
+    now = 31_000;
+    await run(chats.forward(alice, id, relay, get()));
+    expect(reads).toEqual(["role", "chat", "role", "chat"]);
+
+    // Another session id in the path is checked, and refused.
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_9/relay/up", get()))).toBe(
+      "NotFound",
+    );
+
+    reads.length = 0;
+    await run(chats.forward(alice, id, "/eve/v1/browser/ses_1/stream", get()));
+    await run(chats.forward(alice, id, "/eve/v1/browser/ses_1/stream", get()));
+    expect(reads).toEqual(["role", "chat", "role", "chat"]);
+  });
+
+  test("a refused relay check is not kept", async () => {
+    const { chats, kv } = setup();
+    const id = chatId();
+    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    const outsider = person("erin");
+    const relay = "/eve/v1/browser/ses_1/relay/up";
+
+    expect(await outcome(chats.forward(outsider, id, relay, get()))).toBe("NoActiveWorkspace");
+    expect(await kv.get(`chat:relay-access:erin:ws_a:${id}`)).toBeNull();
+  });
+
+  test("a relay ticket goes to the chat's starter, once, for its own session", async () => {
+    let now = 0;
+    const memory = createMemoryChatStore(["ws_a:alice:owner", "ws_a:bob"]);
+    const eve = fakeAgent();
+
+    const chats = makeChats(
+      memory.store,
+      eve.agent,
+      createMemoryKv(() => now),
+    );
+
+    const id = chatId();
+    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    const path = "/eve/v1/browser/ses_1/relay/ws";
+
+    expect(await outcome(chats.relayTicket(bob, id, path))).toBe("NotFound");
+    expect(await outcome(chats.relayTicket(alice, id, "/eve/v1/browser/ses_9/relay/ws"))).toBe(
+      "NotFound",
+    );
+
+    const { ticket } = await run(chats.relayTicket(alice, id, path));
+    const caller = await run(chats.redeemRelayTicket(ticket, id, path));
+    expect(Option.getOrNull(caller)).toMatchObject({ id: "alice", workspaceId: "ws_a" });
+    // Single use.
+    expect(Option.isNone(await run(chats.redeemRelayTicket(ticket, id, path)))).toBe(true);
+
+    // Another chat's path, and a ticket past its 30 seconds, are refused.
+    const other = await run(chats.relayTicket(alice, id, path));
+    expect(Option.isNone(await run(chats.redeemRelayTicket(other.ticket, chatId(), path)))).toBe(
+      true,
+    );
+
+    const late = await run(chats.relayTicket(alice, id, path));
+    now = 31_000;
+    expect(Option.isNone(await run(chats.redeemRelayTicket(late.ticket, id, path)))).toBe(true);
+
+    await run(chats.relaySocket(Option.getOrThrow(caller), path));
+    expect(eve.calls.at(-1)).toBe(`socket ${path} as alice in ws_a`);
   });
 
   test("session paths: the session itself and its stream, nothing else", () => {

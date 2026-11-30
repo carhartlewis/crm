@@ -14,7 +14,7 @@
     "effect": "4.1.6"
   },
   "scripts": {
-    "dev": "bun build.ts && electron .",
+    "dev": "bun build.ts && bun dev.ts",
     "build": "bun build.ts",
     "check-types": "bun check --no-script --project tsconfig.json"
   },

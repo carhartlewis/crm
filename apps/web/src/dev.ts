@@ -68,7 +68,9 @@ const server = Bun.serve({
   development: { hmr: true, console: true },
 });
 
-const front = cert ? serveHttp2Front({ port: PORT, cert, inner: server.url }) : null;
+const front = cert
+  ? serveHttp2Front({ port: PORT, cert, inner: server.url, api: API_ORIGIN })
+  : null;
 
 if (!front) {
   console.warn("web: no .certs/localhost.pem; HTTP/1.1 holds 6 connections (run setup:env)");

@@ -1,18 +1,30 @@
 // Copied into the sandbox together with the shared wire and socket implementations.
 import { createServer, type Socket } from "node:net";
 import { randomBytes } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
-import { RelayWire, relayPacket } from "./wire.ts";
+import { RELAY_STALE_MS, RelayWire, type RelayDown, type RelayUp } from "./wire.ts";
+import { runRelayLink, type RelaySocket } from "./link.ts";
 import { RelaySockets } from "./sockets.ts";
+
+/** A WebSocket with the browser's token. The sandbox runs Bun, whose WebSocket takes headers. */
+function tokenSocket(url: string, token: string): RelaySocket {
+  return Reflect.construct(WebSocket, [url, { headers: { authorization: `Bearer ${token}` } }]);
+}
 
 export async function startRelayProxy(
   endpoint: string,
   token: string,
   lease: string,
   request: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  /** Opens the relay WebSocket with the browser's token; null uses HTTP long polling only. */
+  openSocket: ((url: string, token: string) => RelaySocket) | null = tokenSocket,
 ) {
   let wire = new RelayWire(lease);
-  const sockets = new RelaySockets((frame) => wire.push(frame));
+
+  const sockets = new RelaySockets(
+    (frame) => wire.push(frame),
+    () => wire.backlog,
+  );
+
   let connected = false;
   const abort = new AbortController();
   const clients = new Set<Socket>();
@@ -116,63 +128,68 @@ export async function startRelayProxy(
 
   if (!address || !(address instanceof Object)) throw new Error("Browser proxy failed to bind");
 
-  async function exchange() {
-    const response = await request(endpoint, {
+  const post = (path: "up" | "down", body: RelayUp | RelayDown, signal: AbortSignal) =>
+    request(`${endpoint}/${path}`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(wire.packet()),
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
+      body: JSON.stringify(body),
+      signal,
     });
 
-    if (response.status === 409) {
-      const update = relayPacket.pick({ lease: true }).safeParse(await response.json());
-
-      if (update.success && update.data.lease !== wire.lease) {
-        connected = false;
-        sockets.close();
-        wire = new RelayWire(update.data.lease);
-      }
-    }
-
-    if (!response.ok) throw new Error("Desktop network disconnected");
-    wire.accept(relayPacket.parse(await response.json()), (frame) => {
+  // Never falls back to a direct connection: without the desktop, requests fail.
+  const link = runRelayLink({
+    wire: () => wire,
+    receive: (frame) => {
       if (frame.type === "ready")
         sockets.sockets.get(frame.id)?.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
       else sockets.receive(frame);
-    });
-    connected = true;
-  }
+    },
+    drained: () => sockets.drain(),
+    answered: () => {
+      connected = true;
+    },
+    post,
+    socket: openSocket
+      ? async () => {
+          const url = new URL(`${endpoint}/ws`);
+          url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
-  const done = (async () => {
-    // Ordered batches preserve TCP byte ordering. Never fall back to a direct connection.
-    /* oxlint-disable no-await-in-loop */
-    let lastSuccess = Date.now();
+          return openSocket(url.href, token);
+        }
+      : null,
+    // The desktop reconnected under a new lease: old streams close and a new wire starts.
+    refused: (_status, named) => {
+      connected = false;
 
-    while (!abort.signal.aborted) {
-      try {
-        await exchange();
-        lastSuccess = Date.now();
-        await delay(100, undefined, { signal: abort.signal });
-      } catch {
-        connected = false;
-
-        if (Date.now() - lastSuccess > 15000) sockets.close();
-        await delay(1000, undefined, { signal: abort.signal }).catch(() => undefined);
+      if (named && named !== wire.lease) {
+        sockets.close();
+        wire.close();
+        wire = new RelayWire(named);
       }
-    }
-    /* oxlint-enable no-await-in-loop */
-  })();
+
+      return "retry";
+    },
+    unreachable: (ms) => {
+      connected = false;
+
+      if (ms > RELAY_STALE_MS) sockets.close();
+
+      return false;
+    },
+    signal: abort.signal,
+  }).catch(() => undefined);
 
   return {
     url: `socks5://127.0.0.1:${address.port}`,
     connected: () => connected,
     close: () => {
       abort.abort();
+      wire.close();
       sockets.close();
 
       for (const client of clients) client.destroy();
       server.close();
-      void done;
+      void link;
     },
   };
 }

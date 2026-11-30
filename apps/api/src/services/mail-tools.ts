@@ -4,6 +4,7 @@ import type { mailMessages } from "./mail-messages.ts";
 import { NotFound, Invalid, MailDraftInput } from "@crm/core/api";
 import { mailDrafts } from "./mail-drafts.ts";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { GmailError } from "@crm/mail/gmail";
 import { Schema } from "effect";
 import type { Pool } from "pg";
 import { answer, refuse, tool } from "./crm-tools.ts";
@@ -62,7 +63,15 @@ export function mailTools(
               readOnly: false,
               input: Schema.Struct({ owner: Schema.optional(Schema.String) }),
             },
-            async ({ owner }) => answer(await sync(caller, owner)),
+            async ({ owner }) => {
+              try {
+                return answer(await sync(caller, owner));
+              } catch (error) {
+                // A sync writes idempotently, so Gmail's refusal is a plain failure, not an unknown outcome.
+                if (error instanceof GmailError) return refuse(`Google Mail: ${error.message}`);
+                throw error;
+              }
+            },
           ),
         ]
       : []),

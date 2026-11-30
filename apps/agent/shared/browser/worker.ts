@@ -4,46 +4,100 @@ import { z } from "zod";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  AGENT_CURSOR_CLICK_MS,
+  AGENT_CURSOR_LEAD_MS,
+  STREAM_MAX_FPS,
+  boxCentre,
+  browserCommand,
+  encodeFrame,
+  pointerTargets,
+  streamInput,
+  workerUpdate,
+  type BrowserCommand,
+  type BrowserPointer,
+  type BrowserState,
+  type CommandResult,
+  type FrameHeader,
+  type ViewerInput,
+  type WorkerMessage,
+} from "./stream.ts";
 
-const commandSchema = z.object({
-  id: z.string(),
-  expiresAt: z.number(),
-  args: z.array(z.string()),
-  source: z.enum(["user", "agent"]),
-  owner: z.enum(["user", "agent"]).optional(),
-  cookies: z.array(z.record(z.string(), z.json())).optional(),
+type Command = BrowserCommand;
+
+const tabSchema = z.object({
+  targetId: z.string(),
+  title: z.string(),
+  url: z.string(),
+  active: z.boolean(),
 });
 
-type Command = z.infer<typeof commandSchema>;
+type Tab = z.infer<typeof tabSchema>;
 
-const tabResponse = z.object({
-  data: z.object({
-    tabs: z.array(
-      z.object({ tabId: z.string(), title: z.string(), url: z.string(), active: z.boolean() }),
-    ),
+const tabResponse = z.object({ data: z.object({ tabs: z.array(tabSchema) }) });
+const cdpResponse = z.object({ data: z.object({ cdpUrl: z.string().startsWith("ws://") }) });
+const streamStatus = z.object({ data: z.object({ port: z.number().int().min(1).max(65535) }) });
+
+const streamMessage = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("frame"),
+    seq: z.number().int().nonnegative(),
+    data: z.string().max(3_000_000),
+    metadata: z
+      .object({ deviceWidth: z.number().positive(), deviceHeight: z.number().positive() })
+      .optional(),
   }),
-});
+  z.object({ type: z.literal("tabs"), tabs: z.array(tabSchema) }),
+]);
 
-const endpoint = process.env["CRM_BROWSER_ENDPOINT"];
-const token = process.env["CRM_BROWSER_TOKEN"];
+const endpoint = process.env["CRM_BROWSER_STREAM_ENDPOINT"] ?? "";
+const token = process.env["CRM_BROWSER_TOKEN"] ?? "";
 
 if (!endpoint || !token) throw new Error("Browser transport is not configured");
 
-const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-let owner: "user" | "agent" = "agent";
-let image: string | null = null;
-let result: { id: string; ok: boolean; output: string } | undefined;
-let tabs: { id: string; title: string; url: string; active: boolean }[] = [];
+// The agent and the person each drive their own agent-browser session on one Chromium.
+// Sessions keep their own active tab, so watching or using a tab never moves the agent.
+const agentSession = process.env["CRM_BROWSER_SESSION"] ?? "crm";
+const viewerSession = `${agentSession}-viewer`;
 
-function run(args: string[]): Promise<string> {
+const launchOnly = new Set([
+  "AGENT_BROWSER_ARGS",
+  "AGENT_BROWSER_EXECUTABLE_PATH",
+  "AGENT_BROWSER_PROFILE",
+  "AGENT_BROWSER_PROXY",
+]);
+
+let owner: "user" | "agent" = "agent";
+let cookiesImported = false;
+let viewport: { width: number; height: number } | undefined;
+let viewerTabs: Tab[] = [];
+let agentTab: string | undefined;
+let changed = true;
+const results: CommandResult[] = [];
+
+// The pane's last size, applied again when the viewer session reconnects.
+let paneSize: string[] | undefined;
+
+/** The last frame from the stream, resent to a pane that starts watching. */
+let lastFrame: { header: FrameHeader; jpeg: Uint8Array } | undefined;
+let frameAt = 0;
+let stillFor = 0;
+
+/** A pane acked a frame recently: someone is watching, so the agent's cursor plays. */
+let ackedAt = 0;
+let pointerSequence = 0;
+
+function run(session: string, args: string[]): Promise<string> {
+  const env =
+    session === viewerSession
+      ? Object.fromEntries(Object.entries(process.env).filter(([name]) => !launchOnly.has(name)))
+      : process.env;
+
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      "agent-browser",
-      ["--session", process.env["CRM_BROWSER_SESSION"] ?? "crm", "--json", ...args],
-      {
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const child = spawn("agent-browser", ["--session", session, "--json", ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
 
     child.stderr.resume();
     let output = "";
@@ -64,21 +118,57 @@ function run(args: string[]): Promise<string> {
   });
 }
 
-async function execute(command: Command) {
-  if (command.expiresAt < Date.now()) throw new Error("This action expired before it could run");
+/**
+ * agent-browser keeps a tab's title from when it last read it, so a tab that has navigated can
+ * still say `about:blank` or its old address. Name such a tab by its site instead.
+ */
+function tabTitle(tab: Tab) {
+  if (tab.url === "about:blank") return "New tab";
 
-  if (command.owner) {
-    owner = command.owner;
+  const title = tab.title.trim();
 
-    return "Control changed";
+  if (title && title !== "about:blank" && !tab.url.includes(title)) return title;
+
+  try {
+    return new URL(tab.url).hostname.replace(/^www\./, "") || tab.url;
+  } catch {
+    return tab.url;
   }
+}
 
-  if (command.source !== owner)
-    throw new Error(
-      owner === "user"
-        ? "The user has control. Wait until they return control to the agent."
-        : "Take control before interacting with the browser.",
-    );
+function viewerTab() {
+  return viewerTabs.find((tab) => tab.active)?.targetId;
+}
+
+/** The person may use the tab they're on unless it's the agent's and the agent has control. */
+function userOnOwnTab() {
+  return owner === "user" || viewerTab() !== agentTab;
+}
+
+/** The person can use any tab the agent is not on; the agent's tab needs Take control. */
+function userMay(command: Command) {
+  const [action, operation, target] = command.args;
+
+  if (action === "tab" && (operation === "new" || (operation && operation !== "close")))
+    return true;
+
+  if (action === "set" && operation === "viewport") return true;
+
+  // Importing sign-ins only adds cookies, so it never needs control; clearing them does.
+  if (command.cookies) return true;
+
+  if (owner === "user") return true;
+
+  if (action === "cookies") return false;
+
+  if (action === "tab" && operation === "close") return Boolean(target) && target !== agentTab;
+
+  return viewerTab() !== agentTab;
+}
+
+async function executeUser(command: Command) {
+  if (!userMay(command))
+    throw new Error("The agent is using this tab. Take control or switch to another tab.");
 
   if (command.cookies) {
     const path = "/tmp/crm-browser-cookies.json";
@@ -87,7 +177,9 @@ async function execute(command: Command) {
       await writeFile(path, JSON.stringify({ cookies: command.cookies, origins: [] }), {
         mode: 0o600,
       });
-      await run(["state", "load", path]);
+      await run(viewerSession, ["state", "load", path]);
+      cookiesImported = true;
+      changed = true;
 
       return "Cookies imported";
     } finally {
@@ -96,13 +188,306 @@ async function execute(command: Command) {
   }
 
   if (command.args[0] === "mouse" && command.args[1] === "click") {
-    await run(["mouse", "move", ...command.args.slice(2)]);
-    await run(["mouse", "down"]);
+    await run(viewerSession, ["mouse", "move", ...command.args.slice(2)]);
+    await run(viewerSession, ["mouse", "down"]);
 
-    return run(["mouse", "up"]);
+    return run(viewerSession, ["mouse", "up"]);
   }
 
-  return run(command.args);
+  const output = await run(viewerSession, command.args);
+
+  if (command.args[0] === "set") paneSize = command.args.slice(2);
+
+  if (command.args[0] === "tab" && command.args[1] !== "list") {
+    await refreshViewer();
+    // An idle page doesn't repaint for the stream: show the new tab at once with a still.
+    await takeStill(frameAt, true);
+  }
+
+  return output;
+}
+
+/** Shows the agent's cursor at each target before the command runs, while someone watches. */
+async function showPointer(command: Command) {
+  if (Date.now() - ackedAt > 3000 || !agentTab) return;
+
+  for (const target of pointerTargets(command.args)) {
+    // oxlint-disable-next-line no-await-in-loop -- each target in turn, as the action moves
+    const point = target.kind === "point" ? target : await elementPoint(target.target);
+
+    if (!point) continue;
+
+    pointerSequence++;
+
+    const pointer: BrowserPointer = {
+      phase: "move",
+      x: point.x,
+      y: point.y,
+      sequence: pointerSequence,
+      tab: agentTab,
+    };
+
+    send({ t: "pointer", pointer });
+    // oxlint-disable-next-line no-await-in-loop -- the cursor finishes moving first
+    await delay(AGENT_CURSOR_LEAD_MS);
+
+    if (target.phase === "click") {
+      send({ t: "pointer", pointer: { ...pointer, phase: "click", sequence: ++pointerSequence } });
+      // oxlint-disable-next-line no-await-in-loop -- the ripple starts before the click
+      await delay(AGENT_CURSOR_CLICK_MS);
+    }
+  }
+}
+
+async function elementPoint(target: string) {
+  try {
+    await run(agentSession, ["scrollintoview", target]);
+
+    return boxCentre(await run(agentSession, ["get", "box", target]));
+  } catch {
+    return null;
+  }
+}
+
+async function executeAgent(command: Command) {
+  if (owner === "user")
+    throw new Error("The user has control. Their next message gives it back to you.");
+
+  await showPointer(command);
+
+  return run(agentSession, command.args);
+}
+
+let agentLane = Promise.resolve();
+let viewerLane = Promise.resolve();
+
+function finish(command: Command, work: () => Promise<string>) {
+  return async () => {
+    try {
+      if (command.expiresAt < Date.now())
+        throw new Error("This action expired before it could run");
+      report({ id: command.id, ok: true, output: await work() });
+    } catch (error) {
+      report({
+        id: command.id,
+        ok: false,
+        output: error instanceof Error ? error.message : "Browser action failed",
+      });
+    }
+
+    changed = true;
+  };
+}
+
+// Each session runs its commands in order, and neither waits for the other.
+function dispatch(command: Command) {
+  if (command.owner) {
+    owner = command.owner;
+    changed = true;
+    report({ id: command.id, ok: true, output: "Control changed" });
+
+    return;
+  }
+
+  if (command.source === "agent") {
+    agentLane = agentLane.then(
+      finish(command, async () => {
+        const output = await executeAgent(command);
+        void refreshAgent();
+
+        return output;
+      }),
+    );
+  } else viewerLane = viewerLane.then(finish(command, () => executeUser(command)));
+}
+
+function sameTabs(a: Tab[], b: Tab[]) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function setViewerTabs(tabs: Tab[]) {
+  const next = tabs.slice(0, 100);
+
+  if (sameTabs(next, viewerTabs)) return;
+  viewerTabs = next;
+  changed = true;
+}
+
+let stream: WebSocket | undefined;
+let viewerReady = false;
+let following = true;
+
+/** Applies the person's input to the tab they're on, straight through agent-browser's stream. */
+function applyInput(input: ViewerInput) {
+  if (stream?.readyState !== WebSocket.OPEN || !userOnOwnTab()) return;
+
+  stream.send(JSON.stringify(streamInput(input)));
+}
+
+async function connectViewer() {
+  viewerReady = false;
+  stream?.close();
+  const cdp = cdpResponse.parse(JSON.parse(await run(agentSession, ["get", "cdp-url"])));
+  // A daemon keeps its first CDP endpoint; restart it to attach to a relaunched browser.
+  await run(viewerSession, ["close"]).catch(() => undefined);
+  await run(viewerSession, ["connect", cdp.data.cdpUrl]);
+  const status = streamStatus.parse(JSON.parse(await run(viewerSession, ["stream", "status"])));
+
+  // One frame in flight: the next comes when a pane acks this one (ADR 0047).
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${status.data.port}/?pacing=ack&maxFps=${STREAM_MAX_FPS}`,
+  );
+
+  socket.addEventListener("message", (event) => {
+    try {
+      const message = streamMessage.safeParse(JSON.parse(String(event.data)));
+
+      if (!message.success) return;
+
+      if (message.data.type === "tabs") {
+        setViewerTabs(message.data.tabs);
+
+        return;
+      }
+
+      frameAt = Date.now();
+      viewport = message.data.metadata && {
+        width: message.data.metadata.deviceWidth,
+        height: message.data.metadata.deviceHeight,
+      };
+
+      forwardFrame({
+        header: {
+          seq: message.data.seq,
+          tab: viewerTab() ?? "",
+          width: viewport?.width ?? 1,
+          height: viewport?.height ?? 1,
+          at: frameAt,
+        },
+        jpeg: Buffer.from(message.data.data, "base64"),
+      });
+    } catch {
+      // Ignore incomplete messages.
+    }
+  });
+  socket.addEventListener("close", () => {
+    if (stream === socket) viewerReady = false;
+  });
+  stream = socket;
+  following = true;
+  viewerReady = true;
+
+  if (paneSize) await run(viewerSession, ["set", "viewport", ...paneSize]).catch(() => undefined);
+  await refreshViewer();
+}
+
+function forwardFrame(frame: { header: FrameHeader; jpeg: Uint8Array }) {
+  lastFrame = frame;
+
+  if (agent?.readyState === WebSocket.OPEN) agent.send(encodeFrame(frame.header, frame.jpeg));
+}
+
+async function refreshViewer() {
+  try {
+    setViewerTabs(
+      tabResponse.parse(JSON.parse(await run(viewerSession, ["tab", "list"]))).data.tabs,
+    );
+  } catch {
+    viewerReady = false;
+  }
+}
+
+/**
+ * A screenshot at the page's device scale, sent as a still frame. Chromium streams frames at CSS
+ * pixel size, so a settled page on a high-density screen looks soft; a tab switch on an idle page
+ * sends nothing at all.
+ */
+async function takeStill(after: number, always = false) {
+  const path = "/tmp/crm-browser-still.jpg";
+
+  if (!always && Number(paneSize?.[2] ?? 1) <= 1) return;
+
+  try {
+    await run(viewerSession, [
+      "screenshot",
+      "--screenshot-format",
+      "jpeg",
+      "--screenshot-quality",
+      "70",
+      path,
+    ]);
+    const still = await readFile(path);
+
+    // A frame that arrived during the capture is newer than the still.
+    if (frameAt !== after || still.length > 3_000_000) return;
+
+    forwardFrame({
+      header: {
+        seq: lastFrame?.header.seq ?? 0,
+        tab: viewerTab() ?? "",
+        width: viewport?.width ?? Number(paneSize?.[0] ?? 1),
+        height: viewport?.height ?? Number(paneSize?.[1] ?? 1),
+        at: Date.now(),
+        still: true,
+      },
+      jpeg: still,
+    });
+  } catch {
+    // The streamed frame stays.
+  }
+}
+
+let agentRefresh: Promise<void> | undefined;
+let refreshAgain = false;
+
+/** Background tabs are throttled and hidden; keep the agent's tab running at full speed. */
+function refreshAgent(): Promise<void> {
+  if (agentRefresh) {
+    refreshAgain = true;
+
+    return agentRefresh;
+  }
+
+  agentRefresh = (async () => {
+    try {
+      const listing = tabResponse.parse(JSON.parse(await run(agentSession, ["tab", "list"])));
+      const next = listing.data.tabs.find((tab) => tab.active)?.targetId;
+
+      if (!next || (next === agentTab && !following)) return;
+      const previous = agentTab;
+      const watching = following || viewerTab() === previous;
+      agentTab = next;
+      following = false;
+      changed = true;
+
+      viewerLane = viewerLane.then(async () => {
+        await run(viewerSession, ["tab", "keep", "live", next]).catch(() => undefined);
+
+        if (previous && previous !== next)
+          await run(viewerSession, ["tab", "keep", "throttled", previous]).catch(() => undefined);
+
+        // Follow the agent to a new tab only when the person was watching it.
+        if (watching && viewerTab() !== next) {
+          await run(viewerSession, ["tab", next]).catch(() => undefined);
+          await refreshViewer();
+          await takeStill(frameAt, true);
+        }
+
+        return undefined;
+      });
+    } catch {
+      // The next refresh retries.
+    } finally {
+      agentRefresh = undefined;
+
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refreshAgent();
+      }
+    }
+  })();
+
+  return agentRefresh;
 }
 
 const executable = await readFile("/workspace/browser/executable", "utf8").catch(() => "");
@@ -118,75 +503,181 @@ const relay =
 if (relay) process.env["AGENT_BROWSER_PROXY"] = relay.url;
 
 // A daemon retains launch flags. Restart it when reconnecting or changing the network.
-await run(["close"]).catch(() => undefined);
+await run(viewerSession, ["close"]).catch(() => undefined);
 
-await run(["open", "about:blank"]);
+await run(agentSession, ["close"]).catch(() => undefined);
 
-// The bridge is a serial command consumer; concurrent awaits would reorder browser actions.
-/* oxlint-disable no-await-in-loop */
+await run(agentSession, ["open", "about:blank"]);
 
-while (true) {
+/** The state the panes see. */
+function state(): BrowserState {
+  const active = viewerTabs.find((tab) => tab.active);
+
+  return {
+    connected: viewerReady,
+    network: relay ? "device" : "cloud",
+    networkConnected: relay?.connected() ?? true,
+    owner,
+    cookiesImported,
+    // Frame metadata counts device pixels; input needs the CSS size the pane asked for.
+    viewport: paneSize ? { width: Number(paneSize[0]), height: Number(paneSize[1]) } : viewport,
+    tabs: viewerTabs.map((tab) => ({
+      id: tab.targetId,
+      title: tabTitle(tab).slice(0, 1024),
+      url: tab.url.slice(0, 8192),
+      active: tab.active,
+      agent: tab.targetId === agentTab,
+    })),
+    url: active?.url.slice(0, 8192) ?? "",
+    title: active ? tabTitle(active).slice(0, 1024) : "Browser",
+    updatedAt: Date.now(),
+  };
+}
+
+// The agent's socket (ADR 0047). The token is the browser's own, scoped to this session.
+let agent: WebSocket | undefined;
+let revoked = false;
+
+function send(message: WorkerMessage) {
+  if (agent?.readyState === WebSocket.OPEN) agent.send(JSON.stringify(message));
+}
+
+/** A result goes out at once, or waits for the socket to come back. */
+function report(result: CommandResult) {
+  if (agent?.readyState === WebSocket.OPEN) send({ t: "result", result });
+  else results.push(result);
+}
+
+/** The agent's message as an update; the agent sends only JSON text. */
+function readUpdate(event: MessageEvent) {
   try {
-    try {
-      await run(["screenshot", "/tmp/crm-browser.jpg"]);
-      image = (await readFile("/tmp/crm-browser.jpg")).toString("base64");
-      const listing = tabResponse.parse(JSON.parse(await run(["tab", "list"])));
-      tabs = listing.data.tabs.slice(0, 100).map((tab) => ({
-        id: tab.tabId,
-        title: tab.title.slice(0, 1024),
-        url: tab.url.slice(0, 8192),
-        active: tab.active,
-      }));
-    } catch {
-      image = null;
-    }
-
-    const active = tabs.find((tab) => tab.active);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        result,
-        view: {
-          connected: true,
-          network: relay ? "device" : "cloud",
-          networkConnected: relay?.connected() ?? true,
-          owner,
-          image,
-          tabs,
-          url: active?.url ?? "",
-          title: active?.title ?? "Browser",
-          updatedAt: Date.now(),
-        },
-      }),
-    });
-
-    if (response.status === 401 || response.status === 403) break;
-
-    if (!response.ok) throw new Error("Browser connection interrupted");
-    result = undefined;
-    const command = commandSchema.nullable().parse(await response.json());
-
-    if (command) {
-      try {
-        result = { id: command.id, ok: true, output: await execute(command) };
-      } catch (error) {
-        result = {
-          id: command.id,
-          ok: false,
-          output: error instanceof Error ? error.message : "Browser action failed",
-        };
-      }
-    } else await delay(750);
+    return workerUpdate.safeParse(JSON.parse(String(event.data)));
   } catch {
-    await delay(2000);
+    return null;
   }
 }
 
-relay?.close();
+function handle(event: MessageEvent) {
+  const parsed = readUpdate(event);
 
-// An expired bridge must not close a browser already reconnected by a newer bridge.
+  if (!parsed?.success) return;
 
+  const update = parsed.data;
+
+  switch (update.t) {
+    case "command": {
+      const command = browserCommand.safeParse(update.command);
+
+      if (command.success) dispatch(command.data);
+
+      break;
+    }
+
+    case "input":
+      applyInput(update.input);
+      break;
+    case "ack":
+      ackedAt = Date.now();
+      stream?.send(JSON.stringify({ type: "ack", seq: update.seq }));
+      break;
+    case "config":
+      stream?.send(JSON.stringify({ type: "config", maxFps: update.maxFps }));
+      break;
+    case "still":
+      viewerLane = viewerLane.then(() => takeStill(frameAt));
+      break;
+    default:
+      // A pane started watching: show it the current frame, and let the stream run again.
+      ackedAt = Date.now();
+
+      if (lastFrame) forwardFrame(lastFrame);
+
+      if (lastFrame) stream?.send(JSON.stringify({ type: "ack", seq: lastFrame.header.seq }));
+  }
+}
+
+function connectAgent() {
+  const url = new URL(`${endpoint}/ws`);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+
+  // Bun's WebSocket takes request headers in its second argument.
+  const socket: WebSocket = Reflect.construct(WebSocket, [
+    url.href,
+    { headers: { authorization: `Bearer ${token}` } },
+  ]);
+
+  socket.binaryType = "arraybuffer";
+
+  socket.addEventListener("open", () => {
+    changed = true;
+
+    for (const result of results.splice(0)) send({ t: "result", result });
+  });
+  socket.addEventListener("message", handle);
+  socket.addEventListener("close", (event) => {
+    if (agent === socket) agent = undefined;
+
+    // A refused token: this bridge was replaced or expired.
+    if (event.code === 4401) revoked = true;
+  });
+  agent = socket;
+}
+
+// Keeps the viewer session, the agent's tab, the state and the agent's socket current.
+/* oxlint-disable no-await-in-loop */
+let connectAt = 0;
+let refreshAt = 0;
+let heartbeatAt = 0;
+let socketAt = 0;
+let viewerQueued = false;
+
+function queueViewer(work: () => Promise<void>) {
+  if (viewerQueued) return;
+  viewerQueued = true;
+  viewerLane = viewerLane.then(work).finally(() => {
+    viewerQueued = false;
+  });
+}
+
+while (!revoked) {
+  const now = Date.now();
+
+  if (!agent && now >= socketAt) {
+    socketAt = now + 1000;
+    connectAgent();
+  }
+
+  if (!viewerReady && now >= connectAt) {
+    connectAt = now + 3000;
+    queueViewer(() => connectViewer().catch(() => undefined));
+  }
+
+  // A settled page on a high-density screen gets a sharp still.
+  if (viewerReady && frameAt !== stillFor && now - frameAt > 400) {
+    stillFor = frameAt;
+    viewerLane = viewerLane.then(() => takeStill(stillFor));
+  }
+
+  if (now >= refreshAt) {
+    refreshAt = now + 1500;
+    void refreshAgent();
+
+    if (viewerReady) queueViewer(refreshViewer);
+  }
+
+  // State goes out when it changes, and every two seconds so the agent knows the browser runs.
+  if (changed || now >= heartbeatAt) {
+    changed = false;
+    heartbeatAt = now + 2000;
+    send({ t: "state", state: state() });
+  }
+
+  await delay(50);
+}
 /* oxlint-enable no-await-in-loop */
+
+stream?.close();
+
+agent?.close();
+
+relay?.close();

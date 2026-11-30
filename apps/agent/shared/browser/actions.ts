@@ -28,6 +28,17 @@ export function viewerCommand(action: BrowserAction): Omit<BrowserCommand, "id" 
       return { ...base, args: ["keyboard", "inserttext", action.text] };
     case "key":
       return { ...base, args: ["press", action.key] };
+    case "resize":
+      return {
+        ...base,
+        args: [
+          "set",
+          "viewport",
+          String(action.width),
+          String(action.height),
+          String(action.scale),
+        ],
+      };
     case "scroll":
       return { ...base, args: ["scroll", action.direction, String(action.amount)] };
     default:

@@ -33,6 +33,13 @@ const bridge: DesktopBridge = {
   authorizeSlack: (state, url) => ipcRenderer.invoke(DESKTOP_IPC.authorizeSlack, state, url),
   startBrowserRelay: (chatId, sessionId) =>
     ipcRenderer.invoke(DESKTOP_IPC.startBrowserRelay, chatId, sessionId),
+  browserCookieSource: () => ipcRenderer.invoke(DESKTOP_IPC.browserCookieSource),
+  browserCookieSites: () => ipcRenderer.invoke(DESKTOP_IPC.browserCookieSites),
+  openPrivacySettings() {
+    ipcRenderer.send(DESKTOP_IPC.openPrivacySettings);
+  },
+  importBrowserCookies: (chatId, sessionId, sites) =>
+    ipcRenderer.invoke(DESKTOP_IPC.importBrowserCookies, chatId, sessionId, sites),
   haptic() {
     ipcRenderer.send(DESKTOP_IPC.haptic);
   },

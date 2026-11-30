@@ -11,6 +11,7 @@ export const CRM_API_PRINCIPAL = "crm-api";
 export interface StepsRouteDeps {
   readonly auth: AuthFn<Request>;
   readonly invokeTool: InvokeToolFn;
+  readonly ephemeral?: boolean;
   /** The clock, in epoch milliseconds; tests pass their own. */
   readonly now?: () => number;
 }
@@ -18,9 +19,8 @@ export interface StepsRouteDeps {
 /**
  * `POST /eve/v1/steps/run` (spec 5.2). Only the CRM API calls it, with `AGENT_PROXY_SECRET` and
  * no user: step code runs with the run's token, never as a member. Each run and step (and each
- * item of an `each` step) gets its own keyed session and sandbox, so parallel branches cannot see
- * each other's files, and a retry of the same step reuses its sandbox. The answer is eve's outcome: `completed` with the runner's
- * output, `failed` with the error, or `rejected` with the reason.
+ * item of an `each` step) runs in isolation. Deployed retries reuse the keyed sandbox. Local
+ * Docker calls get a fresh sandbox on every invocation.
  */
 export async function handleRunStep(request: Request, deps: StepsRouteDeps): Promise<Response> {
   // The step's limit counts from here, so the whole call ends before the platform stops the
@@ -52,14 +52,12 @@ export async function handleRunStep(request: Request, deps: StepsRouteDeps): Pro
     );
   }
 
-  const key = stepSessionKey(fields.data);
-
   // The route's arrival time replaces any `receivedAt` the caller sent.
   const input = { ...fields.data, receivedAt };
 
   const result = await deps.invokeTool(RUN_STEP_TOOL, input, {
     auth,
-    key,
+    ...(!deps.ephemeral && { key: stepSessionKey(fields.data) }),
     signal: request.signal,
   });
 

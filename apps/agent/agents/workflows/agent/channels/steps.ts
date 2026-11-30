@@ -1,6 +1,7 @@
 import { defineChannel, POST } from "eve/channels";
 import { crmProxy } from "../../../../shared/crm-auth.ts";
 import { handleRunStep } from "../lib/steps-route.ts";
+import { localWorkflows } from "../sandbox.ts";
 
 const auth = crmProxy(process.env["AGENT_PROXY_SECRET"]);
 
@@ -9,7 +10,7 @@ const auth = crmProxy(process.env["AGENT_PROXY_SECRET"]);
 export default defineChannel({
   routes: [
     POST("/eve/v1/steps/run", (request, { invokeTool }) =>
-      handleRunStep(request, { auth, invokeTool }),
+      handleRunStep(request, { auth, invokeTool, ephemeral: localWorkflows }),
     ),
   ],
 });

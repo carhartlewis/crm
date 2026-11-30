@@ -41,7 +41,7 @@ describe("browser cookie import", () => {
     ).toThrow();
     expect(() =>
       parseBrowserCookies(
-        Array.from({ length: 501 }, () => ({ name: "a", value: "b", domain: "example.com" })),
+        Array.from({ length: 10_001 }, () => ({ name: "a", value: "b", domain: "example.com" })),
       ),
     ).toThrow();
     expect(() => parseBrowserCookies([])).toThrow();
@@ -58,5 +58,21 @@ test("viewer navigation permits only web URLs and known commands", () => {
   expect(browserAction.safeParse({ type: "eval", code: "anything" }).success).toBe(false);
   expect(browserAction.safeParse({ type: "navigate", url: "https://example.com" }).success).toBe(
     true,
+  );
+});
+
+test("viewer tabs are named by Chromium target id, never by a flag", () => {
+  expect(
+    browserAction.safeParse({ type: "tab", id: "41C00362645E879041712604359FD54A" }).success,
+  ).toBe(true);
+  expect(browserAction.safeParse({ type: "tab", id: "--cdp" }).success).toBe(false);
+  expect(browserAction.safeParse({ type: "closeTab", id: "new" }).success).toBe(false);
+});
+
+test("the pane's size stays within a real screen", () => {
+  expect(browserAction.safeParse({ type: "resize", width: 860, height: 1200 }).success).toBe(true);
+  expect(browserAction.safeParse({ type: "resize", width: 10, height: 1200 }).success).toBe(false);
+  expect(browserAction.safeParse({ type: "resize", width: 860.5, height: 1200 }).success).toBe(
+    false,
   );
 });

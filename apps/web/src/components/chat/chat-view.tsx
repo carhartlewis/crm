@@ -3,7 +3,14 @@ import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
 import { PanelBoundary } from "../workflows/panel-boundary.tsx";
 import { useWorkspaces } from "../../lib/workspace-directory.ts";
-import { ArtifactPane, ArtifactButton, BrowserButton } from "./artifact-pane.tsx";
+import {
+  ArtifactPane,
+  ArtifactButton,
+  BrowserActivityPreview,
+  lastBrowserCall,
+  useAutoOpenBrowser,
+} from "./artifact-pane.tsx";
+import { browserCallTurn } from "../../lib/browser.ts";
 import {
   Conversation,
   ConversationContent,
@@ -35,7 +42,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { activeTurn } from "eve/events";
 import { useEveAgent } from "eve/react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChatMark } from "../brand.tsx";
 import { branchOf, chatKeys, followUpMode, takeFirstMessage } from "../../lib/chat-api.ts";
@@ -180,6 +187,7 @@ export function ChatView({
   const queryClient = useQueryClient();
   // Questions asked before this moment were seen when the chat was last open.
   const [openedAt] = useState(Date.now);
+  const openBrowser = useAutoOpenBrowser();
 
   // The saved history is behind once the chat moves on; the next visit reads it again.
   const historyChanged = () =>
@@ -204,6 +212,10 @@ export function ChatView({
       notifyChat(chatNotice("finished", title, reply ? messageText(reply) : ""));
     },
     onEvent: (event) => {
+      const browsing = browserCallTurn(event, openedAt);
+
+      if (browsing !== null) openBrowser(browsing);
+
       const question = newQuestion(event, openedAt);
 
       if (question !== null) notifyChat(chatNotice("input", title, question));
@@ -233,16 +245,31 @@ export function ChatView({
     // follow-up judge); the person never chooses.
     mutationFn: async ({ text, files = [] }: { text: string; files?: readonly Attachment[] }) => {
       askToNotify();
-      await desktopBridge()?.startBrowserRelay(chatId, history.session.sessionId);
+      // Best effort: a relay that is still connecting must not hold back the message.
+      await desktopBridge()
+        ?.startBrowserRelay(chatId, history.session.sessionId)
+        .catch(() => undefined);
 
       const sent = await uploadFiles(files);
       const task = activeTurn(agent.view) === undefined ? null : lastRequest(agent.messages);
       const mode = task === null || !text ? "steer" : await followUpMode(chatId, text, task);
 
-      return agent.send(
-        messageContent(text, sent),
-        mode === "queue" ? { turnPolicy: "queue" } : undefined,
-      );
+      const deliver = () =>
+        agent.send(
+          messageContent(text, sent),
+          mode === "queue" ? { turnPolicy: "queue" } : undefined,
+        );
+
+      try {
+        return await deliver();
+      } catch (error) {
+        // eve refuses a send while it catches up on the stream, which starts just after mount.
+        // The desktop relay wait above can outlast that start, so wait for it and send again.
+        if (!(error instanceof Error) || error.message !== "eve session is resuming.") throw error;
+        await agent.resume();
+
+        return deliver();
+      }
     },
     onSettled: historyChanged,
     onError: (error) => toast.error(error.message),
@@ -286,6 +313,8 @@ export function ChatView({
   });
 
   const working = agent.status === "busy";
+  // The browser's preview card belongs to the reply that used it, above that reply's actions.
+  const browserCall = lastBrowserCall(agent.messages);
 
   const lastUser = agent.messages.findLast((message) => message.role === "user");
   const lastReply = agent.messages.findLast((message) => message.role === "assistant");
@@ -434,9 +463,6 @@ export function ChatView({
       browserSession={{ chatId, sessionId: history.session.sessionId }}
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex justify-end px-4">
-          <BrowserButton />
-        </div>
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="mx-auto w-full max-w-3xl">
             {agent.messages.length === 0 &&
@@ -456,6 +482,14 @@ export function ChatView({
                     onAnswer={answer}
                     onAsk={(text) => send.mutate({ text })}
                     actions={messageActions(message)}
+                    attachment={
+                      browserCall?.messageId === message.id ? (
+                        <BrowserActivityPreview
+                          session={{ chatId, sessionId: history.session.sessionId }}
+                          callId={browserCall.callId}
+                        />
+                      ) : undefined
+                    }
                   />
                 </PanelBoundary>
               ))
@@ -565,8 +599,11 @@ export function ChatMessage({
   onAnswer,
   onAsk,
   actions,
+  attachment,
 }: {
   message: EveMessage;
+  /** Shown at the end of the message, such as the browser's preview card. */
+  attachment?: ReactNode;
   workspace?: WorkflowBrand | undefined;
   onAnswer: (interactionId: string, optionId: string) => void;
   /** Sends a follow-up message, as a result table's actions do. */
@@ -643,11 +680,14 @@ export function ChatMessage({
     ];
   });
 
-  if (!content.length) return null;
+  if (!content.length && !attachment) return null;
 
   return (
     <Message from={message.role}>
-      <MessageContent>{content}</MessageContent>
+      <MessageContent>
+        {content}
+        {attachment}
+      </MessageContent>
       {any && (
         <MessageActions>
           {actions.copy && (
