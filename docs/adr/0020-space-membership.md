@@ -3,6 +3,7 @@
 **Status:** accepted (2026-11). Supersedes the "who sees a chat" and sidebar parts of
 [0018](0018-chats-spaces-and-folders.md). The UI parts are superseded by
 [0034](0034-remove-spaces-from-the-app.md): the web app no longer shows, makes or joins spaces.
+Superseded entirely by [0048](0048-chats-are-private.md): spaces are removed and chats are private.
 
 ## Context
 

@@ -88,13 +88,9 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@crm/memory/jev` decide what is kept.
 
-**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it. Older chats can be in a space (ADR 0018, ADR 0034).
+**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it (ADR 0018, ADR 0048).
 
 **New chat**: The page at `/`: the composer. It replaced Home. New chats are private.
-
-**Space**: A shared place for chats (table `chat_space`), with a name, description and colour; its chats are seen by its members (ADR 0020). The web app no longer shows, makes or joins spaces, and new chats are private (ADR 0034). Only the API and the schema keep spaces, until a follow-up removes them.
-
-**Space member**: Someone who joined a space (`chat_space_member`). The API still lets members see the space's chats; the web app has no way to join or leave (ADR 0034).
 
 **Folder**: A personal group of chats in the sidebar. Kept in the user's `sidebar` row; teammates never see it.
 

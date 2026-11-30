@@ -1,27 +1,16 @@
 /**
- * Chat, space and sidebar rules shared by the API (writes) and the web app (forms, the sidebar).
- * Client-safe. See ADR 0018.
+ * Chat and sidebar rules shared by the API (writes) and the web app (forms, the sidebar).
+ * Client-safe. See ADR 0018 and ADR 0048 (chats are private).
  */
 
 import { Option, Schema } from "effect";
 import { ID_PREFIXES, isId } from "../ids/index.ts";
 
 export const CHAT_TITLE_MAX = 120;
-export const SPACE_NAME_MAX = 60;
 export const FOLDER_NAME_MAX = 60;
-export const SPACE_DESCRIPTION_MAX = 280;
 
 /** The longest title made from a first message, before the ellipsis. */
 const DERIVED_TITLE_MAX = 60;
-
-/** The palette a space can use; each name maps to a token in the web app. */
-export const SPACE_COLORS = ["blue", "orange", "green", "purple", "pink", "gray"] as const;
-
-export type SpaceColor = (typeof SPACE_COLORS)[number];
-
-export function isSpaceColor(value: string): value is SpaceColor {
-  return SPACE_COLORS.some((color) => color === value);
-}
 
 export type NameResult = { ok: true; value: string } | { ok: false; message: string };
 
@@ -38,28 +27,8 @@ function normalizeName(input: string, max: number, empty: string): NameResult {
 export const normalizeChatTitle = (input: string) =>
   normalizeName(input, CHAT_TITLE_MAX, "Enter a title");
 
-export const normalizeSpaceName = (input: string) =>
-  normalizeName(input, SPACE_NAME_MAX, "Enter a name");
-
 export const normalizeFolderName = (input: string) =>
   normalizeName(input, FOLDER_NAME_MAX, "Enter a name");
-
-/** A space's description: trimmed, may be empty, at most 280 characters. */
-export function normalizeSpaceDescription(input: string): NameResult {
-  const value = input.trim().replaceAll(/\s+/g, " ");
-
-  if (value.length > SPACE_DESCRIPTION_MAX) {
-    return { ok: false, message: `Keep it under ${SPACE_DESCRIPTION_MAX} characters` };
-  }
-
-  return { ok: true, value };
-}
-
-export function spaceDescriptionError(value: string) {
-  const result = normalizeSpaceDescription(value);
-
-  return result.ok ? undefined : result.message;
-}
 
 /** What the title model answers when the first message alone can't name the chat. */
 export const TITLE_NEEDS_REPLY = "?";
@@ -128,14 +97,13 @@ export function titleFromMessage(message: string) {
 }
 
 export const isChatId = (value: string) => isId(ID_PREFIXES.chat, value);
-export const isSpaceId = (value: string) => isId(ID_PREFIXES.chat_space, value);
 export const isSidebarId = (value: string) => isId(ID_PREFIXES.sidebar, value);
 
 /** Folders are not rows, but their ids use the same scheme so they never collide. */
 export const isFolderId = (value: string) => isId(ID_PREFIXES.folder, value);
 
-/** What the Pinned group can hold. */
-export type PinKind = "page" | "space" | "chat";
+/** What the Pinned group can hold. `space:` pins saved before ADR 0034 are dropped on read. */
+export type PinKind = "page" | "chat";
 
 export type PinKey = `${PinKind}:${string}`;
 
@@ -146,9 +114,7 @@ export function pinKey(kind: PinKind, id: string): PinKey {
 export function parsePinKey(key: string): { kind: PinKind; id: string } | undefined {
   const [kind, id] = key.split(":", 2);
 
-  if (!id || (kind !== "page" && kind !== "space" && kind !== "chat")) return undefined;
-
-  if (kind === "space" && !isSpaceId(id)) return undefined;
+  if (!id || (kind !== "page" && kind !== "chat")) return undefined;
 
   if (kind === "chat" && !isChatId(id)) return undefined;
 
@@ -268,12 +234,6 @@ export function parseSidebarLayout(
 /** Field validators for forms: the error message, or `undefined` when the value is valid. */
 export function chatTitleError(value: string) {
   const result = normalizeChatTitle(value);
-
-  return result.ok ? undefined : result.message;
-}
-
-export function spaceNameError(value: string) {
-  const result = normalizeSpaceName(value);
 
   return result.ok ? undefined : result.message;
 }

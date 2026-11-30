@@ -1,0 +1,239 @@
+[
+  {
+    "id": "dropConstraint.chat.chat_space_id_fkey",
+    "label": "Drop constraint \"chat_space_id_fkey\" on \"chat\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "chat_space_id_fkey",
+        "table": "chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"chat_space_id_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "chat_space_id_fkey",
+          "public",
+          "\"public\".\"chat\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"chat_space_id_fkey\" on \"chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"chat_space_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"chat\" DROP CONSTRAINT \"chat_space_id_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"chat_space_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "chat_space_id_fkey",
+          "public",
+          "\"public\".\"chat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"chat_space_id_fkey\" on \"chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.chat.chat_space_id_idx_5ce13788",
+    "label": "Drop index \"chat_space_id_idx_5ce13788\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "chat_space_id_idx_5ce13788",
+        "table": "chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"chat_space_id_idx_5ce13788\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space_id_idx_5ce13788\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"chat_space_id_idx_5ce13788\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"chat_space_id_idx_5ce13788\"",
+        "sql": "DROP INDEX \"public\".\"chat_space_id_idx_5ce13788\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"chat_space_id_idx_5ce13788\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space_id_idx_5ce13788\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"chat_space_id_idx_5ce13788\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.chat.space_id",
+    "label": "Drop column \"space_id\" from \"chat\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "space_id",
+        "table": "chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"space_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat",
+          "space_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"space_id\" on \"chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"space_id\"",
+        "sql": "ALTER TABLE \"public\".\"chat\" DROP COLUMN \"space_id\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"space_id\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat",
+          "space_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"space_id\" on \"chat\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.chat_space_member",
+    "label": "Drop table \"chat_space_member\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "chat_space_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"chat_space_member\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space_member\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"chat_space_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"chat_space_member\"",
+        "sql": "DROP TABLE \"public\".\"chat_space_member\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"chat_space_member\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"chat_space_member\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.chat_space",
+    "label": "Drop table \"chat_space\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "chat_space"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"chat_space\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"chat_space\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"chat_space\"",
+        "sql": "DROP TABLE \"public\".\"chat_space\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"chat_space\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"chat_space\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"chat_space\""
+        }
+      }
+    ]
+  }
+]

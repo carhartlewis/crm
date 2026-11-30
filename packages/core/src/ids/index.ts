@@ -39,7 +39,6 @@ export const ID_PREFIXES = {
   custom_connector: "ccn",
   skill: "skl",
   chat: "cht",
-  chat_space: "spc",
   sidebar: "sbr",
   // Not a table: personal folders live in the `sidebar` row (ADR 0018), with ids of this scheme.
   folder: "fld",
@@ -70,7 +69,6 @@ export const ID_EXEMPTIONS = {
   oauthClientAssertion: "managed by better-auth",
   memory_fact: "a copy keyed by Supermemory's fact id (ADR 0017)",
   memory_source: "a copy keyed by owner id plus Supermemory's document id (ADR 0037)",
-  chat_space_member: "a join row keyed by (space_id, user_id) (ADR 0020)",
   deal_contact: "a join row keyed by (deal_id, contact_id)",
   workspace_setting: "one row per workspace, keyed by workspace_id",
   contact_brief: "one row per contact, keyed by contact_id",

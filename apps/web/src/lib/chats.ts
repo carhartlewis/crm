@@ -23,13 +23,10 @@ import {
 
 /**
  * Chats and the user's sidebar row, synced like CRM records (ADR 0012, ADR 0018). Loaded with
- * the chat nav and chat pages, never in cold entry. The app makes only private chats (ADR 0034).
+ * the chat nav and chat pages, never in cold entry. Every chat is private (ADR 0048).
  */
 
-/**
- * A chat row as Electric syncs it, without `session_id` (the API keeps it). Its `space_id` also
- * syncs, but the app no longer reads it (ADR 0034).
- */
+/** A chat row as Electric syncs it, without `session_id` (the API keeps it). */
 export type Chat = {
   readonly id: string;
   readonly workspace_id: string;
@@ -97,8 +94,6 @@ function createChatsCollection(workspaceId: string) {
                 body: JSON.stringify({
                   id: modified.id,
                   title: modified.title,
-                  // Private: the app no longer offers spaces (ADR 0034).
-                  spaceId: null,
                   permissionMode: modified.permission_mode,
                   recordKind: modified.record_kind ?? null,
                   recordId: modified.record_id ?? null,

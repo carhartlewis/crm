@@ -16,14 +16,6 @@
       "model": "Chat",
       "namespace": "public"
     },
-    "chat_space": {
-      "model": "ChatSpace",
-      "namespace": "public"
-    },
-    "chat_space_member": {
-      "model": "ChatSpaceMember",
-      "namespace": "public"
-    },
     "company": {
       "model": "Company",
       "namespace": "public"
@@ -794,13 +786,6 @@
                   "kind": "scalar"
                 }
               },
-              "spaceId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "title": {
                 "nullable": false,
                 "type": {
@@ -840,22 +825,6 @@
                 },
                 "to": {
                   "model": "User",
-                  "namespace": "public"
-                }
-              },
-              "space": {
-                "cardinality": "N:1",
-                "nullable": true,
-                "on": {
-                  "localFields": [
-                    "spaceId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpace",
                   "namespace": "public"
                 }
               },
@@ -905,9 +874,6 @@
                 "sessionId": {
                   "column": "session_id"
                 },
-                "spaceId": {
-                  "column": "space_id"
-                },
                 "title": {
                   "column": "title"
                 },
@@ -920,256 +886,6 @@
               },
               "namespaceId": "public",
               "table": "chat"
-            }
-          },
-          "ChatSpace": {
-            "fields": {
-              "color": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "createdAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "createdById": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "description": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "name": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "workspaceId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "chats": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "spaceId"
-                  ]
-                },
-                "to": {
-                  "model": "Chat",
-                  "namespace": "public"
-                }
-              },
-              "createdBy": {
-                "cardinality": "N:1",
-                "nullable": true,
-                "on": {
-                  "localFields": [
-                    "createdById"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "User",
-                  "namespace": "public"
-                }
-              },
-              "members": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "spaceId"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpaceMember",
-                  "namespace": "public"
-                }
-              },
-              "workspace": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "workspaceId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Workspace",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "color": {
-                  "column": "color"
-                },
-                "createdAt": {
-                  "column": "created_at"
-                },
-                "createdById": {
-                  "column": "created_by_id"
-                },
-                "description": {
-                  "column": "description"
-                },
-                "id": {
-                  "column": "id"
-                },
-                "name": {
-                  "column": "name"
-                },
-                "workspaceId": {
-                  "column": "workspace_id"
-                }
-              },
-              "namespaceId": "public",
-              "table": "chat_space"
-            }
-          },
-          "ChatSpaceMember": {
-            "fields": {
-              "joinedAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "spaceId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "userId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "workspaceId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "space": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "spaceId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpace",
-                  "namespace": "public"
-                }
-              },
-              "user": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "userId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "User",
-                  "namespace": "public"
-                }
-              },
-              "workspace": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "workspaceId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Workspace",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "joinedAt": {
-                  "column": "joined_at"
-                },
-                "spaceId": {
-                  "column": "space_id"
-                },
-                "userId": {
-                  "column": "user_id"
-                },
-                "workspaceId": {
-                  "column": "workspace_id"
-                }
-              },
-              "namespaceId": "public",
-              "table": "chat_space_member"
             }
           },
           "Company": {
@@ -8045,21 +7761,6 @@
                   "namespace": "public"
                 }
               },
-              "chatSpaces": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "createdById"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpace",
-                  "namespace": "public"
-                }
-              },
               "chats": {
                 "cardinality": "1:N",
                 "on": {
@@ -8342,21 +8043,6 @@
                 },
                 "to": {
                   "model": "Skill",
-                  "namespace": "public"
-                }
-              },
-              "spaceMemberships": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "userId"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpaceMember",
                   "namespace": "public"
                 }
               },
@@ -10429,21 +10115,6 @@
                   "namespace": "public"
                 }
               },
-              "chatSpaces": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "workspaceId"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpace",
-                  "namespace": "public"
-                }
-              },
               "chats": {
                 "cardinality": "1:N",
                 "on": {
@@ -10817,21 +10488,6 @@
                 },
                 "to": {
                   "model": "Skill",
-                  "namespace": "public"
-                }
-              },
-              "spaceMembers": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "workspaceId"
-                  ]
-                },
-                "to": {
-                  "model": "ChatSpaceMember",
                   "namespace": "public"
                 }
               },
@@ -11615,11 +11271,6 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "space_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
                 "title": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -11662,26 +11313,6 @@
                 },
                 {
                   "index": {
-                    "name": "chat_space_id_idx_5ce13788"
-                  },
-                  "onDelete": "setNull",
-                  "source": {
-                    "columns": [
-                      "space_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space"
-                  }
-                },
-                {
-                  "index": {
                     "name": "chat_created_by_id_idx_2b1d9a03"
                   },
                   "onDelete": "setNull",
@@ -11720,14 +11351,6 @@
                 },
                 {
                   "columns": [
-                    "space_id"
-                  ],
-                  "name": "chat_space_id_idx_5ce13788",
-                  "prefix": "chat_space_id_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
                     "workspace_id",
                     "created_by_id"
                   ],
@@ -11756,240 +11379,6 @@
                   ]
                 }
               ]
-            },
-            "chat_space": {
-              "columns": {
-                "color": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "created_at": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "created_by_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "description": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "default": {
-                    "kind": "literal",
-                    "value": ""
-                  },
-                  "nullable": false
-                },
-                "id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "name": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "workspace_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "chat_space_workspace_id_idx_90a9f461"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "workspace_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "workspace"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "chat_space_created_by_id_idx_2b1d9a03"
-                  },
-                  "onDelete": "setNull",
-                  "source": {
-                    "columns": [
-                      "created_by_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "user"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "created_by_id"
-                  ],
-                  "name": "chat_space_created_by_id_idx_2b1d9a03",
-                  "prefix": "chat_space_created_by_id_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "workspace_id"
-                  ],
-                  "name": "chat_space_workspace_id_idx_90a9f461",
-                  "prefix": "chat_space_workspace_id_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "id"
-                ]
-              },
-              "uniques": []
-            },
-            "chat_space_member": {
-              "columns": {
-                "joined_at": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "space_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "user_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "workspace_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "chat_space_member_space_id_idx_5ce13788"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "space_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space_member"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "chat_space_member_user_id_idx_6c952402"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "user_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space_member"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "user"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "chat_space_member_workspace_id_idx_90a9f461"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "workspace_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "chat_space_member"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "workspace"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "space_id"
-                  ],
-                  "name": "chat_space_member_space_id_idx_5ce13788",
-                  "prefix": "chat_space_member_space_id_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "user_id"
-                  ],
-                  "name": "chat_space_member_user_id_idx_6c952402",
-                  "prefix": "chat_space_member_user_id_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "workspace_id"
-                  ],
-                  "name": "chat_space_member_workspace_id_idx_90a9f461",
-                  "prefix": "chat_space_member_workspace_id_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "space_id",
-                  "user_id"
-                ]
-              },
-              "uniques": []
             },
             "company": {
               "columns": {
@@ -19562,7 +18951,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "8db1d3e6c0fde73853e5bee233a401634b60f19fd16192c5413ea4be1c6569e2"
+    "storageHash": "2797a6af0d8012ffe453d68ae2b35f609455af37189a8faea3b4028edb91c275"
   },
   "execution": {
     "executionHash": "6b6545957720e7834a61f38b5fff983faa4213ef15c2fc927dc1a1b699d8e36f",

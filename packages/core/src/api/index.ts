@@ -700,8 +700,6 @@ export const CreateChat = Schema.Struct({
   /** Made in the browser: `createId("cht")`. */
   id: Schema.String,
   title: Schema.String,
-  /** Null: private to the caller. */
-  spaceId: Schema.NullOr(Schema.String),
   /** `manual` (the default), `auto` or `bypass` (ADR 0019). */
   permissionMode: Schema.optional(Schema.String),
   /**
@@ -714,7 +712,6 @@ export const CreateChat = Schema.Struct({
 
 export const UpdateChat = Schema.Struct({
   title: Schema.optional(Schema.String),
-  spaceId: Schema.optional(Schema.NullOr(Schema.String)),
   permissionMode: Schema.optional(Schema.String),
 });
 
@@ -825,50 +822,6 @@ export class ChatsApi extends HttpApiGroup.make("chats")
   )
   .middleware(Authentication)
   .prefix("/chats") {}
-
-export const CreateSpace = Schema.Struct({
-  /** Made in the browser: `createId("spc")`. */
-  id: Schema.String,
-  name: Schema.String,
-  color: Schema.String,
-  /** What the space is for; may be empty. */
-  description: Schema.optional(Schema.String),
-});
-
-export const UpdateSpace = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  color: Schema.optional(Schema.String),
-  description: Schema.optional(Schema.String),
-});
-
-export class ChatSpacesApi extends HttpApiGroup.make("chatSpaces")
-  .add(
-    HttpApiEndpoint.post("create", "/", { payload: CreateSpace, success: TxId, error: ChatErrors }),
-    HttpApiEndpoint.patch("update", "/:id", {
-      params: { id: Schema.String },
-      payload: UpdateSpace,
-      success: TxId,
-      error: ChatErrors,
-    }),
-    HttpApiEndpoint.delete("remove", "/:id", {
-      params: { id: Schema.String },
-      success: TxId,
-      error: ChatErrors,
-    }),
-    /** Joins the space: its chats join the caller's Recents (ADR 0020). */
-    HttpApiEndpoint.post("join", "/:id/members", {
-      params: { id: Schema.String },
-      success: TxId,
-      error: ChatErrors,
-    }),
-    HttpApiEndpoint.delete("leave", "/:id/members", {
-      params: { id: Schema.String },
-      success: TxId,
-      error: ChatErrors,
-    }),
-  )
-  .middleware(Authentication)
-  .prefix("/chat-spaces") {}
 
 /** The caller's whole sidebar row: pins, folders and the Recents order (`@crm/core/chat`). */
 export const SaveSidebar = Schema.Struct({
@@ -1711,7 +1664,6 @@ export class CrmApi extends HttpApi.make("crm")
   .add(SkillsApi)
   .add(MemoryApi)
   .add(ChatsApi)
-  .add(ChatSpacesApi)
   .add(SidebarApi)
   .add(WorkspaceSettingsApi)
   .add(ExchangeRatesApi)
@@ -1769,16 +1721,10 @@ export const MEMORY_SOURCES_SYNC_PATH = "/api/shapes/memory-sources";
 export const MEMORY_FACTS_SYNC_PATH = "/api/shapes/memory-facts";
 
 /**
- * Chats the caller may see in the active workspace (same `?workspace=` rule): shared ones and
- * their own private ones (ADR 0018). `session_id` stays on the server.
+ * The caller's own chats in the active workspace (same `?workspace=` rule): every chat is
+ * private to the person who started it (ADR 0048). `session_id` stays on the server.
  */
 export const CHATS_SYNC_PATH = "/api/shapes/chats";
-
-/** The active workspace's chat spaces (same `?workspace=` rule). */
-export const CHAT_SPACES_SYNC_PATH = "/api/shapes/chat-spaces";
-
-/** Who joined each space of the active workspace (same `?workspace=` rule; ADR 0020). */
-export const CHAT_SPACE_MEMBERS_SYNC_PATH = "/api/shapes/chat-space-members";
 
 /** The caller's own sidebar row in the active workspace (same `?workspace=` rule). */
 export const SIDEBAR_SYNC_PATH = "/api/shapes/sidebar";

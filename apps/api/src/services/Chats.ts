@@ -9,14 +9,10 @@ import {
 import {
   isChatId,
   isSidebarId,
-  isSpaceColor,
   DEFAULT_PERMISSION_MODE,
   isPermissionMode,
-  isSpaceId,
   normalizeChatTitle,
   type PermissionMode,
-  normalizeSpaceDescription,
-  normalizeSpaceName,
   parseSidebarLayout,
   type FolderInput,
   type SidebarLayout,
@@ -47,7 +43,6 @@ export interface ChatActor extends AgentCaller {
 export interface ChatRow {
   readonly id: string;
   readonly workspaceId: string;
-  readonly spaceId: string | null;
   readonly createdById: string | null;
   readonly title: string;
   readonly sessionId: string;
@@ -60,28 +55,11 @@ export interface ChatRow {
   readonly recordId?: string | null;
 }
 
-export interface SpaceRow {
-  readonly id: string;
-  readonly workspaceId: string;
-  readonly name: string;
-  readonly description: string;
-  readonly color: string;
-  readonly createdById: string | null;
-}
-
 /** The chat columns a member may change. */
 export interface ChatPatch {
   title?: string;
-  spaceId?: string | null;
   permissionMode?: PermissionMode;
   autoTitle?: boolean;
-}
-
-/** The space columns its maker (or an admin) may change. */
-export interface SpacePatch {
-  name?: string;
-  description?: string;
-  color?: string;
 }
 
 /** Row operations inside one transaction. */
@@ -91,18 +69,9 @@ export interface ChatTx {
   chat(id: string): Promise<ChatRow | null>;
   insertChat(row: ChatRow): Promise<void>;
   updateChat(id: string, patch: ChatPatch): Promise<void>;
-  /** Puts every chat the user sees in the workspace (`canSee`) in `mode`, except chats in Plan. */
+  /** Puts every chat the user started in the workspace in `mode`, except chats in Plan. */
   setModeForUser(workspaceId: string, userId: string, mode: PermissionMode): Promise<void>;
   deleteChat(id: string): Promise<void>;
-  space(id: string): Promise<SpaceRow | null>;
-  insertSpace(row: SpaceRow): Promise<void>;
-  updateSpace(id: string, patch: SpacePatch): Promise<void>;
-  deleteSpace(id: string): Promise<void>;
-  isSpaceMember(spaceId: string, userId: string): Promise<boolean>;
-  /** Joins a space; joining twice changes nothing. */
-  joinSpace(row: { spaceId: string; userId: string; workspaceId: string }): Promise<void>;
-  /** `false` when the user hadn't joined. */
-  leaveSpace(spaceId: string, userId: string): Promise<boolean>;
   /** The id of the user's sidebar row in the workspace, if there is one. */
   sidebarId(workspaceId: string, userId: string): Promise<string | null>;
   saveSidebar(row: {
@@ -119,7 +88,6 @@ export interface ChatStore {
   transact<A>(fn: (tx: ChatTx) => Promise<A>): Promise<{ result: A; txid: number }>;
   role(workspaceId: string, userId: string): Promise<string | null>;
   chat(id: string): Promise<ChatRow | null>;
-  isSpaceMember(spaceId: string, userId: string): Promise<boolean>;
   chatBySession(sessionId: string): Promise<ChatRow | null>;
   /** Sets a title the agent made, only while the chat's title is still the CRM's own. */
   setAutoTitle(id: string, title: string): Promise<boolean>;
@@ -168,20 +136,10 @@ const ok = <A>(value: A): Outcome<A> => ({ ok: true, value });
 const fail = (error: Failure): Outcome<never> => ({ ok: false, error });
 
 /**
- * Who sees a chat (ADR 0020): the person who started it, and the members of its space. The chat
- * shape uses the same rule (`chatsSync`).
+ * Who sees a chat (ADR 0048): only the person who started it. The chat shape uses the same rule
+ * (`chatsSync`).
  */
-export async function canSee(
-  chat: ChatRow,
-  userId: string,
-  isSpaceMember: (spaceId: string, userId: string) => Promise<boolean>,
-) {
-  if (chat.createdById === userId) return true;
-
-  return chat.spaceId !== null && isSpaceMember(chat.spaceId, userId);
-}
-
-const isManager = (role: string | null) => role === "owner" || role === "admin";
+export const canSee = (chat: ChatRow, userId: string) => chat.createdById === userId;
 
 const CachedHistory = Schema.fromJsonString(
   Schema.Struct({ streamIndex: Schema.Number, events: Schema.Array(Schema.Unknown) }),
@@ -196,7 +154,6 @@ export interface ChatsService {
     input: {
       id: string;
       title: string;
-      spaceId: string | null;
       permissionMode?: string | undefined;
       recordKind?: string | null | undefined;
       recordId?: string | null | undefined;
@@ -207,7 +164,6 @@ export interface ChatsService {
     id: string,
     input: {
       title?: string | undefined;
-      spaceId?: string | null | undefined;
       permissionMode?: string | undefined;
     },
   ) => Effect.Effect<TxId, Failure>;
@@ -221,23 +177,6 @@ export interface ChatsService {
     id: string,
     input: { message: string; task: string },
   ) => Effect.Effect<{ mode: FollowUpMode }, Failure>;
-  readonly createSpace: (
-    actor: ChatActor,
-    input: { id: string; name: string; color: string; description?: string | undefined },
-  ) => Effect.Effect<TxId, Failure>;
-  readonly updateSpace: (
-    actor: ChatActor,
-    id: string,
-    input: {
-      name?: string | undefined;
-      color?: string | undefined;
-      description?: string | undefined;
-    },
-  ) => Effect.Effect<TxId, Failure>;
-  readonly removeSpace: (actor: ChatActor, id: string) => Effect.Effect<TxId, Failure>;
-  /** Join and leave a space (ADR 0020). Any member of the workspace may join any space. */
-  readonly joinSpace: (actor: ChatActor, id: string) => Effect.Effect<TxId, Failure>;
-  readonly leaveSpace: (actor: ChatActor, id: string) => Effect.Effect<TxId, Failure>;
   /**
    * The agent names a chat after its first turn (a small model, in the agent). Kept only while
    * the title is still the CRM's own; the caller must see the chat.
@@ -350,15 +289,6 @@ const run = <A>(label: string, fn: () => Promise<Outcome<A>>) =>
     ),
   );
 
-/** A space in the workspace, or null for Private; refuses anything else. */
-const spaceIn = async (tx: ChatTx, workspaceId: string, spaceId: string | null) => {
-  if (spaceId === null) return true;
-
-  const space = isSpaceId(spaceId) ? await tx.space(spaceId) : null;
-
-  return space?.workspaceId === workspaceId;
-};
-
 /** The caller as the agent sees them, acting in `workspaceId` (the chat's workspace). */
 const callerIn = (
   actor: ChatActor,
@@ -379,8 +309,6 @@ const callerIn = (
 
   return { ...caller, record: { kind: chat.recordKind, id: chat.recordId } };
 };
-
-const notMember = () => new Forbidden({ message: "Join the space first" });
 
 const badMode = () => new Invalid({ message: "Choose Plan, Manual, Auto or Bypass permissions" });
 
@@ -423,9 +351,7 @@ export function makeChats(
 
     const chat = isChatId(id) ? await store.chat(id) : null;
 
-    return chat &&
-      chat.workspaceId === workspaceId &&
-      (await canSee(chat, actor.id, store.isSpaceMember))
+    return chat && chat.workspaceId === workspaceId && canSee(chat, actor.id)
       ? ok(chat)
       : fail(notFound());
   };
@@ -517,14 +443,6 @@ export function makeChats(
             return fail(new Invalid({ message: "A chat with this id already exists" }));
           }
 
-          if (!(await spaceIn(tx, workspaceId, input.spaceId))) {
-            return fail(new Invalid({ message: "That space doesn't exist" }));
-          }
-
-          if (input.spaceId !== null && !(await tx.isSpaceMember(input.spaceId, actor.id))) {
-            return fail(notMember());
-          }
-
           // A new chat's mode is the person's mode too (ADR 0033), as on New chat's mode menu.
           if (permissionMode !== "plan") {
             await tx.setModeForUser(workspaceId, actor.id, permissionMode);
@@ -533,7 +451,6 @@ export function makeChats(
           await tx.insertChat({
             id: input.id,
             workspaceId,
-            spaceId: input.spaceId,
             createdById: actor.id,
             title: title.value,
             sessionId,
@@ -560,28 +477,9 @@ export function makeChats(
       return write(actor, "update", async (workspaceId, _, tx) => {
         const chat = isChatId(id) ? await tx.chat(id) : null;
 
-        if (
-          !chat ||
-          chat.workspaceId !== workspaceId ||
-          !(await canSee(chat, actor.id, tx.isSpaceMember))
-        ) {
+        if (!chat || chat.workspaceId !== workspaceId || !canSee(chat, actor.id)) {
           return fail(notFound());
         }
-
-        const spaceId = input.spaceId;
-
-        if (spaceId === null && chat.spaceId !== null && chat.createdById !== actor.id) {
-          return fail(
-            new Forbidden({ message: "Only the person who started a chat can make it private" }),
-          );
-        }
-
-        if (spaceId !== undefined && !(await spaceIn(tx, workspaceId, spaceId))) {
-          return fail(new Invalid({ message: "That space doesn't exist" }));
-        }
-
-        // Moving a chat into a space you haven't joined would hide it from you.
-        if (spaceId && !(await tx.isSpaceMember(spaceId, actor.id))) return fail(notMember());
 
         const patch: ChatPatch = {};
 
@@ -590,8 +488,6 @@ export function makeChats(
           patch.title = title.value;
           patch.autoTitle = false;
         }
-
-        if (spaceId !== undefined) patch.spaceId = spaceId;
 
         if (mode !== undefined) patch.permissionMode = mode;
 
@@ -613,18 +509,8 @@ export function makeChats(
       return write(actor, "remove", async (workspaceId, _, tx) => {
         const chat = isChatId(id) ? await tx.chat(id) : null;
 
-        if (
-          !chat ||
-          chat.workspaceId !== workspaceId ||
-          !(await canSee(chat, actor.id, tx.isSpaceMember))
-        ) {
+        if (!chat || chat.workspaceId !== workspaceId || !canSee(chat, actor.id)) {
           return fail(notFound());
-        }
-
-        if (chat.createdById !== actor.id) {
-          return fail(
-            new Forbidden({ message: "Only the person who started a chat can delete it" }),
-          );
         }
 
         sessionId = chat.sessionId;
@@ -713,133 +599,6 @@ export function makeChats(
         });
       }),
 
-    createSpace: (actor, input) => {
-      const name = normalizeSpaceName(input.name);
-
-      if (!isSpaceId(input.id))
-        return Effect.fail(new Invalid({ message: "That space id is not valid" }));
-
-      if (!name.ok) return Effect.fail(new Invalid({ message: name.message }));
-
-      if (!isSpaceColor(input.color))
-        return Effect.fail(new Invalid({ message: "Choose a colour" }));
-
-      const description = normalizeSpaceDescription(input.description ?? "");
-
-      if (!description.ok) return Effect.fail(new Invalid({ message: description.message }));
-
-      return write(actor, "createSpace", async (workspaceId, _, tx) => {
-        if (await tx.space(input.id)) {
-          return fail(new Invalid({ message: "A space with this id already exists" }));
-        }
-
-        await tx.insertSpace({
-          id: input.id,
-          workspaceId,
-          name: name.value,
-          description: description.value,
-          color: input.color,
-          createdById: actor.id,
-        });
-
-        // The person who makes a space joins it.
-        await tx.joinSpace({ spaceId: input.id, userId: actor.id, workspaceId });
-
-        return ok(undefined);
-      });
-    },
-
-    updateSpace: (actor, id, input) => {
-      const name = input.name === undefined ? undefined : normalizeSpaceName(input.name);
-
-      if (name && !name.ok) return Effect.fail(new Invalid({ message: name.message }));
-
-      if (input.color !== undefined && !isSpaceColor(input.color)) {
-        return Effect.fail(new Invalid({ message: "Choose a colour" }));
-      }
-
-      const description =
-        input.description === undefined ? undefined : normalizeSpaceDescription(input.description);
-
-      if (description && !description.ok) {
-        return Effect.fail(new Invalid({ message: description.message }));
-      }
-
-      return write(actor, "updateSpace", async (workspaceId, role, tx) => {
-        const space = isSpaceId(id) ? await tx.space(id) : null;
-
-        if (space?.workspaceId !== workspaceId) {
-          return fail(new NotFound({ message: "Space not found" }));
-        }
-
-        if (space.createdById !== actor.id && !isManager(role)) {
-          return fail(
-            new Forbidden({
-              message: "Only the person who made a space, or an admin, can change it",
-            }),
-          );
-        }
-
-        const patch: SpacePatch = {};
-
-        if (name?.ok) patch.name = name.value;
-
-        if (input.color !== undefined) patch.color = input.color;
-
-        if (description?.ok) patch.description = description.value;
-
-        await tx.updateSpace(id, patch);
-
-        return ok(undefined);
-      });
-    },
-
-    removeSpace: (actor, id) =>
-      write(actor, "removeSpace", async (workspaceId, role, tx) => {
-        const space = isSpaceId(id) ? await tx.space(id) : null;
-
-        if (space?.workspaceId !== workspaceId) {
-          return fail(new NotFound({ message: "Space not found" }));
-        }
-
-        if (space.createdById !== actor.id && !isManager(role)) {
-          return fail(
-            new Forbidden({
-              message: "Only the person who made a space, or an admin, can delete it",
-            }),
-          );
-        }
-
-        // Its chats become private to the people who started them (ON DELETE SET NULL).
-        await tx.deleteSpace(id);
-
-        return ok(undefined);
-      }),
-
-    joinSpace: (actor, id) =>
-      write(actor, "joinSpace", async (workspaceId, _, tx) => {
-        const space = isSpaceId(id) ? await tx.space(id) : null;
-
-        if (space?.workspaceId !== workspaceId) {
-          return fail(new NotFound({ message: "Space not found" }));
-        }
-
-        await tx.joinSpace({ spaceId: id, userId: actor.id, workspaceId });
-
-        return ok(undefined);
-      }),
-
-    leaveSpace: (actor, id) =>
-      write(actor, "leaveSpace", async (workspaceId, _, tx) => {
-        const space = isSpaceId(id) ? await tx.space(id) : null;
-
-        if (space?.workspaceId !== workspaceId || !(await tx.leaveSpace(id, actor.id))) {
-          return fail(new NotFound({ message: "You haven't joined this space" }));
-        }
-
-        return ok(undefined);
-      }),
-
     titleFromAgent: (caller, sessionId, title) =>
       run("titleFromAgent", async () => {
         const name = normalizeChatTitle(title);
@@ -848,11 +607,7 @@ export function makeChats(
 
         const chat = await store.chatBySession(sessionId);
 
-        if (
-          !chat ||
-          chat.workspaceId !== caller.workspaceId ||
-          !(await canSee(chat, caller.userId, store.isSpaceMember))
-        ) {
+        if (!chat || chat.workspaceId !== caller.workspaceId || !canSee(chat, caller.userId)) {
           return fail(notFound());
         }
 
@@ -1000,7 +755,6 @@ export function makeChats(
 
 function chatTx(tx: DbTx): ChatTx {
   const chats = tx.orm.public.Chat;
-  const spaces = tx.orm.public.ChatSpace;
   const sidebars = tx.orm.public.Sidebar;
 
   return {
@@ -1020,9 +774,8 @@ function chatTx(tx: DbTx): ChatTx {
     setModeForUser: async (workspaceId, userId, mode) => {
       await tx.query(
         tx.raw.sql`UPDATE chat SET permission_mode = ${mode}, updated_at = now()
-          WHERE workspace_id = ${workspaceId} AND permission_mode NOT IN ('plan', ${mode})
-            AND (created_by_id = ${userId}
-              OR space_id IN (SELECT space_id FROM chat_space_member WHERE user_id = ${userId}))
+          WHERE workspace_id = ${workspaceId} AND created_by_id = ${userId}
+            AND permission_mode NOT IN ('plan', ${mode})
           RETURNING id`
           .returnsRow({ id: "pg/text@1" })
           .build(),
@@ -1031,27 +784,6 @@ function chatTx(tx: DbTx): ChatTx {
     deleteChat: async (id) => {
       await chats.where({ id }).delete();
     },
-    space: async (id) => spaces.where({ id }).first(),
-    insertSpace: async (row) => {
-      await spaces.create({ ...row, createdAt: new Date() });
-    },
-    updateSpace: async (id, patch) => {
-      await spaces.where({ id }).update(patch);
-    },
-    deleteSpace: async (id) => {
-      await spaces.where({ id }).delete();
-    },
-    isSpaceMember: async (spaceId, userId) =>
-      (await tx.orm.public.ChatSpaceMember.where({ spaceId, userId }).first()) !== null,
-    joinSpace: async (row) => {
-      const members = tx.orm.public.ChatSpaceMember;
-
-      if (await members.where({ spaceId: row.spaceId, userId: row.userId }).first()) return;
-
-      await members.create({ ...row, joinedAt: new Date() });
-    },
-    leaveSpace: async (spaceId, userId) =>
-      (await tx.orm.public.ChatSpaceMember.where({ spaceId, userId }).delete()) !== null,
     sidebarId: async (workspaceId, userId) =>
       (await sidebars.where({ workspaceId, userId }).first())?.id ?? null,
     saveSidebar: async (row) => {
@@ -1099,8 +831,6 @@ export function prismaChatStore(db: Db): ChatStore {
         autoTitle: false,
         updatedAt: new Date(),
       })) !== null,
-    isSpaceMember: async (spaceId, userId) =>
-      (await db.orm.public.ChatSpaceMember.where({ spaceId, userId }).first()) !== null,
     touch: async (id) => {
       const now = new Date();
 

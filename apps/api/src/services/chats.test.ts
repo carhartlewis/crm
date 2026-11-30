@@ -15,7 +15,6 @@ const person = (id: string, workspace = "ws_a"): ChatActor => ({
 
 const alice = person("alice");
 const bob = person("bob");
-const dana = person("dana");
 const mallory = person("mallory", "ws_b");
 
 /** A WebSocket that never connects. */
@@ -84,12 +83,7 @@ function fakeAgent() {
 }
 
 function setup() {
-  const memory = createMemoryChatStore([
-    "ws_a:alice:owner",
-    "ws_a:bob",
-    "ws_a:dana",
-    "ws_b:mallory",
-  ]);
+  const memory = createMemoryChatStore(["ws_a:alice:owner", "ws_a:bob", "ws_b:mallory"]);
 
   const eve = fakeAgent();
   const kv = createMemoryKv();
@@ -116,7 +110,6 @@ const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const chatId = () => createId(ID_PREFIXES.chat);
 
 const get = () => new Request("http://api.test/x");
-const spaceId = () => createId(ID_PREFIXES.chat_space);
 
 describe("starting a chat", () => {
   test("takes the prewarmed session, so the first message skips session start", async () => {
@@ -126,7 +119,7 @@ describe("starting a chat", () => {
     // A second prewarm keeps the session it has.
     await run(chats.prewarm(alice));
 
-    const created = await run(chats.create(alice, { id: chatId(), title: "Hi", spaceId: null }));
+    const created = await run(chats.create(alice, { id: chatId(), title: "Hi" }));
 
     expect(created.sessionId).toBe("ses_1");
     // One session made, then a quick read to prove it still exists.
@@ -141,7 +134,7 @@ describe("starting a chat", () => {
     await run(chats.prewarm(alice));
     eve.restart();
 
-    const created = await run(chats.create(alice, { id: chatId(), title: "Hi", spaceId: null }));
+    const created = await run(chats.create(alice, { id: chatId(), title: "Hi" }));
 
     expect(created.sessionId).toBe("ses_2");
   });
@@ -150,8 +143,8 @@ describe("starting a chat", () => {
     const { chats } = setup();
 
     await run(chats.prewarm(alice));
-    await run(chats.create(alice, { id: chatId(), title: "One", spaceId: null }));
-    const second = await run(chats.create(alice, { id: chatId(), title: "Two", spaceId: null }));
+    await run(chats.create(alice, { id: chatId(), title: "One" }));
+    const second = await run(chats.create(alice, { id: chatId(), title: "Two" }));
 
     expect(second.sessionId).toBe("ses_2");
   });
@@ -160,124 +153,61 @@ describe("starting a chat", () => {
     const { chats } = setup();
 
     await run(chats.prewarm(alice));
-    const bobs = await run(chats.create(bob, { id: chatId(), title: "Mine", spaceId: null }));
+    const bobs = await run(chats.create(bob, { id: chatId(), title: "Mine" }));
 
     expect(bobs.sessionId).toBe("ses_2");
   });
 
-  test("refuses bad ids, empty titles, unknown spaces and non-members", async () => {
+  test("refuses bad ids, empty titles and non-members", async () => {
     const { chats } = setup();
 
-    expect(await outcome(chats.create(alice, { id: "x", title: "Hi", spaceId: null }))).toBe(
-      "Invalid",
+    expect(await outcome(chats.create(alice, { id: "x", title: "Hi" }))).toBe("Invalid");
+    expect(await outcome(chats.create(alice, { id: chatId(), title: " " }))).toBe("Invalid");
+    expect(await outcome(chats.create(person("eve"), { id: chatId(), title: "Hi" }))).toBe(
+      "NoActiveWorkspace",
     );
-    expect(await outcome(chats.create(alice, { id: chatId(), title: " ", spaceId: null }))).toBe(
-      "Invalid",
-    );
-    expect(
-      await outcome(chats.create(alice, { id: chatId(), title: "Hi", spaceId: spaceId() })),
-    ).toBe("Invalid");
-    expect(
-      await outcome(chats.create(person("eve"), { id: chatId(), title: "Hi", spaceId: null })),
-    ).toBe("NoActiveWorkspace");
   });
 
   test("without an agent, chats can't start", async () => {
     const memory = createMemoryChatStore(["ws_a:alice"]);
     const chats = makeChats(memory.store, null, createMemoryKv());
 
-    expect(await outcome(chats.create(alice, { id: chatId(), title: "Hi", spaceId: null }))).toBe(
+    expect(await outcome(chats.create(alice, { id: chatId(), title: "Hi" }))).toBe(
       "AgentUnavailable",
     );
   });
 });
 
-async function sharedAndPrivate() {
+async function alicesChat() {
   const context = setup();
-  const space = spaceId();
+  const id = chatId();
 
-  await run(context.chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
+  await run(context.chats.create(alice, { id, title: "Pipeline" }));
 
-  const shared = chatId();
-  const secret = chatId();
-
-  await run(context.chats.create(alice, { id: shared, title: "Pipeline", spaceId: space }));
-  await run(context.chats.create(alice, { id: secret, title: "Mine", spaceId: null }));
-  // Bob joined the space; Dana didn't.
-  await run(context.chats.joinSpace(bob, space));
-
-  return { ...context, space, shared, secret };
+  return { ...context, id };
 }
 
 describe("who sees and changes a chat", () => {
-  test("a private chat is only its starter's; a space chat is its members'", async () => {
-    const { chats, shared, secret, space } = await sharedAndPrivate();
+  test("a chat is only its starter's (ADR 0048)", async () => {
+    const { chats, id } = await alicesChat();
 
-    expect(await outcome(chats.history(bob, secret))).toBe("NotFound");
-    expect(await outcome(chats.history(bob, shared))).toBe("Success");
-    expect(await outcome(chats.history(dana, shared))).toBe("NotFound");
-
-    // Joining gives access; leaving takes it away.
-    await run(chats.joinSpace(dana, space));
-    expect(await outcome(chats.history(dana, shared))).toBe("Success");
-    await run(chats.leaveSpace(dana, space));
-    expect(await outcome(chats.history(dana, shared))).toBe("NotFound");
+    expect(await outcome(chats.history(alice, id))).toBe("Success");
+    // A teammate in the same workspace gets Not found, as for an id that doesn't exist.
+    expect(await outcome(chats.history(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.visible(bob, id))).toBe("NotFound");
     // Another workspace's chat is not found: ids reveal nothing.
-    expect(await outcome(chats.history(mallory, shared))).toBe("NotFound");
+    expect(await outcome(chats.history(mallory, id))).toBe("NotFound");
   });
 
-  test("a chat moves only into a space the mover joined", async () => {
-    const { chats, shared } = await sharedAndPrivate();
-    const elsewhere = spaceId();
+  test("only the starter renames or deletes a chat", async () => {
+    const { chats, calls, rows, id } = await alicesChat();
 
-    await run(chats.createSpace(dana, { id: elsewhere, name: "Dana's", color: "green" }));
-
-    expect(await outcome(chats.update(bob, shared, { spaceId: elsewhere }))).toBe("Forbidden");
-  });
-
-  test("anyone who sees a chat may rename it and move it between spaces", async () => {
-    const { chats, rows, shared } = await sharedAndPrivate();
-    const other = spaceId();
-
-    await run(chats.createSpace(bob, { id: other, name: "Ops", color: "green" }));
-    await run(chats.update(bob, shared, { title: "Q4 pipeline", spaceId: other }));
-
-    expect(rows().chats.get(shared)).toMatchObject({ title: "Q4 pipeline", spaceId: other });
-  });
-
-  test("only the starter makes a chat private or deletes it", async () => {
-    const { chats, calls, shared } = await sharedAndPrivate();
-
-    expect(await outcome(chats.update(bob, shared, { spaceId: null }))).toBe("Forbidden");
-    expect(await outcome(chats.remove(bob, shared))).toBe("Forbidden");
-    expect(await outcome(chats.update(alice, shared, { spaceId: null }))).toBe("Success");
-    expect(await outcome(chats.remove(alice, shared))).toBe("Success");
+    expect(await outcome(chats.update(bob, id, { title: "Mine now" }))).toBe("NotFound");
+    expect(await outcome(chats.remove(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.update(alice, id, { title: "Q4 pipeline" }))).toBe("Success");
+    expect(rows().chats.get(id)).toMatchObject({ title: "Q4 pipeline" });
+    expect(await outcome(chats.remove(alice, id))).toBe("Success");
     expect(calls).toContain("end ses_1");
-  });
-
-  test("deleting a space makes its chats private; only its maker or an admin may", async () => {
-    const { chats, rows, space, shared } = await sharedAndPrivate();
-    const bobs = spaceId();
-
-    await run(chats.createSpace(bob, { id: bobs, name: "Bob's", color: "pink" }));
-
-    expect(await outcome(chats.removeSpace(dana, space))).toBe("Forbidden");
-    // Alice is the workspace owner: she may delete Bob's space too.
-    expect(await outcome(chats.removeSpace(alice, bobs))).toBe("Success");
-    expect(await outcome(chats.removeSpace(alice, space))).toBe("Success");
-    expect(rows().chats.get(shared)?.spaceId).toBeNull();
-    expect(await outcome(chats.history(bob, shared))).toBe("NotFound");
-  });
-
-  test("space names and colours follow the shared rules", async () => {
-    const { chats } = setup();
-
-    expect(
-      await outcome(chats.createSpace(alice, { id: spaceId(), name: "", color: "blue" })),
-    ).toBe("Invalid");
-    expect(
-      await outcome(chats.createSpace(alice, { id: spaceId(), name: "Sales", color: "neon" })),
-    ).toBe("Invalid");
   });
 });
 
@@ -286,7 +216,7 @@ describe("history", () => {
     const { chats, calls, append } = setup();
     const id = chatId();
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     append("ses_1", { type: "turn.started" });
 
     const first = await run(chats.history(alice, id));
@@ -313,7 +243,7 @@ describe("history", () => {
     const chats = makeChats(memory.store, eve.agent, kv);
     const id = chatId();
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     eve.append("ses_1", { type: "turn.started" });
     await run(chats.history(alice, id));
 
@@ -333,7 +263,7 @@ describe("history", () => {
     const chats = makeChats(memory.store, eve.agent, kv);
     const id = chatId();
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     eve.append("ses_1", { type: "turn.started" });
     await run(chats.history(alice, id));
 
@@ -361,7 +291,7 @@ describe("a message sent while the agent works", () => {
     const id = chatId();
     const input = { task: "Research our customers", message: "Then email Capgo" };
 
-    await run(judged.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(judged.create(alice, { id, title: "Hi" }));
 
     expect(await run(judged.followUp(alice, id, input))).toEqual({ mode: "queue" });
     expect(await run(unjudged.followUp(alice, id, input))).toEqual({ mode: "steer" });
@@ -373,25 +303,24 @@ describe("a message sent while the agent works", () => {
 describe("the agent proxy", () => {
   test("forwards only the chat's own session, as the caller", async () => {
     const { chats, calls, rows } = setup();
-    const space = spaceId();
     const id = chatId();
 
-    await run(chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
-    await run(chats.create(alice, { id, title: "Hi", spaceId: space }));
-    await run(chats.joinSpace(bob, space));
+    await run(chats.create(alice, { id, title: "Hi" }));
 
     const before = rows().chats.get(id)?.lastMessageAt ?? 0;
     const message = new Request("http://api.test/x", { method: "POST", body: "{}" });
 
-    expect(await outcome(chats.forward(bob, id, "/eve/v1/session/ses_1", message))).toBe("Success");
+    expect(await outcome(chats.forward(alice, id, "/eve/v1/session/ses_1", message))).toBe(
+      "Success",
+    );
     expect(
       await outcome(
-        chats.forward(bob, id, "/eve/v1/session/ses_1/stream", new Request("http://api.test/x")),
+        chats.forward(alice, id, "/eve/v1/session/ses_1/stream", new Request("http://api.test/x")),
       ),
     ).toBe("Success");
     expect(calls.slice(-2)).toEqual([
-      "POST /eve/v1/session/ses_1 as bob in ws_a",
-      "GET /eve/v1/session/ses_1/stream as bob in ws_a",
+      "POST /eve/v1/session/ses_1 as alice in ws_a",
+      "GET /eve/v1/session/ses_1/stream as alice in ws_a",
     ]);
     expect(rows().chats.get(id)?.lastMessageAt).toBeGreaterThanOrEqual(before);
   });
@@ -400,7 +329,7 @@ describe("the agent proxy", () => {
     const { chats } = setup();
     const id = chatId();
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
 
     expect(await outcome(chats.forward(alice, id, "/eve/v1/session/ses_9/stream", get()))).toBe(
       "NotFound",
@@ -413,11 +342,8 @@ describe("the agent proxy", () => {
 
   test("browser access is limited to the starter and the chat session", async () => {
     const { chats } = setup();
-    const space = spaceId();
     const id = chatId();
-    await run(chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
-    await run(chats.create(alice, { id, title: "Hi", spaceId: space }));
-    await run(chats.joinSpace(bob, space));
+    await run(chats.create(alice, { id, title: "Hi" }));
     expect(await outcome(chats.forward(alice, id, "/eve/v1/browser/ses_1/stream", get()))).toBe(
       "Success",
     );
@@ -469,7 +395,7 @@ describe("the agent proxy", () => {
     );
 
     const id = chatId();
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     const relay = "/eve/v1/browser/ses_1/relay/down";
 
     reads.length = 0;
@@ -495,7 +421,7 @@ describe("the agent proxy", () => {
   test("a refused relay check is not kept", async () => {
     const { chats, kv } = setup();
     const id = chatId();
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     const outsider = person("erin");
     const relay = "/eve/v1/browser/ses_1/relay/up";
 
@@ -515,7 +441,7 @@ describe("the agent proxy", () => {
     );
 
     const id = chatId();
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     const path = "/eve/v1/browser/ses_1/relay/ws";
 
     expect(await outcome(chats.relayTicket(bob, id, path))).toBe("NotFound");
@@ -598,7 +524,7 @@ describe("permission modes", () => {
     const { chats, rows, modes } = setup();
     const id = chatId();
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id, title: "Hi" }));
     expect(rows().chats.get(id)?.permissionMode).toBe("manual");
 
     await run(chats.update(alice, id, { permissionMode: "bypass" }));
@@ -607,11 +533,10 @@ describe("permission modes", () => {
     expect(modes.at(-1)).toBe("bypass");
   });
 
-  test("a mode changes every chat the person sees; Plan changes only its own chat", async () => {
+  test("a mode changes every chat the person started; Plan changes only its own chat", async () => {
     const { chats, rows } = setup();
-    const space = spaceId();
 
-    const [mine, planning, shared, bobs, hidden] = [
+    const [mine, planning, other, bobs, hidden] = [
       chatId(),
       chatId(),
       chatId(),
@@ -619,13 +544,11 @@ describe("permission modes", () => {
       chatId(),
     ];
 
-    await run(chats.createSpace(bob, { id: space, name: "Sales", color: "blue" }));
-    await run(chats.joinSpace(alice, space));
-    await run(chats.create(alice, { id: mine, title: "Mine", spaceId: null }));
-    await run(chats.create(alice, { id: planning, title: "Plan", spaceId: null }));
-    await run(chats.create(bob, { id: shared, title: "Shared", spaceId: space }));
-    await run(chats.create(bob, { id: bobs, title: "Bob's", spaceId: null }));
-    await run(chats.create(mallory, { id: hidden, title: "Elsewhere", spaceId: null }));
+    await run(chats.create(alice, { id: mine, title: "Mine" }));
+    await run(chats.create(alice, { id: planning, title: "Plan" }));
+    await run(chats.create(alice, { id: other, title: "Other" }));
+    await run(chats.create(bob, { id: bobs, title: "Bob's" }));
+    await run(chats.create(mallory, { id: hidden, title: "Elsewhere" }));
 
     await run(chats.update(alice, planning, { permissionMode: "plan" }));
     expect(rows().chats.get(mine)?.permissionMode).toBe("manual");
@@ -634,66 +557,34 @@ describe("permission modes", () => {
 
     const mode = (id: string) => rows().chats.get(id)?.permissionMode;
 
-    expect([mode(mine), mode(shared), mode(planning)]).toEqual(["bypass", "bypass", "plan"]);
-    // Chats Alice can't see keep theirs.
+    expect([mode(mine), mode(other), mode(planning)]).toEqual(["bypass", "bypass", "plan"]);
+    // Other people's chats keep theirs.
     expect([mode(bobs), mode(hidden)]).toEqual(["manual", "manual"]);
 
     // Running the plan picks a mode for it, so the chat leaves Plan with everyone else.
     await run(chats.update(alice, planning, { permissionMode: "auto" }));
 
-    expect([mode(mine), mode(shared), mode(planning)]).toEqual(["auto", "auto", "auto"]);
+    expect([mode(mine), mode(other), mode(planning)]).toEqual(["auto", "auto", "auto"]);
 
     // A chat started in a mode puts the others in it too.
     const fresh = chatId();
 
-    await run(
-      chats.create(alice, { id: fresh, title: "New", spaceId: null, permissionMode: "manual" }),
-    );
+    await run(chats.create(alice, { id: fresh, title: "New", permissionMode: "manual" }));
 
-    expect([mode(mine), mode(shared), mode(fresh)]).toEqual(["manual", "manual", "manual"]);
+    expect([mode(mine), mode(other), mode(fresh)]).toEqual(["manual", "manual", "manual"]);
   });
 
   test("refuses a mode that doesn't exist", async () => {
     const { chats } = setup();
     const id = chatId();
 
-    expect(
-      await outcome(
-        chats.create(alice, { id, title: "Hi", spaceId: null, permissionMode: "yolo" }),
-      ),
-    ).toBe("Invalid");
+    expect(await outcome(chats.create(alice, { id, title: "Hi", permissionMode: "yolo" }))).toBe(
+      "Invalid",
+    );
 
-    await run(chats.create(alice, { id, title: "Hi", spaceId: null, permissionMode: "auto" }));
+    await run(chats.create(alice, { id, title: "Hi", permissionMode: "auto" }));
 
     expect(await outcome(chats.update(alice, id, { permissionMode: "never" }))).toBe("Invalid");
-  });
-});
-
-describe("joining spaces", () => {
-  test("the maker joins; anyone in the workspace joins and leaves", async () => {
-    const { chats, rows } = setup();
-    const space = spaceId();
-
-    await run(chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
-    expect(rows().members.has(`${space}:alice`)).toBe(true);
-
-    await run(chats.joinSpace(bob, space));
-    // Joining again changes nothing.
-    await run(chats.joinSpace(bob, space));
-    expect(rows().members.has(`${space}:bob`)).toBe(true);
-
-    await run(chats.leaveSpace(bob, space));
-    expect(rows().members.has(`${space}:bob`)).toBe(false);
-    expect(await outcome(chats.leaveSpace(bob, space))).toBe("NotFound");
-  });
-
-  test("another workspace's space can't be joined", async () => {
-    const { chats } = setup();
-    const space = spaceId();
-
-    await run(chats.createSpace(alice, { id: space, name: "Sales", color: "blue" }));
-
-    expect(await outcome(chats.joinSpace(mallory, space))).toBe("NotFound");
   });
 });
 
@@ -703,10 +594,8 @@ describe("titles from the agent", () => {
     const named = chatId();
     const renamed = chatId();
 
-    await run(
-      chats.create(alice, { id: named, title: "hi can you list our companies", spaceId: null }),
-    );
-    await run(chats.create(alice, { id: renamed, title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id: named, title: "hi can you list our companies" }));
+    await run(chats.create(alice, { id: renamed, title: "Hi" }));
     await run(chats.update(alice, renamed, { title: "My title" }));
 
     const caller = { userId: "alice", workspaceId: "ws_a" };
@@ -722,7 +611,7 @@ describe("titles from the agent", () => {
   test("only for someone who sees the chat", async () => {
     const { chats } = setup();
 
-    await run(chats.create(alice, { id: chatId(), title: "Hi", spaceId: null }));
+    await run(chats.create(alice, { id: chatId(), title: "Hi" }));
 
     expect(
       await outcome(chats.titleFromAgent({ userId: "bob", workspaceId: "ws_a" }, "ses_1", "X")),
@@ -740,7 +629,6 @@ describe("record chats", () => {
       chats.create(alice, {
         id,
         title: "Research",
-        spaceId: null,
         recordKind: "company",
         recordId: companyId,
       }),
@@ -755,7 +643,7 @@ describe("record chats", () => {
 
   test("refuses an unknown kind, a mismatched id, or half a record", async () => {
     const { chats } = setup();
-    const base = { title: "Research", spaceId: null };
+    const base = { title: "Research" };
     const contactId = createId(ID_PREFIXES.contact);
 
     for (const record of [

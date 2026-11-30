@@ -24,9 +24,7 @@ model User {
   skills             Skill[]
   customConnectors   CustomConnector[]
   chats              Chat[]
-  chatSpaces         ChatSpace[]
   sidebars           Sidebar[]
-  spaceMemberships   ChatSpaceMember[]
   ownedContacts      Contact[]  @relation("ContactOwner")
   ownedDeals         Deal[]     @relation("DealOwner")
   activities         Activity[] @relation("ActivityAuthor")
@@ -112,9 +110,7 @@ model Workspace {
   memoryFacts MemoryFact[]
   memorySources MemorySource[]
   chats       Chat[]
-  chatSpaces  ChatSpace[]
   sidebars    Sidebar[]
-  spaceMembers ChatSpaceMember[]
   usageEvents UsageEvent[]
   contacts    Contact[]
   deals       Deal[]
@@ -752,17 +748,14 @@ model CustomConnector {
   @@map("custom_connector")
 }
 
-// Chats with the agent (ADR 0018). A chat is one eve session. With no space it is private to
-// the person who started it; in a space every member of the workspace sees it.
+// Chats with the agent (ADR 0018). A chat is one eve session, private to the person who started
+// it (ADR 0048).
 
 model Chat {
   // Client-generated (`createId("cht")`): the web app inserts the row optimistically.
   id            String     @id
   workspaceId   String     @map("workspace_id")
   workspace     Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  // Null: private. Deleting a space makes its chats private again.
-  spaceId       String?    @map("space_id")
-  space         ChatSpace? @relation(fields: [spaceId], references: [id], onDelete: SetNull)
   createdById   String?    @map("created_by_id")
   createdBy     User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
   title         String
@@ -782,32 +775,10 @@ model Chat {
   recordId      String?    @map("record_id")
 
   @@index([workspaceId])
-  @@index([spaceId])
   @@index([recordId])
-  // A person's chats in a workspace (the permission mode applies to all of them).
+  // A person's chats in a workspace: the chat shape, and their permission mode for all of them.
   @@index([workspaceId, createdById])
   @@map("chat")
-}
-
-// A shared place for chats, seen by every member of the workspace.
-
-model ChatSpace {
-  id          String    @id
-  workspaceId String    @map("workspace_id")
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  name        String
-  // What the space is for, shown on the Spaces page and searched in ⌘K. Empty when none.
-  description String    @default("")
-  // One of the palette names in `@crm/core/chat` (`SPACE_COLORS`).
-  color       String
-  createdById String?   @map("created_by_id")
-  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime  @map("created_at")
-  chats       Chat[]
-  members     ChatSpaceMember[]
-
-  @@index([workspaceId])
-  @@map("chat_space")
 }
 
 // One user's sidebar in one workspace: the pinned order and personal folders (ADR 0018).
@@ -818,7 +789,7 @@ model Sidebar {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   userId      String    @map("user_id")
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // Ordered keys: `page:<id>`, `space:<id>`, `chat:<id>`.
+  // Ordered keys: `page:<id>`, `chat:<id>` (older rows may hold `space:<id>`, dropped on read).
   pinned      Json(storage: jsonb)
   // `[{ id, name, chatIds }]`.
   folders     Json(storage: jsonb)
@@ -829,24 +800,6 @@ model Sidebar {
 
   @@unique([workspaceId, userId])
   @@map("sidebar")
-}
-
-// Who joined a space (ADR 0020). Joining follows a space: its chats join your Recents. Every
-// member of the workspace still sees every space and its chats.
-
-model ChatSpaceMember {
-  spaceId     String    @map("space_id")
-  space       ChatSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  userId      String    @map("user_id")
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // Kept on the row so the shape filters by workspace without a join.
-  workspaceId String    @map("workspace_id")
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  joinedAt    DateTime  @map("joined_at")
-
-  @@id([spaceId, userId])
-  @@index([workspaceId])
-  @@map("chat_space_member")
 }
 
 // Custom fields (ADR 0024): a workspace adds its own fields to companies, contacts and deals.

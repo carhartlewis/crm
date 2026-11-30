@@ -1,7 +1,8 @@
 # 0034: Remove spaces from the app
 
 **Status:** accepted (2026-11). Supersedes the UI parts of
-[0018](0018-chats-spaces-and-folders.md) and [0020](0020-space-membership.md).
+[0018](0018-chats-spaces-and-folders.md) and [0020](0020-space-membership.md). Its follow-up is
+done in [0048](0048-chats-are-private.md): spaces are gone from the API and the schema.
 
 ## Context
 

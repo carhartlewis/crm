@@ -10,7 +10,7 @@ import {
   callKind,
   decodeStoredLayout,
   normalizeChatTitle,
-  normalizeSpaceName,
+  normalizeFolderName,
   parsePinKey,
   parseSidebarLayout,
   titleFromMessage,
@@ -39,21 +39,23 @@ describe("chat titles", () => {
     expect(titleFromMessage("   ")).toBe("New chat");
   });
 
-  test("titles and space names are trimmed and limited", () => {
+  test("titles and folder names are trimmed and limited", () => {
     expect(normalizeChatTitle("  Q4   forecast ")).toEqual({ ok: true, value: "Q4 forecast" });
     expect(normalizeChatTitle(" ").ok).toBe(false);
-    expect(normalizeSpaceName("x".repeat(61)).ok).toBe(false);
+    expect(normalizeFolderName("x".repeat(61)).ok).toBe(false);
   });
 });
 
 describe("sidebar layout", () => {
-  test("pin keys name a page, a space or a chat with a valid id", () => {
+  test("pin keys name a page or a chat with a valid id", () => {
     const id = chat();
 
     expect(parsePinKey(`chat:${id}`)).toEqual({ kind: "chat", id });
     expect(parsePinKey("page:companies")).toEqual({ kind: "page", id: "companies" });
     expect(parsePinKey("chat:nope")).toBeUndefined();
     expect(parsePinKey("record:companies")).toBeUndefined();
+    // Spaces are gone (ADR 0048): their old pins are dropped.
+    expect(parsePinKey("space:spc_0123456789ABCDEFGHIJKLMN")).toBeUndefined();
   });
 
   test("bad pins, duplicates and malformed folders are dropped", () => {

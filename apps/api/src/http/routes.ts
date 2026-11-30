@@ -5,8 +5,6 @@ import {
   ACTIVITIES_SYNC_PATH,
   AgentUnavailable,
   UpstreamUnavailable,
-  CHAT_SPACE_MEMBERS_SYNC_PATH,
-  CHAT_SPACES_SYNC_PATH,
   CHATS_SYNC_PATH,
   COMPANIES_SYNC_PATH,
   CONNECTIONS_SYNC_PATH,
@@ -91,8 +89,6 @@ import { clientIp, withClientIp } from "./client-ip.ts";
 import { callbackFromUrl, startFromUrl } from "./desktop.ts";
 import {
   activitiesSync,
-  chatSpaceMembersSync,
-  chatSpacesSync,
   chatsSync,
   companiesSync,
   connectionsSync,
@@ -493,29 +489,6 @@ const ChatsHandlers = HttpApiBuilder.group(CrmApi, "chats", (handlers) =>
   }),
 );
 
-const ChatSpacesHandlers = HttpApiBuilder.group(CrmApi, "chatSpaces", (handlers) =>
-  Effect.gen(function* () {
-    const chats = yield* Chats;
-
-    return handlers
-      .handle("create", ({ payload }) =>
-        Effect.flatMap(chatActor, (who) => chats.createSpace(who, payload)),
-      )
-      .handle("update", ({ params, payload }) =>
-        Effect.flatMap(chatActor, (who) => chats.updateSpace(who, params.id, payload)),
-      )
-      .handle("remove", ({ params }) =>
-        Effect.flatMap(chatActor, (who) => chats.removeSpace(who, params.id)),
-      )
-      .handle("join", ({ params }) =>
-        Effect.flatMap(chatActor, (who) => chats.joinSpace(who, params.id)),
-      )
-      .handle("leave", ({ params }) =>
-        Effect.flatMap(chatActor, (who) => chats.leaveSpace(who, params.id)),
-      );
-  }),
-);
-
 const SidebarHandlers = HttpApiBuilder.group(CrmApi, "sidebar", (handlers) =>
   Effect.gen(function* () {
     const chats = yield* Chats;
@@ -702,7 +675,6 @@ const ApiRoutes = HttpApiBuilder.layer(CrmApi).pipe(
     SkillsHandlers,
     MemoryHandlers,
     ChatsHandlers,
-    ChatSpacesHandlers,
     SidebarHandlers,
     WorkspaceSettingsHandlers,
     ExchangeRatesHandlers,
@@ -844,8 +816,6 @@ const synced: ReadonlyArray<
   [MEMORY_SOURCES_SYNC_PATH, (workspaceId) => memorySourcesSync(workspaceId)],
   [MEMORY_FACTS_SYNC_PATH, (workspaceId) => memoryFactsSync(workspaceId)],
   [CHATS_SYNC_PATH, (workspaceId, userId) => chatsSync(workspaceId, userId)],
-  [CHAT_SPACES_SYNC_PATH, (workspaceId) => chatSpacesSync(workspaceId)],
-  [CHAT_SPACE_MEMBERS_SYNC_PATH, (workspaceId) => chatSpaceMembersSync(workspaceId)],
   [SIDEBAR_SYNC_PATH, (workspaceId, userId) => sidebarSync(workspaceId, userId)],
   [WORKSPACE_SETTINGS_SYNC_PATH, (workspaceId) => workspaceSettingsSync(workspaceId)],
   [EXCHANGE_RATES_SYNC_PATH, (workspaceId) => exchangeRatesSync(workspaceId)],
