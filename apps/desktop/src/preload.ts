@@ -1,10 +1,12 @@
 import {
   DESKTOP_BRIDGE_KEY,
   DESKTOP_IPC,
+  DESKTOP_UPDATE_STATUSES,
   type DesktopBridge,
   type DesktopHandoff,
+  type DesktopUpdateState,
 } from "@crm/core/desktop";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 const platform = (): DesktopBridge["platform"] =>
   process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
@@ -20,8 +22,57 @@ function isHandoff(value: unknown): value is DesktopHandoff {
   );
 }
 
+const nullableString = (value: unknown): value is string | null =>
+  value === null || String(value) === value;
+
+const nullableNumber = (value: unknown): value is number | null =>
+  value === null || Number.isFinite(value);
+
+function isUpdateState(value: unknown): value is DesktopUpdateState {
+  return (
+    value instanceof Object &&
+    "status" in value &&
+    "currentVersion" in value &&
+    "version" in value &&
+    "percent" in value &&
+    "checkedAt" in value &&
+    "message" in value &&
+    DESKTOP_UPDATE_STATUSES.some((status) => status === value.status) &&
+    String(value.currentVersion) === value.currentVersion &&
+    nullableString(value.version) &&
+    nullableNumber(value.percent) &&
+    nullableNumber(value.checkedAt) &&
+    nullableString(value.message)
+  );
+}
+
+async function invokeUpdateState(channel: string) {
+  const state: unknown = await ipcRenderer.invoke(channel);
+
+  if (!isUpdateState(state)) throw new Error("Desktop updates returned an invalid state");
+
+  return state;
+}
+
 const bridge: DesktopBridge = {
   platform: platform(),
+  updateState: () => invokeUpdateState(DESKTOP_IPC.updateState),
+  onUpdateState(listener) {
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the IPC boundary; isUpdateState parses it.
+    const handler = (_event: IpcRendererEvent, state: unknown) => {
+      if (isUpdateState(state)) listener(state);
+    };
+
+    ipcRenderer.on(DESKTOP_IPC.updateChanged, handler);
+
+    return () => {
+      ipcRenderer.off(DESKTOP_IPC.updateChanged, handler);
+    };
+  },
+  checkForUpdates: () => invokeUpdateState(DESKTOP_IPC.checkForUpdates),
+  installUpdate() {
+    ipcRenderer.send(DESKTOP_IPC.installUpdate);
+  },
   async signInWithGoogle() {
     const handoff: unknown = await ipcRenderer.invoke(DESKTOP_IPC.signInWithGoogle);
 

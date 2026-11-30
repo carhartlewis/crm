@@ -11,5 +11,5 @@
     "lib": ["ESNext", "DOM"],
     "types": ["bun"]
   },
-  "include": ["src", "build.ts", "dev.ts"]
+  "include": ["src", "assets/dmg", "build.ts", "dev.ts", "package.ts", "dmg-background.ts"]
 }

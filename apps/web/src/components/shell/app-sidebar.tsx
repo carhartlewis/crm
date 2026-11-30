@@ -30,6 +30,7 @@ import { SettingsNav } from "../settings/settings-nav.tsx";
 import { NavSection } from "./nav-section.tsx";
 import { PinnedNav } from "./pinned-nav.tsx";
 import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
+import { UpdateButton } from "./update-button.tsx";
 import { SearchButton, TitleBarControls } from "./title-bar.tsx";
 import { WorkspaceMenu } from "./workspace-menu.tsx";
 
@@ -156,6 +157,7 @@ function WideContent({
             </SidebarMenuItem>
           </SidebarMenu>
         )}
+        <UpdateButton />
         <WorkspaceMenu workspaceId={workspaceId} />
       </SidebarFooter>
     </SidebarView>
@@ -227,6 +229,7 @@ function RailContent({
             </SidebarMenuItem>
           </SidebarMenu>
         )}
+        <UpdateButton />
         <WorkspaceMenu workspaceId={workspaceId} />
       </SidebarFooter>
     </SidebarView>

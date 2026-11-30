@@ -144,7 +144,7 @@ Before writing Effect code, read `node_modules/effect/AGENTS.md` and the install
 - The renderer only shows the app origin. External links go through `shell.openExternal`, and only `https:` and `mailto:` are allowed.
 - The preload exposes a minimal typed bridge, never `ipcRenderer` itself. Every IPC handler checks that the sender is the app's top-level frame.
 - Desktop sign-in follows RFC 8252: Google in the system browser (Google blocks embedded sign-in), a loopback redirect to `127.0.0.1`, `state`, and PKCE. The API binds each attempt to the starting browser (HttpOnly nonce) and to a fresh sign-in, hands the app a single-use hashed code, and signs the browser out. The window redeems code + verifier at `/api/auth/desktop/redeem` for its own desktop-only session. Never mint codes from an existing browser session. See `@crm/core/auth/desktop-handoff` and `apps/api/src/services/desktop-handoff.ts`.
-- Packaging (Electron Forge or electron-builder, fuses, code signing, auto-update) is not set up yet. Add it before the first release.
+- Releases and updates (ADR 0046): `bun run package` (electron-builder, fuses, Developer ID signing and notarization) stages only the bundle and the haptics addon; release origins come from `CRM_WEB_URL`/`CRM_API_URL` at build time. Push a `desktop-v<version>` tag matching `apps/desktop/package.json` to publish a GitHub release; electron-updater checks 15 s after launch and every 4 hours, downloads in the background and installs on quit (Restart to update in the sidebar, Desktop app in Profile settings). The web app must tolerate desktop builds without a bridge method.
 
 ### React: no direct effects, data before render
 

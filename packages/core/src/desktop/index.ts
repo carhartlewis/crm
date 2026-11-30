@@ -7,8 +7,56 @@ export interface DesktopHandoff {
   readonly verifier: string;
 }
 
+/**
+ * Where the desktop app's own update stands. The web app updates on deploy; this is the shell
+ * around it, released from GitHub Releases (ADR 0046).
+ */
+export type DesktopUpdateStatus =
+  /** Dev builds, unsupported platforms, or an app macOS can't replace (see `message`). */
+  | "disabled"
+  | "idle"
+  | "checking"
+  | "up-to-date"
+  | "available"
+  | "downloading"
+  /** Ready: it installs on the next quit, or now through `installUpdate`. */
+  | "downloaded"
+  | "error";
+
+export interface DesktopUpdateState {
+  readonly status: DesktopUpdateStatus;
+  readonly currentVersion: string;
+  /** The version found or downloaded. */
+  readonly version: string | null;
+  /** 0–100 while downloading. */
+  readonly percent: number | null;
+  /** Epoch milliseconds of the last finished check. */
+  readonly checkedAt: number | null;
+  /** Why updates are off, or what went wrong, in words for the person. */
+  readonly message: string | null;
+}
+
+export const DESKTOP_UPDATE_STATUSES: readonly DesktopUpdateStatus[] = [
+  "disabled",
+  "idle",
+  "checking",
+  "up-to-date",
+  "available",
+  "downloading",
+  "downloaded",
+  "error",
+];
+
 export interface DesktopBridge {
   readonly platform: "darwin" | "win32" | "linux";
+  /** The desktop app's update state, current when it resolves. */
+  updateState(): Promise<DesktopUpdateState>;
+  /** Calls `listener` with every later state; returns the unsubscribe. */
+  onUpdateState(listener: (state: DesktopUpdateState) => void): () => void;
+  /** Checks now; a newer version downloads in the background. */
+  checkForUpdates(): Promise<DesktopUpdateState>;
+  /** Quits and installs a downloaded update. Does nothing until one is downloaded. */
+  installUpdate(): void;
   /**
    * Runs Google sign-in in the system browser. Resolves with a single-use code and the PKCE
    * verifier; the renderer redeems both at `/api/auth/desktop/redeem` for its own session.
@@ -60,6 +108,10 @@ export const DESKTOP_IPC = {
   browserCookieSites: "browser:cookies:sites",
   openPrivacySettings: "browser:cookies:privacy",
   importBrowserCookies: "browser:cookies:import",
+  updateState: "updates:state",
+  updateChanged: "updates:changed",
+  checkForUpdates: "updates:check",
+  installUpdate: "updates:install",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

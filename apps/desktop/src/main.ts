@@ -42,6 +42,7 @@ import {
 } from "./browser-cookies.ts";
 import { Option } from "effect";
 import { startLoopback } from "./loopback.ts";
+import { createUpdates, updatesDisabledReason } from "./updates.ts";
 import {
   allowsPermission,
   contentSecurityPolicy,
@@ -53,13 +54,30 @@ import {
 // socket needs it, and in dev so does mkcert's local certificate.
 setDefaultCACertificates([...getCACertificates("default"), ...getCACertificates("system")]);
 
-// The data folder keeps the package's name, so renaming the app keeps sign-ins and settings.
-app.setPath("userData", join(app.getPath("appData"), "@crm", "desktop"));
+// Fixed data folders, so renaming the app keeps sign-ins and settings. Releases use the bundle id;
+// dev keeps the package's name, so a dev copy and an installed app run side by side (each holds
+// its own single-instance lock) and never share sessions.
+app.setPath(
+  "userData",
+  app.isPackaged
+    ? join(app.getPath("appData"), "ai.trycomp.desktop")
+    : join(app.getPath("appData"), "@crm", "desktop"),
+);
 
 app.setName("Comp AI");
 
-const WEB_URL = new URL(process.env["CRM_WEB_URL"] ?? "https://localhost:3000");
-const API_URL = new URL(process.env["CRM_API_URL"] ?? "http://localhost:3001");
+/** Baked in by build.ts for release builds (`bun run package`); null in dev, which reads the env. */
+declare const CRM_PACKAGED_WEB_URL: string | null;
+declare const CRM_PACKAGED_API_URL: string | null;
+
+const WEB_URL = new URL(
+  CRM_PACKAGED_WEB_URL ?? process.env["CRM_WEB_URL"] ?? "https://localhost:3000",
+);
+
+const API_URL = new URL(
+  CRM_PACKAGED_API_URL ?? process.env["CRM_API_URL"] ?? "http://localhost:3001",
+);
+
 const CSP = contentSecurityPolicy(!app.isPackaged);
 
 // Chromium net errors worth retrying while the dev server starts: refused, reset, not reachable.
@@ -606,6 +624,38 @@ ipcMain.on(DESKTOP_IPC.haptic, (event) => {
   haptics.perform();
 });
 
+// Releases come from GitHub Releases through electron-updater (ADR 0046).
+const updates = createUpdates({
+  load: () => import("electron-updater").then((module) => module.autoUpdater),
+  currentVersion: app.getVersion(),
+  disabled: updatesDisabledReason({
+    packaged: app.isPackaged,
+    platform: process.platform,
+    inApplicationsFolder: process.platform !== "darwin" || app.isInApplicationsFolder(),
+  }),
+  now: Date.now,
+  setTimeout,
+  setInterval,
+  publish: (state) => window?.webContents.send(DESKTOP_IPC.updateChanged, state),
+});
+
+ipcMain.handle(DESKTOP_IPC.updateState, (event) => {
+  assertTrustedSender(event);
+
+  return updates.state();
+});
+
+ipcMain.handle(DESKTOP_IPC.checkForUpdates, (event) => {
+  assertTrustedSender(event);
+
+  return updates.check();
+});
+
+ipcMain.on(DESKTOP_IPC.installUpdate, (event) => {
+  assertTrustedSender(event);
+  updates.install();
+});
+
 async function launch() {
   await app.whenReady();
   hardenSession();
@@ -613,6 +663,7 @@ async function launch() {
   // the first document request skips DNS, TCP and TLS setup.
   session.defaultSession.preconnect({ url: WEB_URL.origin, numSockets: 2 });
   window ??= createWindow();
+  updates.start();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) window = createWindow();
