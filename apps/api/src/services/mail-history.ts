@@ -22,12 +22,13 @@ async function read(request: Effect.Effect<GmailMessage, GmailError>) {
   throw result.failure;
 }
 
-/** The caller commits the returned cursor only after all of this batch's writes succeed. */
-export async function syncHistory(
+/** The caller commits the returned cursor only after all of this batch's writes succeed.
+ * `match` reads metadata once; its result reaches `store` with the fetched message. */
+export async function syncHistory<M>(
   gmail: GmailClient,
   cursor: string | null,
-  match: (metadata: ParsedMail) => Promise<"full" | "metadata" | null>,
-  store: (message: ParsedMail) => Promise<void>,
+  match: (metadata: ParsedMail) => Promise<{ mode: "full" | "metadata"; match: M } | null>,
+  store: (message: ParsedMail, match: M) => Promise<void>,
 ) {
   const seen = new Set<string>();
   let logged = 0;
@@ -43,13 +44,15 @@ export async function syncHistory(
       meta.labelIds.some((label) => ["SPAM", "TRASH", "DRAFT"].includes(label))
     )
       return;
-    const mode = await match(meta);
+    const matched = await match(meta);
 
-    if (!mode) return;
-    const message = mode === "full" ? await read(gmail.getMessage(id, { format: "full" })) : meta;
+    if (!matched) return;
+
+    const message =
+      matched.mode === "full" ? await read(gmail.getMessage(id, { format: "full" })) : meta;
 
     if (!message) return;
-    await store(message);
+    await store(message, matched.match);
     logged++;
   }
 

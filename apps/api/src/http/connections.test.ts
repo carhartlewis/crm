@@ -263,7 +263,10 @@ const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
       FakeAuth,
-      Layer.succeed(MailMessages, async () => ({ text: null, html: null })),
+      Layer.succeed(
+        MailMessages,
+        Object.assign(async () => ({ text: null, html: null }), { many: async () => new Map() }),
+      ),
       Layer.succeed(MailSender, async () => ({ ok: false, message: "Unavailable" })),
       Layer.succeed(MailDrafts, {
         reply: async () => {

@@ -601,15 +601,9 @@ export function prismaConnectionStore(db: Db): ConnectionStore {
 
         // Everyone's connection to it goes too, in the same transaction; the agent stops seeing
         // its tools.
-        for (;;) {
-          // oxlint-disable-next-line no-await-in-loop -- one row per member at most.
-          const gone = await tx.orm.public.Connection.where({
-            workspaceId,
-            integration: key,
-          }).delete();
+        await tx.orm.public.Connection.where({ workspaceId, integration: key }).deleteAndCount();
 
-          if (gone === null) return true;
-        }
+        return true;
       }),
   };
 }

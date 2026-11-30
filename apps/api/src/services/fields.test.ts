@@ -321,6 +321,62 @@ describe("agent", () => {
     ]);
   });
 
+  test("lists any number of fields with one options read and one values read", async () => {
+    const env = setup();
+
+    await selectField(env);
+    const tier = await selectField(env, "Tier");
+    const city = createId("fdf");
+    const notes = createId("fdf");
+
+    await run(
+      env.fields.create(alice, { id: city, entity: "company", label: "City", type: "text" }),
+    );
+    await run(
+      env.fields.create(alice, { id: notes, entity: "company", label: "Notes", type: "text" }),
+    );
+    await run(
+      env.fields.updateOption(alice, tier.id, tier.options[0]?.id ?? "", { archived: true }),
+    );
+    await run(
+      env.fields.putValue(alice, {
+        field_id: tier.id,
+        record_id: northwind,
+        value: tier.options[2]?.id ?? null,
+      }),
+    );
+    await run(env.fields.putValue(alice, { field_id: city, record_id: northwind, value: "Oslo" }));
+    // Another record's value must not leak into this record's list.
+    env.addRecord("company", "ws_a", "com_other");
+    await run(
+      env.fields.putValue(alice, { field_id: notes, record_id: "com_other", value: "Elsewhere" }),
+    );
+
+    env.resetCalls();
+
+    const listed = await run(env.fields.agentList(alice, "company", northwind));
+
+    expect(
+      listed.map(({ label, options, value, setBy }) => ({ label, options, value, setBy })),
+    ).toEqual([
+      {
+        label: "Runs on",
+        options: ["AWS", "Google Cloud", "Azure"],
+        value: null,
+        setBy: null,
+      },
+      { label: "Tier", options: ["Google Cloud", "Azure"], value: "Azure", setBy: "member" },
+      { label: "City", options: [], value: "Oslo", setBy: "member" },
+      { label: "Notes", options: [], value: null, setBy: null },
+    ]);
+    expect(env.calls()).toEqual({ isMember: 1, definitions: 1, optionsOf: 1, valuesOf: 1 });
+
+    env.resetCalls();
+    await run(env.fields.agentList(alice, "company"));
+
+    expect(env.calls()).toEqual({ isMember: 1, definitions: 1, optionsOf: 1 });
+  });
+
   test("sets by key and option label, marks set_by agent, and respects members", async () => {
     const env = setup();
     const runsOn = await selectField(env);

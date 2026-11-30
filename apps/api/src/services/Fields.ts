@@ -24,8 +24,10 @@ import { Database } from "./Database.ts";
 import {
   type DefinitionPatch,
   type FieldDefinitionRow,
+  type FieldOptionRow,
   type FieldStore,
   type FieldTx,
+  type FieldValueRow,
   type OptionPatch,
   prismaFieldStore,
   type ValuePatch,
@@ -266,19 +268,14 @@ async function writeValue(
   return done;
 }
 
-/** A field as the agent reads it, with a record's value when one is given. */
-async function describeField(
-  tx: FieldTx,
-  workspaceId: string,
+/** A field as the agent reads it, with its options and a record's value when one is given. */
+function describeField(
   field: FieldDefinitionRow,
-  recordId: string | undefined,
-): Promise<AgentField> {
+  fieldOptions: readonly FieldOptionRow[],
+  value: FieldValueRow | null,
+): AgentField {
   const options =
-    field.type === "select"
-      ? byPosition(await tx.options(workspaceId, field.id)).filter((option) => !option.archivedAt)
-      : [];
-
-  const value = recordId ? await tx.value(workspaceId, field.id, recordId) : null;
+    field.type === "select" ? byPosition(fieldOptions).filter((option) => !option.archivedAt) : [];
 
   const raw = value
     ? readFieldValue(field.type, {
@@ -735,8 +732,27 @@ export function makeFields(store: FieldStore, now = () => new Date()): FieldsSer
                 (await tx.definitions(workspaceId, entity)).filter((field) => !field.archivedAt),
               );
 
-              const fields = await Promise.all(
-                definitions.map((field) => describeField(tx, workspaceId, field, recordId)),
+              // One read for every select's options and one for the record's values, however
+              // many fields there are.
+              const [options, values] = await Promise.all([
+                tx.optionsOf(
+                  workspaceId,
+                  definitions.filter((field) => field.type === "select").map((field) => field.id),
+                ),
+                recordId
+                  ? tx.valuesOf(
+                      workspaceId,
+                      recordId,
+                      definitions.map((field) => field.id),
+                    )
+                  : [],
+              ]);
+
+              const optionsOf = Map.groupBy(options, (option) => option.fieldId);
+              const valueOf = new Map(values.map((value) => [value.fieldId, value]));
+
+              const fields = definitions.map((field) =>
+                describeField(field, optionsOf.get(field.id) ?? [], valueOf.get(field.id) ?? null),
               );
 
               return { ok: true, fields };

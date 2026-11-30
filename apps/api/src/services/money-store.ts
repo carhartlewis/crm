@@ -28,7 +28,11 @@ export interface MoneyTx {
   clearManualRate(workspaceId: string, first: string, second: string): Promise<boolean>;
   /** The workspace's deals in an open stage. */
   openDeals(workspaceId: string): Promise<DealAmount[]>;
-  setDealBase(workspaceId: string, id: string, base: DealBase): Promise<void>;
+  /** Stores new bases for the workspace's deals, all in one statement. */
+  setDealBases(
+    workspaceId: string,
+    bases: readonly { readonly id: string; readonly base: DealBase }[],
+  ): Promise<void>;
 }
 
 export interface MoneyStore {
@@ -165,11 +169,24 @@ function moneyTx(client: PoolClient): MoneyTx {
         },
       }));
     },
-    setDealBase: async (workspaceId, id, base) => {
+    setDealBases: async (workspaceId, bases) => {
+      if (bases.length === 0) return;
+
       await client.query(
-        `UPDATE deal SET base_amount = $3, base_currency = $4, fx_rate = $5, fx_rate_at = $6
-         WHERE workspace_id = $1 AND id = $2`,
-        [workspaceId, id, base.baseAmount, base.baseCurrency, base.fxRate, base.fxRateAt],
+        `UPDATE deal d
+         SET base_amount = v.base_amount, base_currency = v.base_currency,
+             fx_rate = v.fx_rate, fx_rate_at = v.fx_rate_at
+         FROM unnest($2::text[], $3::numeric[], $4::text[], $5::numeric[], $6::timestamptz[])
+           AS v(id, base_amount, base_currency, fx_rate, fx_rate_at)
+         WHERE d.workspace_id = $1 AND d.id = v.id`,
+        [
+          workspaceId,
+          bases.map(({ id }) => id),
+          bases.map(({ base }) => base.baseAmount),
+          bases.map(({ base }) => base.baseCurrency),
+          bases.map(({ base }) => base.fxRate),
+          bases.map(({ base }) => base.fxRateAt?.toISOString() ?? null),
+        ],
       );
     },
   };

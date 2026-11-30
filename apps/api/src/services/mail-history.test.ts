@@ -25,7 +25,8 @@ test("reads bodies only for matched mail and resumes after the last stored histo
       },
     },
     cursor,
-    async (message) => (message.from?.email === "contact@example.org" ? "full" : null),
+    async (message) =>
+      message.from?.email === "contact@example.org" ? { mode: "full", match: null } : null,
     async (message) => {
       stored.push(message.text ?? "");
     },
@@ -38,7 +39,7 @@ test("reads bodies only for matched mail and resumes after the last stored histo
   const next = await syncHistory(
     gmail,
     result.historyId,
-    async () => "full",
+    async () => ({ mode: "full", match: null }),
     async () => {
       throw new Error("already stored");
     },
@@ -56,7 +57,7 @@ test("an expired cursor backfills recent messages and respects metadata-only sto
   const result = await syncHistory(
     gmail,
     cursor,
-    async () => "metadata",
+    async () => ({ mode: "metadata", match: null }),
     async (message) => {
       expect(message.text).toBeNull();
       expect(message.html).toBeNull();

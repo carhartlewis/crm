@@ -196,8 +196,17 @@ export interface StaleRecord extends PendingRecord {
   readonly lastRun: Pick<RunRow, "id" | "status" | "skippedReason" | "error"> | null;
 }
 
+/** What one retention batch did (`pruneRuns`). */
+export interface RunPruneBatch {
+  readonly deleted: number;
+  /** Rows the batch read, kept ones included. */
+  readonly scanned: number;
+  readonly cursor: string | null;
+}
+
 export type InsertRunResult =
-  | { readonly kind: "created"; readonly run: CreatedRun }
+  /** The run as the insert wrote it. */
+  | { readonly kind: "created"; readonly run: RunRow }
   /** The same request key, or a live run with the same dedupe key. */
   | { readonly kind: "existing"; readonly run: CreatedRun };
 
@@ -216,12 +225,17 @@ export interface WorkflowStore {
   /**
    * In one transaction: locks up to `limit` unprocessed events (`FOR UPDATE SKIP LOCKED`), asks
    * `plan` which runs each starts, inserts them with ON CONFLICT DO NOTHING on
-   * `(event_id, trigger_id)`, and marks the events processed. Returns the runs that are new.
+   * `(event_id, trigger_id)`, and marks the events processed. Returns the runs that are new, and
+   * the workflows of the triggers that listened.
    */
   claimEvents(
     limit: number,
     plan: (event: EventRow, listening: readonly ListeningTrigger[]) => readonly NewRun[],
-  ): Promise<{ readonly events: readonly EventRow[]; readonly runs: readonly CreatedRun[] }>;
+  ): Promise<{
+    readonly events: readonly EventRow[];
+    readonly runs: readonly CreatedRun[];
+    readonly workflows: readonly WorkflowRow[];
+  }>;
   /**
    * In one transaction: locks schedule triggers due at `now`, asks `plan` for the run of each
    * (null for none) and its next due time, inserts the runs (unique on `(trigger_id,
@@ -238,6 +252,25 @@ export interface WorkflowStore {
   ): Promise<readonly CreatedRun[]>;
   /** Pruned after 7 days: processed events that occurred before `before`. */
   pruneEvents(before: Date): Promise<number>;
+  /**
+   * One retention batch: reads the next `window` finished runs (`succeeded`, `failed`,
+   * `canceled`) in finish order after `after` that finished before `before`, and deletes up to
+   * `limit` of them with their steps and items. A record's latest run of each workflow stays,
+   * previews aside: its Runs tab and its research status read it. `cursor` is where the next
+   * batch goes on (an opaque finish time), or null when this one reached `before` and the next
+   * pass starts over.
+   */
+  pruneRuns(
+    before: Date,
+    after: string | null,
+    limit: number,
+    window: number,
+  ): Promise<RunPruneBatch>;
+  /**
+   * Deletes up to `limit` preview versions made before `before` that no workflow has active and
+   * no live run runs; their preview runs go with them. The number of versions deleted.
+   */
+  prunePreviewVersions(before: Date, limit: number): Promise<number>;
 
   // Runs.
 

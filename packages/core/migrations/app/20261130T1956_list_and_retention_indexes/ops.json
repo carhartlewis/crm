@@ -1,0 +1,287 @@
+[
+  {
+    "id": "index.company.company_live_name_8a9c632f",
+    "label": "Create index \"company_live_name_8a9c632f\" on \"company\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "company_live_name_8a9c632f",
+        "table": "company"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"company_live_name_8a9c632f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"company_live_name_8a9c632f\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"company_live_name_8a9c632f\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"company_live_name_8a9c632f\"",
+        "sql": "CREATE INDEX \"company_live_name_8a9c632f\" ON \"public\".\"company\" (workspace_id, lower(name)) WHERE (archived_at IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"company_live_name_8a9c632f\" exists on \"company\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"company_live_name_8a9c632f\"",
+          "i",
+          "I",
+          "\"public\".\"company\"",
+          "btree"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.contact.contact_live_name_48b87425",
+    "label": "Create index \"contact_live_name_48b87425\" on \"contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "contact_live_name_48b87425",
+        "table": "contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"contact_live_name_48b87425\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"contact_live_name_48b87425\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"contact_live_name_48b87425\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"contact_live_name_48b87425\"",
+        "sql": "CREATE INDEX \"contact_live_name_48b87425\" ON \"public\".\"contact\" (workspace_id, lower(first_name), lower(coalesce(last_name, ''))) WHERE (archived_at IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"contact_live_name_48b87425\" exists on \"contact\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"contact_live_name_48b87425\"",
+          "i",
+          "I",
+          "\"public\".\"contact\"",
+          "btree"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.contact.contact_workspace_id_linkedin_url_idx_b1760809",
+    "label": "Create index \"contact_workspace_id_linkedin_url_idx_b1760809\" on \"contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "contact_workspace_id_linkedin_url_idx_b1760809",
+        "table": "contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"contact_workspace_id_linkedin_url_idx_b1760809\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"contact_workspace_id_linkedin_url_idx_b1760809\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"contact_workspace_id_linkedin_url_idx_b1760809\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"contact_workspace_id_linkedin_url_idx_b1760809\"",
+        "sql": "CREATE INDEX \"contact_workspace_id_linkedin_url_idx_b1760809\" ON \"public\".\"contact\" (\"workspace_id\", \"linkedin_url\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"contact_workspace_id_linkedin_url_idx_b1760809\" exists on \"contact\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"contact_workspace_id_linkedin_url_idx_b1760809\"",
+          "i",
+          "I",
+          "\"public\".\"contact\"",
+          "btree",
+          "[\"workspace_id\",\"linkedin_url\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.deal.deal_live_close_345dd7cf",
+    "label": "Create index \"deal_live_close_345dd7cf\" on \"deal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "deal_live_close_345dd7cf",
+        "table": "deal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"deal_live_close_345dd7cf\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"deal_live_close_345dd7cf\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"deal_live_close_345dd7cf\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"deal_live_close_345dd7cf\"",
+        "sql": "CREATE INDEX \"deal_live_close_345dd7cf\" ON \"public\".\"deal\" (workspace_id, expected_close_date, lower(name)) WHERE (archived_at IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"deal_live_close_345dd7cf\" exists on \"deal\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"deal_live_close_345dd7cf\"",
+          "i",
+          "I",
+          "\"public\".\"deal\"",
+          "btree"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_run.workflow_run_finished_668bd6c4",
+    "label": "Create index \"workflow_run_finished_668bd6c4\" on \"workflow_run\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_run_finished_668bd6c4",
+        "table": "workflow_run"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_run_finished_668bd6c4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_finished_668bd6c4\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_run_finished_668bd6c4\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_run_finished_668bd6c4\"",
+        "sql": "CREATE INDEX \"workflow_run_finished_668bd6c4\" ON \"public\".\"workflow_run\" (\"finished_at\") WHERE (status IN ('succeeded', 'failed', 'canceled'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_run_finished_668bd6c4\" exists on \"workflow_run\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_run_finished_668bd6c4\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_run\"",
+          "btree",
+          "[\"finished_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.workflow_version.workflow_version_preview_cea5933c",
+    "label": "Create index \"workflow_version_preview_cea5933c\" on \"workflow_version\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "workflow_version_preview_cea5933c",
+        "table": "workflow_version"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"workflow_version_preview_cea5933c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version_preview_cea5933c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"workflow_version_preview_cea5933c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"workflow_version_preview_cea5933c\"",
+        "sql": "CREATE INDEX \"workflow_version_preview_cea5933c\" ON \"public\".\"workflow_version\" (\"created_at\") WHERE (source = 'preview')",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"workflow_version_preview_cea5933c\" exists on \"workflow_version\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"workflow_version_preview_cea5933c\"",
+          "i",
+          "I",
+          "\"public\".\"workflow_version\"",
+          "btree",
+          "[\"created_at\"]"
+        ]
+      }
+    ]
+  }
+]

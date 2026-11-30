@@ -11728,6 +11728,15 @@
                 },
                 {
                   "columns": [
+                    "workspace_id",
+                    "created_by_id"
+                  ],
+                  "name": "chat_workspace_id_created_by_id_idx_7e9a9a65",
+                  "prefix": "chat_workspace_id_created_by_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "workspace_id"
                   ],
                   "name": "chat_workspace_id_idx_90a9f461",
@@ -12268,10 +12277,47 @@
               "indexes": [
                 {
                   "columns": [
+                    "workspace_id",
+                    "created_at",
+                    "id"
+                  ],
+                  "name": "company_live_created_42f5d301",
+                  "prefix": "company_live_created",
+                  "unique": false,
+                  "where": "archived_at IS NULL"
+                },
+                {
+                  "expression": "workspace_id, lower(name)",
+                  "name": "company_live_name_8a9c632f",
+                  "prefix": "company_live_name",
+                  "unique": false,
+                  "where": "archived_at IS NULL"
+                },
+                {
+                  "columns": [
+                    "created_at",
+                    "id"
+                  ],
+                  "name": "company_open_research_6530cf20",
+                  "prefix": "company_open_research",
+                  "unique": false,
+                  "where": "archived_at IS NULL AND enrichment_status IN ('pending', 'running')"
+                },
+                {
+                  "columns": [
                     "owner_id"
                   ],
                   "name": "company_owner_id_idx_ade9f347",
                   "prefix": "company_owner_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "domain"
+                  ],
+                  "name": "company_workspace_id_domain_idx_6f248fd0",
+                  "prefix": "company_workspace_id_domain_idx",
                   "unique": false
                 },
                 {
@@ -12388,6 +12434,13 @@
                 }
               ],
               "indexes": [
+                {
+                  "expression": "split_part(credentials, ':', 1)",
+                  "name": "connection_slack_team_90f13324",
+                  "prefix": "connection_slack_team",
+                  "unique": false,
+                  "where": "integration = '@native/slack'"
+                },
                 {
                   "columns": [
                     "user_id"
@@ -12665,6 +12718,34 @@
                 },
                 {
                   "columns": [
+                    "workspace_id",
+                    "created_at",
+                    "id"
+                  ],
+                  "name": "contact_live_created_42f5d301",
+                  "prefix": "contact_live_created",
+                  "unique": false,
+                  "where": "archived_at IS NULL"
+                },
+                {
+                  "expression": "workspace_id, lower(first_name), lower(coalesce(last_name, ''))",
+                  "name": "contact_live_name_48b87425",
+                  "prefix": "contact_live_name",
+                  "unique": false,
+                  "where": "archived_at IS NULL"
+                },
+                {
+                  "columns": [
+                    "created_at",
+                    "id"
+                  ],
+                  "name": "contact_open_research_6530cf20",
+                  "prefix": "contact_open_research",
+                  "unique": false,
+                  "where": "archived_at IS NULL AND enrichment_status IN ('pending', 'running')"
+                },
+                {
+                  "columns": [
                     "owner_id"
                   ],
                   "name": "contact_owner_id_idx_ade9f347",
@@ -12673,10 +12754,28 @@
                 },
                 {
                   "columns": [
+                    "workspace_id",
+                    "email"
+                  ],
+                  "name": "contact_workspace_id_email_idx_416255a8",
+                  "prefix": "contact_workspace_id_email_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "workspace_id"
                   ],
                   "name": "contact_workspace_id_idx_90a9f461",
                   "prefix": "contact_workspace_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "linkedin_url"
+                  ],
+                  "name": "contact_workspace_id_linkedin_url_idx_b1760809",
+                  "prefix": "contact_workspace_id_linkedin_url_idx",
                   "unique": false
                 }
               ],
@@ -13319,6 +13418,13 @@
                   "unique": false
                 },
                 {
+                  "expression": "workspace_id, expected_close_date, lower(name)",
+                  "name": "deal_live_close_345dd7cf",
+                  "prefix": "deal_live_close",
+                  "unique": false,
+                  "where": "archived_at IS NULL"
+                },
+                {
                   "columns": [
                     "owner_id"
                   ],
@@ -13673,6 +13779,16 @@
                   ],
                   "name": "email_message_owner_user_id_idx_89229f56",
                   "prefix": "email_message_owner_user_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "sent_at",
+                    "id"
+                  ],
+                  "name": "email_message_workspace_id_sent_at_id_idx_4ad89cc1",
+                  "prefix": "email_message_workspace_id_sent_at_id_idx",
                   "unique": false
                 }
               ],
@@ -15304,6 +15420,15 @@
                   "name": "memory_fact_workspace_id_idx_90a9f461",
                   "prefix": "memory_fact_workspace_id_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
+                  "name": "memory_fact_workspace_own_b8d83eb8",
+                  "prefix": "memory_fact_workspace_own",
+                  "unique": false,
+                  "where": "company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL"
                 }
               ],
               "primaryKey": {
@@ -15496,9 +15621,27 @@
                   "columns": [
                     "workspace_id"
                   ],
+                  "name": "memory_source_processing_f8053239",
+                  "prefix": "memory_source_processing",
+                  "unique": false,
+                  "where": "status = 'processing'"
+                },
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
                   "name": "memory_source_workspace_id_idx_90a9f461",
                   "prefix": "memory_source_workspace_id_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
+                  "name": "memory_source_workspace_own_b8d83eb8",
+                  "prefix": "memory_source_workspace_own",
+                  "unique": false,
+                  "where": "company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL"
                 }
               ],
               "primaryKey": {
@@ -18282,6 +18425,26 @@
               "indexes": [
                 {
                   "columns": [
+                    "workspace_id",
+                    "type",
+                    "subject_id"
+                  ],
+                  "name": "workflow_event_pending_subject_c3f55f79",
+                  "prefix": "workflow_event_pending_subject",
+                  "unique": false,
+                  "where": "processed_at IS NULL"
+                },
+                {
+                  "columns": [
+                    "occurred_at"
+                  ],
+                  "name": "workflow_event_processed_a0f96102",
+                  "prefix": "workflow_event_processed",
+                  "unique": false,
+                  "where": "processed_at IS NOT NULL"
+                },
+                {
+                  "columns": [
                     "occurred_at"
                   ],
                   "name": "workflow_event_unprocessed_553438b9",
@@ -18492,6 +18655,15 @@
               "indexes": [
                 {
                   "columns": [
+                    "finished_at"
+                  ],
+                  "name": "workflow_run_finished_668bd6c4",
+                  "prefix": "workflow_run_finished",
+                  "unique": false,
+                  "where": "status IN ('succeeded', 'failed', 'canceled')"
+                },
+                {
+                  "columns": [
                     "workflow_id",
                     "dedupe_key"
                   ],
@@ -18508,6 +18680,17 @@
                   "prefix": "workflow_run_live",
                   "unique": false,
                   "where": "status IN ('queued', 'running', 'waiting')"
+                },
+                {
+                  "columns": [
+                    "workflow_id",
+                    "created_at",
+                    "id"
+                  ],
+                  "name": "workflow_run_preview_1f58323e",
+                  "prefix": "workflow_run_preview",
+                  "unique": false,
+                  "where": "trigger_type = 'preview'"
                 },
                 {
                   "columns": [
@@ -18716,6 +18899,15 @@
                 },
                 {
                   "columns": [
+                    "started_at"
+                  ],
+                  "name": "workflow_step_item_stalled_f4cfebb0",
+                  "prefix": "workflow_step_item_stalled",
+                  "unique": false,
+                  "where": "status = 'running' AND eve_session_id IS NULL"
+                },
+                {
+                  "columns": [
                     "workspace_id"
                   ],
                   "name": "workflow_step_item_workspace_id_idx_90a9f461",
@@ -18906,6 +19098,15 @@
                   "prefix": "workflow_step_run_lease",
                   "unique": false,
                   "where": "lease_until IS NOT NULL AND status IN ('running', 'waiting')"
+                },
+                {
+                  "columns": [
+                    "started_at"
+                  ],
+                  "name": "workflow_step_run_stalled_f4cfebb0",
+                  "prefix": "workflow_step_run_stalled",
+                  "unique": false,
+                  "where": "status = 'running' AND eve_session_id IS NULL"
                 },
                 {
                   "columns": [
@@ -19176,6 +19377,15 @@
               "indexes": [
                 {
                   "columns": [
+                    "created_at"
+                  ],
+                  "name": "workflow_version_preview_cea5933c",
+                  "prefix": "workflow_version_preview",
+                  "unique": false,
+                  "where": "source = 'preview'"
+                },
+                {
+                  "columns": [
                     "workspace_id"
                   ],
                   "name": "workflow_version_workspace_id_idx_90a9f461",
@@ -19352,7 +19562,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "266eb8316bb8f726940f77e842f38feec7a2b7e3dccd2860adecf1dd7a8a073a"
+    "storageHash": "8db1d3e6c0fde73853e5bee233a401634b60f19fd16192c5413ea4be1c6569e2"
   },
   "execution": {
     "executionHash": "6b6545957720e7834a61f38b5fff983faa4213ef15c2fc927dc1a1b699d8e36f",

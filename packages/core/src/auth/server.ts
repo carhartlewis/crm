@@ -3,12 +3,7 @@ import { decryptOAuthToken } from "better-auth/oauth2";
 import { customSession } from "better-auth/plugins/custom-session";
 import { organization } from "better-auth/plugins/organization";
 import { Option, Schema } from "effect";
-import {
-  GOOGLE_CALENDAR_READ_SCOPE,
-  GMAIL_SCOPES,
-  type googleConnectionState,
-  parseScopes,
-} from "../email/access.ts";
+import { GOOGLE_CALENDAR_READ_SCOPE, GMAIL_SCOPES, parseScopes } from "../email/access.ts";
 import type { Kv } from "../kv/index.ts";
 import type { ImageCache } from "../storage/index.ts";
 import { desktopHandoff } from "./desktop-handoff.ts";
@@ -72,7 +67,6 @@ export interface AuthDependencies {
    * Runs after a Google sign-in or link writes the member's `account` row: the API keeps the
    * mailbox (ADR 0041) in step with the grant. Failures only log; they never block sign-in.
    */
-  getGoogleConnection?: (userId: string) => Promise<ReturnType<typeof googleConnectionState>>;
   onGoogleAccount?: (grant: GoogleGrant) => Promise<void>;
 }
 
@@ -497,11 +491,11 @@ export function createAuth(deps: AuthDependencies) {
       desktopHandoff(),
       // The agent's tokens for the connections gateway at /api/mcp.
       ...mcpPlugins(deps.mcp),
-      // Server facts the web app needs on every page ride on the session it already loads.
+      // Server facts the web app needs on every page ride on the session it already loads. This
+      // runs on every session read, so it must not query: mailbox state syncs through its shape.
       customSession(async (data) => ({
         ...data,
         memoryEnabled: deps.memoryEnabled ?? false,
-        ...(await deps.getGoogleConnection?.(data.user.id)),
       })),
     ],
   });

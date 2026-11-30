@@ -125,6 +125,8 @@ export interface EngineDependencies {
   readonly sleep?: (ms: number) => Promise<void>;
   /** Waits between the three infrastructure tries; tests make them short. */
   readonly retryWaitsMs?: readonly number[];
+  /** Finished runs one retention batch reads (`PRUNE_WINDOW`); tests make it small. */
+  readonly pruneWindow?: number | undefined;
 }
 
 /** A manual run or a preview (spec 4.5, 6). */
@@ -154,6 +156,16 @@ export type StartRunResult =
       readonly message: string;
     };
 
+type RunRefusal = Extract<StartRunResult, { readonly ok: false }>;
+
+/** What a run of a workflow runs: its version, decoded. */
+interface RunTarget {
+  readonly ok: true;
+  readonly workflow: WorkflowRow;
+  readonly version: VersionRow;
+  readonly definition: WorkflowDefinition;
+}
+
 /** What the agent's `workflow-settle` hook reports. */
 export interface SettleInput {
   readonly runId: string;
@@ -176,6 +188,30 @@ export const MAX_EVENT_PAGES = 20;
 
 /** Processed events are deleted after this long. */
 export const EVENT_RETENTION_MS = 7 * 86_400_000;
+
+/** Finished runs are deleted this long after they finished, except a record's latest run. */
+export const RUN_RETENTION_MS = 30 * 86_400_000;
+
+/** Preview versions, and the preview runs on them, are deleted after this long. */
+export const PREVIEW_RETENTION_MS = 7 * 86_400_000;
+
+/** Rows one pruning statement deletes, so its locks stay short. */
+const PRUNE_BATCH = 250;
+
+/** Runs, and preview versions, one reaper tick deletes at most. */
+const PRUNE_PER_TICK = 1000;
+
+/**
+ * Finished runs one retention batch reads, kept ones included, and batches per tick: a tick
+ * reads at most `PRUNE_WINDOW * PRUNE_WINDOWS` runs however many each record keeps.
+ */
+const PRUNE_WINDOW = 2000;
+const PRUNE_WINDOWS = 4;
+
+/** Where run retention goes on next tick: a finish time, or none to start from the oldest. */
+const PRUNE_CURSOR = "workflow:prune:runs:cursor";
+
+const PRUNE_CURSOR_SECONDS = 86_400;
 
 /** A pass holds its run's slot this long; it is renewed before each batch of steps. */
 const PASS_LEASE_MS = LIMITS.codeStepMs + 2 * 60_000;
@@ -525,6 +561,37 @@ const inputsFor = (
   item: { readonly items: readonly JsonValue[]; readonly index: number } | null,
 ) => stepInputs(context.definition, node.key, inputContext(context.start, steps, resume, item));
 
+/** Deletes in batches, each its own statement, until one comes back short or the tick's share. */
+async function pruneInBatches(prune: (limit: number) => Promise<number>) {
+  let total = 0;
+
+  while (total < PRUNE_PER_TICK) {
+    const limit = Math.min(PRUNE_BATCH, PRUNE_PER_TICK - total);
+    // oxlint-disable-next-line no-await-in-loop -- one short batch after another.
+    const deleted = await prune(limit);
+
+    total += deleted;
+
+    if (deleted < limit) break;
+  }
+
+  return total;
+}
+
+/** `load` once per key; a load that fails is dropped, so the next call loads again. */
+function once<A>(cache: Map<string, Promise<A>>, key: string, load: () => Promise<A>) {
+  const cached = cache.get(key);
+
+  if (cached) return cached;
+
+  const loading = load();
+
+  cache.set(key, loading);
+  loading.catch(() => cache.delete(key));
+
+  return loading;
+}
+
 export function makeWorkflowEngine(deps: EngineDependencies) {
   const { store, slots, kv, jobs, now } = deps;
 
@@ -606,9 +673,14 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
   /**
    * A company or contact was created, and no research run started for it (the research workflow
    * is paused, archived, suspended or missing, or its trigger is off): its status says `skipped`
-   * at once instead of `pending` for ever.
+   * at once instead of `pending` for ever. `loaded` are the workflows dispatch read for the page:
+   * an event whose research run started needs no read.
    */
-  async function mirrorWithoutRun(events: readonly EventRow[], runs: readonly CreatedRun[]) {
+  async function mirrorWithoutRun(
+    events: readonly EventRow[],
+    runs: readonly CreatedRun[],
+    loaded: readonly WorkflowRow[],
+  ) {
     for (const event of events) {
       const kind =
         event.type === "company.created"
@@ -621,7 +693,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
       try {
         // oxlint-disable-next-line no-await-in-loop -- one record after another; each on its own.
-        await mirrorOneWithoutRun(event, kind, event.subjectId, runs);
+        await mirrorOneWithoutRun(event, kind, event.subjectId, runs, loaded);
       } catch (cause) {
         // The reaper's reconcile picks the record up later.
         deps.log(`workflows: status for ${kind} ${event.subjectId} failed`, cause);
@@ -634,8 +706,15 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     kind: "company" | "contact",
     subjectId: string,
     runs: readonly CreatedRun[],
+    loaded: readonly WorkflowRow[],
   ) {
-    const workflow = await store.presetWorkflow(event.workspaceId, `research-${kind}`);
+    const presetKey = `research-${kind}`;
+
+    const workflow =
+      loaded.find(
+        (candidate) =>
+          candidate.workspaceId === event.workspaceId && candidate.presetKey === presetKey,
+      ) ?? (await store.presetWorkflow(event.workspaceId, presetKey));
 
     if (runs.some((run) => run.eventId === event.id && run.workflowId === workflow?.id)) return;
 
@@ -738,12 +817,12 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
     for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each page claims what the last one left.
-      const { events, runs } = await store.claimEvents(EVENT_BATCH, planEvent);
+      const { events, runs, workflows } = await store.claimEvents(EVENT_BATCH, planEvent);
 
       // Statuses first: a record whose research will not run must not stay `pending` because a
       // job failed to queue. A run whose job failed to queue is picked up by the reaper.
       // oxlint-disable-next-line no-await-in-loop -- after the commit, then the next page.
-      await mirrorWithoutRun(events, runs);
+      await mirrorWithoutRun(events, runs, workflows);
       // oxlint-disable-next-line no-await-in-loop -- as above.
       const queued = await Promise.allSettled(runs.map((run) => jobs.run(run.id)));
 
@@ -814,6 +893,16 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     if (!workflow || workflow.workspaceId !== input.workspaceId)
       return { ok: false, reason: "not_found", message: "Workflow not found" };
 
+    const target = await runTarget(workflow, input);
+
+    return target.ok ? createRun(input, target) : target;
+  }
+
+  /** The version a run of the workflow runs, decoded; a preview saves the draft as one first. */
+  async function runTarget(
+    workflow: WorkflowRow,
+    input: Pick<StartRunInput, "kind" | "versionId" | "startedBy">,
+  ): Promise<RunTarget | RunRefusal> {
     let version: VersionRow | null;
     let definition: WorkflowDefinition | null;
 
@@ -861,6 +950,14 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     if (!version || !definition)
       return { ok: false, reason: "invalid", message: "The workflow's version can't be read." };
 
+    return { ok: true, workflow, version, definition };
+  }
+
+  /** Inserts the run (or finds the one its request or dedupe key already holds) and queues it. */
+  async function createRun(
+    input: StartRunInput,
+    { workflow, version, definition }: RunTarget,
+  ): Promise<StartRunResult> {
     const manual = checkManualInput(definition.manual, input.input);
 
     if (!manual.ok) return { ok: false, reason: "invalid", message: manual.error };
@@ -895,10 +992,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     });
 
     if (result.kind === "created") {
-      const run = await store.run(result.run.id);
-
-      if (run) await mirror(run, workflow);
-
+      await mirror(result.run, workflow);
       await jobs.run(result.run.id);
     }
 
@@ -2030,7 +2124,17 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
   async function reap() {
     const at = now();
-    const summary = { leases: 0, lost: 0, stalled: 0, waits: 0, pruned: 0, reconciled: 0 };
+
+    const summary = {
+      leases: 0,
+      lost: 0,
+      stalled: 0,
+      waits: 0,
+      pruned: 0,
+      prunedRuns: 0,
+      prunedPreviews: 0,
+      reconciled: 0,
+    };
 
     for (const lease of await store.expiredLeases(new Date(at))) {
       // oxlint-disable-next-line no-await-in-loop -- one session read at a time.
@@ -2144,10 +2248,53 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
     summary.pruned = await store.pruneEvents(new Date(at - EVENT_RETENTION_MS));
 
+    try {
+      summary.prunedRuns = await pruneRuns(new Date(at - RUN_RETENTION_MS));
+      summary.prunedPreviews = await pruneInBatches((limit) =>
+        store.prunePreviewVersions(new Date(at - PREVIEW_RETENTION_MS), limit),
+      );
+    } catch (cause) {
+      // The next tick deletes what this one left.
+      deps.log("workflows: pruning old runs failed", cause);
+    }
+
     if ((await kv.increment(RECONCILE_MARK, RECONCILE_EVERY_SECONDS)) === 1)
       summary.reconciled = await reconcileRecords(new Date(at - STALE_RECORD_MS));
 
     return summary;
+  }
+
+  /**
+   * Run retention for one tick: a few windows of finished runs in finish order, going on from
+   * where the last tick stopped. Once a window reaches the cutoff the cursor goes back to the
+   * oldest run, so runs that a newer run has since replaced as a record's latest are deleted on
+   * the next pass.
+   */
+  async function pruneRuns(before: Date) {
+    let cursor = await kv.get(PRUNE_CURSOR);
+    let deleted = 0;
+
+    for (let window = 0; window < PRUNE_WINDOWS && deleted < PRUNE_PER_TICK; window += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each window goes on after the last one.
+      const batch = await store.pruneRuns(
+        before,
+        cursor,
+        Math.min(PRUNE_BATCH, PRUNE_PER_TICK - deleted),
+        deps.pruneWindow ?? PRUNE_WINDOW,
+      );
+
+      deleted += batch.deleted;
+      cursor = batch.cursor;
+
+      // The cutoff: the next tick starts over from the oldest run.
+      if (cursor === null) break;
+    }
+
+    await (cursor === null
+      ? kv.delete(PRUNE_CURSOR)
+      : kv.set(PRUNE_CURSOR, cursor, PRUNE_CURSOR_SECONDS));
+
+    return deleted;
   }
 
   /**
@@ -2157,11 +2304,12 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
    */
   async function reconcileRecords(before: Date) {
     let fixed = 0;
+    const targets = researchTargets();
 
     for (const record of await store.staleRecords(before, RECONCILE_LIMIT)) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- one record after another.
-        if (await reconcileRecord(record)) fixed += 1;
+        if (await reconcileRecord(record, targets)) fixed += 1;
       } catch (cause) {
         deps.log(`workflows: reconciling ${record.kind} ${record.id} failed`, cause);
       }
@@ -2170,7 +2318,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     return fixed;
   }
 
-  async function reconcileRecord(record: StaleRecord) {
+  async function reconcileRecord(record: StaleRecord, targets: ResearchTargets) {
     if (record.lastRun && isFinished(record.lastRun.status)) {
       const status = enrichmentStatusOf(record.lastRun);
 
@@ -2187,16 +2335,40 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
     // No research workflow yet: provisioning researches the record once it makes one.
     if (
-      !(await store.presetWorkflow(record.workspaceId, `research-${record.kind}`)) &&
+      !(await targets.workflow(record.workspaceId, record.kind)) &&
       (await requestProvision(record.workspaceId))
     )
       return false;
 
     return (
-      (await startResearch(record, `reconcile:${record.id}:${now().toString(36)}`, true)) !==
-      "existing"
+      (await startResearch(
+        record,
+        `reconcile:${record.id}:${now().toString(36)}`,
+        true,
+        targets,
+      )) !== "existing"
     );
   }
+
+  /**
+   * The research workflows and their versions for one loop over records: read once per workspace
+   * and kind, not once per record. A failed read is not kept, so the next record reads again.
+   */
+  function researchTargets() {
+    const workflows = new Map<string, Promise<WorkflowRow | null>>();
+    const targets = new Map<string, Promise<RunTarget | RunRefusal>>();
+
+    return {
+      workflow: (workspaceId: string, kind: PendingRecord["kind"]) =>
+        once(workflows, `${workspaceId}:${kind}`, () =>
+          store.presetWorkflow(workspaceId, `research-${kind}`),
+        ),
+      target: (workflow: WorkflowRow) =>
+        once(targets, workflow.id, () => runTarget(workflow, { kind: "manual", startedBy: null })),
+    };
+  }
+
+  type ResearchTargets = ReturnType<typeof researchTargets>;
 
   /**
    * A manual run of the record's research workflow. The record is `skipped` when its workflow is
@@ -2206,8 +2378,9 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     record: PendingRecord,
     requestKey: string,
     onlyActive: boolean,
+    targets: ResearchTargets,
   ): Promise<"started" | "existing" | "skipped"> {
-    const workflow = await store.presetWorkflow(record.workspaceId, `research-${record.kind}`);
+    const workflow = await targets.workflow(record.workspaceId, record.kind);
 
     if (!workflow || (onlyActive && enrichmentStatusWithoutRun(workflow) !== null)) {
       await store.setEnrichment(record.kind, record.workspaceId, record.id, "skipped", null);
@@ -2215,15 +2388,22 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       return "skipped";
     }
 
-    const result = await startRun({
-      workspaceId: record.workspaceId,
-      workflowId: workflow.id,
-      kind: "manual",
-      input: { [`${record.kind}_id`]: record.id },
-      subject: { kind: record.kind, id: record.id },
-      requestKey,
-      startedBy: null,
-    });
+    const target = await targets.target(workflow);
+
+    const result = target.ok
+      ? await createRun(
+          {
+            workspaceId: record.workspaceId,
+            workflowId: workflow.id,
+            kind: "manual",
+            input: { [`${record.kind}_id`]: record.id },
+            subject: { kind: record.kind, id: record.id },
+            requestKey,
+            startedBy: null,
+          },
+          target,
+        )
+      : target;
 
     if (!result.ok) {
       await store.setEnrichment(record.kind, record.workspaceId, record.id, "skipped", null);
@@ -2263,10 +2443,12 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
     if (!kind) return;
 
+    const targets = researchTargets();
+
     for (const record of await store.unresearchedRecords(workspaceId, kind, CATCH_UP_LIMIT)) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- one record after another.
-        await startResearch(record, `provision:${record.id}`, true);
+        await startResearch(record, `provision:${record.id}`, true, targets);
       } catch (cause) {
         deps.log(`workflows: research for ${kind} ${record.id} failed to start`, cause);
       }
@@ -2358,11 +2540,13 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     for (;;) {
       // oxlint-disable-next-line no-await-in-loop -- each page goes on after the last one.
       const page: readonly PendingRecord[] = await store.pendingRecords(CUTOVER_PAGE, after);
+      // Read again for each page, so a long cut-over sees changes to the workflows.
+      const targets = researchTargets();
 
       for (const record of page) {
         try {
           // oxlint-disable-next-line no-await-in-loop -- one record after another.
-          if ((await startResearch(record, `cutover:${record.id}`, false)) === "started")
+          if ((await startResearch(record, `cutover:${record.id}`, false, targets)) === "started")
             started += 1;
         } catch (cause) {
           deps.log(`workflows: cut-over for ${record.kind} ${record.id} failed`, cause);

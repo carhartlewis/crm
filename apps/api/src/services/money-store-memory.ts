@@ -37,6 +37,8 @@ export function createMemoryMoneyStore(members: Iterable<string>) {
   const memberships = new Set(members);
   let state: State = { settings: new Map(), rates: [], deals: new Map() };
   let txid = 2000;
+  /** The number of deals in each `setDealBases` call, in order. */
+  const baseWrites: number[] = [];
 
   const txOf = (draft: State): MoneyTx => ({
     isMember: async (workspaceId, userId) => memberships.has(`${workspaceId}:${userId}`),
@@ -75,10 +77,17 @@ export function createMemoryMoneyStore(members: Iterable<string>) {
           ? [{ id, amount: deal.amount, currency: deal.currency, base: deal.base }]
           : [],
       ),
-    setDealBase: async (workspaceId, id, base) => {
-      const deal = draft.deals.get(id);
+    setDealBases: async (workspaceId, bases) => {
+      // Like the Postgres store: nothing to change sends no statement.
+      if (bases.length === 0) return;
 
-      if (deal?.workspaceId === workspaceId) draft.deals.set(id, { ...deal, base });
+      baseWrites.push(bases.length);
+
+      for (const { id, base } of bases) {
+        const deal = draft.deals.get(id);
+
+        if (deal?.workspaceId === workspaceId) draft.deals.set(id, { ...deal, base });
+      }
     },
   });
 
@@ -130,6 +139,7 @@ export function createMemoryMoneyStore(members: Iterable<string>) {
     store,
     rates: () => state.rates,
     deal: (id: string) => state.deals.get(id),
+    baseWrites: () => [...baseWrites],
     addDeal: (id: string, deal: Omit<MemoryDeal, "base"> & { base?: DealBase }) => {
       state.deals.set(id, { base: NO_BASE, ...deal });
     },

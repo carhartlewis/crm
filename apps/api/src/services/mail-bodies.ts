@@ -14,6 +14,7 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(MailBody));
 export interface BodyStore {
   put(key: string, body: MailBody): Promise<void>;
   read(key: string): Promise<MailBody>;
+  delete(key: string): Promise<void>;
 }
 
 /** The bucket policy only publishes public/. Mail stays under private/ and has no browser URL. */
@@ -30,6 +31,9 @@ export class MailBodies extends Context.Service<MailBodies, BodyStore>()("@crm/a
         },
         async read(key) {
           return decodeBody(await client.file(`private/${key}`).text());
+        },
+        async delete(key) {
+          await client.delete(`private/${key}`);
         },
       } satisfies BodyStore;
     }),

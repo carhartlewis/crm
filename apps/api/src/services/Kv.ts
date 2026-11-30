@@ -1,4 +1,4 @@
-import { createRedisKv, type Kv as KvStore } from "@crm/core/kv";
+import { type BatchKv as KvStore, createRedisKv } from "@crm/core/kv";
 import { RedisClient } from "bun";
 import { Context, Effect, Layer, Redacted } from "effect";
 import { AppConfig } from "../config.ts";

@@ -38,6 +38,54 @@ type Param = string | number | boolean | Date | null | readonly (string | null)[
 
 const LIVE = "('queued', 'running', 'waiting')";
 
+/**
+ * One retention batch ($1 cutoff, $2 cursor, $3 scan window, $4 delete limit). It reads the next
+ * window of finished runs in finish order through `workflow_run_finished`, so the runs it keeps
+ * (each record's newest run of a workflow, previews aside) cost one window, not a walk of every
+ * kept run. It deletes up to the limit of the rest (steps and items cascade), skipping rows a
+ * concurrent reaper holds, and returns where the next batch goes on: the last row read, or the
+ * last row deleted when deletable rows were left over, or null once it reached the cutoff.
+ *
+ * Every terminal status write sets `finished_at` (the engine's `finish`, `failRun` and
+ * `cancelRun`; nothing else writes runs), so the scan needs no pass for runs without one.
+ *
+ * The cursor is strict (`>`), so rows that share the boundary's exact finish time with the rest
+ * left behind wait for the next pass: late by one pass, which retention allows.
+ */
+const PRUNE_RUNS = `WITH scanned AS MATERIALIZED (
+    SELECT r.id, r.workspace_id, r.workflow_id, r.subject_kind, r.subject_id, r.trigger_type,
+           r.created_at, r.finished_at
+      FROM workflow_run r
+     WHERE r.status IN ('succeeded', 'failed', 'canceled')
+       AND r.finished_at < $1 AND r.finished_at > $2::timestamptz
+     ORDER BY r.finished_at
+     LIMIT $3
+  ), candidates AS MATERIALIZED (
+    SELECT s.id, s.finished_at FROM scanned s
+     WHERE s.subject_id IS NULL OR s.trigger_type = 'preview' OR EXISTS (
+       SELECT 1 FROM workflow_run newer
+        WHERE newer.workspace_id = s.workspace_id AND newer.subject_kind = s.subject_kind
+          AND newer.subject_id = s.subject_id AND newer.workflow_id = s.workflow_id
+          AND newer.trigger_type <> 'preview'
+          AND (newer.created_at, newer.id) > (s.created_at, s.id))
+  ), doomed AS MATERIALIZED (
+    SELECT c.id, c.finished_at FROM candidates c ORDER BY c.finished_at LIMIT $4
+  ), locked AS (
+    SELECT r.id FROM workflow_run r
+     WHERE r.id = ANY(ARRAY(SELECT id FROM doomed))
+       AND r.status IN ('succeeded', 'failed', 'canceled')
+       FOR UPDATE SKIP LOCKED
+  ), deleted AS (
+    DELETE FROM workflow_run WHERE id = ANY(ARRAY(SELECT id FROM locked)) RETURNING 1
+  )
+  SELECT (SELECT count(*) FROM deleted)::int AS deleted,
+         (SELECT count(*) FROM scanned)::int AS scanned,
+         (CASE
+            WHEN (SELECT count(*) FROM candidates) > $4 THEN (SELECT max(finished_at) FROM doomed)
+            WHEN (SELECT count(*) FROM scanned) < $3 THEN NULL
+            ELSE (SELECT max(finished_at) FROM scanned)
+          END)::text AS cursor`;
+
 interface WorkflowDbRow extends QueryResultRow {
   readonly id: string;
   readonly workspace_id: string;
@@ -358,56 +406,80 @@ async function transaction<A>(pool: Pool, fn: (client: PoolClient) => Promise<A>
   }
 }
 
-/** Inserts a run and its step rows; null when a unique key already holds it. */
-async function insertRunRow(db: Db, run: NewRun): Promise<CreatedRun | null> {
-  const created = await one<CreatedDbRow, CreatedRun>(
+/**
+ * Inserts runs and the step rows of the ones it wrote, in one statement (so it is atomic without a
+ * transaction). ON CONFLICT DO NOTHING on every unique key, the live dedupe index too; a run that
+ * clashes with one before it in the list is skipped as if inserted after it. The runs written, in
+ * list order.
+ */
+async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<RunRow[]> {
+  if (runs.length === 0) return [];
+
+  const steps = runs.flatMap((run) => run.steps.map((step) => ({ ...step, runId: run.id })));
+  const column = <A extends string | null>(pick: (run: NewRun) => A) => runs.map(pick);
+
+  const written = await many(
     db,
-    `INSERT INTO workflow_run (id, workspace_id, workflow_id, version_id, trigger_type, event_id,
-            trigger_id, scheduled_slot, request_key, dedupe_key, input, subject_kind, subject_id,
-            started_by, acts_as)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15)
-     ON CONFLICT DO NOTHING
-     RETURNING id, workspace_id, workflow_id, event_id`,
+    `WITH run AS (
+       INSERT INTO workflow_run (id, workspace_id, workflow_id, version_id, trigger_type, event_id,
+              trigger_id, scheduled_slot, request_key, dedupe_key, input, subject_kind, subject_id,
+              started_by, acts_as)
+       SELECT r.id, r.workspace_id, r.workflow_id, r.version_id, r.trigger_type, r.event_id,
+              r.trigger_id, r.scheduled_slot, r.request_key, r.dedupe_key, r.input::jsonb,
+              r.subject_kind, r.subject_id, r.started_by, r.acts_as
+         FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+                     $7::text[], $8::timestamptz[], $9::text[], $10::text[], $11::text[],
+                     $12::text[], $13::text[], $14::text[], $15::text[])
+              WITH ORDINALITY AS r(id, workspace_id, workflow_id, version_id, trigger_type,
+                event_id, trigger_id, scheduled_slot, request_key, dedupe_key, input, subject_kind,
+                subject_id, started_by, acts_as, position)
+        ORDER BY r.position
+       ON CONFLICT DO NOTHING
+       RETURNING *
+     ), step AS (
+       INSERT INTO workflow_step_run (id, workspace_id, run_id, node_key, node_name)
+       SELECT s.id, run.workspace_id, run.id, s.node_key, s.node_name
+         FROM unnest($16::text[], $17::text[], $18::text[], $19::text[])
+              AS s(id, run_id, node_key, node_name)
+         JOIN run ON run.id = s.run_id
+       ON CONFLICT DO NOTHING
+     )
+     SELECT * FROM run`,
     [
-      run.id,
-      run.workspaceId,
-      run.workflowId,
-      run.versionId,
-      run.triggerType,
-      run.eventId,
-      run.triggerId,
-      run.scheduledSlot,
-      run.requestKey,
-      run.dedupeKey,
-      jsonText(run.input),
-      run.subjectKind,
-      run.subjectId,
-      run.startedBy,
-      run.actsAs,
+      column((run) => run.id),
+      column((run) => run.workspaceId),
+      column((run) => run.workflowId),
+      column((run) => run.versionId),
+      column((run) => run.triggerType),
+      column((run) => run.eventId),
+      column((run) => run.triggerId),
+      column((run) => run.scheduledSlot?.toISOString() ?? null),
+      column((run) => run.requestKey),
+      column((run) => run.dedupeKey),
+      column((run) => jsonText(run.input)),
+      column((run) => run.subjectKind),
+      column((run) => run.subjectId),
+      column((run) => run.startedBy),
+      column((run) => run.actsAs),
+      steps.map((step) => step.id),
+      steps.map((step) => step.runId),
+      steps.map((step) => step.nodeKey),
+      steps.map((step) => step.nodeName),
     ],
-    createdOf,
+    runOf,
   );
 
-  if (!created) return null;
+  const order = new Map(runs.map((run, index) => [run.id, index]));
 
-  if (run.steps.length > 0) {
-    await db.query(
-      `INSERT INTO workflow_step_run (id, workspace_id, run_id, node_key, node_name)
-       SELECT step.id, $1, $2, step.node_key, step.node_name
-         FROM unnest($3::text[], $4::text[], $5::text[]) AS step(id, node_key, node_name)
-       ON CONFLICT DO NOTHING`,
-      [
-        run.workspaceId,
-        run.id,
-        run.steps.map((step) => step.id),
-        run.steps.map((step) => step.nodeKey),
-        run.steps.map((step) => step.nodeName),
-      ],
-    );
-  }
-
-  return created;
+  return written.toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
+
+const createdFrom = (run: RunRow): CreatedRun => ({
+  id: run.id,
+  workspaceId: run.workspaceId,
+  workflowId: run.workflowId,
+  eventId: run.eventId,
+});
 
 /** Workflows and their active versions by workflow id. */
 async function workflowsWithVersions(db: Db, workflowIds: readonly string[]) {
@@ -528,7 +600,7 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
           eventOf,
         );
 
-        if (events.length === 0) return { events, runs: [] };
+        if (events.length === 0) return { events, runs: [], workflows: [] };
 
         const triggers = await many(
           client,
@@ -548,25 +620,23 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
         );
 
         const listening = listeningFrom(triggers, workflows, versions);
-        const runs: CreatedRun[] = [];
 
-        for (const event of events) {
-          const mine = listening.filter((entry) => entry.trigger.workspaceId === event.workspaceId);
+        // Every run the page starts, in event order, in one insert.
+        const planned = events.flatMap((event) =>
+          plan(
+            event,
+            listening.filter((entry) => entry.trigger.workspaceId === event.workspaceId),
+          ),
+        );
 
-          for (const run of plan(event, mine)) {
-            // oxlint-disable-next-line no-await-in-loop -- one transaction, in order.
-            const created = await insertRunRow(client, run);
-
-            if (created) runs.push(created);
-          }
-        }
+        const runs = (await insertRunRows(client, planned)).map(createdFrom);
 
         await client.query(
           "UPDATE workflow_event SET processed_at = now() WHERE id = ANY($1::text[])",
           [events.map((event) => event.id)],
         );
 
-        return { events, runs };
+        return { events, runs, workflows: [...workflows.values()] };
       }),
 
     claimSchedules: (at, limit, plan) =>
@@ -587,26 +657,32 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
           triggers.map((trigger) => trigger.workflowId),
         );
 
-        const runs: CreatedRun[] = [];
+        const plans = listeningFrom(triggers, workflows, versions).map(
+          ({ trigger, workflow, version }) => {
+            const { run, nextRunAt } = plan(trigger, workflow, version);
 
-        for (const { trigger, workflow, version } of listeningFrom(triggers, workflows, versions)) {
-          const { run, nextRunAt } = plan(trigger, workflow, version);
+            return { trigger, run, nextRunAt };
+          },
+        );
 
-          if (run) {
-            // oxlint-disable-next-line no-await-in-loop -- one transaction, in order.
-            const created = await insertRunRow(client, run);
+        if (plans.length === 0) return [];
 
-            if (created) runs.push(created);
-          }
+        const runs = await insertRunRows(
+          client,
+          plans.flatMap(({ run }) => (run ? [run] : [])),
+        );
 
-          // oxlint-disable-next-line no-await-in-loop -- as above.
-          await client.query(
-            "UPDATE workflow_trigger SET next_run_at = $2, updated_at = now() WHERE id = $1",
-            [trigger.id, nextRunAt],
-          );
-        }
+        await client.query(
+          `UPDATE workflow_trigger AS t SET next_run_at = due.next_run_at, updated_at = now()
+             FROM unnest($1::text[], $2::timestamptz[]) AS due(id, next_run_at)
+            WHERE t.id = due.id`,
+          [
+            plans.map(({ trigger }) => trigger.id),
+            plans.map(({ nextRunAt }) => nextRunAt?.toISOString() ?? null),
+          ],
+        );
 
-        return runs;
+        return runs.map(createdFrom);
       }),
 
     pruneEvents: async (before) =>
@@ -617,10 +693,35 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
         )
       ).rowCount ?? 0,
 
+    pruneRuns: async (before, after, limit, window) =>
+      (await one(
+        pool,
+        PRUNE_RUNS,
+        [before, after ?? "-infinity", window, limit],
+        (row: { deleted: number; scanned: number; cursor: string | null }) => row,
+      )) ?? { deleted: 0, scanned: 0, cursor: null },
+
+    prunePreviewVersions: async (before, limit) =>
+      (
+        await pool.query(
+          `WITH doomed AS (
+             SELECT v.id FROM workflow_version v
+              WHERE v.source = 'preview' AND v.created_at < $1
+                AND NOT EXISTS (SELECT 1 FROM workflow w WHERE w.active_version_id = v.id)
+                AND NOT EXISTS (
+                  SELECT 1 FROM workflow_run r WHERE r.version_id = v.id AND r.status IN ${LIVE})
+              ORDER BY v.created_at
+              LIMIT $2
+              FOR UPDATE OF v SKIP LOCKED)
+           DELETE FROM workflow_version WHERE id = ANY(ARRAY(SELECT id FROM doomed))`,
+          [before, limit],
+        )
+      ).rowCount ?? 0,
+
     insertRun: async (run): Promise<InsertRunResult> => {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         // oxlint-disable-next-line no-await-in-loop -- try the insert, then read the holder.
-        const created = await transaction(pool, (client) => insertRunRow(client, run));
+        const [created] = await insertRunRows(pool, [run]);
 
         if (created) return { kind: "created", run: created };
 

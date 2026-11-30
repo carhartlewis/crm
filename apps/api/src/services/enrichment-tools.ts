@@ -531,7 +531,7 @@ export function pgContactMatches(
     const result = await query(
       `SELECT id, email, linkedin_url FROM contact
         WHERE workspace_id = $1 AND archived_at IS NULL
-          AND (lower(email) = ANY($2::text[]) OR linkedin_url = ANY($3::text[]))`,
+          AND (email = ANY($2::text[]) OR linkedin_url = ANY($3::text[]))`,
       [workspaceId, emails.map((email) => email.toLowerCase()), linkedinUrls],
     );
 

@@ -52,6 +52,8 @@ export interface SkillRecord {
 export interface SkillStore {
   isMember(owner: Owner): Promise<boolean>;
   list(workspaceId: string): Promise<readonly SkillRecord[]>;
+  /** The workspace's enabled skills by name, with only what the agent loads. */
+  enabled(workspaceId: string): Promise<readonly AgentSkill[]>;
   find(workspaceId: string, id: string): Promise<SkillRecord | null>;
   /**
    * The new skill's id; null when the workspace already has a skill with this name. Writes the
@@ -333,9 +335,7 @@ export function makeSkills(deps: SkillsDependencies): SkillsService {
     forAgent: async (scope) => {
       if (!(await store.isMember(scope))) return [];
 
-      return (await store.list(scope.workspaceId))
-        .filter((skill) => skill.enabled)
-        .map(({ name, description, content, files }) => ({ name, description, content, files }));
+      return store.enabled(scope.workspaceId);
     },
   };
 }
@@ -349,14 +349,16 @@ export function prismaSkillStore(db: Db): SkillStore {
 
   const withAuthor = async (rows: readonly Awaited<ReturnType<typeof skills.first>>[]) => {
     const authorIds = [...new Set(rows.flatMap((row) => (row?.addedById ? [row.addedById] : [])))];
-    const authors = new Map<string, string>();
 
-    for (const id of authorIds) {
-      // oxlint-disable-next-line no-await-in-loop -- a workspace has a handful of authors.
-      const user = await db.orm.public.User.where({ id }).first();
-
-      if (user) authors.set(id, user.name);
-    }
+    const authors = new Map(
+      authorIds.length === 0
+        ? []
+        : (
+            await db.orm.public.User.where((user) => user.id.in(authorIds))
+              .select("id", "name")
+              .all()
+          ).map((user) => [user.id, user.name]),
+    );
 
     return rows.flatMap((row): SkillRecord[] => {
       if (!row) return [];
@@ -392,6 +394,19 @@ export function prismaSkillStore(db: Db): SkillStore {
           .orderBy((skill) => skill.name.asc())
           .all(),
       ),
+    enabled: async (workspaceId) =>
+      (
+        await skills
+          .where({ workspaceId, enabled: true })
+          .select("name", "description", "content", "files")
+          .orderBy((skill) => skill.name.asc())
+          .all()
+      ).map(({ name, description, content, files }) => ({
+        name,
+        description,
+        content,
+        files: decodeFiles(files),
+      })),
     find: async (workspaceId, id) =>
       (await withAuthor([await skills.where({ workspaceId, id }).first()]))[0] ?? null,
     insert: ({ workspaceId, userId }, skill, now) =>

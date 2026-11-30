@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'266eb8316bb8f726940f77e842f38feec7a2b7e3dccd2860adecf1dd7a8a073a'>;
+  StorageHashBase<'8db1d3e6c0fde73853e5bee233a401634b60f19fd16192c5413ea4be1c6569e2'>;
 export type ExecutionHash =
   ExecutionHashBase<'6b6545957720e7834a61f38b5fff983faa4213ef15c2fc927dc1a1b699d8e36f'>;
 export type ProfileHash =
@@ -1949,6 +1949,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'chat_workspace_id_created_by_id_idx_7e9a9a65';
+                  readonly prefix: 'chat_workspace_id_created_by_id_idx';
+                  readonly columns: readonly ['workspace_id', 'created_by_id'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'chat_workspace_id_idx_90a9f461';
                   readonly prefix: 'chat_workspace_id_idx';
                   readonly columns: readonly ['workspace_id'];
@@ -2420,9 +2426,36 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['primary_contact_id'] }];
               indexes: readonly [
                 {
+                  readonly name: 'company_live_created_42f5d301';
+                  readonly prefix: 'company_live_created';
+                  readonly columns: readonly ['workspace_id', 'created_at', 'id'];
+                  readonly where: 'archived_at IS NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'company_live_name_8a9c632f';
+                  readonly prefix: 'company_live_name';
+                  readonly expression: 'workspace_id, lower(name)';
+                  readonly where: 'archived_at IS NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'company_open_research_6530cf20';
+                  readonly prefix: 'company_open_research';
+                  readonly columns: readonly ['created_at', 'id'];
+                  readonly where: "archived_at IS NULL AND enrichment_status IN ('pending', 'running')";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'company_owner_id_idx_ade9f347';
                   readonly prefix: 'company_owner_id_idx';
                   readonly columns: readonly ['owner_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'company_workspace_id_domain_idx_6f248fd0';
+                  readonly prefix: 'company_workspace_id_domain_idx';
+                  readonly columns: readonly ['workspace_id', 'domain'];
                   readonly unique: false;
                 },
                 {
@@ -2529,6 +2562,13 @@ type ContractBase = Omit<
                 { readonly columns: readonly ['workspace_id', 'user_id', 'integration'] },
               ];
               indexes: readonly [
+                {
+                  readonly name: 'connection_slack_team_90f13324';
+                  readonly prefix: 'connection_slack_team';
+                  readonly expression: "split_part(credentials, ':', 1)";
+                  readonly where: "integration = '@native/slack'";
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'connection_user_id_idx_6c952402';
                   readonly prefix: 'connection_user_id_idx';
@@ -2760,15 +2800,48 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'contact_live_created_42f5d301';
+                  readonly prefix: 'contact_live_created';
+                  readonly columns: readonly ['workspace_id', 'created_at', 'id'];
+                  readonly where: 'archived_at IS NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'contact_live_name_48b87425';
+                  readonly prefix: 'contact_live_name';
+                  readonly expression: "workspace_id, lower(first_name), lower(coalesce(last_name, ''))";
+                  readonly where: 'archived_at IS NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'contact_open_research_6530cf20';
+                  readonly prefix: 'contact_open_research';
+                  readonly columns: readonly ['created_at', 'id'];
+                  readonly where: "archived_at IS NULL AND enrichment_status IN ('pending', 'running')";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'contact_owner_id_idx_ade9f347';
                   readonly prefix: 'contact_owner_id_idx';
                   readonly columns: readonly ['owner_id'];
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'contact_workspace_id_email_idx_416255a8';
+                  readonly prefix: 'contact_workspace_id_email_idx';
+                  readonly columns: readonly ['workspace_id', 'email'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'contact_workspace_id_idx_90a9f461';
                   readonly prefix: 'contact_workspace_id_idx';
                   readonly columns: readonly ['workspace_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'contact_workspace_id_linkedin_url_idx_b1760809';
+                  readonly prefix: 'contact_workspace_id_linkedin_url_idx';
+                  readonly columns: readonly ['workspace_id', 'linkedin_url'];
                   readonly unique: false;
                 },
               ];
@@ -3293,6 +3366,13 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'deal_live_close_345dd7cf';
+                  readonly prefix: 'deal_live_close';
+                  readonly expression: 'workspace_id, expected_close_date, lower(name)';
+                  readonly where: 'archived_at IS NULL';
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'deal_owner_id_idx_ade9f347';
                   readonly prefix: 'deal_owner_id_idx';
                   readonly columns: readonly ['owner_id'];
@@ -3568,6 +3648,12 @@ type ContractBase = Omit<
                   readonly name: 'email_message_owner_user_id_idx_89229f56';
                   readonly prefix: 'email_message_owner_user_id_idx';
                   readonly columns: readonly ['owner_user_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'email_message_workspace_id_sent_at_id_idx_4ad89cc1';
+                  readonly prefix: 'email_message_workspace_id_sent_at_id_idx';
+                  readonly columns: readonly ['workspace_id', 'sent_at', 'id'];
                   readonly unique: false;
                 },
               ];
@@ -4841,6 +4927,13 @@ type ContractBase = Omit<
                   readonly columns: readonly ['workspace_id'];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'memory_fact_workspace_own_b8d83eb8';
+                  readonly prefix: 'memory_fact_workspace_own';
+                  readonly columns: readonly ['workspace_id'];
+                  readonly where: 'company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL';
+                  readonly unique: false;
+                },
               ];
               foreignKeys: readonly [
                 {
@@ -5005,9 +5098,23 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'memory_source_processing_f8053239';
+                  readonly prefix: 'memory_source_processing';
+                  readonly columns: readonly ['workspace_id'];
+                  readonly where: "status = 'processing'";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'memory_source_workspace_id_idx_90a9f461';
                   readonly prefix: 'memory_source_workspace_id_idx';
                   readonly columns: readonly ['workspace_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'memory_source_workspace_own_b8d83eb8';
+                  readonly prefix: 'memory_source_workspace_own';
+                  readonly columns: readonly ['workspace_id'];
+                  readonly where: 'company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL';
                   readonly unique: false;
                 },
               ];
@@ -7433,6 +7540,20 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
+                  readonly name: 'workflow_event_pending_subject_c3f55f79';
+                  readonly prefix: 'workflow_event_pending_subject';
+                  readonly columns: readonly ['workspace_id', 'type', 'subject_id'];
+                  readonly where: 'processed_at IS NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'workflow_event_processed_a0f96102';
+                  readonly prefix: 'workflow_event_processed';
+                  readonly columns: readonly ['occurred_at'];
+                  readonly where: 'processed_at IS NOT NULL';
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'workflow_event_unprocessed_553438b9';
                   readonly prefix: 'workflow_event_unprocessed';
                   readonly columns: readonly ['occurred_at'];
@@ -7607,6 +7728,13 @@ type ContractBase = Omit<
               ];
               indexes: readonly [
                 {
+                  readonly name: 'workflow_run_finished_668bd6c4';
+                  readonly prefix: 'workflow_run_finished';
+                  readonly columns: readonly ['finished_at'];
+                  readonly where: "status IN ('succeeded', 'failed', 'canceled')";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'workflow_run_live_dedupe_5d7800de';
                   readonly prefix: 'workflow_run_live_dedupe';
                   readonly columns: readonly ['workflow_id', 'dedupe_key'];
@@ -7618,6 +7746,13 @@ type ContractBase = Omit<
                   readonly prefix: 'workflow_run_live';
                   readonly columns: readonly ['created_at'];
                   readonly where: "status IN ('queued', 'running', 'waiting')";
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'workflow_run_preview_1f58323e';
+                  readonly prefix: 'workflow_run_preview';
+                  readonly columns: readonly ['workflow_id', 'created_at', 'id'];
+                  readonly where: "trigger_type = 'preview'";
                   readonly unique: false;
                 },
                 {
@@ -7795,6 +7930,13 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'workflow_step_item_stalled_f4cfebb0';
+                  readonly prefix: 'workflow_step_item_stalled';
+                  readonly columns: readonly ['started_at'];
+                  readonly where: "status = 'running' AND eve_session_id IS NULL";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'workflow_step_item_workspace_id_idx_90a9f461';
                   readonly prefix: 'workflow_step_item_workspace_id_idx';
                   readonly columns: readonly ['workspace_id'];
@@ -7961,6 +8103,13 @@ type ContractBase = Omit<
                   readonly prefix: 'workflow_step_run_lease';
                   readonly columns: readonly ['lease_until'];
                   readonly where: "lease_until IS NOT NULL AND status IN ('running', 'waiting')";
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'workflow_step_run_stalled_f4cfebb0';
+                  readonly prefix: 'workflow_step_run_stalled';
+                  readonly columns: readonly ['started_at'];
+                  readonly where: "status = 'running' AND eve_session_id IS NULL";
                   readonly unique: false;
                 },
                 {
@@ -8179,6 +8328,13 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [{ readonly columns: readonly ['workflow_id', 'revision'] }];
               indexes: readonly [
+                {
+                  readonly name: 'workflow_version_preview_cea5933c';
+                  readonly prefix: 'workflow_version_preview';
+                  readonly columns: readonly ['created_at'];
+                  readonly where: "source = 'preview'";
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'workflow_version_workspace_id_idx_90a9f461';
                   readonly prefix: 'workflow_version_workspace_id_idx';

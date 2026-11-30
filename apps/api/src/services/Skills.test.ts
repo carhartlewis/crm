@@ -106,6 +106,50 @@ describe("workspace skills", () => {
     expect(await skills.forAgent({ workspaceId: "ws_a", userId: "user_3" })).toEqual([]);
   });
 
+  test("the agent's read asks the store for enabled skills only, with no author lookups", async () => {
+    const memory = createMemorySkillStore(["ws_a:user_1"], { user_1: "Alice" });
+    const reads: string[] = [];
+
+    const skills = makeSkills({
+      store: {
+        ...memory.store,
+        list: (workspaceId) => {
+          reads.push("list");
+
+          return memory.store.list(workspaceId);
+        },
+        find: (workspaceId, id) => {
+          reads.push("find");
+
+          return memory.store.find(workspaceId, id);
+        },
+        enabled: (workspaceId) => {
+          reads.push("enabled");
+
+          return memory.store.enabled(workspaceId);
+        },
+      },
+      kv: createMemoryKv(),
+      fetch: skillsSh,
+      now: () => new Date("2026-11-27T10:00:00Z"),
+    });
+
+    await run(skills.create(alice, { name: "zeta", description: "Last.", content: "Z." }));
+    await run(skills.create(alice, { name: "alpha", description: "First.", content: "A." }));
+
+    const off = await run(
+      skills.create(alice, { name: "off", description: "Disabled.", content: "O." }),
+    );
+
+    await run(skills.setEnabled(alice, off.id, false));
+
+    expect(await skills.forAgent({ workspaceId: "ws_a", userId: "user_1" })).toEqual([
+      { name: "alpha", description: "First.", content: "A.", files: {} },
+      { name: "zeta", description: "Last.", content: "Z.", files: {} },
+    ]);
+    expect(reads).toEqual(["enabled"]);
+  });
+
   test("discover marks what the workspace already has", async () => {
     const { skills } = setup();
 

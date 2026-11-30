@@ -37,6 +37,9 @@ export function createMemoryFieldStore(options: {
   const archived = new Set<string>();
   let tables: Tables = { definitions: new Map(), options: new Map(), values: new Map() };
   let txid = 2000;
+  /** Calls of the reads `crm__list_fields` makes, by name: each is one query in Postgres. */
+  const calls = new Map<string, number>();
+  const seen = (read: string) => calls.set(read, (calls.get(read) ?? 0) + 1);
 
   const txOn = (draft: Tables): FieldTx => {
     // A select value whose option is archived or gone reads as empty, as in Postgres.
@@ -47,7 +50,11 @@ export function createMemoryFieldStore(options: {
     };
 
     return {
-      isMember: async (workspaceId, userId) => members.has(`${workspaceId}:${userId}`),
+      isMember: async (workspaceId, userId) => {
+        seen("isMember");
+
+        return members.has(`${workspaceId}:${userId}`);
+      },
       recordExists: async (entity: FieldEntity, workspaceId, id) =>
         records.has(`${entity}:${workspaceId}:${id}`),
       idTaken: async (table, id) =>
@@ -58,10 +65,13 @@ export function createMemoryFieldStore(options: {
             : draft.values
         ).has(id),
       definition: async (workspaceId, id) => scoped(draft.definitions.get(id), workspaceId),
-      definitions: async (workspaceId, entity) =>
-        [...draft.definitions.values()].filter(
+      definitions: async (workspaceId, entity) => {
+        seen("definitions");
+
+        return [...draft.definitions.values()].filter(
           (row) => row.workspaceId === workspaceId && row.entity === entity,
-        ),
+        );
+      },
       insertDefinition: async (row) => {
         draft.definitions.set(row.id, row);
       },
@@ -75,10 +85,20 @@ export function createMemoryFieldStore(options: {
         return true;
       },
       option: async (workspaceId, id) => scoped(draft.options.get(id), workspaceId),
-      options: async (workspaceId, fieldId) =>
-        [...draft.options.values()].filter(
+      options: async (workspaceId, fieldId) => {
+        seen("options");
+
+        return [...draft.options.values()].filter(
           (row) => row.workspaceId === workspaceId && row.fieldId === fieldId,
-        ),
+        );
+      },
+      optionsOf: async (workspaceId, fieldIds) => {
+        seen("optionsOf");
+
+        return [...draft.options.values()].filter(
+          (row) => row.workspaceId === workspaceId && fieldIds.includes(row.fieldId),
+        );
+      },
       insertOption: async (row) => {
         draft.options.set(row.id, row);
       },
@@ -91,11 +111,28 @@ export function createMemoryFieldStore(options: {
 
         return true;
       },
-      value: async (workspaceId, fieldId, recordId) =>
-        [...draft.values.values()].find(
+      value: async (workspaceId, fieldId, recordId) => {
+        seen("value");
+
+        return (
+          [...draft.values.values()].find(
+            (row) =>
+              row.workspaceId === workspaceId &&
+              row.fieldId === fieldId &&
+              row.recordId === recordId,
+          ) ?? null
+        );
+      },
+      valuesOf: async (workspaceId, recordId, fieldIds) => {
+        seen("valuesOf");
+
+        return [...draft.values.values()].filter(
           (row) =>
-            row.workspaceId === workspaceId && row.fieldId === fieldId && row.recordId === recordId,
-        ) ?? null,
+            row.workspaceId === workspaceId &&
+            row.recordId === recordId &&
+            fieldIds.includes(row.fieldId),
+        );
+      },
       insertValue: async (row) => {
         draft.values.set(row.id, row);
       },
@@ -149,6 +186,9 @@ export function createMemoryFieldStore(options: {
     definitions: () => tables.definitions,
     options: () => tables.options,
     values: () => tables.values,
+    /** How many times each store method was called, and a reset for the next count. */
+    calls: () => Object.fromEntries(calls),
+    resetCalls: () => calls.clear(),
     addRecord: (entity: FieldEntity, workspaceId: string, id: string) => {
       records.add(`${entity}:${workspaceId}:${id}`);
     },

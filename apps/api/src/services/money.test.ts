@@ -113,6 +113,41 @@ describe("reporting currency", () => {
     expect(env.deal("del_usd")?.base).toMatchObject({ baseAmount: "800.00", baseCurrency: "EUR" });
   });
 
+  test("converts every open deal in one write, and writes nothing when no base changes", async () => {
+    const env = setup();
+
+    for (const [id, currency] of [
+      ["del_1", "USD"],
+      ["del_2", "EUR"],
+      ["del_3", "GBP"],
+    ] as const) {
+      env.addDeal(id, { workspaceId: "ws_a", amount: "100.00", currency, stage: "demo_booked" });
+    }
+
+    env.addDeal("del_other", {
+      workspaceId: "ws_b",
+      amount: "100.00",
+      currency: "USD",
+      stage: "demo_booked",
+    });
+    await run(env.money.refresh);
+
+    // One statement per workspace with open deals.
+    expect(env.baseWrites().toSorted()).toEqual([1, 3]);
+
+    await run(env.money.saveSettings(alice, { reporting_currency: "EUR" }));
+
+    expect(env.baseWrites().slice(2)).toEqual([3]);
+    expect(env.deal("del_1")?.base).toMatchObject({ baseAmount: "80.00", baseCurrency: "EUR" });
+    expect(env.deal("del_2")?.base).toMatchObject({ baseAmount: "100.00", baseCurrency: "EUR" });
+    expect(env.deal("del_3")?.base).toMatchObject({ baseAmount: "160.00", baseCurrency: "EUR" });
+    expect(env.deal("del_other")?.base).toMatchObject({ baseCurrency: "USD" });
+
+    await run(env.money.saveSettings(alice, { reporting_currency: "EUR" }));
+
+    expect(env.baseWrites()).toHaveLength(3);
+  });
+
   test("refuses an unknown currency and non-members", async () => {
     const env = setup();
 

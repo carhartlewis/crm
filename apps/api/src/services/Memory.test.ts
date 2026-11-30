@@ -3,7 +3,7 @@ import { Invalid, NoActiveWorkspace, NotFound, UpstreamUnavailable } from "@crm/
 import type { BrandResearch } from "@crm/core/brand";
 import { type MemoryStore, memoryNamespace } from "@crm/memory";
 import { createInMemoryStore } from "@crm/memory/testing";
-import { createMemoryKv, type Kv } from "@crm/core/kv";
+import { type BatchKv, createMemoryKv } from "@crm/core/kv";
 import { Effect, Exit } from "effect";
 import {
   copiedSourceId,
@@ -114,8 +114,9 @@ function counting(store: MemoryStore) {
 }
 
 /** A Kv that is down: every call fails. */
-const downKv: Kv = {
+const downKv: BatchKv = {
   get: () => Promise.reject(new Error("down")),
+  getMany: () => Promise.reject(new Error("down")),
   set: () => Promise.reject(new Error("down")),
   take: () => Promise.reject(new Error("down")),
   increment: () => Promise.reject(new Error("down")),
@@ -125,7 +126,7 @@ const downKv: Kv = {
 function setup(
   options: {
     store?: boolean;
-    kv?: Kv;
+    kv?: BatchKv;
     mirrorDown?: boolean;
     forgetDown?: boolean;
     putDown?: boolean;
@@ -1334,6 +1335,43 @@ describe("the memory copy (ADR 0037)", () => {
     );
 
     expect(outsider).toBeInstanceOf(NoActiveWorkspace);
+  });
+
+  test("refresh reads every memory's freshness in one Kv call", async () => {
+    const inner = createMemoryKv();
+    const reads: string[][] = [];
+
+    const kv: BatchKv = {
+      ...inner,
+      get: (key) => {
+        reads.push([key]);
+
+        return inner.get(key);
+      },
+      getMany: (keys) => {
+        reads.push([...keys]);
+
+        return inner.getMany(keys);
+      },
+    };
+
+    const ctx = setup({ kv });
+
+    await seeded(ctx, workspace);
+    await seeded(ctx, company);
+    reads.length = 0;
+    await ctx.kv.delete(freshKey(company));
+    await Effect.runPromise(ctx.memory.refresh(alice));
+    await eventually(() => ctx.queue.queued().length === 2);
+
+    const fresh = reads.filter((keys) => keys.some((key) => key.startsWith("memory:fresh:")));
+
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]).toContain(freshKey(company));
+    expect(ctx.queue.queued().map(({ job }) => job.namespace)).toEqual([
+      spaceOf(company),
+      ns("ws1", BETA),
+    ]);
   });
 
   test("refresh queues a contact whose copy still shows a source processing", async () => {

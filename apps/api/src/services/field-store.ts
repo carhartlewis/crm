@@ -82,9 +82,17 @@ export interface FieldTx {
   updateDefinition(workspaceId: string, id: string, patch: DefinitionPatch): Promise<boolean>;
   option(workspaceId: string, id: string): Promise<FieldOptionRow | null>;
   options(workspaceId: string, fieldId: string): Promise<readonly FieldOptionRow[]>;
+  /** The options of several fields in one read, archived ones included, in no set order. */
+  optionsOf(workspaceId: string, fieldIds: readonly string[]): Promise<readonly FieldOptionRow[]>;
   insertOption(row: FieldOptionRow): Promise<void>;
   updateOption(workspaceId: string, id: string, patch: OptionPatch): Promise<boolean>;
   value(workspaceId: string, fieldId: string, recordId: string): Promise<FieldValueRow | null>;
+  /** One record's values for several fields in one read, in no set order. */
+  valuesOf(
+    workspaceId: string,
+    recordId: string,
+    fieldIds: readonly string[],
+  ): Promise<readonly FieldValueRow[]>;
   insertValue(row: FieldValueRow): Promise<void>;
   updateValue(workspaceId: string, id: string, patch: ValuePatch): Promise<void>;
   removeValue(workspaceId: string, id: string): Promise<void>;
@@ -126,6 +134,20 @@ const toOption = (row: FieldOptionRow): FieldOptionRow => ({
   label: row.label,
   position: row.position,
   archivedAt: row.archivedAt,
+});
+
+const toValue = (row: FieldValueRow): FieldValueRow => ({
+  id: row.id,
+  workspaceId: row.workspaceId,
+  fieldId: row.fieldId,
+  recordId: row.recordId,
+  text: row.text,
+  number: row.number,
+  date: row.date,
+  bool: row.bool,
+  optionId: row.optionId,
+  userId: row.userId,
+  setBy: row.setBy,
 });
 
 function fieldTx(tx: DbTx | Db): FieldTx {
@@ -172,6 +194,14 @@ function fieldTx(tx: DbTx | Db): FieldTx {
     },
     options: async (workspaceId, fieldId) =>
       (await orm.FieldOption.where({ workspaceId, fieldId }).all()).map(toOption),
+    optionsOf: async (workspaceId, fieldIds) =>
+      fieldIds.length === 0
+        ? []
+        : (
+            await orm.FieldOption.where({ workspaceId })
+              .where((row) => row.fieldId.in([...fieldIds]))
+              .all()
+          ).map(toOption),
     insertOption: async (row) => {
       await orm.FieldOption.create({ ...row });
     },
@@ -183,22 +213,16 @@ function fieldTx(tx: DbTx | Db): FieldTx {
     value: async (workspaceId, fieldId, recordId) => {
       const row = await orm.FieldValue.where({ workspaceId, fieldId, recordId }).first();
 
-      return row
-        ? {
-            id: row.id,
-            workspaceId: row.workspaceId,
-            fieldId: row.fieldId,
-            recordId: row.recordId,
-            text: row.text,
-            number: row.number,
-            date: row.date,
-            bool: row.bool,
-            optionId: row.optionId,
-            userId: row.userId,
-            setBy: row.setBy,
-          }
-        : null;
+      return row ? toValue(row) : null;
     },
+    valuesOf: async (workspaceId, recordId, fieldIds) =>
+      fieldIds.length === 0
+        ? []
+        : (
+            await orm.FieldValue.where({ workspaceId, recordId })
+              .where((row) => row.fieldId.in([...fieldIds]))
+              .all()
+          ).map(toValue),
     insertValue: async (row) => {
       await orm.FieldValue.create({ ...row });
     },

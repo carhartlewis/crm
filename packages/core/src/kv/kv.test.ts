@@ -28,6 +28,18 @@ describe("memory kv", () => {
     expect(await kv.take("verify:a")).toBeNull();
   });
 
+  test("getMany reads keys in order, skipping missing and expired ones", async () => {
+    const time = clock();
+    const kv = createMemoryKv(time.now);
+
+    await kv.set("a", "1");
+    await kv.set("b", "2", 10);
+    await kv.set("c", "3", 20);
+    time.advance(10_000);
+    expect(await kv.getMany(["c", "missing", "b", "a"])).toEqual(["3", null, null, "1"]);
+    expect(await kv.getMany([])).toEqual([]);
+  });
+
   test("increment keeps the TTL from the first hit", async () => {
     const time = clock();
     const kv = createMemoryKv(time.now);
@@ -102,7 +114,7 @@ describe("redis kv", () => {
       send: async (command, args) => {
         calls.push([command, ...args]);
 
-        return 3;
+        return command === "MGET" ? ["v", null] : 3;
       },
     };
 
@@ -113,12 +125,15 @@ describe("redis kv", () => {
     await kv.take("c");
     await kv.delete("d");
     expect(await kv.increment("e", 60)).toBe(3);
+    expect(await kv.getMany(["f", "g"])).toEqual(["v", null]);
+    expect(await kv.getMany([])).toEqual([]);
     expect(calls.map((call) => call.filter((part) => !part.startsWith("local")))).toEqual([
       ["GET", "crm:a"],
       ["SET", "crm:b", "1", "EX", "5"],
       ["GETDEL", "crm:c"],
       ["DEL", "crm:d"],
       ["EVAL", "1", "crm:e", "60"],
+      ["MGET", "crm:f", "crm:g"],
     ]);
   });
 });

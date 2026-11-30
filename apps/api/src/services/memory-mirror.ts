@@ -123,6 +123,102 @@ const factValues = (fact: MemoryFactRow): FactValues => ({
   updatedAt: time(fact.updatedAt),
 });
 
+interface SavedSource extends SourceValues {
+  readonly id: string;
+}
+
+interface SavedFact extends FactValues {
+  readonly id: string;
+}
+
+/** What `replace` writes to make one memory's copy equal `rows`, from the rows it holds now. */
+export interface ReplacePlan {
+  readonly goneSources: readonly string[];
+  readonly goneFacts: readonly string[];
+  /** Pending notes the store did not list, kept (`keepsPending`). */
+  readonly pending: number;
+  /** New and changed sources, each id once. */
+  readonly sources: readonly (SourceValues & { readonly id: string })[];
+  /**
+   * New and changed facts, each id once. A new id another memory holds is in here too: the
+   * upsert leaves it where it is.
+   */
+  readonly facts: readonly (FactValues & { readonly id: string })[];
+}
+
+/** The last row for each id: one statement can't write a row twice. */
+const lastById = <T extends { readonly id: string }>(rows: readonly T[]) => [
+  ...new Map(rows.map((row) => [row.id, row])).values(),
+];
+
+export function planReplace(
+  saved: { readonly sources: readonly SavedSource[]; readonly facts: readonly SavedFact[] },
+  rows: MemoryRows,
+  now: Date,
+): ReplacePlan {
+  const keepSources = new Set(rows.sources.map((source) => source.id));
+  const keepFacts = new Set(rows.facts.map((fact) => fact.id));
+  const missing = saved.sources.filter((row) => !keepSources.has(row.id));
+  const sourceById = new Map(saved.sources.map((row) => [row.id, row]));
+  const factById = new Map(saved.facts.map((row) => [row.id, row]));
+
+  return {
+    goneSources: missing.filter((row) => !keepsPending(row, now)).map((row) => row.id),
+    goneFacts: saved.facts.map((row) => row.id).filter((id) => !keepFacts.has(id)),
+    pending: missing.filter((row) => keepsPending(row, now)).length,
+    sources: lastById(rows.sources).flatMap((source) => {
+      const values = sourceValues(source);
+      const row = sourceById.get(source.id);
+
+      return row && sameSource(row, values) ? [] : [{ id: source.id, ...values }];
+    }),
+    facts: lastById(rows.facts).flatMap((fact) => {
+      const values = factValues(fact);
+      const row = factById.get(fact.id);
+
+      return row && sameFact(row, values) ? [] : [{ id: fact.id, ...values }];
+    }),
+  };
+}
+
+/** One JSON array of rows, read back with `json_to_recordset`: one parameter for any number. */
+const ownerJson = (owner: CopyOwner) => ({
+  workspace_id: owner.workspaceId,
+  company_id: owner.companyId,
+  contact_id: owner.contactId,
+  deal_id: owner.dealId,
+});
+
+export const sourcesJson = (owner: CopyOwner, sources: ReplacePlan["sources"]) =>
+  JSON.stringify(
+    sources.map((source) => ({
+      id: source.id,
+      ...ownerJson(owner),
+      kind: source.kind,
+      title: source.title,
+      summary: source.summary,
+      status: source.status,
+      created_at: source.createdAt.toISOString(),
+      updated_at: source.updatedAt.toISOString(),
+    })),
+  );
+
+export const factsJson = (owner: CopyOwner, facts: ReplacePlan["facts"]) =>
+  JSON.stringify(
+    facts.map((fact) => ({
+      id: fact.id,
+      ...ownerJson(owner),
+      source_id: fact.sourceId,
+      text: fact.text,
+      is_static: fact.isStatic,
+      is_latest: fact.isLatest,
+      is_forgotten: fact.isForgotten,
+      version: fact.version,
+      created_at: fact.createdAt.toISOString(),
+      updated_at: fact.updatedAt.toISOString(),
+    })),
+  );
+
 export function prismaMemoryMirror(db: Db, pool: Pool): MemoryMirror {
   return {
     replace: (owner, rows, now) =>
@@ -130,6 +226,7 @@ export function prismaMemoryMirror(db: Db, pool: Pool): MemoryMirror {
         const sources = tx.orm.public.MemorySource;
         const facts = tx.orm.public.MemoryFact;
         const { workspaceId, companyId, contactId, dealId } = owner;
+        const syncedAt = now.toISOString();
 
         // Chained clauses AND together: one memory's rows, by all three record columns.
         const ownSources = sources
@@ -152,71 +249,89 @@ export function prismaMemoryMirror(db: Db, pool: Pool): MemoryMirror {
           )
           .where((row) => (dealId === null ? row.dealId.isNull() : row.dealId.eq(dealId)));
 
-        const [savedSources, savedFacts] = [await ownSources.all(), await ownFacts.all()];
-        const keepSources = new Set(rows.sources.map((source) => source.id));
-        const keepFacts = new Set(rows.facts.map((fact) => fact.id));
-        const missing = savedSources.filter((row) => !keepSources.has(row.id));
-        const pending = missing.filter((row) => keepsPending(row, now));
-        const goneSources = missing.filter((row) => !keepsPending(row, now)).map((row) => row.id);
-        const goneFacts = savedFacts.map((row) => row.id).filter((id) => !keepFacts.has(id));
+        const saved = { sources: await ownSources.all(), facts: await ownFacts.all() };
+        const plan = planReplace(saved, rows, now);
+        const { goneFacts, goneSources } = plan;
 
+        // Raw deletes: the ORM's deleteAll reads the rows first inside a savepoint (four statements).
         if (goneFacts.length > 0) {
-          await facts
-            .where({ workspaceId })
-            .where((row) => row.id.in(goneFacts))
-            .deleteAll();
+          await tx.execute(
+            tx.raw.sql`DELETE FROM memory_fact WHERE workspace_id = ${workspaceId}
+              AND id IN (SELECT json_array_elements_text(${JSON.stringify(goneFacts)}::json))`
+              .affectedCount()
+              .build(),
+          );
         }
 
         if (goneSources.length > 0) {
-          await sources
-            .where({ workspaceId })
-            .where((row) => row.id.in(goneSources))
-            .deleteAll();
+          await tx.execute(
+            tx.raw.sql`DELETE FROM memory_source WHERE workspace_id = ${workspaceId}
+              AND id IN (SELECT json_array_elements_text(${JSON.stringify(goneSources)}::json))`
+              .affectedCount()
+              .build(),
+          );
         }
 
-        const sourceById = new Map(savedSources.map((row) => [row.id, row]));
-        const factById = new Map(savedFacts.map((row) => [row.id, row]));
-
-        // Sources first: facts point at them. One statement at a time on the transaction.
-        for (const source of rows.sources) {
-          const values = sourceValues(source);
-          const saved = sourceById.get(source.id);
-
-          if (saved && sameSource(saved, values)) continue;
-
-          // oxlint-disable-next-line no-await-in-loop -- one connection: statements run in turn.
-          await sources.upsert({
-            create: { id: source.id, ...owner, ...values, syncedAt: now },
-            update: { ...values, syncedAt: now },
-          });
+        // Sources first: facts point at them. One statement per table, whatever the row count;
+        // the WHERE leaves rows that did not change untouched, so Electric sends nothing for them.
+        if (plan.sources.length > 0) {
+          await tx.execute(
+            tx.raw.sql`
+            INSERT INTO memory_source AS s (id, workspace_id, company_id, contact_id, deal_id,
+              kind, title, summary, status, created_at, updated_at, synced_at)
+            SELECT r.id, r.workspace_id, r.company_id, r.contact_id, r.deal_id,
+              r.kind, r.title, r.summary, r.status, r.created_at, r.updated_at,
+              ${syncedAt}::timestamptz
+              FROM json_to_recordset(${sourcesJson(owner, plan.sources)}::json) AS r(
+                id text, workspace_id text, company_id text, contact_id text, deal_id text,
+                kind text, title text, summary text, status text,
+                created_at timestamptz, updated_at timestamptz)
+            ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title,
+              summary = excluded.summary, status = excluded.status,
+              created_at = excluded.created_at, updated_at = excluded.updated_at,
+              synced_at = excluded.synced_at
+            WHERE (s.kind, s.title, s.summary, s.status, s.created_at, s.updated_at)
+              IS DISTINCT FROM (excluded.kind, excluded.title, excluded.summary, excluded.status,
+                excluded.created_at, excluded.updated_at)`
+              .affectedCount()
+              .build(),
+          );
         }
 
-        // A fact id another memory already holds stays there: an upsert would move it, even
-        // across workspaces.
-        const unseen = rows.facts.map((fact) => fact.id).filter((id) => !factById.has(id));
-
-        const elsewhere = new Set(
-          unseen.length > 0
-            ? (await facts.where((row) => row.id.in(unseen)).all()).map((row) => row.id)
-            : [],
-        );
-
-        for (const fact of rows.facts) {
-          if (elsewhere.has(fact.id)) continue;
-
-          const values = factValues(fact);
-          const saved = factById.get(fact.id);
-
-          if (saved && sameFact(saved, values)) continue;
-
-          // oxlint-disable-next-line no-await-in-loop -- as above.
-          await facts.upsert({
-            create: { id: fact.id, ...owner, ...values, syncedAt: now },
-            update: { ...values, syncedAt: now },
-          });
+        // A fact id another memory already holds stays there (the owner check): an upsert would
+        // move it, even across workspaces.
+        if (plan.facts.length > 0) {
+          await tx.execute(
+            tx.raw.sql`
+            INSERT INTO memory_fact AS f (id, workspace_id, company_id, contact_id, deal_id,
+              source_id, text, is_static, is_latest, is_forgotten, version,
+              created_at, updated_at, synced_at)
+            SELECT r.id, r.workspace_id, r.company_id, r.contact_id, r.deal_id,
+              r.source_id, r.text, r.is_static, r.is_latest, r.is_forgotten, r.version,
+              r.created_at, r.updated_at, ${syncedAt}::timestamptz
+              FROM json_to_recordset(${factsJson(owner, plan.facts)}::json) AS r(
+                id text, workspace_id text, company_id text, contact_id text, deal_id text,
+                source_id text, text text, is_static boolean, is_latest boolean,
+                is_forgotten boolean, version int4, created_at timestamptz, updated_at timestamptz)
+            ON CONFLICT (id) DO UPDATE SET source_id = excluded.source_id, text = excluded.text,
+              is_static = excluded.is_static, is_latest = excluded.is_latest,
+              is_forgotten = excluded.is_forgotten, version = excluded.version,
+              created_at = excluded.created_at, updated_at = excluded.updated_at,
+              synced_at = excluded.synced_at
+            WHERE (f.workspace_id, f.company_id, f.contact_id, f.deal_id)
+                IS NOT DISTINCT FROM (excluded.workspace_id, excluded.company_id,
+                  excluded.contact_id, excluded.deal_id)
+              AND (f.source_id, f.text, f.is_static, f.is_latest, f.is_forgotten, f.version,
+                f.created_at, f.updated_at)
+                IS DISTINCT FROM (excluded.source_id, excluded.text, excluded.is_static,
+                  excluded.is_latest, excluded.is_forgotten, excluded.version,
+                  excluded.created_at, excluded.updated_at)`
+              .affectedCount()
+              .build(),
+          );
         }
 
-        return pending.length;
+        return plan.pending;
       }),
     addPending: async (owner, source, now) => {
       const { result: added, txid } = await transactWithTxid(db, async (tx) => {

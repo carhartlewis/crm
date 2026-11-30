@@ -18,7 +18,7 @@ import type { SessionOutcome } from "./workflow-sessions.ts";
 import { createMemorySlots } from "./workflow-slots.ts";
 import type { StepReply, StepRequest } from "./workflow-step-client.ts";
 import { createMemoryWorkflowStore } from "./workflow-store-memory.ts";
-import { definitionJson } from "./workflow-store.ts";
+import { definitionJson, type WorkflowStore } from "./workflow-store.ts";
 
 const WS = "ws_1";
 const ALICE = "user_alice";
@@ -84,6 +84,9 @@ function setup(
     publishedBy?: string | null;
     steps?: Record<string, (request: StepRequest) => StepReply | Promise<StepReply>>;
     session?: (caller: AgentCaller, sessionId: string) => SessionOutcome;
+    /** Wraps the store the engine uses, to watch its reads. */
+    wrapStore?: (store: WorkflowStore) => WorkflowStore;
+    pruneWindow?: number;
   } = {},
 ) {
   let clock = T0;
@@ -108,7 +111,7 @@ function setup(
   let ids = 0;
 
   const engine = makeWorkflowEngine({
-    store: memory.store,
+    store: options.wrapStore ? options.wrapStore(memory.store) : memory.store,
     slots,
     kv,
     jobs: {
@@ -153,6 +156,7 @@ function setup(
     log: (message) => logs.push(message),
     sleep: async () => {},
     retryWaitsMs: [1, 1],
+    pruneWindow: options.pruneWindow,
   });
 
   const definition =
@@ -989,6 +993,310 @@ describe("the reaper", () => {
 
     expect((await env.engine.reap()).pruned).toBe(1);
     expect(env.memory.events()).toHaveLength(0);
+  });
+});
+
+/** Starts a run of the test workflow, with no subject. */
+const startPlain = (env: ReturnType<typeof setup>, kind: "manual" | "preview" = "manual") =>
+  env.engine.startRun({ workspaceId: WS, workflowId: "wfk_1", kind, startedBy: ALICE });
+
+const ids = (env: ReturnType<typeof setup>): (string | undefined)[] =>
+  env.memory.runs().map((run) => run.id);
+
+describe("retention", () => {
+  const DAY = 86_400_000;
+
+  test("deletes runs finished 30 days ago, keeps live runs and each record's latest run", async () => {
+    const env = setup();
+
+    await env.emit("com_1");
+    env.tick(1000);
+    await env.emit("com_1");
+    env.tick(1000);
+    await env.emit("com_2");
+    env.tick(1000);
+    await startPlain(env);
+    await env.drain();
+
+    const [olderOfCom1, latestOfCom1, onlyOfCom2, noSubject] = env.memory.runs();
+
+    if (!olderOfCom1 || !latestOfCom1 || !onlyOfCom2 || !noSubject) throw new Error("runs");
+
+    expect(env.memory.runs().every((run) => run.status === "succeeded")).toBe(true);
+
+    // A live run about a record, as old as the others; its job is not run.
+    await env.emit("com_3");
+    env.queued.length = 0;
+    const live = env.memory.runs().find((run) => run.subjectId === "com_3");
+
+    env.tick(29 * DAY);
+    await startPlain(env);
+    await env.drain();
+    const recent = env.memory.runs().at(-1);
+
+    env.tick(2 * DAY);
+
+    const summary = await env.engine.reap();
+
+    expect(summary.prunedRuns).toBe(2);
+    expect(ids(env)).toEqual([latestOfCom1.id, onlyOfCom2.id, live?.id, recent?.id]);
+    expect(env.memory.runs().find((run) => run.id === live?.id)?.status).toBe("queued");
+    // Steps go with their run.
+    expect(env.memory.stepOf(olderOfCom1.id, "load")).toBeNull();
+    expect(env.memory.stepOf(latestOfCom1.id, "load")).not.toBeNull();
+
+    expect((await env.engine.reap()).prunedRuns).toBe(0);
+  });
+
+  test("a preview newer than a record's run does not make that run prunable", async () => {
+    const env = setup();
+
+    await env.emit("com_1");
+    await env.drain();
+
+    const [run] = env.memory.runs();
+
+    await env.engine.startRun({
+      workspaceId: WS,
+      workflowId: "wfk_1",
+      kind: "preview",
+      subject: { kind: "company", id: "com_1" },
+      startedBy: ALICE,
+    });
+    await env.drain();
+
+    expect(await env.memory.store.pruneRuns(new Date(T0 + DAY), null, 100, 100)).toMatchObject({
+      deleted: 1,
+      cursor: null,
+    });
+    expect(ids(env)).toEqual([run?.id]);
+  });
+
+  test("deletes at most 1000 runs a tick, in batches", async () => {
+    const limits: number[] = [];
+
+    const env = setup({
+      wrapStore: (store) => ({
+        ...store,
+        pruneRuns: (before, after, limit, window) => {
+          limits.push(limit);
+
+          return store.pruneRuns(before, after, limit, window);
+        },
+      }),
+    });
+
+    for (let index = 0; index < 1100; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run after another, each finishing later.
+      await startPlain(env);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await env.drain();
+      env.tick(1);
+    }
+
+    env.tick(31 * DAY);
+
+    expect((await env.engine.reap()).prunedRuns).toBe(1000);
+    expect(limits).toEqual([250, 250, 250, 250]);
+    expect(env.memory.runs()).toHaveLength(100);
+  });
+
+  test("kept runs never make a tick read more than its windows; the next tick goes on, then wraps", async () => {
+    const batches: { after: string | null; scanned: number; deleted: number }[] = [];
+
+    const env = setup({
+      pruneWindow: 3,
+      wrapStore: (store) => ({
+        ...store,
+        pruneRuns: async (before, after, limit, window) => {
+          const batch = await store.pruneRuns(before, after, limit, window);
+
+          batches.push({ after, scanned: batch.scanned, deleted: batch.deleted });
+
+          return batch;
+        },
+      }),
+    });
+
+    // Twenty records with one run each: every one is its record's latest, so every one stays.
+    for (let index = 0; index < 20; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run after another, each finishing later.
+      await env.emit(`com_${index}`);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await env.drain();
+      env.tick(1000);
+    }
+
+    // Two runs about no record, the newest of all: prunable.
+    for (let index = 0; index < 2; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await startPlain(env);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await env.drain();
+      env.tick(1000);
+    }
+
+    env.tick(31 * DAY);
+
+    const tick = async () => {
+      batches.length = 0;
+
+      const pruned = (await env.engine.reap()).prunedRuns;
+
+      return { pruned, batches: [...batches] };
+    };
+
+    // Four windows of three: twelve kept runs read, nothing deleted, the place kept.
+    const first = await tick();
+
+    expect(first.pruned).toBe(0);
+    expect(first.batches.map((batch) => batch.scanned)).toEqual([3, 3, 3, 3]);
+    expect(first.batches[0]?.after).toBeNull();
+
+    const cursor = await env.kv.get("workflow:prune:runs:cursor");
+
+    expect(cursor).not.toBeNull();
+
+    // Goes on from there: the last eight kept runs and the two prunable ones, then the cutoff.
+    const second = await tick();
+
+    expect(second.batches[0]?.after).toBe(cursor);
+    expect(second.batches.map((batch) => batch.scanned)).toEqual([3, 3, 3, 1]);
+    expect(second.pruned).toBe(2);
+    expect(env.memory.runs()).toHaveLength(20);
+    expect(await env.kv.get("workflow:prune:runs:cursor")).toBeNull();
+
+    // Wrapped: the next tick starts again from the oldest run.
+    const third = await tick();
+
+    expect(third.batches[0]?.after).toBeNull();
+    expect(third.batches.map((batch) => batch.scanned)).toEqual([3, 3, 3, 3]);
+  });
+
+  test("deletes preview versions after 7 days with their runs, unless active or still running", async () => {
+    const env = setup();
+
+    await startPlain(env, "preview");
+    await env.drain();
+    const [oldPreview] = env.memory.runs();
+
+    // Still running (its job is not run): its version stays.
+    await startPlain(env, "preview");
+    env.queued.length = 0;
+    const [, livePreview] = env.memory.runs();
+
+    if (!livePreview) throw new Error("preview");
+
+    // A preview version some workflow has active stays too.
+    const [base] = env.memory.workflows();
+
+    if (!base) throw new Error("workflow");
+
+    env.memory.addWorkflow({ ...base, id: "wfk_2", activeVersionId: "wfv_preview_active" });
+    env.memory.addVersion({
+      id: "wfv_preview_active",
+      workspaceId: WS,
+      workflowId: "wfk_2",
+      revision: 9,
+      definition: null,
+      source: "preview",
+      publishedBy: ALICE,
+    });
+
+    env.tick(2 * DAY);
+    await startPlain(env, "preview");
+    await env.drain();
+    const recentPreview = env.memory.runs().at(-1);
+
+    env.tick(6 * DAY);
+
+    const summary = await env.engine.reap();
+
+    expect(summary.prunedPreviews).toBe(1);
+    expect(summary.prunedRuns).toBe(0);
+    expect(env.memory.versions().some((v) => v.id === oldPreview?.versionId)).toBe(false);
+    expect(ids(env)).toEqual([livePreview.id, recentPreview?.id]);
+    expect(env.memory.versions().map((v) => v.id)).toEqual(
+      expect.arrayContaining(["wfv_1", "wfv_preview_active", livePreview.versionId]),
+    );
+  });
+});
+
+describe("dispatch reads", () => {
+  const research = chain([agent("research")], [["trigger", "research"]]);
+
+  test("an event whose research run started reads no workflow again", async () => {
+    let presetReads = 0;
+
+    const env = setup({
+      definition: research,
+      presetKey: "research-company",
+      publishedBy: null,
+      wrapStore: (store) => ({
+        ...store,
+        presetWorkflow: (workspaceId, presetKey) => {
+          presetReads += 1;
+
+          return store.presetWorkflow(workspaceId, presetKey);
+        },
+      }),
+    });
+
+    await env.emit("com_1");
+
+    expect(env.memory.runs()).toHaveLength(1);
+    expect(presetReads).toBe(0);
+
+    // No run: the paused workflow it already read gives the record its status.
+    env.memory.patchWorkflow("wfk_1", { status: "paused" });
+    await env.emit("com_2");
+
+    expect(env.memory.enrichmentOf("company", "com_2")?.status).toBe("skipped");
+    expect(presetReads).toBe(0);
+  });
+
+  test("the research start loops read each workflow and version once", async () => {
+    const reads = { preset: 0, workflow: 0, version: 0, run: 0 };
+
+    const env = setup({
+      wrapStore: (store) => ({
+        ...store,
+        presetWorkflow: (workspaceId, presetKey) => {
+          reads.preset += 1;
+
+          return store.presetWorkflow(workspaceId, presetKey);
+        },
+        workflow: (workflowId) => {
+          reads.workflow += 1;
+
+          return store.workflow(workflowId);
+        },
+        version: (versionId) => {
+          reads.version += 1;
+
+          return store.version(versionId);
+        },
+        run: (runId) => {
+          reads.run += 1;
+
+          return store.run(runId);
+        },
+      }),
+    });
+
+    await env.engine.provisionWorkspace(WS);
+
+    for (let index = 0; index < 20; index += 1) {
+      env.memory.addRecord("company", `com_${index}`, WS, new Date(T0 + index));
+      env.memory.addRecord("contact", `ctc_${index}`, WS, new Date(T0 + index));
+    }
+
+    Object.assign(reads, { preset: 0, workflow: 0, version: 0, run: 0 });
+
+    expect(await env.engine.cutOver()).toBe(40);
+    // One read of each research workflow and its version, not one per record.
+    expect(reads).toEqual({ preset: 2, workflow: 0, version: 2, run: 0 });
+    expect(env.memory.enrichmentOf("company", "com_3")?.status).toBe("pending");
   });
 });
 

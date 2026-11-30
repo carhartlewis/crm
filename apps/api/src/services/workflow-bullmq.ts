@@ -13,7 +13,7 @@ import type { EngineJobs } from "./workflow-engine.ts";
  * | `dispatch`     | claims new events and starts their runs                         |
  * | `schedule-tick`| starts runs of schedule triggers that are due                   |
  * | `run`          | advances one run (`jobId` `run:<runId>:<seq>`)                  |
- * | `reaper`       | lost leases, lost jobs, stalled steps, old events               |
+ * | `reaper`       | lost leases and jobs, stalled steps, old events, runs, previews |
  * | `provision`    | system workflows for one workspace (`workspace.created`)        |
  */
 

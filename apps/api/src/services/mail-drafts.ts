@@ -3,7 +3,7 @@ import { Postgres } from "./Postgres.ts";
 import { Invalid, type MailDraftSave, NotFound } from "@crm/core/api";
 import { normaliseAddress } from "@crm/core/email";
 import { createId, ID_PREFIXES, isRecordId } from "@crm/core/ids";
-import type { Pool } from "pg";
+import type { SqlQuery } from "./mail-db.ts";
 import type { AgentCaller } from "./Memory.ts";
 
 type DraftView = {
@@ -19,7 +19,7 @@ type DraftView = {
   recordKind: string | null;
 };
 
-export function mailDrafts(db: Pick<Pool, "query">) {
+export function mailDrafts(db: SqlQuery) {
   return {
     async reply(caller: AgentCaller, activityId: string) {
       const id = createId(ID_PREFIXES.outbound_email);

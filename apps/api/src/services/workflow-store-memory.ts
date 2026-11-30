@@ -28,6 +28,14 @@ const itemKey = (runId: string, nodeKey: string, index: number) => `${runId}:${n
 const live = (status: string) =>
   status === "queued" || status === "running" || status === "waiting";
 
+/** When a run finished, for sorting runs that have a finish time. */
+const finishedTime = (run: RunRow) => (run.finishedAt ?? run.createdAt).getTime();
+
+/** Whether `a` was made after `b` (by id when at the same time). */
+const newer = (a: RunRow, b: RunRow) =>
+  a.createdAt.getTime() > b.createdAt.getTime() ||
+  (a.createdAt.getTime() === b.createdAt.getTime() && a.id > b.id);
+
 const created = (run: RunRow): CreatedRun => ({
   id: run.id,
   workspaceId: run.workspaceId,
@@ -55,6 +63,8 @@ export function createMemoryWorkflowStore(options: {
   const steps = new Map<string, StepRow>();
   const items = new Map<string, ItemRow>();
   const enrichment = new Map<string, { status: string; error: string | null }>();
+  /** When each preview version was made (the rows leave `created_at` out). */
+  const versionCreatedAt = new Map<string, number>();
 
   const records = new Map<
     string,
@@ -116,6 +126,15 @@ export function createMemoryWorkflowStore(options: {
     return row;
   };
 
+  /** Deletes a run with its steps and items, as the foreign keys cascade. */
+  const deleteRun = (runId: string) => {
+    runs.delete(runId);
+
+    for (const [key, step] of steps) if (step.runId === runId) steps.delete(key);
+
+    for (const [key, item] of items) if (item.runId === runId) items.delete(key);
+  };
+
   /** Open records (`pending` or `running`), oldest first. */
   const openRecords = () =>
     [...records.entries()]
@@ -170,6 +189,7 @@ export function createMemoryWorkflowStore(options: {
         .slice(0, limit);
 
       const made: CreatedRun[] = [];
+      const loaded = new Map<string, WorkflowRow>();
 
       for (const event of claimed) {
         const listening = [...triggers.values()]
@@ -192,6 +212,8 @@ export function createMemoryWorkflowStore(options: {
               : [];
           });
 
+        for (const entry of listening) loaded.set(entry.workflow.id, entry.workflow);
+
         for (const run of plan(event, listening)) {
           const clash = [...runs.values()].some(
             (existing) =>
@@ -209,7 +231,7 @@ export function createMemoryWorkflowStore(options: {
         events.set(event.id, { ...event, processedAt: new Date(now()) });
       }
 
-      return { events: claimed, runs: made };
+      return { events: claimed, runs: made, workflows: [...loaded.values()] };
     },
     claimSchedules: async (at, limit, plan) => {
       const due = [...triggers.values()]
@@ -273,7 +295,74 @@ export function createMemoryWorkflowStore(options: {
 
       if (same) return { kind: "existing", run: created(same) };
 
-      return { kind: "created", run: created(insert(run)) };
+      return { kind: "created", run: insert(run) };
+    },
+    pruneRuns: async (before, after, limit, window) => {
+      const from = after === null ? Number.NEGATIVE_INFINITY : Date.parse(after);
+
+      const scanned = [...runs.values()]
+        .filter((run) => {
+          const finished = run.finishedAt?.getTime();
+
+          return (
+            (run.status === "succeeded" || run.status === "failed" || run.status === "canceled") &&
+            finished !== undefined &&
+            finished < before.getTime() &&
+            finished > from
+          );
+        })
+        .toSorted((a, b) => finishedTime(a) - finishedTime(b))
+        .slice(0, window);
+
+      const candidates = scanned.filter(
+        (run) =>
+          run.subjectId === null ||
+          run.triggerType === "preview" ||
+          [...runs.values()].some(
+            (other) =>
+              other.workflowId === run.workflowId &&
+              other.subjectKind === run.subjectKind &&
+              other.subjectId === run.subjectId &&
+              other.triggerType !== "preview" &&
+              newer(other, run),
+          ),
+      );
+
+      const doomed = candidates.slice(0, limit);
+
+      for (const run of doomed) deleteRun(run.id);
+
+      const last =
+        candidates.length > limit
+          ? doomed.at(-1)
+          : scanned.length < window
+            ? undefined
+            : scanned.at(-1);
+
+      return {
+        deleted: doomed.length,
+        scanned: scanned.length,
+        cursor: last ? new Date(finishedTime(last)).toISOString() : null,
+      };
+    },
+    prunePreviewVersions: async (before, limit) => {
+      const doomed = [...versions.values()]
+        .filter(
+          (version) =>
+            version.source === "preview" &&
+            (versionCreatedAt.get(version.id) ?? now()) < before.getTime() &&
+            ![...workflows.values()].some((w) => w.activeVersionId === version.id) &&
+            ![...runs.values()].some((run) => run.versionId === version.id && live(run.status)),
+        )
+        .slice(0, limit);
+
+      for (const version of doomed) {
+        versions.delete(version.id);
+
+        for (const run of runs.values()) if (run.versionId === version.id) deleteRun(run.id);
+      }
+
+      return doomed.length;
     },
     run: async (runId) => runs.get(runId) ?? null,
     claimRun: async (runId) => {
@@ -315,6 +404,7 @@ export function createMemoryWorkflowStore(options: {
       };
 
       versions.set(row.id, row);
+      versionCreatedAt.set(row.id, now());
 
       return row;
     },
@@ -690,7 +780,10 @@ export function createMemoryWorkflowStore(options: {
     store,
     /** Test setup and reads. */
     addWorkflow: (row: WorkflowRow) => workflows.set(row.id, row),
-    addVersion: (row: VersionRow) => versions.set(row.id, row),
+    addVersion: (row: VersionRow, createdAt = now()) => {
+      versions.set(row.id, row);
+      versionCreatedAt.set(row.id, createdAt);
+    },
     addTrigger: (row: TriggerRow) => triggers.set(row.id, row),
     addRecord: (
       kind: "company" | "contact",

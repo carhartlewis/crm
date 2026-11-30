@@ -21,6 +21,11 @@ export function createMemorySkillStore(
       rows
         .filter((row) => row.workspaceId === workspaceId)
         .toSorted((a, b) => a.name.localeCompare(b.name)),
+    enabled: async (workspaceId) =>
+      rows
+        .filter((row) => row.workspaceId === workspaceId && row.enabled)
+        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .map(({ name, description, content, files }) => ({ name, description, content, files })),
     find: async (workspaceId, id) =>
       rows.find((row) => row.workspaceId === workspaceId && row.id === id) ?? null,
     insert: async ({ workspaceId, userId }, skill, now) => {

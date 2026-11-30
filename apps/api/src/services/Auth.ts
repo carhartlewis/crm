@@ -1,5 +1,4 @@
 import { setMailConnection } from "./mail-connection.ts";
-import { googleConnectionState, type MailboxGrant } from "@crm/core/email";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { SessionUser } from "@crm/core/api";
 import { createAuth } from "@crm/core/auth";
@@ -160,15 +159,6 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
               grant.hasRefreshToken ? "active" : "needs_reconnect",
             ],
           );
-        },
-        async getGoogleConnection(userId) {
-          const { rows } = await pool.query<MailboxGrant>(
-            `SELECT status, granted_scopes AS "grantedScopes" FROM mailbox
-             WHERE user_id=$1 ORDER BY updated_at DESC, id`,
-            [userId],
-          );
-
-          return googleConnectionState(rows);
         },
         images,
         mcp: {

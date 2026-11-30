@@ -56,19 +56,15 @@ export async function recomputeOpenDeals(tx: MoneyTx, workspaceId: string, at: D
     tx.openDeals(workspaceId),
   ]);
 
-  let changed = 0;
+  const changed = deals.flatMap((deal) => {
+    const base = dealBase(deal.amount, deal.currency, reporting, quotes, at);
 
-  for (const deal of deals) {
-    const next = dealBase(deal.amount, deal.currency, reporting, quotes, at);
+    return sameBase(deal.base, base) ? [] : [{ id: deal.id, base }];
+  });
 
-    if (!sameBase(deal.base, next)) {
-      // oxlint-disable-next-line no-await-in-loop -- one transaction; the order doesn't matter.
-      await tx.setDealBase(workspaceId, deal.id, next);
-      changed += 1;
-    }
-  }
+  await tx.setDealBases(workspaceId, changed);
 
-  return changed;
+  return changed.length;
 }
 
 /** What `Records` asks for when a deal's amount or currency is written. */

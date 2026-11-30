@@ -15,17 +15,30 @@ export interface Kv {
   delete(key: string): Promise<void>;
 }
 
+/** A `Kv` that reads many keys in one call (Redis MGET). Values come back in the keys' order. */
+export interface BatchKv extends Kv {
+  getMany(keys: readonly string[]): Promise<(string | null)[]>;
+}
+
 export type RedisCommands = Pick<RedisClient, "get" | "set" | "getdel" | "del" | "send">;
 
 // INCR and EXPIRE in one script, so a counter can never be left without a TTL.
 const INCREMENT_WITH_TTL =
   "local v = redis.call('INCR', KEYS[1]) if v == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return v";
 
-export function createRedisKv(redis: RedisCommands, prefix: string): Kv {
+export function createRedisKv(redis: RedisCommands, prefix: string): BatchKv {
   const key = (name: string) => `${prefix}:${name}`;
 
   return {
     get: (name) => redis.get(key(name)),
+    async getMany(names) {
+      // MGET needs at least one key.
+      if (names.length === 0) return [];
+
+      const values: (string | null)[] = await redis.send("MGET", names.map(key));
+
+      return values;
+    },
     async set(name, value, ttlSeconds) {
       await (ttlSeconds === undefined
         ? redis.set(key(name), value)
@@ -54,7 +67,7 @@ interface MemoryEntry {
 }
 
 /** In-process store with real TTL semantics. `now` is injected for deterministic tests. */
-export function createMemoryKv(now: () => number = Date.now): Kv {
+export function createMemoryKv(now: () => number = Date.now): BatchKv {
   const entries = new Map<string, MemoryEntry>();
 
   const read = (name: string) => {
@@ -81,6 +94,9 @@ export function createMemoryKv(now: () => number = Date.now): Kv {
   return {
     async get(name) {
       return read(name)?.value ?? null;
+    },
+    async getMany(names) {
+      return names.map((name) => read(name)?.value ?? null);
     },
     async set(name, value, ttlSeconds) {
       write(name, value, ttlSeconds);

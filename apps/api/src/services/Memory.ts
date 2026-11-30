@@ -21,7 +21,7 @@ import {
 } from "@crm/core/memory";
 import type { CompanyResearcher } from "@crm/core/brand";
 import type { Db } from "@crm/core/db";
-import type { Kv as KvStore } from "@crm/core/kv";
+import type { BatchKv as KvStore } from "@crm/core/kv";
 import {
   EMPTY_PROFILE,
   type GraphSource,
@@ -756,6 +756,19 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
     }
   };
 
+  /** `isFresh` for many memories in one Kv read. */
+  const areFresh = async (workspaceId: string, subjects: readonly MemorySubject[]) => {
+    try {
+      const values = await deps.kv.getMany(
+        subjects.map((subject) => freshKey(namespace(workspaceId, subject))),
+      );
+
+      return values.map((value) => value !== null);
+    } catch {
+      return subjects.map(() => false);
+    }
+  };
+
   /** Queues a copy of a memory not copied in the last FRESH_SECONDS or written since. */
   const refreshIfStale = async (workspaceId: string, subject: MemorySubject) => {
     if (store && !(await isFresh(workspaceId, subject))) await queueCopy(workspaceId, subject);
@@ -786,7 +799,7 @@ export function makeMemory(deps: MemoryDependencies): MemoryService {
         ...companies.map((company) => ({ type: "company" as const, companyId: company.id })),
       ];
 
-      const fresh = await Promise.all(memories.map((subject) => isFresh(workspaceId, subject)));
+      const fresh = await areFresh(workspaceId, memories);
       const stale = memories.filter((_, index) => !fresh[index]).slice(0, REFRESH_BATCH);
 
       await Promise.all(stale.map((subject) => queueCopy(workspaceId, subject)));
@@ -1591,8 +1604,11 @@ export function prismaMemoryDirectory(db: Db): MemoryDirectory {
 
       return row ? toCompany(row) : null;
     },
+    // Archived companies stay: recall still names them and the agent can still file facts on them.
     companies: async (workspaceId) =>
-      (await orm.Company.where({ workspaceId }).all()).map(toCompany),
+      (await orm.Company.where({ workspaceId }).select("id", "name", "domain").all()).map(
+        toCompany,
+      ),
     contact: async (workspaceId, id) => {
       const row = await orm.Contact.where({ workspaceId, id }).first();
 

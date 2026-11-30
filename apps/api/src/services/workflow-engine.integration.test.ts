@@ -573,4 +573,258 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       draft_revision: 3,
     });
   });
+
+  test("one dispatch page inserts its runs and their steps together, with the same conflict rules", async () => {
+    const research = await store.presetWorkflow(workspaceId, "research-company");
+
+    if (!research) throw new Error("preset missing");
+
+    const [first, second] = [0, 1].map(() => createId(ID_PREFIXES.company));
+
+    if (!first || !second) throw new Error("ids");
+
+    // The second event about `first` clashes with the first one's live dedupe key in the same
+    // insert, and is skipped as if it came after it.
+    await store.recordEvents(
+      [first, first, second].map((subjectId) => ({
+        workspaceId,
+        type: "company.created",
+        subjectId,
+        actorUserId: userId,
+      })),
+    );
+
+    await engine.dispatch();
+
+    const runs = await pool.query<{ id: string; subject_id: string; steps: number }>(
+      `SELECT r.id, r.subject_id, (SELECT count(*)::int FROM workflow_step_run s WHERE s.run_id = r.id) AS steps
+         FROM workflow_run r WHERE r.workflow_id = $1 AND r.subject_id = ANY($2::text[])
+        ORDER BY r.subject_id`,
+      [research.id, [first, second]],
+    );
+
+    const nodes = presetByKey("research-company")?.definition.nodes.length ?? 0;
+
+    expect(runs.rows.map((row) => [row.subject_id, row.steps])).toEqual(
+      [first, second].toSorted().map((id) => [id, nodes]),
+    );
+
+    const pending = await pool.query(
+      "SELECT 1 FROM workflow_event WHERE workspace_id = $1 AND type = 'company.created' AND processed_at IS NULL",
+      [workspaceId],
+    );
+
+    expect(pending.rowCount).toBe(0);
+
+    await pool.query("UPDATE workflow_run SET status = 'canceled' WHERE id = ANY($1::text[])", [
+      runs.rows.map((row) => row.id),
+    ]);
+  });
+
+  test("one schedule tick starts every due trigger's run and moves each trigger", async () => {
+    const workflow = await store.presetWorkflow(workspaceId, "research-deal");
+
+    if (!workflow) throw new Error("preset missing");
+
+    const triggers = [0, 1].map(() => createId(ID_PREFIXES.workflow_trigger));
+
+    for (const id of triggers) {
+      // oxlint-disable-next-line no-await-in-loop -- one trigger after another.
+      await pool.query(
+        `INSERT INTO workflow_trigger (id, workspace_id, workflow_id, type, config, enabled, next_run_at)
+         VALUES ($1, $2, $3, 'schedule', '{"every":"hour","timezone":"UTC"}'::jsonb, true, now() - interval '1 minute')`,
+        [id, workspaceId, workflow.id],
+      );
+    }
+
+    expect(await engine.scheduleTick()).toBe(2);
+    expect(await engine.scheduleTick()).toBe(0);
+
+    const moved = await pool.query<{ next_run_at: Date; runs: number }>(
+      `SELECT t.next_run_at, (SELECT count(*)::int FROM workflow_run r WHERE r.trigger_id = t.id) AS runs
+         FROM workflow_trigger t WHERE t.id = ANY($1::text[])`,
+      [triggers],
+    );
+
+    expect(moved.rows.map((row) => row.runs)).toEqual([1, 1]);
+    expect(moved.rows.every((row) => row.next_run_at.getTime() > Date.now())).toBe(true);
+
+    await pool.query("DELETE FROM workflow_trigger WHERE id = ANY($1::text[])", [triggers]);
+  });
+
+  /** A workflow of its own, with versions and runs written as the test needs them. */
+  async function retentionWorkflow() {
+    const workflowId = createId(ID_PREFIXES.workflow);
+
+    await pool.query(
+      "INSERT INTO workflow (id, workspace_id, name, status) VALUES ($1, $2, 'Retention', 'active')",
+      [workflowId, workspaceId],
+    );
+
+    let revision = 0;
+
+    const version = async (source: string, ageDays: number) => {
+      const id = createId(ID_PREFIXES.workflow_version);
+
+      revision += 1;
+      await pool.query(
+        `INSERT INTO workflow_version (id, workspace_id, workflow_id, revision, definition, source, created_at)
+         VALUES ($1, $2, $3, $4, '{}'::jsonb, $5, now() - $6 * interval '1 day')`,
+        [id, workspaceId, workflowId, revision, source, ageDays],
+      );
+
+      return id;
+    };
+
+    const run = async (
+      versionId: string,
+      fields: {
+        status: string;
+        createdDays: number;
+        finishedDays: number | null;
+        subject?: string;
+        preview?: boolean;
+      },
+    ) => {
+      const id = createId(ID_PREFIXES.workflow_run);
+
+      await pool.query(
+        `INSERT INTO workflow_run (id, workspace_id, workflow_id, version_id, trigger_type, status,
+                subject_kind, subject_id, created_at, finished_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - $9 * interval '1 day',
+                 now() - $10 * interval '1 day')`,
+        [
+          id,
+          workspaceId,
+          workflowId,
+          versionId,
+          fields.preview ? "preview" : "manual",
+          fields.status,
+          fields.subject ? "company" : null,
+          fields.subject ?? null,
+          fields.createdDays,
+          fields.finishedDays,
+        ],
+      );
+
+      await pool.query(
+        `INSERT INTO workflow_step_run (id, workspace_id, run_id, node_key, node_name)
+         VALUES ($1, $2, $3, 'load', 'Load')`,
+        [createId(ID_PREFIXES.workflow_step_run), workspaceId, id],
+      );
+
+      return id;
+    };
+
+    const left = async (ids: readonly string[]) =>
+      (
+        await pool.query<{ id: string }>("SELECT id FROM workflow_run WHERE id = ANY($1::text[])", [
+          ids,
+        ])
+      ).rows
+        .map((row) => row.id)
+        .toSorted();
+
+    return { workflowId, version, run, left };
+  }
+
+  test("pruning deletes old finished runs, keeps live ones and each record's latest run", async () => {
+    const { version, run, left } = await retentionWorkflow();
+    const active = await version("member", 60);
+    const subject = createId(ID_PREFIXES.company);
+    const other = createId(ID_PREFIXES.company);
+
+    const doomed = [
+      await run(active, { status: "succeeded", createdDays: 40, finishedDays: 40, subject }),
+      await run(active, { status: "failed", createdDays: 40, finishedDays: 40 }),
+      await run(active, { status: "canceled", createdDays: 45, finishedDays: 45 }),
+      // Older than the live run about `other`.
+      await run(active, { status: "succeeded", createdDays: 50, finishedDays: 50, subject: other }),
+      // A preview is never a record's latest run.
+      await run(active, {
+        status: "succeeded",
+        createdDays: 34,
+        finishedDays: 34,
+        subject,
+        preview: true,
+      }),
+    ];
+
+    const kept = [
+      await run(active, { status: "succeeded", createdDays: 35, finishedDays: 35, subject }),
+      await run(active, { status: "waiting", createdDays: 40, finishedDays: null, subject: other }),
+      await run(active, { status: "succeeded", createdDays: 5, finishedDays: 5 }),
+    ];
+
+    const before = new Date(Date.now() - 30 * 86_400_000);
+    let pruned = 0;
+
+    let cursor: string | null = null;
+    let batches = 0;
+
+    // Windows of two, each going on from the last, until one reaches the cutoff.
+    do {
+      // oxlint-disable-next-line no-await-in-loop -- each window goes on after the last one.
+      const batch = await store.pruneRuns(before, cursor, 2, 2);
+
+      expect(batch.scanned).toBeLessThanOrEqual(2);
+      pruned += batch.deleted;
+      cursor = batch.cursor;
+      batches += 1;
+    } while (cursor !== null && batches < 1000);
+
+    expect(cursor).toBeNull();
+    // Six expired runs in windows of two: the kept one takes a window like the rest.
+    expect(batches).toBeGreaterThanOrEqual(3);
+
+    expect(pruned).toBeGreaterThanOrEqual(doomed.length);
+    expect(await left([...doomed, ...kept])).toEqual(kept.toSorted());
+
+    const steps = await pool.query(
+      "SELECT 1 FROM workflow_step_run WHERE run_id = ANY($1::text[])",
+      [doomed],
+    );
+
+    expect(steps.rowCount).toBe(0);
+  });
+
+  test("pruning deletes old preview versions with their runs, unless active or still running", async () => {
+    const { workflowId, version, run, left } = await retentionWorkflow();
+    const active = await version("preview", 10);
+    const old = await version("preview", 10);
+    const running = await version("preview", 10);
+    const recent = await version("preview", 2);
+    const published = await version("member", 10);
+
+    await pool.query("UPDATE workflow SET active_version_id = $2 WHERE id = $1", [
+      workflowId,
+      active,
+    ]);
+
+    const oldRun = await run(old, {
+      status: "succeeded",
+      createdDays: 10,
+      finishedDays: 10,
+      preview: true,
+    });
+
+    const liveRun = await run(running, {
+      status: "running",
+      createdDays: 10,
+      finishedDays: null,
+      preview: true,
+    });
+
+    expect(await store.prunePreviewVersions(new Date(Date.now() - 7 * 86_400_000), 1000)).toBe(1);
+
+    const versions = await pool.query<{ id: string }>(
+      "SELECT id FROM workflow_version WHERE workflow_id = $1",
+      [workflowId],
+    );
+
+    expect(versions.rows.map((row) => row.id).toSorted()).toEqual(
+      [active, running, recent, published].toSorted(),
+    );
+    expect(await left([oldRun, liveRun])).toEqual([liveRun]);
+  });
 });

@@ -1,12 +1,12 @@
 import type { makeMailSync } from "./mail-sync.ts";
 import type { makeMailSender } from "./mail-send.ts";
 import type { mailMessages } from "./mail-messages.ts";
-import { NotFound, Invalid, MailDraftInput } from "@crm/core/api";
+import { Invalid, MailDraftInput } from "@crm/core/api";
 import { mailDrafts } from "./mail-drafts.ts";
 import { createId, ID_PREFIXES } from "@crm/core/ids";
 import { GmailError } from "@crm/mail/gmail";
 import { Schema } from "effect";
-import type { Pool } from "pg";
+import type { SqlQuery } from "./mail-db.ts";
 import { answer, refuse, tool } from "./crm-tools.ts";
 import type { EnrichmentToolCaller } from "./enrichment-tools.ts";
 
@@ -17,7 +17,7 @@ const SearchInput = Schema.Struct({
 });
 
 export function mailTools(
-  db: Pick<Pool, "query">,
+  db: SqlQuery,
   caller: EnrichmentToolCaller,
   send?: ReturnType<typeof makeMailSender>,
   read?: ReturnType<typeof mailMessages>,
@@ -94,19 +94,18 @@ export function mailTools(
                 [caller.workspaceId, caller.userId, threadId],
               );
 
-              const messages = await Promise.all(
-                rows.map(async (row) => {
-                  try {
-                    return { id: row.id, subject: row.subject, body: await read(caller, row.id) };
-                  } catch (error) {
-                    if (error instanceof NotFound)
-                      return { id: row.id, subject: row.subject, body: null };
-                    throw error;
-                  }
-                }),
+              const bodies = await read.many(
+                caller,
+                rows.map((row) => row.id),
               );
 
-              return answer({ messages });
+              return answer({
+                messages: rows.map((row) => ({
+                  id: row.id,
+                  subject: row.subject,
+                  body: bodies.get(row.id) ?? null,
+                })),
+              });
             },
           ),
         ]

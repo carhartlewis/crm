@@ -239,6 +239,15 @@ model Company {
   activities  Activity[]
 
   @@index([workspaceId])
+  // Tracking matches a visitor's company by domain.
+  @@index([workspaceId, domain])
+  // The agent's list tools page through a workspace in creation order.
+  @@index([workspaceId, createdAt, id], where: sql`archived_at IS NULL`, name: "company_live_created")
+  // …and by name, their default order (`crm-directory.ts`).
+  @@index(expression: sql`workspace_id, lower(name)`, where: sql`archived_at IS NULL`, name: "company_live_name")
+  // The reaper's search for research nobody is running (`OPEN_RECORDS` in workflow-store-pg.ts).
+  // The predicate must stay as written there.
+  @@index([createdAt, id], where: sql`archived_at IS NULL AND enrichment_status IN ('pending', 'running')`, name: "company_open_research")
   @@map("company")
 }
 
@@ -290,6 +299,13 @@ model Contact {
 
   @@index([workspaceId])
   @@index([companyId])
+  // Duplicate checks, tracking and mail matching look contacts up by email (stored lower case).
+  @@index([workspaceId, email])
+  // People search marks results already in the CRM by email or LinkedIn URL.
+  @@index([workspaceId, linkedinUrl])
+  @@index([workspaceId, createdAt, id], where: sql`archived_at IS NULL`, name: "contact_live_created")
+  @@index(expression: sql`workspace_id, lower(first_name), lower(coalesce(last_name, ''))`, where: sql`archived_at IS NULL`, name: "contact_live_name")
+  @@index([createdAt, id], where: sql`archived_at IS NULL AND enrichment_status IN ('pending', 'running')`, name: "contact_open_research")
   @@map("contact")
 }
 
@@ -331,6 +347,8 @@ model Deal {
 
   @@index([workspaceId])
   @@index([companyId])
+  // The agent's deal list: by expected close date, then name (`crm-directory.ts`).
+  @@index(expression: sql`workspace_id, expected_close_date, lower(name)`, where: sql`archived_at IS NULL`, name: "deal_live_close")
   @@map("deal")
 }
 
@@ -431,6 +449,10 @@ model MemorySource {
   @@index([companyId])
   @@index([contactId])
   @@index([dealId])
+  // The workspace's own memory, which no record column narrows.
+  @@index([workspaceId], where: sql`company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL`, name: "memory_source_workspace_own")
+  // Refresh finds sources still processing.
+  @@index([workspaceId], where: sql`status = 'processing'`, name: "memory_source_processing")
   @@map("memory_source")
 }
 
@@ -469,6 +491,7 @@ model MemoryFact {
   @@index([companyId])
   @@index([contactId])
   @@index([dealId])
+  @@index([workspaceId], where: sql`company_id IS NULL AND contact_id IS NULL AND deal_id IS NULL`, name: "memory_fact_workspace_own")
   @@map("memory_fact")
 }
 
@@ -677,6 +700,8 @@ model Connection {
 
   @@unique([workspaceId, userId, integration])
   @@index([userId])
+  // Slack events find their connection by team id, the first part of the credentials.
+  @@index(expression: sql`split_part(credentials, ':', 1)`, where: sql`integration = '@native/slack'`, name: "connection_slack_team")
   @@map("connection")
 }
 
@@ -759,6 +784,8 @@ model Chat {
   @@index([workspaceId])
   @@index([spaceId])
   @@index([recordId])
+  // A person's chats in a workspace (the permission mode applies to all of them).
+  @@index([workspaceId, createdById])
   @@map("chat")
 }
 
@@ -1161,6 +1188,8 @@ model WorkflowVersion {
   runs        WorkflowRun[]
 
   @@unique([workflowId, revision])
+  // Retention prunes preview versions after 7 days.
+  @@index([createdAt], where: sql`source = 'preview'`, name: "workflow_version_preview")
   @@map("workflow_version")
 }
 
@@ -1207,6 +1236,10 @@ model WorkflowEvent {
 
   // Dispatch claims unprocessed rows through this index.
   @@index([occurredAt], where: sql`processed_at IS NULL`, name: "workflow_event_unprocessed")
+  // The schedule tick skips mailboxes whose sync event is still waiting.
+  @@index([workspaceId, type, subjectId], where: sql`processed_at IS NULL`, name: "workflow_event_pending_subject")
+  // The reaper prunes processed rows through this index.
+  @@index([occurredAt], where: sql`processed_at IS NOT NULL`, name: "workflow_event_processed")
   @@map("workflow_event")
 }
 
@@ -1264,6 +1297,10 @@ model WorkflowRun {
   @@index([workflowId, createdAt])
   // The reaper finds queued runs with no job and runs past their limits through this index.
   @@index([createdAt], where: sql`status IN ('queued', 'running', 'waiting')`, name: "workflow_run_live")
+  // Retention prunes finished runs, oldest first (`pruneRuns` in workflow-store-pg.ts).
+  @@index([finishedAt], where: sql`status IN ('succeeded', 'failed', 'canceled')`, name: "workflow_run_finished")
+  // The editor agent polls a workflow's latest preview.
+  @@index([workflowId, createdAt, id], where: sql`trigger_type = 'preview'`, name: "workflow_run_preview")
   @@map("workflow_run")
 }
 
@@ -1300,6 +1337,8 @@ model WorkflowStepRun {
   @@unique([runId, nodeKey])
   // The reaper finds agent steps past their lease through this index.
   @@index([leaseUntil], where: sql`lease_until IS NOT NULL AND status IN ('running', 'waiting')`, name: "workflow_step_run_lease")
+  // The reaper finds stalled code steps through this index.
+  @@index([startedAt], where: sql`status = 'running' AND eve_session_id IS NULL`, name: "workflow_step_run_stalled")
   @@map("workflow_step_run")
 }
 
@@ -1330,6 +1369,7 @@ model WorkflowStepItem {
   @@unique([runId, nodeKey, index])
   // The reaper finds agent items past their lease through this index.
   @@index([leaseUntil], where: sql`lease_until IS NOT NULL AND status IN ('running', 'waiting')`, name: "workflow_step_item_lease")
+  @@index([startedAt], where: sql`status = 'running' AND eve_session_id IS NULL`, name: "workflow_step_item_stalled")
   @@map("workflow_step_item")
 }
 
@@ -1461,6 +1501,8 @@ model EmailMessage {
 
   // Also serves the workspace foreign key. Replies find their parent through it.
   @@unique([workspaceId, messageId])
+  // Mail search lists a workspace's newest messages first.
+  @@index([workspaceId, sentAt, id])
   // The target of `mailbox_message`'s (email message, workspace) foreign key.
   @@unique([id, workspaceId])
   @@map("email_message")
