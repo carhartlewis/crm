@@ -141,6 +141,8 @@ async function desktopLease(
   session: string,
   caller: { userId: string; workspaceId: string },
   packet: { lease: string; hello?: true | undefined },
+  /** Whether the desktop shows the browser natively; an uplink doesn't say, and keeps it. */
+  native?: boolean,
 ) {
   const current = await desktopRelay(session);
   const takeover = packet.hello === true;
@@ -160,12 +162,14 @@ async function desktopLease(
     userId: caller.userId,
     workspaceId: caller.workspaceId,
     updatedAt: Date.now(),
+    native: native ?? current?.native ?? false,
   });
 
   if (
     takeover ||
     !current ||
     current.lease !== packet.lease ||
+    (native !== undefined && current.native !== native) ||
     current.updatedAt < Date.now() - 5000
   )
     await touchDesktopRelay(session, value(), takeover, current);
@@ -277,7 +281,13 @@ export default defineChannel({
 
         if (!caller || !workspaceId) return new Response(null, { status: 401 });
         const packet = relayDown.parse(await body(request, RELAY_BODY_BYTES));
-        const lease = await desktopLease(session, { userId: caller.userId, workspaceId }, packet);
+
+        const lease = await desktopLease(
+          session,
+          { userId: caller.userId, workspaceId },
+          packet,
+          packet.native === true,
+        );
 
         if (lease instanceof Response) return lease;
         // Keep the desktop fresh while the downlink waits, so the sandbox keeps routing to it.
@@ -316,7 +326,7 @@ export default defineChannel({
           session,
           side: "desktop",
           admit: async (claim) => {
-            const lease = await desktopLease(session, owner, claim);
+            const lease = await desktopLease(session, owner, claim, claim.native === true);
 
             return admission(lease instanceof Response ? lease : null);
           },

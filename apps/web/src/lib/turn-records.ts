@@ -30,7 +30,15 @@ const NamedInput = Schema.Struct({
   last_name: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-const Row = Schema.Struct({ id: Schema.String, name: Schema.String });
+/** A record's company as reads and list rows give it (`companyId`, `companyName`). */
+const CompanyOf = Schema.Struct({
+  companyId: Schema.optional(Schema.NullOr(Schema.String)),
+  companyName: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const Row = Schema.Struct({ id: Schema.String, name: Schema.String, ...CompanyOf.fields });
+
+const decodeCompanyOf = Schema.decodeUnknownOption(CompanyOf);
 
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 
@@ -113,7 +121,38 @@ export function callRecord(call: Call): TurnRecord | null {
   });
 }
 
-/** Every record the calls touched or listed, once each, with the first name a call gave it. */
+/** The company a read or a list row names (a contact's or a deal's), or null. */
+function companyOf(company: typeof CompanyOf.Type | null): TurnRecord | null {
+  const name = company?.companyName?.trim();
+
+  return company?.companyId && name ? { kind: "company", id: company.companyId, name } : null;
+}
+
+/**
+ * The records a read's answer names besides its own: a contact's or a deal's company, a company's
+ * people and deals, a contact's deals, a deal's people, and their companies.
+ */
+function relatedRecords(payload: Payload): TurnRecord[] {
+  const contacts = Option.getOrNull(decodeContactRows(payload))?.contacts ?? [];
+  const deals = Option.getOrNull(decodeDealRows(payload))?.deals ?? [];
+
+  return [
+    companyOf(Option.getOrNull(decodeCompanyOf(payload))),
+    ...contacts.flatMap((row) => [
+      { kind: "contact" as const, id: row.id, name: row.name.trim() },
+      companyOf(row),
+    ]),
+    ...deals.flatMap((row) => [
+      { kind: "deal" as const, id: row.id, name: row.name.trim() },
+      companyOf(row),
+    ]),
+  ].filter((record) => record !== null);
+}
+
+/**
+ * Every record the calls touched, listed or named (a contact's company, a company's deals), once
+ * each, with the first name a call gave it.
+ */
 export function turnRecords(calls: readonly Call[]): TurnRecord[] {
   const byId = new Map<string, TurnRecord>();
 
@@ -125,21 +164,66 @@ export function turnRecords(calls: readonly Call[]): TurnRecord[] {
   };
 
   for (const call of calls) {
+    if (call.state !== "completed") continue;
+
+    const payload = toolPayload(call.output);
     const record = callRecord(call);
 
     if (record) {
       add(record);
+
+      for (const related of relatedRecords(payload)) add(related);
+
       continue;
     }
 
-    const list = call.state === "completed" ? listRows(call.name, toolPayload(call.output)) : null;
+    const list = listRows(call.name, payload);
 
     if (!list) continue;
 
     for (const row of list.rows) {
       add({ kind: list.kind, id: row.id, name: row.name.trim() });
+
+      const company = companyOf(row);
+
+      if (company) add(company);
     }
   }
 
   return [...byId.values()];
+}
+
+/** Both lists once each by id, `first` taking precedence; a name either gives fills a gap. */
+export function mergeRecords(
+  first: readonly TurnRecord[],
+  then: readonly TurnRecord[],
+): readonly TurnRecord[] {
+  if (then.length === 0) return first;
+
+  const byId = new Map(first.map((record) => [record.id, record]));
+
+  for (const record of then) {
+    const known = byId.get(record.id);
+
+    if (!known) byId.set(record.id, record);
+    else if (!known.name && record.name) byId.set(record.id, { ...known, name: record.name });
+  }
+
+  return [...byId.values()];
+}
+
+/**
+ * For each turn, the records the turns before it touched, so a later reply's names for them open
+ * them too ("Repeat the word Ramp" after a turn that read Ramp's contact).
+ */
+export function earlierRecords(turns: readonly (readonly Call[])[]): (readonly TurnRecord[])[] {
+  let seen: readonly TurnRecord[] = [];
+
+  return turns.map((calls) => {
+    const before = seen;
+
+    seen = mergeRecords(seen, turnRecords(calls));
+
+    return before;
+  });
 }

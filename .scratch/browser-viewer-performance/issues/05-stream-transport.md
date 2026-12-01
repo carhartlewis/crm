@@ -1,6 +1,6 @@
 # Pass-through frame stream over WebSockets
 
-Status: open
+Status: done
 Blocked by: 01, 03
 
 ## Why
@@ -45,3 +45,7 @@ poll. agent-browser already serves frames with ack pacing (newest frame wins, on
 - 01 rerun: up to 30 fps when animating, click-to-paint under ~150 ms locally, and no Redis writes
   per frame.
 - `bun run check` passes, and docs/browser-agent.md describes the stream.
+
+## Comments
+
+Done (ADR 0047). Worker → agent WS, Redis pub/sub bus, pane view socket via API ticket, one frame in flight.

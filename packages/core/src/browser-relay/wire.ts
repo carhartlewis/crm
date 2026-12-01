@@ -36,6 +36,24 @@ export const RELAY_HIGH_WATER = 128;
 /** Queued frames at which paused sockets read again. */
 export const RELAY_LOW_WATER = 32;
 
+/**
+ * The host a sandbox worker asks the relay for to reach the desktop's native browser over CDP
+ * (ADR 0049). The desktop never resolves it: it opens an in-memory stream to its CDP relay.
+ */
+export const NATIVE_CDP_HOST = "native-cdp.crm.invalid";
+
+/** The port that goes with NATIVE_CDP_HOST. */
+export const NATIVE_CDP_PORT = 9222;
+
+/**
+ * NATIVE_CDP_HOST's other port: the worker's control lines (`{"owner":"user"}`), so main refuses
+ * the agent's input while the person has the browser, whether or not a pane is open.
+ */
+export const NATIVE_CONTROL_PORT = 9223;
+
+/** A control line on NATIVE_CONTROL_PORT. */
+export const nativeControl = z.object({ owner: z.enum(["user", "agent"]) });
+
 /** A side that hasn't reached the agent for this long is gone. */
 export const RELAY_STALE_MS = 15000;
 
@@ -90,8 +108,16 @@ export const relayUpAnswer = z.object({ ack: z.number().int().nonnegative() });
 
 export type RelayUpAnswer = z.infer<typeof relayUpAnswer>;
 
-/** Asks for the other side's next batch; `ack` is the last seq this side received. */
-export const relayDown = z.object({ lease: id, ack: z.number().int().nonnegative(), hello });
+/**
+ * Asks for the other side's next batch; `ack` is the last seq this side received. `native` (the
+ * desktop) says it can show the browser natively, so the agent drives it over CDP (ADR 0049).
+ */
+export const relayDown = z.object({
+  lease: id,
+  ack: z.number().int().nonnegative(),
+  hello,
+  native: z.literal(true).optional(),
+});
 
 export type RelayDown = z.infer<typeof relayDown>;
 
@@ -124,7 +150,11 @@ export class RelayWire {
   private received = 0;
   private greeted = false;
   private waiting: (() => void) | undefined;
-  constructor(readonly lease: string) {}
+  constructor(
+    readonly lease: string,
+    /** This end can show the browser natively (the desktop app, ADR 0049). */
+    private readonly native = false,
+  ) {}
   push(frame: RelayFrame) {
     if (this.queued.length >= 256) throw new Error("Browser relay is congested");
     this.queued.push(frame);
@@ -152,7 +182,11 @@ export class RelayWire {
     if (answer.ack === this.sent) this.pending = [];
   }
   down(): RelayDown {
-    return { lease: this.lease, ack: this.received, ...this.hello() };
+    const down: RelayDown = { lease: this.lease, ack: this.received, ...this.hello() };
+
+    if (this.native) down.native = true;
+
+    return down;
   }
   accept(answer: RelayDownAnswer, receive: (frame: RelayFrame) => void) {
     if (answer.lease !== this.lease) throw new Error("Invalid relay lease");

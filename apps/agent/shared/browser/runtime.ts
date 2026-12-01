@@ -58,8 +58,17 @@ export async function ensureBrowser(ctx: ToolContext) {
   if (network === "device" && (!desktop || desktop.updatedAt < Date.now() - 15000))
     throw new Error("Open this chat in the desktop app to reconnect the browser to your network.");
   const view = await readBrowserView(ctx.session.id);
+  // The desktop shows the browser natively when it says it can (ADR 0049).
+  const mode = network === "device" && desktop?.native ? "native" : "sandbox";
 
-  if (existing && view && Date.now() - view.updatedAt < 45000 && view.network === network) return;
+  if (
+    existing &&
+    view &&
+    Date.now() - view.updatedAt < 45000 &&
+    view.network === network &&
+    view.mode === mode
+  )
+    return;
 
   if (!(await claimBrowserStartup(ctx.session.id))) return;
 
@@ -102,6 +111,8 @@ export async function ensureBrowser(ctx: ToolContext) {
       origin,
     ).href;
     env["CRM_BROWSER_RELAY_LEASE"] = desktop.lease;
+
+    if (mode === "native") env["CRM_BROWSER_NATIVE"] = "1";
   } else if (proxy) env["AGENT_BROWSER_PROXY"] = proxy;
   env["AGENT_BROWSER_ARGS"] =
     "--disable-blink-features=AutomationControlled,--disable-quic,--proxy-bypass-list=<-loopback>,--dns-prefetch-disable,--force-webrtc-ip-handling-policy=disable_non_proxied_udp";

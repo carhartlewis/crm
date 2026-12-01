@@ -295,3 +295,57 @@ test("asked to rotate, the relay starts a new wire and says hello on a new lease
     await relay.done.catch(() => undefined);
   }
 });
+
+test("a native relay says so, and hands the native CDP host to the browser without dialling", async () => {
+  const abort = new AbortController();
+  const id = "c".repeat(32);
+  const downs: unknown[] = [];
+  const { promise: answered, resolve: answer } = Promise.withResolvers<string>();
+  let received = "";
+  let dials = 0;
+
+  const agent = fakeSandbox((frame, sandbox) => {
+    if (frame.type === "ready")
+      sandbox.push({ type: "data", id, data: Buffer.from('{"id":1}\n').toString("base64") });
+
+    if (frame.type === "data") {
+      received += Buffer.from(frame.data, "base64").toString();
+
+      if (received.endsWith("\n")) answer(received);
+    }
+  });
+
+  const request = (url: string, init: RequestInit) => {
+    if (url.endsWith("/down")) downs.push(JSON.parse(String(init.body)));
+
+    return agent.request(url, init);
+  };
+
+  const relay = startBrowserRelay(
+    "https://crm.example/relay",
+    request,
+    abort.signal,
+    publicTarget,
+    () => {
+      dials++;
+      throw new Error("Must not dial");
+    },
+    Date.now,
+    null,
+    (stream) => {
+      // An echo of each CDP line, as the CDP relay answers.
+      stream.on("data", (chunk: Buffer) => stream.write(chunk));
+    },
+  );
+
+  try {
+    await relay.ready;
+    expect(downs[0]).toMatchObject({ native: true });
+    agent.wire()?.push({ type: "open", id, host: "native-cdp.crm.invalid", port: 9222 });
+    expect(await answered).toBe('{"id":1}\n');
+    expect(dials).toBe(0);
+  } finally {
+    abort.abort();
+    await relay.done.catch(() => undefined);
+  }
+}, 10000);

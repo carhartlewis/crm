@@ -145,7 +145,7 @@ export const signInSitesOptions = queryOptions({
   staleTime: 60_000,
 });
 
-export function importSignInsOptions(chatId: string, sessionId: string) {
+export function importSignInsOptions(chatId: string, sessionId: string, partition?: string) {
   return mutationOptions({
     mutationKey: ["browser", chatId, sessionId, "sign-ins"],
     gcTime: 0,
@@ -155,7 +155,7 @@ export function importSignInsOptions(chatId: string, sessionId: string) {
       if (!bridge) throw new Error("Open this chat in the desktop app to import cookies.");
 
       try {
-        return await bridge.importBrowserCookies(chatId, sessionId, sites);
+        return await bridge.importBrowserCookies(chatId, sessionId, sites, partition);
       } catch (error) {
         // Electron prefixes errors from main with the channel name.
         const message = error instanceof Error ? error.message : "";

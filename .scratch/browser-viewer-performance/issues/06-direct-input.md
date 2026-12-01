@@ -1,6 +1,6 @@
 # Direct input and pushed commands
 
-Status: open
+Status: done
 Blocked by: 05
 
 ## What
@@ -30,3 +30,7 @@ Blocked by: 05
 
 - 01 rerun: click-to-paint under ~150 ms, and agent action to paint without the 180 + 250 ms
   polls.
+
+## Comments
+
+Done. Pane input goes over the view socket to agent-browser `input_mouse`/`input_keyboard`; text one char per `char` (multi-char inserts nothing, probed). Click-to-paint 511 → 24 ms median.

@@ -1,6 +1,6 @@
 # Measure, document, retire
 
-Status: open
+Status: done
 Blocked by: 06, 07, 11
 
 ## What
@@ -15,3 +15,9 @@ Blocked by: 06, 07, 11
 ## Done when
 
 - The numbers meet the spec's outcomes, or this ticket says which don't and why.
+
+## Comments
+
+Done. Phase 2: click-to-paint 511 → 24 ms, tab switch 340 → 54 ms, 5.4 → 28.8 fps. Native mode paints locally (no frames cross the network). The relay stays: it carries the native browser's CDP and the sandbox SOCKS path, so no retirement ADR. Docs: ADR 0047, 0049, AGENTS.md, docs/browser-agent.md.
+
+Native (phase 3), measured with `apps/agent/scripts/native-e2e.ts`: agent click round trip 17 ms median (sandbox before: 261 ms action round trip), connect 210 ms, screenshot 53 ms, new tab 130 ms; person's click to paint 34 ms (two frames, local, no network); tab switch 33 ms (two frames, no reload).

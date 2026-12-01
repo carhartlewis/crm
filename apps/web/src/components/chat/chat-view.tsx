@@ -1,4 +1,4 @@
-import { desktopBridge } from "@crm/core/desktop";
+import { browserPartition, desktopBridge } from "@crm/core/desktop";
 import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
 import { PanelBoundary } from "../workflows/panel-boundary.tsx";
@@ -68,7 +68,12 @@ import {
 } from "../../lib/tool-results.ts";
 import { formatUsage, totalUsage } from "@crm/core/usage";
 import { PeopleResults } from "./people-results.tsx";
-import { type TurnRecord, turnRecords } from "../../lib/turn-records.ts";
+import {
+  earlierRecords,
+  mergeRecords,
+  type TurnRecord,
+  turnRecords,
+} from "../../lib/turn-records.ts";
 import { Composer } from "./composer.tsx";
 
 import {
@@ -184,6 +189,8 @@ export function ChatView({
   // The composer's text box, for Edit to put a message back.
   const field = useRef<HTMLTextAreaElement | null>(null);
   const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
+  // This member's chat browsers in this workspace share one partition (ADR 0049).
+  const partition = browserPartition(userId, workspaceId);
   const queryClient = useQueryClient();
   // Questions asked before this moment were seen when the chat was last open.
   const [openedAt] = useState(Date.now);
@@ -247,7 +254,7 @@ export function ChatView({
       askToNotify();
       // Best effort: a relay that is still connecting must not hold back the message.
       await desktopBridge()
-        ?.startBrowserRelay(chatId, history.session.sessionId)
+        ?.startBrowserRelay(chatId, history.session.sessionId, partition)
         .catch(() => undefined);
 
       const sent = await uploadFiles(files);
@@ -295,7 +302,9 @@ export function ChatView({
     if (!desktop) return;
 
     const connect = () => {
-      void desktop.startBrowserRelay(chatId, history.session.sessionId).catch(() => undefined);
+      void desktop
+        .startBrowserRelay(chatId, history.session.sessionId, partition)
+        .catch(() => undefined);
     };
 
     connect();
@@ -453,6 +462,9 @@ export function ChatView({
     detail: stepDetail(part),
   }));
 
+  // A later reply's names for records an earlier turn read open them too.
+  const earlier = earlierRecords(agent.messages.map(toolCalls));
+
   const decide = (ids: readonly string[], optionId: "approve" | "deny") =>
     respond.mutate(ids.map((interactionId) => ({ interactionId, optionId })));
 
@@ -474,11 +486,12 @@ export function ChatView({
                 description="Ask about a company, draft an email, or work through an idea."
               />
             ) : (
-              agent.messages.map((message) => (
+              agent.messages.map((message, index) => (
                 <PanelBoundary key={message.id} resetKey={message.id} what="this message">
                   <ChatMessage
                     workspace={workspace}
                     message={message}
+                    earlier={earlier[index]}
                     onAnswer={answer}
                     onAsk={(text) => send.mutate({ text })}
                     actions={messageActions(message)}
@@ -593,6 +606,11 @@ export async function copyText(text: string) {
 
 type WorkflowBrand = { name: string; logo: string | null };
 
+const NO_RECORDS: readonly TurnRecord[] = [];
+
+const toolCalls = (message: EveMessage) =>
+  message.parts.flatMap((part) => (part.type === "tool" ? [part] : []));
+
 export function ChatMessage({
   workspace,
   message: original,
@@ -600,10 +618,13 @@ export function ChatMessage({
   onAsk,
   actions,
   attachment,
+  earlier = NO_RECORDS,
 }: {
   message: EveMessage;
   /** Shown at the end of the message, such as the browser's preview card. */
   attachment?: ReactNode;
+  /** The records earlier turns touched (`earlierRecords`); this reply's names for them open them. */
+  earlier?: readonly TurnRecord[];
   workspace?: WorkflowBrand | undefined;
   onAnswer: (interactionId: string, optionId: string) => void;
   /** Sends a follow-up message, as a result table's actions do. */
@@ -615,10 +636,8 @@ export function ChatMessage({
   const any = actions.copy ?? actions.retry ?? actions.edit ?? actions.branch;
   const blocks = messageBlocks(transcriptParts(message));
 
-  // The records this message's calls touched: the reply's names for them open them.
-  const touched = turnRecords(
-    message.parts.flatMap((part) => (part.type === "tool" ? [part] : [])),
-  );
+  // The records this message's calls touched, then earlier turns': the reply's names open them.
+  const touched = mergeRecords(turnRecords(toolCalls(message)), earlier);
 
   // Only the turn's latest call keeps its result open: a table an earlier call showed is out
   // of date once another call runs, so it stays available under Earlier results.

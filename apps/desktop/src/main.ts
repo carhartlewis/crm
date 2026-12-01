@@ -1,4 +1,5 @@
 import { DESKTOP_IPC, DESKTOP_UPDATE_TRACKS, type DesktopHandoff } from "@crm/core/desktop";
+import { parseBrowserCookies } from "@crm/core/browser";
 import {
   app,
   BrowserWindow,
@@ -7,6 +8,7 @@ import {
   nativeTheme,
   session,
   shell,
+  webContents,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
@@ -51,10 +53,29 @@ import {
 } from "./updates.ts";
 import {
   allowsPermission,
+  browserUserAgent,
   contentSecurityPolicy,
+  hardenWebview,
   isAllowedExternal,
   isAppUrl,
 } from "./security.ts";
+import { startNetworkGuard } from "./native-browser/guard.ts";
+import { createNativeBrowsers } from "./native-browser/host.ts";
+import { connectNativeStream } from "./native-browser/stream.ts";
+import { lineTrace, noTrace } from "./native-browser/trace.ts";
+import {
+  browserSession,
+  debuggerDriver,
+  guardBrowserPage,
+  isBrowserPartition,
+} from "./native-browser/electron.ts";
+import {
+  decodeChatKey,
+  decodePartition,
+  decodeTabId,
+  decodeTabUrl,
+  decodeWebContentsId,
+} from "./native-browser/ipc.ts";
 
 // Node's fetch and WebSocket here trust what the system trusts, as Chromium does: the relay's
 // socket needs it, and in dev so does mkcert's local certificate.
@@ -85,6 +106,12 @@ const API_URL = new URL(
 );
 
 const CSP = contentSecurityPolicy(!app.isPackaged);
+
+/** The native browser's diagnostic log: in dev it lands in `.dev/app.log` (ADR 0049). */
+const nativeTrace =
+  !app.isPackaged || process.env["CRM_NATIVE_BROWSER_TRACE"] === "1"
+    ? lineTrace((line) => process.stdout.write(`${line}\n`))
+    : noTrace;
 
 // Chromium net errors worth retrying while the dev server starts: refused, reset, not reachable.
 const RETRYABLE_LOAD_ERRORS = new Set([-102, -101, -105, -106, -109, -118]);
@@ -132,8 +159,29 @@ let inFlightSignIn: Promise<DesktopHandoff> | null = null;
 // Every renderer is sandboxed, including any created by a dependency.
 app.enableSandbox();
 
+/** Chat browser webviews by web contents id: which chat and tab each shows (ADR 0049). */
+const browserPages = new Map<number, { chat: string; tab: string }>();
+
 // Guards for every web contents, not only the main window.
 app.on("web-contents-created", (_event, contents) => {
+  // A chat browser's page browses the web (through the network guard), not the app.
+  if (contents.getType() === "webview") {
+    contents.on("render-process-gone", (_e, details) =>
+      nativeTrace("page.crashed", { webContents: contents.id, reason: details.reason }),
+    );
+    contents.on("did-fail-load", (_e, code, description, url, isMainFrame) => {
+      if (isMainFrame && code !== -3)
+        nativeTrace("page.failed", { webContents: contents.id, code, description, url });
+    });
+    guardBrowserPage(contents, (url) => {
+      const page = browserPages.get(contents.id);
+
+      if (page) void nativeBrowsers.open(page.chat, url).catch(() => undefined);
+    });
+
+    return;
+  }
+
   contents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternal(url)) void shell.openExternal(url);
 
@@ -149,7 +197,17 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("will-redirect", (event, url) => {
     if (!isAppUrl(url, WEB_URL.origin)) event.preventDefault();
   });
-  contents.on("will-attach-webview", (event) => event.preventDefault());
+  // Only the app window hosts webviews: chat browser tabs in a partition main set up, hardened
+  // whatever the page asked for (ADR 0049).
+  contents.on("will-attach-webview", (event, webPreferences, params) => {
+    if (
+      contents !== window?.webContents ||
+      !isAppUrl(contents.getURL(), WEB_URL.origin) ||
+      !isBrowserPartition(params["partition"] ?? "") ||
+      !hardenWebview({ webPreferences, params })
+    )
+      event.preventDefault();
+  });
 });
 
 function hardenSession() {
@@ -189,7 +247,8 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      webviewTag: false,
+      // Chat browser tabs (ADR 0049); `will-attach-webview` hardens every one.
+      webviewTag: true,
       spellcheck: true,
     },
   });
@@ -227,10 +286,15 @@ function createWindow() {
   void win.loadURL(pendingLink ?? WEB_URL.href);
   pendingLink = undefined;
   win.webContents.on("did-start-navigation", (_event, _url, _inPlace, isMainFrame) => {
-    if (isMainFrame && !_inPlace) stopBrowserRelays();
+    if (isMainFrame && !_inPlace) {
+      nativeTrace("window.navigated", { url: _url.slice(0, 120) });
+      stopBrowserRelays();
+      nativeBrowsers.clear();
+    }
   });
   win.on("closed", () => {
     stopBrowserRelays();
+    nativeBrowsers.clear();
     window = null;
   });
 
@@ -340,6 +404,8 @@ const browserRelays = new Map<
 let relaySweep: ReturnType<typeof setInterval> | undefined;
 
 function stopBrowserRelays() {
+  if (browserRelays.size) nativeTrace("relay.stop-all", { relays: browserRelays.size });
+
   for (const relay of browserRelays.values()) relay.abort.abort();
   browserRelays.clear();
   clearInterval(relaySweep);
@@ -359,6 +425,7 @@ function sweepBrowserRelays() {
         browserSeenAt: relay.browserSeenAt(),
       })
     ) {
+      nativeTrace("relay.swept", { relay: key });
       relay.abort.abort();
       browserRelays.delete(key);
     }
@@ -369,61 +436,209 @@ function sweepBrowserRelays() {
   }
 }
 
-ipcMain.handle(DESKTOP_IPC.startBrowserRelay, async (event, chatId: string, sessionId: string) => {
-  assertTrustedSender(event);
+let networkGuard: ReturnType<typeof startNetworkGuard> | undefined;
 
-  chatBrowserIds(chatId, sessionId);
-  const key = `${chatId}/${sessionId}`;
-  const existing = browserRelays.get(key);
+/** A chat's native browser (ADR 0049): its partition behind the network guard, and its tabs. */
+async function startNativeBrowser(chat: string, partition: string) {
+  networkGuard ??= startNetworkGuard();
+  await browserSession(partition, (await networkGuard).port);
+  nativeBrowsers.ensure(chat, partition);
+}
 
-  // Relay failures retry on the renderer's next call; rejecting would only log each attempt.
-  if (existing) {
-    existing.wantedAt = Date.now();
-
-    return existing.ready.catch(() => undefined);
-  }
-
-  if (browserRelays.size >= 8) {
-    // As T3 Code reclaims tab slots: the idle relay a chat view wanted longest ago gives way.
-    const unused = [...browserRelays]
-      .filter(([, relay]) => relay.idle())
-      .toSorted(([, a], [, b]) => a.wantedAt - b.wantedAt)[0];
-
-    if (!unused)
-      throw new Error(
-        "Eight browsers are using your network. Wait for one to finish before opening another.",
-      );
-    unused[1].abort.abort();
-    browserRelays.delete(unused[0]);
-  }
-
-  const abort = new AbortController();
-  const endpoint = new URL(`/api/chats/${chatId}/agent/eve/v1/browser/${sessionId}/relay`, WEB_URL);
-
-  const relay = startBrowserRelay(
-    endpoint.href,
-    (input, init) => session.defaultSession.fetch(input, init),
-    abort.signal,
-  );
-
-  browserRelays.set(key, {
-    abort,
-    ready: relay.ready,
-    idle: relay.idle,
-    browserSeenAt: relay.browserSeenAt,
-    wantedAt: Date.now(),
-  });
-  relaySweep ??= setInterval(sweepBrowserRelays, 60_000);
-  void relay.done
-    .catch(() => undefined)
-    .finally(() => {
-      if (browserRelays.get(key)?.abort === abort) browserRelays.delete(key);
-    });
-
-  return relay.ready.catch(() => undefined);
+const cdpVersion = () => ({
+  product: `Chrome/${process.versions.chrome}`,
+  userAgent: browserUserAgent(session.defaultSession.getUserAgent()),
 });
 
+ipcMain.handle(
+  DESKTOP_IPC.startBrowserRelay,
+  async (event, chatId: string, sessionId: string, partition?: string) => {
+    assertTrustedSender(event);
+
+    chatBrowserIds(chatId, sessionId);
+    const key = `${chatId}/${sessionId}`;
+    const chat = `${chatId}:${sessionId}`;
+    // With the member's partition, this chat's browser shows here natively (ADR 0049).
+    const nativePartition = decodePartition(partition);
+    const native = nativePartition !== null;
+
+    if (nativePartition) await startNativeBrowser(chat, nativePartition);
+
+    const existing = browserRelays.get(key);
+
+    // Relay failures retry on the renderer's next call; rejecting would only log each attempt.
+    if (existing) {
+      existing.wantedAt = Date.now();
+
+      return existing.ready.catch(() => undefined);
+    }
+
+    if (browserRelays.size >= 8) {
+      // As T3 Code reclaims tab slots: the idle relay a chat view wanted longest ago gives way.
+      const unused = [...browserRelays]
+        .filter(([, relay]) => relay.idle())
+        .toSorted(([, a], [, b]) => a.wantedAt - b.wantedAt)[0];
+
+      if (!unused)
+        throw new Error(
+          "Eight browsers are using your network. Wait for one to finish before opening another.",
+        );
+      nativeTrace("relay.evicted", { relay: unused[0], for: key });
+      unused[1].abort.abort();
+      browserRelays.delete(unused[0]);
+    }
+
+    const abort = new AbortController();
+
+    const endpoint = new URL(
+      `/api/chats/${chatId}/agent/eve/v1/browser/${sessionId}/relay`,
+      WEB_URL,
+    );
+
+    const relay = startBrowserRelay(
+      endpoint.href,
+      (input, init) => session.defaultSession.fetch(input, init),
+      abort.signal,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      native
+        ? (stream, port) =>
+            connectNativeStream({
+              browsers: nativeBrowsers,
+              chat,
+              stream,
+              port,
+              version: cdpVersion(),
+              trace: nativeTrace,
+            })
+        : null,
+    );
+
+    nativeTrace("relay.start", { relay: key, native });
+
+    browserRelays.set(key, {
+      abort,
+      ready: relay.ready,
+      idle: relay.idle,
+      browserSeenAt: relay.browserSeenAt,
+      wantedAt: Date.now(),
+    });
+    relaySweep ??= setInterval(sweepBrowserRelays, 60_000);
+    void relay.done
+      .then(
+        () => nativeTrace("relay.end", { relay: key, aborted: abort.signal.aborted }),
+        (error: Error) =>
+          nativeTrace("relay.end", {
+            relay: key,
+            aborted: abort.signal.aborted,
+            error: String(error?.message ?? error),
+          }),
+      )
+      .finally(() => {
+        if (browserRelays.get(key)?.abort === abort) browserRelays.delete(key);
+      });
+
+    return relay.ready.catch(() => undefined);
+  },
+);
+
 app.on("before-quit", stopBrowserRelays);
+
+const nativeBrowsers = createNativeBrowsers({
+  publish: (chat, state) => window?.webContents.send(DESKTOP_IPC.nativeChat, chat, state),
+  newId: () => randomBytes(16).toString("hex").toUpperCase(),
+  cookiesImported: (partition) => importedPartitions.has(partition),
+  trace: nativeTrace,
+});
+
+/** Partitions the person's browser cookies were imported into since the app started. */
+const importedPartitions = new Set<string>();
+
+function nativeChat(chat: string) {
+  const key = decodeChatKey(chat);
+
+  if (!nativeBrowsers.has(key)) throw new Error("This chat has no browser here");
+
+  return key;
+}
+
+ipcMain.handle(DESKTOP_IPC.nativeChats, (event) => {
+  assertTrustedSender(event);
+
+  return nativeBrowsers.all();
+});
+
+ipcMain.handle(DESKTOP_IPC.nativeOpenTab, (event, chat: string, url?: string) => {
+  assertTrustedSender(event);
+
+  return nativeBrowsers.open(nativeChat(chat), decodeTabUrl(url));
+});
+
+ipcMain.handle(DESKTOP_IPC.nativeCloseTab, (event, chat: string, tab: string) => {
+  assertTrustedSender(event);
+  nativeBrowsers.close(nativeChat(chat), decodeTabId(tab));
+});
+
+/**
+ * The web app mounted a tab's webview. Main checks it's a webview this window hosts, in the
+ * chat's partition, then attaches its debugger for the agent.
+ */
+ipcMain.handle(
+  DESKTOP_IPC.nativeRegisterTab,
+  (event, chat: string, tab: string, webContentsId: number) => {
+    assertTrustedSender(event);
+
+    const key = nativeChat(chat);
+    const id = decodeTabId(tab);
+    const contents = webContents.fromId(decodeWebContentsId(webContentsId));
+    const state = nativeBrowsers.snapshot(key);
+
+    if (
+      !contents ||
+      !state ||
+      contents.getType() !== "webview" ||
+      contents.hostWebContents !== event.sender ||
+      contents.session !== session.fromPartition(state.partition) ||
+      !state.tabs.some((each) => each.id === id)
+    )
+      throw new Error("Not a browser tab of this chat");
+
+    const known = browserPages.get(contents.id);
+
+    if (known?.chat === key && known.tab === id) {
+      nativeBrowsers.changed(key, id);
+
+      return;
+    }
+
+    browserPages.set(contents.id, { chat: key, tab: id });
+    const changed = () => nativeBrowsers.changed(key, id);
+
+    contents.on("did-navigate", changed);
+    contents.on("did-navigate-in-page", changed);
+    contents.on("page-title-updated", changed);
+    contents.once("destroyed", () => {
+      browserPages.delete(contents.id);
+      nativeBrowsers.unregister(key, id);
+    });
+    nativeTrace("tab.registered", { chat: key, tab: id, webContents: contents.id });
+    nativeBrowsers.register(key, id, debuggerDriver(contents, nativeTrace));
+  },
+);
+
+ipcMain.handle(DESKTOP_IPC.nativeClearCookies, async (event, partition: string) => {
+  assertTrustedSender(event);
+
+  const chosen = decodePartition(partition);
+
+  if (!chosen || !isBrowserPartition(chosen)) throw new Error("Not a chat browser");
+
+  await session.fromPartition(chosen).clearStorageData({ storages: ["cookies"] });
+  importedPartitions.delete(chosen);
+  nativeBrowsers.republish(chosen);
+});
 
 const run = promisify(execFile);
 
@@ -573,9 +788,20 @@ ipcMain.handle(DESKTOP_IPC.browserCookieSites, async (event) => {
  */
 ipcMain.handle(
   DESKTOP_IPC.importBrowserCookies,
-  async (event, chatId: string, sessionId: string, sites: readonly string[] | null) => {
+  async (
+    event,
+    chatId: string,
+    sessionId: string,
+    sites: readonly string[] | null,
+    partition?: string,
+  ) => {
     assertTrustedSender(event);
     chatBrowserIds(chatId, sessionId);
+
+    // A native browser's cookies go into its partition, never through the network.
+    const decoded = decodePartition(partition);
+    const native = decoded && isBrowserPartition(decoded) ? decoded : null;
+
     const chosen = decodeChosenSites(sites);
     const only = chosen ? new Set(chosen) : undefined;
     const { source, blocked } = cookieSource();
@@ -603,6 +829,45 @@ ipcMain.handle(
     const cookies = cookiesFromRows(rows, cookieKey(password), version, Date.now(), only);
 
     if (!cookies.length) throw new Error(`${source.browser.name} has no cookies for those sites.`);
+
+    if (native) {
+      const jar = session.fromPartition(native).cookies;
+
+      const results = await Promise.allSettled(
+        parseBrowserCookies(cookies).map((cookie) => {
+          const details: Electron.CookiesSetDetails = {
+            url: `http${cookie.secure ? "s" : ""}://${cookie.domain.replace(/^\./, "")}${cookie.path}`,
+            name: cookie.name,
+            value: cookie.value,
+            path: cookie.path,
+            secure: cookie.secure,
+            httpOnly: cookie.httpOnly,
+            sameSite:
+              cookie.sameSite === "Strict"
+                ? "strict"
+                : cookie.sameSite === "None"
+                  ? "no_restriction"
+                  : "lax",
+          };
+
+          // Host-only cookies (no leading dot) stay host-only.
+          if (cookie.domain.startsWith(".")) details.domain = cookie.domain;
+
+          if (cookie.expires > 0) details.expirationDate = cookie.expires;
+
+          return jar.set(details);
+        }),
+      );
+
+      const count = results.filter((result) => result.status === "fulfilled").length;
+
+      if (!count) throw new Error("The browser could not import the cookies. Try again.");
+
+      importedPartitions.add(native);
+      nativeBrowsers.republish(native);
+
+      return { browser: source.browser.name, count };
+    }
 
     const response = await session.defaultSession.fetch(
       new URL(`/api/chats/${chatId}/agent/eve/v1/browser/${sessionId}/action`, WEB_URL).href,

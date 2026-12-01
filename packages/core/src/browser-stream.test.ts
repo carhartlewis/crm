@@ -5,10 +5,13 @@ import {
   decodeFrame,
   encodeFrame,
   pointerTargets,
-  streamInput,
+  streamInputs,
   viewerMessage,
   type ViewerInput,
 } from "./browser-stream.ts";
+
+/** The single stream input a mouse, wheel or key input becomes. */
+const one = (input: ViewerInput) => streamInputs(input)[0];
 
 const header = { seq: 7, tab: "T1", width: 1280, height: 800, at: 1 };
 
@@ -29,7 +32,7 @@ test("anything but a frame decodes to null", () => {
 
 test("pane input maps to agent-browser's stream input", () => {
   expect(
-    streamInput({
+    one({
       type: "mouse",
       event: "pressed",
       x: 10,
@@ -47,12 +50,12 @@ test("pane input maps to agent-browser's stream input", () => {
     clickCount: 1,
     modifiers: 0,
   });
-  expect(streamInput({ type: "wheel", x: 1, y: 2, deltaX: 0, deltaY: 120 })).toMatchObject({
+  expect(one({ type: "wheel", x: 1, y: 2, deltaX: 0, deltaY: 120 })).toMatchObject({
     eventType: "mouseWheel",
     deltaY: 120,
   });
   expect(
-    streamInput({
+    one({
       type: "key",
       event: "down",
       key: "Enter",
@@ -61,14 +64,15 @@ test("pane input maps to agent-browser's stream input", () => {
       modifiers: 0,
     }),
   ).toMatchObject({ eventType: "keyDown", key: "Enter", text: "\r" });
-  expect(streamInput({ type: "key", event: "down", key: "Backspace", modifiers: 0 })).toMatchObject(
-    { eventType: "rawKeyDown", key: "Backspace" },
-  );
-  expect(streamInput({ type: "text", text: "hi" })).toEqual({
-    type: "input_keyboard",
-    eventType: "char",
-    text: "hi",
+  expect(one({ type: "key", event: "down", key: "Backspace", modifiers: 0 })).toMatchObject({
+    eventType: "rawKeyDown",
+    key: "Backspace",
   });
+  // One character per input: Chromium inserts nothing for a multi-character `char`.
+  expect(streamInputs({ type: "text", text: "hi" })).toEqual([
+    { type: "input_keyboard", eventType: "char", text: "h" },
+    { type: "input_keyboard", eventType: "char", text: "i" },
+  ]);
 });
 
 const move = (x: number): ViewerInput => ({

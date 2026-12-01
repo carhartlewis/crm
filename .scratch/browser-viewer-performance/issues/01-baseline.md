@@ -1,6 +1,6 @@
 # Baseline: click-to-paint, fps, tab switch, Redis load
 
-Status: open
+Status: done
 
 ## What
 

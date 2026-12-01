@@ -77,6 +77,12 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
   let painter: FramePainter | null = null;
   let socket: StreamSocket | null = null;
   let stopped = false;
+  /**
+   * Which connection is current. `close` ends it, and a later subscribe starts a new one (React
+   * StrictMode subscribes, unsubscribes and subscribes again on mount), so an old connection's
+   * ticket or close event never acts for the new one.
+   */
+  let generation = 0;
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let waiting: ViewerInput[] = [];
@@ -141,10 +147,12 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
   async function connect() {
     retry = undefined;
 
+    const mine = generation;
+
     try {
       const ticket = await options.ticket(base);
 
-      if (stopped) return;
+      if (stopped || mine !== generation) return;
 
       const url = new URL(`${base}/view/ws`, globalThis.location?.href ?? "http://localhost");
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -169,6 +177,8 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
       opened.addEventListener("close", (event) => {
         if (socket === opened) socket = null;
 
+        if (mine !== generation) return;
+
         const code = "code" in event ? Number(event.code) : 1006;
 
         if (FINAL_CODES.has(code)) {
@@ -180,6 +190,8 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
         reconnect();
       });
     } catch (error) {
+      if (mine !== generation) return;
+
       if (error instanceof StreamRefused && [401, 403, 404].includes(error.status)) end();
       else reconnect();
     }
@@ -214,6 +226,9 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
     snapshot: () => state,
     subscribe(listener: () => void) {
       stateListeners.add(listener);
+
+      // The first listener after a close starts a new connection.
+      if (stateListeners.size === 1 && stopped) stopped = false;
 
       if (!socket && !retry && !stopped) void connect();
 
@@ -288,6 +303,10 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
         settle = options.setTimer(() => send({ t: "still" }), STREAM_SETTLE_MS);
       }
     },
+    /** A native pane shows the browser itself: the agent's cursor plays while it says so. */
+    watching() {
+      send({ t: "watching" });
+    },
     /** 0 while the pane is hidden, so the browser sends no frames. */
     setMaxFps(next: number) {
       if (next === maxFps) return;
@@ -297,7 +316,9 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
     },
     close() {
       stopped = true;
+      generation++;
       clearTimeout(retry);
+      retry = undefined;
       clearTimeout(settle);
       socket?.close(1000, "closed");
       socket = null;

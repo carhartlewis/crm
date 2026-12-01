@@ -53,6 +53,68 @@ export const DESKTOP_UPDATE_STATUSES: readonly DesktopUpdateStatus[] = [
   "error",
 ];
 
+/** One tab of a chat's native browser, as main lists it (ADR 0049). */
+export interface NativeTab {
+  readonly id: string;
+  readonly url: string;
+  readonly title: string;
+  /** The tab the agent last acted in. */
+  readonly agent: boolean;
+}
+
+/** A chat's native browser: its partition and its tabs, in the order they opened. */
+export interface NativeChat {
+  readonly partition: string;
+  readonly tabs: readonly NativeTab[];
+  /** The person's browser cookies were imported into this partition since the app started. */
+  readonly cookiesImported: boolean;
+}
+
+/** A chat key main accepts: `<chatId>:<sessionId>`. */
+export const NATIVE_CHAT_KEY = /^[A-Za-z0-9_-]{1,128}:[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * A chat's native browser (ADR 0049). Main owns the tab list: the agent (over CDP) and the person
+ * (through this bridge) open and close tabs there, and the web app mounts one `<webview>` per tab
+ * and registers it. `chat` is `<chatId>:<sessionId>`.
+ */
+export interface NativeBrowserBridge {
+  /** Calls `listener` with a chat's browser whenever it changes; returns the unsubscribe. */
+  onChat(listener: (chat: string, state: NativeChat | null) => void): () => void;
+  /** Every chat's browser now, for a window that just loaded. */
+  chats(): Promise<Record<string, NativeChat>>;
+  openTab(chat: string, url: string): Promise<string>;
+  closeTab(chat: string, tab: string): Promise<void>;
+  /** The tab's webview attached; main may drive it. */
+  registerTab(chat: string, tab: string, webContentsId: number): Promise<void>;
+  /** Removes a partition's cookies (Clear cookies in Browser options). */
+  clearCookies(partition: string): Promise<void>;
+}
+
+/** A chat's key in the native browser bridge. */
+export const nativeChatKey = (chatId: string, sessionId: string) => `${chatId}:${sessionId}`;
+
+/**
+ * The webview partition of a member's chat browsers in a workspace (ADR 0049): sign-ins carry
+ * across that member's chats there, and nowhere else. A name, not a secret.
+ */
+export function browserPartition(userId: string, workspaceId: string) {
+  const text = `${userId}:${workspaceId}`;
+  let first = 0x811c9dc5;
+  let second = 0x01000193;
+
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193) >>> 0;
+    second = Math.imul(second ^ code, 0x811c9dc5) >>> 0;
+  }
+
+  return `persist:crm-browser-${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
+}
+
+/** The format main accepts for a browser partition. */
+export const BROWSER_PARTITION = /^persist:crm-browser-[a-f0-9]{16}$/;
+
 export interface DesktopBridge {
   readonly platform: "darwin" | "win32" | "linux";
   /** The desktop app's update state, current when it resolves. */
@@ -77,8 +139,11 @@ export interface DesktopBridge {
    * snapping into a new slot. Fire-and-forget; a no-op where the hardware can't do it.
    */
   haptic(): void;
-  /** Starts the chat browser relay through this device before a desktop turn is sent. */
-  startBrowserRelay(chatId: string, sessionId: string): Promise<void>;
+  /**
+   * Starts the chat browser relay through this device before a desktop turn is sent. With the
+   * member's `partition`, a desktop with `nativeBrowser` shows the chat's browser natively.
+   */
+  startBrowserRelay(chatId: string, sessionId: string, partition?: string): Promise<void>;
   /**
    * The browser whose cookies can be imported (such as "Chrome") with the installed browsers'
    * own icons as data URLs, or null where none can.
@@ -101,7 +166,11 @@ export interface DesktopBridge {
     chatId: string,
     sessionId: string,
     sites: readonly string[] | null,
+    /** A native browser's partition: the cookies go there instead of the sandbox browser. */
+    partition?: string,
   ): Promise<{ readonly browser: string; readonly count: number }>;
+  /** A chat browser shown natively; absent in builds without it (ADR 0049). */
+  readonly nativeBrowser?: NativeBrowserBridge;
 }
 
 export const DESKTOP_BRIDGE_KEY = "crmDesktop";
@@ -121,6 +190,12 @@ export const DESKTOP_IPC = {
   checkForUpdates: "updates:check",
   installUpdate: "updates:install",
   setUpdateTrack: "updates:track",
+  nativeChat: "browser:native:chat",
+  nativeChats: "browser:native:chats",
+  nativeOpenTab: "browser:native:open",
+  nativeCloseTab: "browser:native:close",
+  nativeRegisterTab: "browser:native:register",
+  nativeClearCookies: "browser:native:clear-cookies",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

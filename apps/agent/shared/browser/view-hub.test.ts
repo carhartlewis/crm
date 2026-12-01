@@ -17,6 +17,7 @@ import { viewerSocketServer, workerSocketServer, type HubStore } from "./view-hu
 
 const state: BrowserState = {
   connected: true,
+  mode: "sandbox",
   network: "cloud",
   networkConnected: true,
   owner: "agent",

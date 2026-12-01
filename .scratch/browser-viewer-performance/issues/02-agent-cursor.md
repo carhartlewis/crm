@@ -1,6 +1,6 @@
 # Agent cursor
 
-Status: open
+Status: done
 
 ## Why
 
@@ -40,3 +40,7 @@ ripples on the click.
 - In the pane, the cursor slides to each element the agent clicks or types into before it
   happens, and ripples on clicks.
 - `bun run check` passes.
+
+## Comments
+
+Done. Worker sends `pointer` before pointer commands (160 ms lead, +40 ms click) while a pane watches; `AgentCursor` in `@crm/ui`. Native panes send `watching`. Measured: pointer lands 242 ms before the agent's click paints.

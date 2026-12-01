@@ -1,5 +1,6 @@
 // Runs only inside the Eve sandbox, with its own browser and no CRM credentials.
-import { startRelayProxy } from "./relay-proxy.ts";
+import { NATIVE_CONTROL, startNativeCdp, startRelayProxy } from "./relay-proxy.ts";
+import type { Duplex } from "node:stream";
 import { z } from "zod";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -12,7 +13,7 @@ import {
   browserCommand,
   encodeFrame,
   pointerTargets,
-  streamInput,
+  streamInputs,
   workerUpdate,
   type BrowserCommand,
   type BrowserPointer,
@@ -67,7 +68,16 @@ const launchOnly = new Set([
   "AGENT_BROWSER_PROXY",
 ]);
 
+/**
+ * The desktop shows this browser natively (ADR 0049): agent-browser drives its webviews over CDP
+ * through the relay, the desktop owns the tabs, and nothing streams.
+ */
+const native = process.env["CRM_BROWSER_NATIVE"] === "1";
+
 let owner: "user" | "agent" = "agent";
+
+/** agent-browser is attached to the desktop's browser (native mode). */
+let nativeAttached = false;
 let cookiesImported = false;
 let viewport: { width: number; height: number } | undefined;
 let viewerTabs: Tab[] = [];
@@ -169,6 +179,10 @@ function userMay(command: Command) {
 async function executeUser(command: Command) {
   if (!userMay(command))
     throw new Error("The agent is using this tab. Take control or switch to another tab.");
+
+  // A native browser's cookies go into its partition on the desktop, never through here.
+  if (native && command.cookies)
+    throw new Error("Import cookies from your browser with Import cookies in Browser options.");
 
   if (command.cookies) {
     const path = "/tmp/crm-browser-cookies.json";
@@ -284,6 +298,7 @@ function dispatch(command: Command) {
   if (command.owner) {
     owner = command.owner;
     changed = true;
+    sendOwner();
     report({ id: command.id, ok: true, output: "Control changed" });
 
     return;
@@ -321,7 +336,7 @@ let following = true;
 function applyInput(input: ViewerInput) {
   if (stream?.readyState !== WebSocket.OPEN || !userOnOwnTab()) return;
 
-  stream.send(JSON.stringify(streamInput(input)));
+  for (const each of streamInputs(input)) stream.send(JSON.stringify(each));
 }
 
 async function connectViewer() {
@@ -453,6 +468,17 @@ function refreshAgent(): Promise<void> {
       const listing = tabResponse.parse(JSON.parse(await run(agentSession, ["tab", "list"])));
       const next = listing.data.tabs.find((tab) => tab.active)?.targetId;
 
+      if (native) {
+        nativeAttached = true;
+
+        if (next && next !== agentTab) {
+          agentTab = next;
+          changed = true;
+        }
+
+        return;
+      }
+
       if (!next || (next === agentTab && !following)) return;
       const previous = agentTab;
       const watching = following || viewerTab() === previous;
@@ -476,7 +502,11 @@ function refreshAgent(): Promise<void> {
         return undefined;
       });
     } catch {
-      // The next refresh retries.
+      // The next refresh retries; a native browser that stopped answering is attached again.
+      if (native && nativeAttached) {
+        nativeAttached = false;
+        changed = true;
+      }
     } finally {
       agentRefresh = undefined;
 
@@ -502,19 +532,82 @@ const relay =
 
 if (relay) process.env["AGENT_BROWSER_PROXY"] = relay.url;
 
+if (native && !relay) throw new Error("A native browser needs the desktop relay");
+
+const nativeCdp = native && relay ? startNativeCdp(relay) : undefined;
+
 // A daemon retains launch flags. Restart it when reconnecting or changing the network.
 await run(viewerSession, ["close"]).catch(() => undefined);
 
 await run(agentSession, ["close"]).catch(() => undefined);
 
-await run(agentSession, ["open", "about:blank"]);
+if (!native) await run(agentSession, ["open", "about:blank"]);
+
+/** The desktop's control stream (native mode): who has the browser, sent on every change. */
+let control: Duplex | undefined;
+let controlOpening = false;
+
+function sendOwner() {
+  if (!native || !relay?.connected()) return;
+
+  if (control && !control.destroyed) {
+    control.write(`${JSON.stringify({ owner })}\n`);
+
+    return;
+  }
+
+  if (controlOpening) return;
+
+  controlOpening = true;
+  relay
+    .openStream(NATIVE_CONTROL.host, NATIVE_CONTROL.port)
+    .then((opened) => {
+      control = opened;
+      opened.once("close", () => {
+        if (control === opened) control = undefined;
+      });
+
+      return opened.write(`${JSON.stringify({ owner })}\n`);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      controlOpening = false;
+    });
+}
+
+/** Attaches agent-browser to the desktop's browser once the relay is up. */
+async function attachNative() {
+  if (!nativeCdp || !relay?.connected()) return;
+
+  await run(agentSession, ["close"]).catch(() => undefined);
+  await run(agentSession, ["connect", nativeCdp.url]);
+  nativeAttached = true;
+  changed = true;
+  await refreshAgent();
+}
 
 /** The state the panes see. */
 function state(): BrowserState {
   const active = viewerTabs.find((tab) => tab.active);
 
+  // The desktop lists a native browser's tabs itself; the pane reads them there.
+  if (native)
+    return {
+      connected: nativeAttached && (relay?.connected() ?? false),
+      mode: "native",
+      network: "device",
+      networkConnected: relay?.connected() ?? false,
+      owner,
+      cookiesImported,
+      tabs: agentTab ? [{ id: agentTab, title: "", url: "", active: false, agent: true }] : [],
+      url: "",
+      title: "Browser",
+      updatedAt: Date.now(),
+    };
+
   return {
     connected: viewerReady,
+    mode: "sandbox",
     network: relay ? "device" : "cloud",
     networkConnected: relay?.connected() ?? true,
     owner,
@@ -586,6 +679,10 @@ function handle(event: MessageEvent) {
     case "still":
       viewerLane = viewerLane.then(() => takeStill(frameAt));
       break;
+    case "watching":
+      // A native pane shows the browser itself, so the agent's cursor plays.
+      ackedAt = Date.now();
+      break;
     default:
       // A pane started watching: show it the current frame, and let the stream run again.
       ackedAt = Date.now();
@@ -647,7 +744,15 @@ while (!revoked) {
     connectAgent();
   }
 
-  if (!viewerReady && now >= connectAt) {
+  // Every heartbeat, so a desktop that reconnected learns who has the browser.
+  if (native && now >= heartbeatAt) sendOwner();
+
+  if (native && !nativeAttached && now >= connectAt) {
+    connectAt = now + 3000;
+    queueViewer(() => attachNative().catch(() => undefined));
+  }
+
+  if (!native && !viewerReady && now >= connectAt) {
     connectAt = now + 3000;
     queueViewer(() => connectViewer().catch(() => undefined));
   }
@@ -662,7 +767,7 @@ while (!revoked) {
     refreshAt = now + 1500;
     void refreshAgent();
 
-    if (viewerReady) queueViewer(refreshViewer);
+    if (viewerReady && !native) queueViewer(refreshViewer);
   }
 
   // State goes out when it changes, and every two seconds so the agent knows the browser runs.
@@ -679,5 +784,7 @@ while (!revoked) {
 stream?.close();
 
 agent?.close();
+
+nativeCdp?.close();
 
 relay?.close();

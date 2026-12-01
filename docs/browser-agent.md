@@ -85,6 +85,29 @@ credential expires after an hour; a later agent browser call creates a new bridg
 Queued commands expire and are not replayed after uncertain delivery. A timeout
 should be inspected before retrying an action that could have side effects.
 
+## How the pane shows the browser
+
+**Web chats and older desktop builds** see the sandbox browser streamed
+([ADR 0047](adr/0047-browser-stream-transport.md)): the worker reads agent-browser's stream and
+sends binary JPEG frames over one WebSocket to the agent, which passes them to each pane's view
+socket (through the API, with a ticket) one at a time: the next frame goes when the pane acks the
+last. Frames paint to a canvas outside React, and each tab's last frame is kept so tab switches are
+instant. Mouse, wheel, keys and text go straight to agent-browser. Before the agent clicks or
+types, its cursor moves to the target in the pane.
+
+**Desktop chats** show the browser natively ([ADR 0049](adr/0049-native-chat-browser.md)): each
+tab is a real Chromium page in a hardened `<webview>`, hosted outside the router so switching
+routes or tabs never reloads it, in a partition per member and workspace (sign-ins carry across
+your chats in that workspace). The agent drives it with the same tools over CDP, carried by the
+relay to the desktop. Everything in this doc works the same, with these differences:
+
+- Pages browse from your machine through a network guard in the desktop app that refuses local,
+  private and metadata addresses, the same rule as the relay.
+- Import cookies copies your browser's cookies into the chat browser's partition; Clear cookies
+  clears it, for every chat of yours in that workspace. Cookie JSON files are for web chats.
+- Downloads, file uploads and permission prompts are refused.
+- Fit pane zooms the page; Desktop lays it out at 1280×800 and scales it to the pane.
+
 ## Site compatibility and network routing
 
 Chromium uses a profile scoped to this chat and
@@ -161,6 +184,10 @@ the subscribe), backpressure, destination filtering, DNS pinning, TCP byte prese
 relay lifetime and socket cleanup. The relay's before and after measurements are in
 ADR 0043. A native Chromium smoke test loaded an HTTPS page through the full
 SOCKS5 → Redis → device connector path, including a deliberately lost response.
+`apps/agent/scripts/browser-perf.ts` measures the pane against a sandbox worker (before and
+after in ADR 0047). `apps/desktop/scripts/cdp-relay-check.ts` drives the native browser's CDP relay
+with real agent-browser, and `apps/desktop/scripts/native-smoke.ts` checks the hardened webview and
+network guard in Electron (ADR 0049).
 A deployed end-to-end check still needs
 a reachable bridge origin and a running Eve sandbox.
 

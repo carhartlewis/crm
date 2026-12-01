@@ -17,6 +17,8 @@ const desktop = z.object({
   userId: z.string(),
   workspaceId: z.string(),
   updatedAt: z.number(),
+  /** The desktop shows the chat's browser natively; the agent drives it over CDP (ADR 0049). */
+  native: z.boolean().optional(),
 });
 
 export type DesktopRelay = z.infer<typeof desktop>;

@@ -1,6 +1,6 @@
 # CDP bridge for the agent
 
-Status: open
+Status: done
 Blocked by: 08
 
 ## What
@@ -30,3 +30,9 @@ Blocked by: 08
 ## Done when
 
 - The agent browses in the native view with its usual commands, and takeover holds.
+
+## Comments
+
+Done. Worker loopback CDP endpoint (`startNativeCdp`) → relay stream to `native-cdp.crm.invalid:9222` → in-memory stream in main → `cdpConnection` (fake Browser/Target methods, flat sessions, refusals) → `webContents.debugger`. Control on port 9223 from the worker. `scripts/cdp-relay-check.ts` with real agent-browser: connect, open, snapshot, click, fill, refused click while the user has control, hand-back, screenshot, new tab all pass.
+
+End to end in Electron (`apps/agent/scripts/native-e2e.ts`, agent-browser 0.45, the sandbox's version; local 0.36 silently launches its own Chrome after `connect`): connect, open, `snapshot -i` (button @e1, textbox @e2), `click @e1` (text became "clicked"), fill, a refused click while the user has control ("The user has control…"), snapshot still allowed, hand-back, screenshot, new tab, all over the relay into hardened webviews.

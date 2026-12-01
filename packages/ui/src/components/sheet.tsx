@@ -49,17 +49,25 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  overlayClassName,
+  overlayStyle,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
+  overlayClassName?: string;
+  overlayStyle?: React.CSSProperties;
 }) {
   const nested = useContext(InsideSheetContext);
 
   return (
     <SheetPortal>
       <SheetOverlay
-        className={cn(nested && "bg-transparent supports-backdrop-filter:backdrop-blur-none")}
+        className={cn(
+          nested && "bg-transparent supports-backdrop-filter:backdrop-blur-none",
+          overlayClassName,
+        )}
+        style={overlayStyle}
         forceRender={nested}
       />
       <SheetPrimitive.Popup
