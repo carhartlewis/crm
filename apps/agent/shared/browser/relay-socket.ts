@@ -25,7 +25,11 @@ export interface RelaySocketOptions {
    * may take over another desktop's lease) and then every check interval. The desktop's check
    * also keeps its lease fresh.
    */
-  admit(claim: { lease: string; hello?: true | undefined }): Promise<RelayAdmission>;
+  admit(claim: {
+    lease: string;
+    hello?: true | undefined;
+    native?: true | undefined;
+  }): Promise<RelayAdmission>;
   /**
    * Fields added to each keepalive: whether the session's browser runs, or that the desktop
    * should move to a new lease. A rotation is sent at the next lease check, not the next keepalive.
@@ -75,7 +79,7 @@ export function relaySocketServer(peer: RelayPeer, options: RelaySocketOptions) 
   };
 
   const check = async (current: string) => {
-    if (!(await admit({ lease: current }))) return;
+    if (!(await admit({ lease: current, native }))) return;
 
     if ((await options.extras?.(current))?.rotate) await keepalive();
   };
@@ -113,7 +117,11 @@ export function relaySocketServer(peer: RelayPeer, options: RelaySocketOptions) 
   const fail = () => close(1011, "relay error");
   const wake = () => void pump().catch(fail);
 
-  async function admit(claim: { lease: string; hello?: true | undefined }) {
+  async function admit(claim: {
+    lease: string;
+    hello?: true | undefined;
+    native?: true | undefined;
+  }) {
     const admission = await options.admit(claim);
 
     if (admission.ok) return true;
@@ -124,8 +132,16 @@ export function relaySocketServer(peer: RelayPeer, options: RelaySocketOptions) 
     return false;
   }
 
-  async function start(claim: { lease: string; hello?: true | undefined }) {
+  let native: true | undefined;
+
+  async function start(claim: {
+    lease: string;
+    hello?: true | undefined;
+    native?: true | undefined;
+  }) {
     if (!(await admit(claim))) return false;
+
+    native = claim.native;
 
     lease = claim.lease;
     const current = lease;

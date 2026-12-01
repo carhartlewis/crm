@@ -1,6 +1,6 @@
 # Native mode parity
 
-Status: open
+Status: done
 Blocked by: 02, 09, 10
 
 ## What
@@ -20,3 +20,7 @@ Blocked by: 02, 09, 10
 
 - Everything in docs/browser-agent.md behaves the same in native mode, or the doc says what
   differs.
+
+## Comments
+
+Done. Cursor drawn over the hosted tab; control enforced in main; tabs from main's list; cookie import into the partition and Clear cookies; zoom via setZoomFactor and Desktop size via scale; network shows device. Differences are listed in docs/browser-agent.md.

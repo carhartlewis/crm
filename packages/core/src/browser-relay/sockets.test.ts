@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { connect, createServer, type Socket } from "node:net";
 import { once } from "node:events";
-import { RelaySockets } from "./sockets.ts";
+import { RelaySockets, memoryStreams, readLines } from "./sockets.ts";
 import { RELAY_HIGH_WATER, RelayWire } from "./wire.ts";
 
 test("a socket stops reading while the backlog is deep and reads again once it drains", async () => {
@@ -45,4 +45,16 @@ test("a socket stops reading while the backlog is deep and reads again once it d
     remote.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test("memory streams carry lines both ways, split however the bytes arrive", async () => {
+  const [left, right] = memoryStreams();
+  const lines: string[] = [];
+  readLines(right, (line) => lines.push(line));
+
+  left.write('{"id":1,"method":"A"}\n{"id":2,');
+  left.write('"method":"B"}\n');
+  await Bun.sleep(5);
+
+  expect(lines).toEqual(['{"id":1,"method":"A"}', '{"id":2,"method":"B"}']);
 });

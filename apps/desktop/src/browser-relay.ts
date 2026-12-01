@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { connect } from "node:net";
 import {
+  NATIVE_CDP_HOST,
+  NATIVE_CDP_PORT,
+  NATIVE_CONTROL_PORT,
   RELAY_CLOSE,
   RELAY_REQUEST_TIMEOUT_MS,
   RELAY_STALE_MS,
@@ -11,7 +14,7 @@ import {
   type RelayUp,
 } from "@crm/core/browser-relay";
 import { RelayRefused, runRelayLink, type RelaySocket } from "@crm/core/browser-relay/link";
-import { RelaySockets } from "@crm/core/browser-relay/sockets";
+import { RelaySockets, memoryStreams, type RelayStream } from "@crm/core/browser-relay/sockets";
 import { resolveRelayTarget } from "@crm/core/browser-relay/target";
 
 export function startBrowserRelay(
@@ -23,8 +26,14 @@ export function startBrowserRelay(
   now = Date.now,
   /** Opens the relay WebSocket; null uses HTTP long polling only. */
   openSocket: ((url: string) => RelaySocket) | null = (url) => new WebSocket(url),
+  /**
+   * Takes a CDP stream from the sandbox to the chat's native browser (ADR 0049); null where the
+   * chat's browser runs in the sandbox. Set, the desktop tells the agent it can show it natively.
+   */
+  native: ((stream: RelayStream, port: number) => void) | null = null,
 ) {
-  let wire = new RelayWire(randomBytes(16).toString("hex"));
+  const newWire = () => new RelayWire(randomBytes(16).toString("hex"), native !== null);
+  let wire = newWire();
 
   const sockets = new RelaySockets(
     (frame) => wire.push(frame),
@@ -39,6 +48,22 @@ export function startBrowserRelay(
 
     if (opening.size + sockets.sockets.size >= 32) {
       wire.push({ type: "close", id: frame.id });
+
+      return;
+    }
+
+    // The native browser's CDP: an in-memory stream, never a name to resolve or a socket to dial.
+    if (frame.host === NATIVE_CDP_HOST) {
+      if (!native || (frame.port !== NATIVE_CDP_PORT && frame.port !== NATIVE_CONTROL_PORT)) {
+        wire.push({ type: "close", id: frame.id });
+
+        return;
+      }
+
+      const [mine, theirs] = memoryStreams();
+      sockets.add(frame.id, theirs);
+      native(mine, frame.port);
+      wire.push({ type: "ready", id: frame.id });
 
       return;
     }
@@ -133,7 +158,7 @@ export function startBrowserRelay(
           if (answer.rotate && answer.lease === wire.lease) {
             sockets.close();
             wire.close();
-            wire = new RelayWire(randomBytes(16).toString("hex"));
+            wire = newWire();
           }
 
           connected();

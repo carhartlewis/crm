@@ -1,11 +1,16 @@
 import { loadFonts } from "@crm/ui/lib/fonts";
 import { applyInitialTheme } from "@crm/ui/components/theme-provider";
 import { trackInputModality } from "@crm/ui/lib/input-modality";
+import { desktopBridge } from "@crm/core/desktop";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { router } from "./router.tsx";
 import { dismissSplash } from "./splash.ts";
+import { ignoreResizeObserverNotice } from "./lib/resize-observer-notice.ts";
+
+// Bun's dev overlay shows the browser's harmless ResizeObserver loop notice as a crash.
+if (import.meta.hot) ignoreResizeObserverNotice(globalThis);
 
 // Clean launch: correct theme on the first frame, and text that enters in its final font
 // rather than swapping mid-animation. The font is local (~29 kB); the wait is capped.
@@ -29,3 +34,18 @@ createRoot(root).render(
     <RouterProvider router={router} />
   </StrictMode>,
 );
+
+// The desktop app's chat browser tabs (ADR 0049): one root outside the router, so a route change
+// never unmounts a page. Loaded only where the desktop bridge offers it.
+if (desktopBridge()?.nativeBrowser) {
+  const host = document.createElement("div");
+
+  document.body.append(host);
+  void import("./components/chat/native-browser-host.tsx").then(({ NativeBrowserHost }) =>
+    createRoot(host).render(
+      <StrictMode>
+        <NativeBrowserHost />
+      </StrictMode>,
+    ),
+  );
+}

@@ -11,6 +11,7 @@ import {
 
 const state = (active: string): BrowserState => ({
   connected: true,
+  mode: "sandbox",
   network: "cloud",
   networkConnected: true,
   owner: "agent",
@@ -217,4 +218,39 @@ test("a point on the drawn page maps to page pixels, clamped", () => {
     y: 600,
   });
   expect(pagePoint({ x: 0, y: 0 }, { ...rect, width: 0 }, { width: 800, height: 600 })).toBeNull();
+});
+
+test("a pane that unsubscribes and subscribes again at once (React StrictMode) gets one live socket", async () => {
+  const { stream, sockets } = setup();
+  const seen: (BrowserState | null)[] = [];
+  const listener = () => seen.push(stream.snapshot());
+
+  // StrictMode in dev: subscribe, unsubscribe, subscribe, before the first ticket comes back.
+  stream.subscribe(listener)();
+  stream.subscribe(listener);
+  await Bun.sleep(0);
+
+  expect(sockets).toHaveLength(1);
+
+  const [first] = sockets;
+
+  first?.socket.open();
+  first?.socket.serve(JSON.stringify({ t: "state", state: state("T1") }));
+  expect(stream.snapshot()?.tabs[0]?.id).toBe("T1");
+});
+
+test("a socket closed by an earlier unsubscribe doesn't reconnect behind the new one", async () => {
+  const { stream, sockets, timers } = setup();
+  const unsubscribe = stream.subscribe(() => undefined);
+
+  await Bun.sleep(0);
+  sockets[0]?.socket.open();
+  unsubscribe();
+  stream.subscribe(() => undefined);
+  await Bun.sleep(0);
+
+  expect(sockets).toHaveLength(2);
+  // The first socket's close event arrives late; it must not schedule another connection.
+  sockets[0]?.socket.close(1000);
+  expect(timers).toHaveLength(0);
 });

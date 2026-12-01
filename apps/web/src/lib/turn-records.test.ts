@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { callRecord, turnRecords } from "./turn-records.ts";
+import { callRecord, earlierRecords, turnRecords } from "./turn-records.ts";
 
 /** A CRM tool's answer as the MCP gateway wraps it. */
 type Answer = Readonly<
@@ -95,6 +95,57 @@ describe("turnRecords", () => {
     ).toEqual([
       { kind: "deal", id: "del_b", name: "Northwind" },
       { kind: "company", id: "com_m", name: "Mercury" },
+    ]);
+  });
+
+  test("a read also names its record's company, deals and people", () => {
+    expect(
+      turnRecords([
+        {
+          name: "connections__crm__get_contact",
+          state: "completed",
+          output: mcp({
+            id: "ctc_g",
+            name: "Gene Lee",
+            companyId: "com_r",
+            companyName: "Ramp",
+            deals: [
+              { id: "del_r", name: "Ramp — Expansion", companyId: "com_r", companyName: "Ramp" },
+            ],
+          }),
+        },
+        {
+          name: "connections__crm__list_contacts",
+          state: "completed",
+          output: mcp({
+            contacts: [
+              { id: "ctc_d", name: "Daniel Kang", companyId: "com_m", companyName: "Mercury" },
+            ],
+          }),
+        },
+      ]),
+    ).toEqual([
+      { kind: "contact", id: "ctc_g", name: "Gene Lee" },
+      { kind: "company", id: "com_r", name: "Ramp" },
+      { kind: "deal", id: "del_r", name: "Ramp — Expansion" },
+      { kind: "contact", id: "ctc_d", name: "Daniel Kang" },
+      { kind: "company", id: "com_m", name: "Mercury" },
+    ]);
+  });
+});
+
+describe("earlierRecords", () => {
+  test("each turn gets the records every turn before it touched", () => {
+    const read = {
+      name: "connections__crm__get_company",
+      state: "completed" as const,
+      output: mcp({ id: "com_r", name: "Ramp" }),
+    };
+
+    expect(earlierRecords([[read], [], []])).toEqual([
+      [],
+      [{ kind: "company", id: "com_r", name: "Ramp" }],
+      [{ kind: "company", id: "com_r", name: "Ramp" }],
     ]);
   });
 });

@@ -51,3 +51,101 @@ export function contentSecurityPolicy(dev: boolean) {
     "frame-ancestors 'none'",
   ].join("; ");
 }
+
+/** The format of a chat browser's partition (ADR 0049): one per member and workspace. */
+const BROWSER_PARTITION = /^persist:crm-browser-[a-f0-9]{16}$/;
+
+/** What a chat browser's webview may show: web pages, and the blank page tabs start on. */
+export function isBrowsable(url: string) {
+  if (url === "about:blank") return true;
+
+  return URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol);
+}
+
+/** The webview preferences and parameters main sees before a webview attaches. */
+export interface WebviewAttach {
+  webPreferences: {
+    preload?: string | undefined;
+    nodeIntegration?: boolean;
+    nodeIntegrationInSubFrames?: boolean;
+    nodeIntegrationInWorker?: boolean;
+    contextIsolation?: boolean;
+    sandbox?: boolean;
+    webSecurity?: boolean;
+    allowRunningInsecureContent?: boolean;
+    webviewTag?: boolean;
+    experimentalFeatures?: boolean;
+    backgroundThrottling?: boolean;
+    javascript?: boolean;
+    partition?: string | undefined;
+  };
+  params: Record<string, string>;
+}
+
+/**
+ * Hardens a chat browser's webview before it attaches (ADR 0049), or refuses it: only our
+ * partition, only web pages, never Node, a preload or nested webviews, always sandboxed and
+ * isolated. Whatever the page asked for, these win. Popups stay allowed: main's window open
+ * handler turns each into a tab of the same chat and never opens a window.
+ */
+export function hardenWebview({ webPreferences, params }: WebviewAttach) {
+  const partition = params["partition"] ?? "";
+
+  if (!BROWSER_PARTITION.test(partition) || !isBrowsable(params["src"] ?? "about:blank"))
+    return false;
+
+  delete webPreferences.preload;
+  delete params["preload"];
+  delete params["nodeintegration"];
+  delete params["nodeintegrationinsubframes"];
+  delete params["webpreferences"];
+  webPreferences.nodeIntegration = false;
+  webPreferences.nodeIntegrationInSubFrames = false;
+  webPreferences.nodeIntegrationInWorker = false;
+  webPreferences.contextIsolation = true;
+  webPreferences.sandbox = true;
+  webPreferences.webSecurity = true;
+  webPreferences.allowRunningInsecureContent = false;
+  webPreferences.webviewTag = false;
+  webPreferences.experimentalFeatures = false;
+  // A tab the agent drives keeps running while the person looks at another (ADR 0049).
+  webPreferences.backgroundThrottling = false;
+  webPreferences.partition = partition;
+
+  return true;
+}
+
+/**
+ * Permissions Chrome grants every site without asking, by the names Electron's handlers get
+ * (`clipboard-write` arrives as `clipboard-sanitized-write`, the motion sensors as `sensors`).
+ * Electron answers a check only with granted or denied, never "prompt", so denying these too
+ * would make a chat browser the one Chrome that refuses them (ADR 0050).
+ */
+const CHROME_DEFAULT_PERMISSIONS = new Set([
+  "clipboard-sanitized-write",
+  "background-sync",
+  "background-fetch",
+  "sensors",
+  "payment-handler",
+  "screen-wake-lock",
+]);
+
+/** A chat browser's answer to a permission check or request: Chrome's defaults, else denied. */
+export const allowsBrowserPermission = (permission: string) =>
+  CHROME_DEFAULT_PERMISSIONS.has(permission);
+
+const GECKO = "(KHTML, like Gecko)";
+
+/**
+ * The user agent a chat browser sends: Chrome's tokens only. Anything else after the engine
+ * (Electron, the app under whatever name Electron gives it) marks the browser as embedded to bot
+ * checks.
+ */
+export function browserUserAgent(agent: string) {
+  const end = agent.indexOf(GECKO) + GECKO.length;
+
+  if (end < GECKO.length) return agent;
+  const tokens = agent.slice(end).match(/\b(?:Chrome\/\S+|Mobile|Safari\/\S+)/g) ?? [];
+
+  return [agent.slice(0, end), ...tokens].join(" ");
+}

@@ -1,6 +1,6 @@
 # ADR 0046: native browser in the desktop app
 
-Status: open
+Status: done
 Type: grilling
 Blocked by: 01
 
@@ -32,3 +32,7 @@ CDP, as T3 Code does, instead of the sandbox browser and the network relay?
 ## Answer
 
 Write ADR 0046, link it from docs/adr/README.md, and update tickets 09–11 with what it decides.
+
+## Comments
+
+Done: ADR 0049 (0046 and 0048 were taken). Decided `<webview>` like T3 instead of WebContentsView: menus draw over the page, no overlay rule.

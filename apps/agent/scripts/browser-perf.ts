@@ -15,7 +15,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { createClient } from "redis";
-import { registerBrowser } from "../shared/browser/broker.ts";
+import { registerBrowser, sendBrowserCommand } from "../shared/browser/broker.ts";
 
 const { values } = parseArgs({
   options: {
@@ -48,7 +48,7 @@ const site = Bun.serve({
 
     const body =
       path === "/b"
-        ? `<body style="${style};background:#2563eb">Tab B</body>`
+        ? `<body style="${style};background:#2563eb" onclick="document.body.style.background = document.body.style.background === 'rgb(234, 88, 12)' ? '#2563eb' : '#ea580c'">Tab B</body>`
         : path === "/animate"
           ? `<body style="${style}"><div style="width:300px;height:300px;background:#16a34a;animation:s 1s linear infinite"></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>`
           : `<body style="${style};background:#e5e7eb" onclick="document.body.style.background = document.body.style.background === 'rgb(220, 38, 38)' ? '#e5e7eb' : '#dc2626'">Tab A</body>`;
@@ -64,7 +64,8 @@ const page = (path: string) => `http://host.docker.internal:${site.port}${path}`
 /** A transport delivers frames (as a digest) and sends pane actions. */
 interface Transport {
   frames: { at: number; digest: string; tab: string | undefined }[];
-  tabs: () => { id: string; active: boolean; url: string }[];
+  pointers: { at: number; phase: string; x: number; y: number }[];
+  tabs: () => { id: string; active: boolean; url: string; agent?: boolean }[];
   /** A click as the pane sends it: input on the view socket, or the old action route. */
   click(x: number, y: number): Promise<number>;
   close(): void;
@@ -138,6 +139,7 @@ async function sseTransport(): Promise<Transport> {
 
   return {
     frames,
+    pointers: [],
     tabs: () => tabs,
     click: (x, y) => action({ type: "click", x, y }),
     close: () => abort.abort(),
@@ -146,6 +148,7 @@ async function sseTransport(): Promise<Transport> {
 
 async function wsTransport(): Promise<Transport> {
   const frames: Transport["frames"] = [];
+  const pointers: Transport["pointers"] = [];
   let tabs: ReturnType<Transport["tabs"]> = [];
   const url = new URL(`/eve/v1/browser/${session}/view/ws`, agent);
   url.protocol = "ws:";
@@ -158,6 +161,8 @@ async function wsTransport(): Promise<Transport> {
       const message = JSON.parse(event.data);
 
       if (message.t === "state") tabs = message.state.tabs ?? [];
+
+      if (message.t === "pointer") pointers.push({ at: performance.now(), ...message.pointer });
 
       return;
     }
@@ -178,6 +183,7 @@ async function wsTransport(): Promise<Transport> {
 
   return {
     frames,
+    pointers,
     tabs: () => tabs,
     async click(x, y) {
       const started = performance.now();
@@ -290,6 +296,31 @@ try {
   }
 
   results["tabSwitchMs"] = { median: median(switches), all: switches };
+
+  // The agent's cursor: hand control back, let the agent click, and see the pointer first.
+  if (values.transport === "ws") {
+    // Watch the agent's tab, as the pane does while the agent works.
+    const agentTab = transport.tabs().find((tab) => tab.agent);
+
+    if (agentTab && !agentTab.active) await action({ type: "tab", id: agentTab.id });
+
+    await action({ type: "control", owner: "agent" });
+    await Bun.sleep(800);
+    const before = transport.frames.length;
+    const sent = performance.now();
+    await sendBrowserCommand(session, { args: ["click", "body"], source: "agent" });
+    await Bun.sleep(1000);
+    const pointer = transport.pointers.filter((each) => each.at >= sent);
+    const painted = transport.frames.slice(before).find((frame) => frame.at >= sent);
+
+    results["agentCursor"] = {
+      pointers: pointer.map((each) => `${each.phase} ${Math.round(each.x)},${Math.round(each.y)}`),
+      pointerBeforeChangeMs:
+        pointer[0] && painted ? Math.round(painted.at - pointer[0].at) : "no change seen",
+    };
+
+    await action({ type: "control", owner: "user" });
+  }
 
   await action({ type: "navigate", url: page("/animate") });
   await Bun.sleep(2000);

@@ -1,6 +1,6 @@
 # Canvas painter outside React
 
-Status: open
+Status: done
 
 ## Why
 
@@ -31,3 +31,7 @@ the whole `BrowserViewer`, and a main-thread decode of a `data:` URL.
 
 - Rendering a frame causes no React commit (React DevTools profiler, or a render counter in a test).
 - 01's frame rate and click-to-paint are no worse, and main-thread time per frame is lower.
+
+## Comments
+
+Done. `lib/browser-painter.ts`: createImageBitmap + canvas, outside React, latest-wins decode.

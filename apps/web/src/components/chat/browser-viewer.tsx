@@ -9,7 +9,7 @@ import {
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { desktopBridge } from "@crm/core/desktop";
+import { desktopBridge, nativeChatKey } from "@crm/core/desktop";
 import { CookieImportDialog } from "./cookie-import-dialog.tsx";
 import { browserAction, parseBrowserCookies } from "@crm/core/browser";
 import { STREAM_MAX_FPS, type BrowserState, type ViewerInput } from "@crm/core/browser-stream";
@@ -48,6 +48,8 @@ import {
   type BrowserDisplay,
 } from "../../lib/browser.ts";
 import { canvasTarget, createFramePainter } from "../../lib/browser-painter.ts";
+import { nativeBrowsers } from "../../lib/native-browser.ts";
+import { NativePage } from "./native-page.tsx";
 import {
   createBrowserStream,
   pagePoint,
@@ -182,7 +184,47 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
   const view = useSyncExternalStore(stream.subscribe, stream.snapshot, () => null);
   const action = useMutation(browserActionOptions(base));
   const signInSource = useQuery(signInSourceOptions);
-  const importSignIns = useMutation(importSignInsOptions(session.chatId, session.sessionId));
+
+  // In the desktop app the chat's browser may be native (ADR 0049): main lists its tabs, and the
+  // pane shows them as webviews laid over its page area.
+  const nativeChats = useSyncExternalStore(
+    nativeBrowsers.chats.subscribe,
+    nativeBrowsers.chats.snapshot,
+    nativeBrowsers.chats.server,
+  );
+
+  const chatKey = nativeChatKey(session.chatId, session.sessionId);
+  const nativeState = view?.mode === "native" ? nativeChats.get(chatKey) : undefined;
+  const nativeBridge = desktopBridge()?.nativeBrowser;
+  const [picked, setPicked] = useState<string>();
+
+  // The tab the person picked, else the agent's, else the first.
+  const nativeShown = nativeState
+    ? (nativeState.tabs.find((tab) => tab.id === picked) ??
+      nativeState.tabs.find((tab) => tab.agent) ??
+      nativeState.tabs[0])
+    : undefined;
+
+  const nativeWebview = () =>
+    nativeShown ? nativeBrowsers.webview(chatKey, nativeShown.id) : undefined;
+
+  const importSignIns = useMutation(
+    importSignInsOptions(session.chatId, session.sessionId, nativeState?.partition),
+  );
+
+  const openNativeTab = useMutation({
+    mutationFn: async () => {
+      if (!nativeBridge) throw new Error("Open this chat in the desktop app.");
+
+      return nativeBridge.openTab(chatKey, "about:blank");
+    },
+    onSuccess: setPicked,
+  });
+
+  const clearNativeCookies = useMutation({
+    mutationFn: async (partition: string) => nativeBridge?.clearCookies(partition),
+    onSuccess: () => toast.success("Cleared this browser's cookies"),
+  });
 
   const signIns = useSyncExternalStore(
     signInImportStore.subscribe,
@@ -205,7 +247,8 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
   const pane = useRef<{ width: number; height: number } | null>(null);
 
   function sizePage(next: BrowserDisplay) {
-    if (pane.current && view?.connected)
+    // A native page lays out at its slot's size; zoom and Desktop size apply there.
+    if (pane.current && view?.connected && !nativeState)
       resize.mutate({
         type: "resize",
         ...browserViewport(pane.current, next, globalThis.devicePixelRatio ?? 1),
@@ -229,7 +272,10 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
     onSubmit: async ({ value }) => {
       const navigation = addressAction(value.address);
 
-      if (navigation.success) await action.mutateAsync(navigation.data);
+      if (!navigation.success || navigation.data.type !== "navigate") return;
+
+      if (nativeState) await nativeWebview()?.loadURL(navigation.data.url);
+      else await action.mutateAsync(navigation.data);
     },
   });
 
@@ -255,16 +301,34 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
 
   // A picked tab shows at once from its last frame; the browser catches up.
   const visible = stream.visibleTab();
-  const shown = view.tabs.find((tab) => tab.id === visible);
+
+  const tabs = nativeState
+    ? nativeState.tabs.map((tab) => ({ ...tab, active: tab === nativeShown }))
+    : view.tabs;
+
+  const shown = nativeState
+    ? tabs.find((tab) => tab.id === nativeShown?.id)
+    : tabs.find((tab) => tab.id === visible);
+
   const controlling = view.owner === "user";
   const onAgentTab = Boolean(shown?.agent);
+  // A native browser's own tabs work without the agent; the sandbox's need its browser running.
+  const connected = nativeState ? true : view.connected;
   // The agent's tab needs Take control; every other tab is the person's to use.
-  const usable = view.connected && (controlling || !onAgentTab);
-  const error = action.error ?? select.error ?? loadCookies.error;
+  const usable = connected && (controlling || !onAgentTab) && (!nativeState || Boolean(shown));
+
+  const error =
+    action.error ??
+    select.error ??
+    loadCookies.error ??
+    openNativeTab.error ??
+    clearNativeCookies.error;
+
   const source = signInSource.data;
+  const cookiesImported = nativeState ? nativeState.cookiesImported : view.cookiesImported;
 
   // The desktop offers its browser's cookies once per chat browser, until they are imported.
-  const waiting = source && view.connected && !view.cookiesImported && !importSignIns.isSuccess;
+  const waiting = source && connected && !cookiesImported && !importSignIns.isSuccess;
   const askNow = Boolean(waiting && signIns.mode === "ask" && !dismissed);
   const autoImport = Boolean(waiting && signIns.mode === "always" && !importSignIns.isError);
 
@@ -275,7 +339,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           aria-label="Browser tabs"
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
-          {view.tabs.map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -285,9 +349,15 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
               )}
               title={tab.agent ? `${tab.title || "New tab"} (agent is working here)` : tab.title}
               aria-current={tab === shown ? "page" : undefined}
-              disabled={!view.connected}
+              disabled={!connected}
               onClick={() => {
                 if (tab === shown) return;
+
+                if (nativeState) {
+                  setPicked(tab.id);
+
+                  return;
+                }
 
                 stream.showTab(tab.id);
                 select.mutate({ type: "tab", id: tab.id }, { onError: () => stream.revertTab() });
@@ -302,8 +372,8 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           variant="ghost"
           title="New tab"
           aria-label="New browser tab"
-          disabled={!view.connected}
-          onClick={() => select.mutate({ type: "newTab" })}
+          disabled={!connected}
+          onClick={() => (nativeState ? openNativeTab.mutate() : select.mutate({ type: "newTab" }))}
         >
           <Add />
         </Button>
@@ -324,16 +394,19 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
             <DropdownMenuGroup>
               {!controlling && (
                 <DropdownMenuItem
-                  disabled={!view.connected}
+                  disabled={!connected}
                   onClick={() => action.mutate({ type: "control", owner: "user" })}
                 >
                   Pause agent and take control
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
-                disabled={!usable || view.tabs.length < 2 || !shown}
+                disabled={!usable || tabs.length < 2 || !shown}
                 onClick={() => {
-                  if (shown) action.mutate({ type: "closeTab", id: shown.id });
+                  if (!shown) return;
+
+                  if (nativeState) void nativeBridge?.closeTab(chatKey, shown.id);
+                  else action.mutate({ type: "closeTab", id: shown.id });
                 }}
               >
                 Close tab
@@ -382,7 +455,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem
-                disabled={!view.connected}
+                disabled={!connected}
                 onClick={() => {
                   // In the desktop app the browser's sign-ins are the import; a file is the
                   // fallback where there is no browser to read.
@@ -409,9 +482,13 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
                 </DropdownMenuCheckboxItem>
               )}
               <DropdownMenuItem
-                disabled={!controlling || !view.connected}
+                disabled={!controlling || !connected}
                 title={controlling ? undefined : "Take control to clear cookies"}
-                onClick={() => action.mutate({ type: "clearCookies" })}
+                onClick={() =>
+                  nativeState
+                    ? clearNativeCookies.mutate(nativeState.partition)
+                    : action.mutate({ type: "clearCookies" })
+                }
               >
                 Clear cookies
               </DropdownMenuItem>
@@ -432,7 +509,9 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           variant="ghost"
           aria-label="Back"
           disabled={!usable}
-          onClick={() => action.mutate({ type: "back" })}
+          onClick={() =>
+            nativeState ? nativeWebview()?.goBack() : action.mutate({ type: "back" })
+          }
         >
           <Back />
         </Button>
@@ -442,7 +521,9 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           variant="ghost"
           aria-label="Forward"
           disabled={!usable}
-          onClick={() => action.mutate({ type: "forward" })}
+          onClick={() =>
+            nativeState ? nativeWebview()?.goForward() : action.mutate({ type: "forward" })
+          }
         >
           <Forward />
         </Button>
@@ -452,7 +533,9 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           variant="ghost"
           aria-label="Reload"
           disabled={!usable}
-          onClick={() => action.mutate({ type: "reload" })}
+          onClick={() =>
+            nativeState ? nativeWebview()?.reload() : action.mutate({ type: "reload" })
+          }
         >
           <Reload />
         </Button>
@@ -494,7 +577,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
             size="sm"
             variant="ghost"
             className="shrink-0"
-            disabled={!view.connected}
+            disabled={!connected}
             loading={action.isPending && action.variables.type === "control"}
             onClick={() => action.mutate({ type: "control", owner: "agent" })}
           >
@@ -508,7 +591,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
               variant="ghost"
               className="shrink-0"
               title="Pause the agent and use this tab yourself"
-              disabled={!view.connected}
+              disabled={!connected}
               loading={action.isPending && action.variables.type === "control"}
               onClick={() => action.mutate({ type: "control", owner: "user" })}
             >
@@ -631,18 +714,30 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           {error.message}
         </p>
       )}
-      <PageArea
-        // A fresh connection starts at the default size; measuring again sends this pane's size.
-        key={String(view.connected)}
-        onResize={(width, height) => {
-          pane.current = { width, height };
-          sizePage(display);
-        }}
-      >
-        {view.connected ? (
-          <Viewport stream={stream} state={view} shownTab={shown?.id} interactive={usable} />
-        ) : null}
-      </PageArea>
+      {nativeState ? (
+        <NativePage
+          chat={chatKey}
+          tab={shown?.id}
+          interactive={usable}
+          cursor={!controlling}
+          display={display}
+          pointer={stream}
+          onWatching={stream.watching}
+        />
+      ) : (
+        <PageArea
+          // A fresh connection starts at the default size; measuring again sends this pane's size.
+          key={String(view.connected)}
+          onResize={(width, height) => {
+            pane.current = { width, height };
+            sizePage(display);
+          }}
+        >
+          {view.connected ? (
+            <Viewport stream={stream} state={view} shownTab={shown?.id} interactive={usable} />
+          ) : null}
+        </PageArea>
+      )}
     </>
   );
 }

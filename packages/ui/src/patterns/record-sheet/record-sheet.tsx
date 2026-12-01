@@ -14,7 +14,9 @@ import { cn } from "../../lib/utils";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
+  type AdaptiveSheetFrame,
   AdaptiveSheetTitle,
+  useAdaptiveSheetFrame,
   useAdaptiveSheetMode,
 } from "@crm/ui/patterns/adaptive-sheet";
 import { CloseGlyph } from "@crm/ui/patterns/close-glyph";
@@ -35,8 +37,18 @@ const EllipsisIcon = carbonIcon(overflowMenuHorizontal16);
 
 const RecordTitleContext = createContext<RefObject<HTMLHeadingElement | null> | null>(null);
 
-/** Set inside `RecordSheetHost`: a `RecordSheet` there renders its content into the host's sheet. */
-const RecordSheetHostContext = createContext(false);
+/**
+ * The host's sheet, set inside `RecordSheetHost`: a `RecordSheet` rendered directly in it renders
+ * its content into the host's sheet. One opened from a sheet inside the host (a memory source
+ * from a record's Knowledge tab) opens its own sheet over that one.
+ */
+const RecordSheetHostContext = createContext<AdaptiveSheetFrame | null>(null);
+
+function HostedContent({ children }: { children: ReactNode }) {
+  const frame = useAdaptiveSheetFrame();
+
+  return <RecordSheetHostContext value={frame}>{children}</RecordSheetHostContext>;
+}
 
 type RecordSheetProps<Tab extends string> = {
   open: boolean;
@@ -79,13 +91,14 @@ export function RecordSheetHost({
         }}
         open={open}
         size="wide"
+        frame
       >
         <AdaptiveSheetContent
           className="gap-0 p-0"
           initialFocus={() => title.current}
           showCloseButton={false}
         >
-          <RecordSheetHostContext value={true}>{children}</RecordSheetHostContext>
+          <HostedContent>{children}</HostedContent>
         </AdaptiveSheetContent>
       </AdaptiveSheet>
     </RecordTitleContext>
@@ -97,10 +110,11 @@ export function RecordSheet<Tab extends string>({
   onClose,
   ...content
 }: RecordSheetProps<Tab>) {
-  const hosted = useContext(RecordSheetHostContext);
+  const host = useContext(RecordSheetHostContext);
+  const frame = useAdaptiveSheetFrame();
   const title = useRef<HTMLHeadingElement>(null);
 
-  if (hosted) return <RecordSheetBody {...content} onClose={onClose} />;
+  if (host !== null && host === frame) return <RecordSheetBody {...content} onClose={onClose} />;
 
   return (
     <RecordTitleContext value={title}>

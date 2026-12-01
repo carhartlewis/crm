@@ -1,6 +1,6 @@
 # Adaptive frames
 
-Status: open
+Status: done
 Blocked by: 05
 
 ## What
@@ -16,3 +16,7 @@ Blocked by: 05
 
 - 01 rerun: scrolling stays smooth on a heavy page, the settled page is sharp, and a hidden pane
   costs no frames.
+
+## Comments
+
+Done. maxFps 0 while hidden; still after scrolling settles. Quality is daemon-wide in agent-browser, so only fps adapts.

@@ -1,6 +1,6 @@
 # Native surface: WebContentsView host, slots, parking, overlays, guard
 
-Status: open
+Status: done
 Blocked by: 08
 
 ## What
@@ -34,3 +34,9 @@ Blocked by: 08
 
 - A chat's browser in the desktop app is a real page in the pane: scrolling, selection, popups.
   Tab and route switches are instant, and menus over the pane look right.
+
+## Comments
+
+Done. `NativeBrowserHost` (React root outside the router), `NativePage` slot, placement in `lib/native-browser.ts` (shown / working at 0.01 opacity / parked at −100000), `hardenWebview` + `will-attach-webview`, partition sessions behind the SOCKS guard (`native-browser/guard.ts`). Electron smoke: `scripts/native-smoke.ts` (public page loads, loopback refused with ERR_SOCKS_CONNECTION_FAILED, file: blocked, no Node, Chrome UA).
+
+Harness check of placement: with the agent's tab parked off-window, clicks took 1 s and screenshots hung; the working placement (in viewport, opacity 0.01) fixes it. Found and fixed: Electron 45 `getWebContentsId()` throws on `did-attach`; `NativeBrowserHost` now registers on `dom-ready`. The app's own `NativeBrowserHost` and `NativePage` were then run in Electron with a fake bridge (`apps/web/scripts/native-host-check.ts`): 3 webviews mount and each registers once with its guest id; the shown tab sits exactly on the slot (screen pixel shows its page), the agent's tab works at 0.01 opacity, the other is parked; a menu at z-50 draws over the page; switching tabs, moving the slot and closing and reopening the pane place tabs correctly with one load per guest and none destroyed. Unit tests: `apps/web/src/lib/native-browser.test.ts`. Fixed on the way: `HostedTab`'s ref callback is stable, and registration is deduped (did-attach can follow dom-ready). Still to see in the real signed-in desktop app.

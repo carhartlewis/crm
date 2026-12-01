@@ -227,7 +227,7 @@
   --text-caption--line-height: 1rem;
   --text-caption--font-weight: 400;
 
-  /* Widest a record sheet grows; see `w-record-fit`. */
+  /* Widest a record sheet grows; see `--sheet-wide`. */
   --container-activity-chip: min(16rem, 66%);
   --container-record: 1600px;
 }
@@ -348,11 +348,15 @@
 }
 
 /*
- * A wide record sheet covers the page from its title's x to the window's edge (8px in), up to
- * `--container-record`, so the sidebar and the page header's controls stay in view.
+ * A wide sheet covers the page from its title's x to the window's edge (8px in), up to
+ * `--container-record`, so the sidebar and the page header's controls stay in view. A sheet opened
+ * from inside another is narrower than it (adaptive-sheet.tsx).
  */
-@utility w-record-fit {
-  width: min(var(--container-record), calc(100vw - var(--workspace-page-start, 3rem) - 0.5rem));
+:root {
+  --sheet-wide: min(
+    var(--container-record),
+    calc(100vw - var(--workspace-page-start, 3rem) - 0.5rem)
+  );
 }
 
 /*
@@ -379,6 +383,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Inputs are `select-text`, but their placeholder is chrome, not content. */
+  ::placeholder {
+    @apply select-none;
   }
   /* Headings balance their lines; running text avoids orphans and ragged last lines. Shared
      components that render titles or descriptions as divs or spans opt in with the same

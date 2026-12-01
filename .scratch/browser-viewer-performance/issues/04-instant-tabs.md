@@ -1,6 +1,6 @@
 # Instant tab switching
 
-Status: open
+Status: done
 Blocked by: 03
 
 ## What
@@ -20,3 +20,7 @@ Blocked by: 03
 
 - 01's tab switch time is the time to paint a cached bitmap (a frame or two). The live frame
   follows within one round trip.
+
+## Comments
+
+Done. Last frame per tab kept in `lib/browser-stream.ts`; tab switch 340 → 54 ms median.

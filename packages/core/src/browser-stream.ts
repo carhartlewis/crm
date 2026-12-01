@@ -40,6 +40,11 @@ export type BrowserPointer = z.infer<typeof browserPointer>;
 /** Everything about the browser but its pixels. */
 export const browserState = z.object({
   connected: z.boolean(),
+  /**
+   * `native`: the desktop app shows the browser in its own webview, and the agent drives it over
+   * CDP (ADR 0049). `sandbox`: the browser runs in the sandbox and streams frames (ADR 0047).
+   */
+  mode: z.enum(["sandbox", "native"]).default("sandbox"),
   network: z.enum(["device", "cloud"]).default("cloud"),
   networkConnected: z.boolean().default(true),
   owner: z.enum(["user", "agent"]),
@@ -141,6 +146,8 @@ export const viewerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("config"), maxFps: z.number().int().min(0).max(STREAM_MAX_FPS) }),
   /** The page settled: replace the streamed frame with a sharp still. */
   z.object({ t: z.literal("still") }),
+  /** A native pane is showing the browser, so the agent's cursor plays (ADR 0049). */
+  z.object({ t: z.literal("watching") }),
 ]);
 
 export type ViewerMessage = z.infer<typeof viewerMessage>;
@@ -191,6 +198,7 @@ export const workerUpdate = z.discriminatedUnion("t", [
   z.object({ t: z.literal("still") }),
   /** A pane started watching: resend the current frame. */
   z.object({ t: z.literal("viewer") }),
+  z.object({ t: z.literal("watching") }),
 ]);
 
 export type WorkerUpdate = z.infer<typeof workerUpdate>;
@@ -205,8 +213,17 @@ interface StreamKey {
   text?: string;
 }
 
-/** The input agent-browser's stream takes for a pane input. */
-export function streamInput(input: ViewerInput) {
+/**
+ * The inputs agent-browser's stream takes for a pane input. Text goes one character per input:
+ * Chromium inserts nothing for a `char` event with several characters.
+ */
+export function streamInputs(input: ViewerInput) {
+  return input.type === "text"
+    ? Array.from(input.text, (text) => ({ type: "input_keyboard", eventType: "char", text }))
+    : [streamInput(input)];
+}
+
+function streamInput(input: Exclude<ViewerInput, { type: "text" }>) {
   switch (input.type) {
     case "mouse":
       return {
@@ -248,7 +265,7 @@ export function streamInput(input: ViewerInput) {
     }
 
     default:
-      return { type: "input_keyboard", eventType: "char", text: input.text };
+      return input satisfies never;
   }
 }
 
