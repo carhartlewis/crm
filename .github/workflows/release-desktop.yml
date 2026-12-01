@@ -1,27 +1,84 @@
 name: Release desktop
 
-# Push a `desktop-v<version>` tag matching apps/desktop/package.json to publish a release; the
-# installed apps update from it (ADR 0046). A manual run builds the installers without releasing.
+# Desktop releases, as in T3 Code (ADR 0051). apps/desktop/release-plan.ts decides what ships:
+# - Nightly: the schedule asks every 30 minutes and releases main when it has new commits, the last
+#   nightly is six hours old and CI passed. A manual nightly skips those checks. Set the repository
+#   variable PAUSE_NIGHTLY=true to stop the schedule.
+# - Stable: run this workflow on main with channel=stable. It ships the latest nightly's commit,
+#   at that nightly's version unless `version` says otherwise. Pushing a vX.Y.Z tag ships that
+#   commit instead.
 on:
-  push:
-    tags: ["desktop-v*"]
+  schedule:
+    # Not on the hour, when GitHub's scheduled jobs are busiest.
+    - cron: "17,47 * * * *"
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        default: nightly
+        options:
+          - nightly
+          - stable
+      version:
+        description: Stable version override (for example 0.2.0). Defaults to the latest nightly's.
+        type: string
+        required: false
+  push:
+    tags:
+      - "v*.*.*"
+      - "!v*-*"
 
 permissions:
   contents: read
 
+# Nightlies queue behind each other, and never block or cancel a stable release.
 concurrency:
-  group: release-desktop-${{ github.ref }}
+  group: release-desktop-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly') && 'nightly' || 'stable' }}
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.plan.outputs.ref }}
+      name: ${{ steps.plan.outputs.name }}
+      previous_tag: ${{ steps.plan.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile --filter @crm/desktop
+      - id: plan
+        name: Decide what ships
+        working-directory: apps/desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
+        run: bun release-plan.ts
+
   package:
     name: Package (${{ matrix.platform }})
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: true
       matrix:
         include:
-          # Intel: GitHub's Apple Silicon pool kept the job queued until it was cancelled. An Intel
+          # Intel: GitHub's Apple Silicon pool kept jobs queued until they were cancelled. An Intel
           # Mac builds, signs and notarizes both architectures.
           - os: macos-15-intel
             platform: mac
@@ -29,51 +86,23 @@ jobs:
             platform: win
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    env:
-      CRM_WEB_URL: ${{ vars.CRM_WEB_URL }}
-      CRM_API_URL: ${{ vars.CRM_API_URL }}
-      CRM_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
-      TURBO_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
-      # electron-builder collects the native addon with npm.
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: ./.github/actions/package-desktop
         with:
-          bun-version: canary
-      # Only the desktop app's dependencies: the agent's and the API's are most of the install.
-      - name: Install locked dependencies
-        run: bun install --frozen-lockfile --filter @crm/desktop
-      - name: Check the tag matches the app version
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          version=$(bun -p 'require("./apps/desktop/package.json").version')
-          if [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match apps/desktop/package.json ($version)."
-            exit 1
-          fi
-      - name: Package, sign and notarize (macOS)
-        if: matrix.platform == 'mac'
-        working-directory: apps/desktop
-        env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
-          printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
-          bun run package --mac
-          rm -f "$APPLE_API_KEY"
-      - name: Package (Windows)
-        if: matrix.platform == 'win'
-        working-directory: apps/desktop
-        run: bun run package --win
+          platform: ${{ matrix.platform }}
+          version: ${{ needs.plan.outputs.version }}
+          channel: ${{ needs.plan.outputs.channel }}
+          web-url: ${{ vars.CRM_WEB_URL }}
+          api-url: ${{ vars.CRM_API_URL }}
+          csc-link: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
+          csc-key-password: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
+          apple-api-key-p8: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_P8 || '' }}
+          apple-api-key-id: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
+          apple-api-issuer: ${{ matrix.platform == 'mac' && secrets.APPLE_API_ISSUER || '' }}
+          apple-team-id: ${{ matrix.platform == 'mac' && secrets.APPLE_TEAM_ID || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.platform }}
@@ -84,11 +113,11 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.blockmap
             apps/desktop/release/latest*.yml
+            apps/desktop/release/nightly*.yml
 
   release:
-    name: Publish release
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/')
+    name: Publish ${{ needs.plan.outputs.channel }} ${{ needs.plan.outputs.version }}
+    needs: [plan, package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,15 +128,18 @@ jobs:
           pattern: desktop-*
           path: release
           merge-multiple: true
-      # One release with every platform's files: electron-updater reads latest-mac.yml and
-      # latest.yml from the repository's latest release.
+      # One release with every platform's files. Stable is marked latest, which stable installs
+      # read; a nightly is a prerelease, which nightly installs find through the releases feed.
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          REF: ${{ needs.plan.outputs.ref }}
+          NAME: ${{ needs.plan.outputs.name }}
+          PREVIOUS_TAG: ${{ needs.plan.outputs.previous_tag }}
         run: |
-          version="${GITHUB_REF_NAME#desktop-v}"
-          gh release create "$GITHUB_REF_NAME" release/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Comp AI $version" \
-            --generate-notes \
-            --latest
+          args=(--repo "$GITHUB_REPOSITORY" --target "$REF" --title "$NAME" --generate-notes)
+          if [ -n "$PREVIOUS_TAG" ]; then args+=(--notes-start-tag "$PREVIOUS_TAG"); fi
+          if [ "$CHANNEL" = "nightly" ]; then args+=(--prerelease --latest=false); else args+=(--latest); fi
+          gh release create "$TAG" release/* "${args[@]}"

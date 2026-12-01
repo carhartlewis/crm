@@ -1,6 +1,6 @@
 import { createDb } from "@crm/core/db";
 import type { MemoryFactRow, MemorySourceRow } from "@crm/core/memory";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import { type CopyOwner, prismaMemoryMirror } from "./memory-mirror.ts";
 
@@ -67,7 +67,13 @@ const fact = (id: string, sourceId: string | null, extra: Partial<MemoryFactRow>
 describe.skipIf(!connected)("the memory copy on Postgres", () => {
   // SAFETY: the suite is skipped when `connected` is null, so its tests only run with a pool.
   const pool = connected as Pool;
-  const mirror = prismaMemoryMirror(createDb(pool), pool);
+  // Bun still runs a skipped suite's body to collect its tests, so the client is built only
+  // when the suite runs.
+  let mirror: ReturnType<typeof prismaMemoryMirror>;
+
+  beforeAll(() => {
+    mirror = prismaMemoryMirror(createDb(pool), pool);
+  });
   const ws = `ws_test_${crypto.randomUUID()}`;
   const other = `ws_test_${crypto.randomUUID()}`;
   const owner: CopyOwner = { workspaceId: ws, companyId: null, contactId: null, dealId: null };

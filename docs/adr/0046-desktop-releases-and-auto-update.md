@@ -1,6 +1,7 @@
 # 0046: The desktop app is released on GitHub Releases and updates itself
 
-**Status:** accepted (2026-11).
+**Status:** accepted (2026-11). Its Releasing decision is superseded by
+[0051](0051-nightly-and-stable-desktop-releases.md): nightly and stable release without a tag.
 
 ## Context
 
