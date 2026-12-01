@@ -2,6 +2,7 @@ import {
   DESKTOP_BRIDGE_KEY,
   DESKTOP_IPC,
   DESKTOP_UPDATE_STATUSES,
+  DESKTOP_UPDATE_TRACKS,
   type DesktopBridge,
   type DesktopHandoff,
   type DesktopUpdateState,
@@ -32,12 +33,14 @@ function isUpdateState(value: unknown): value is DesktopUpdateState {
   return (
     value instanceof Object &&
     "status" in value &&
+    "track" in value &&
     "currentVersion" in value &&
     "version" in value &&
     "percent" in value &&
     "checkedAt" in value &&
     "message" in value &&
     DESKTOP_UPDATE_STATUSES.some((status) => status === value.status) &&
+    DESKTOP_UPDATE_TRACKS.some((track) => track === value.track) &&
     String(value.currentVersion) === value.currentVersion &&
     nullableString(value.version) &&
     nullableNumber(value.percent) &&
@@ -46,8 +49,8 @@ function isUpdateState(value: unknown): value is DesktopUpdateState {
   );
 }
 
-async function invokeUpdateState(channel: string) {
-  const state: unknown = await ipcRenderer.invoke(channel);
+async function invokeUpdateState(channel: string, ...args: readonly string[]) {
+  const state: unknown = await ipcRenderer.invoke(channel, ...args);
 
   if (!isUpdateState(state)) throw new Error("Desktop updates returned an invalid state");
 
@@ -73,6 +76,7 @@ const bridge: DesktopBridge = {
   installUpdate() {
     ipcRenderer.send(DESKTOP_IPC.installUpdate);
   },
+  setUpdateTrack: (track) => invokeUpdateState(DESKTOP_IPC.setUpdateTrack, track),
   async signInWithGoogle() {
     const handoff: unknown = await ipcRenderer.invoke(DESKTOP_IPC.signInWithGoogle);
 

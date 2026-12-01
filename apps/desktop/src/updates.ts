@@ -1,4 +1,9 @@
-import type { DesktopUpdateState } from "@crm/core/desktop";
+import {
+  DESKTOP_UPDATE_TRACKS,
+  type DesktopUpdateState,
+  type DesktopUpdateTrack,
+} from "@crm/core/desktop";
+import { Option, Schema } from "effect";
 
 /** As T3 Code: the first check waits for launch to settle, then one every four hours. */
 export const UPDATE_STARTUP_DELAY_MS = 15_000;
@@ -12,12 +17,56 @@ export type UpdateEvent =
   | { readonly type: "downloaded"; readonly version: string }
   | { readonly type: "error"; readonly message: string };
 
+/** The channel a build was released on, from its version (ADR 0051). */
+export function buildChannel(version: string): "stable" | "nightly" | "preview" {
+  if (/-nightly\./.test(version)) return "nightly";
+
+  if (/-preview\./.test(version)) return "preview";
+
+  return "stable";
+}
+
+const decodeSavedTrack = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ track: Schema.Literals(DESKTOP_UPDATE_TRACKS) })),
+);
+
+/** The track saved in update-track.json, or undefined for a missing or unreadable file. */
+export function parseSavedTrack(text: string | undefined): DesktopUpdateTrack | undefined {
+  return text === undefined
+    ? undefined
+    : Option.getOrUndefined(Option.map(decodeSavedTrack(text), (saved) => saved.track));
+}
+
+export function serializeTrack(track: DesktopUpdateTrack) {
+  return JSON.stringify({ track });
+}
+
+/** A build follows its own channel until the person picks a track. */
+export function defaultTrack(version: string): DesktopUpdateTrack {
+  return buildChannel(version) === "nightly" ? "nightly" : "stable";
+}
+
+/**
+ * electron-updater's settings for a track. Nightly reads GitHub prereleases on the `nightly`
+ * channel (nightly-mac.yml, nightly.yml); Stable reads the latest release. A nightly build on the
+ * Stable track may move to an older version: the latest stable is behind the nightly it runs.
+ */
+export function trackSettings(track: DesktopUpdateTrack, currentVersion: string) {
+  return {
+    channel: track === "nightly" ? "nightly" : "latest",
+    allowPrerelease: track === "nightly",
+    allowDowngrade: track === "stable" && buildChannel(currentVersion) === "nightly",
+  };
+}
+
 export function initialUpdateState(
   currentVersion: string,
   disabled: string | null,
+  track: DesktopUpdateTrack = defaultTrack(currentVersion),
 ): DesktopUpdateState {
   return {
     status: disabled === null ? "idle" : "disabled",
+    track,
     currentVersion,
     version: null,
     percent: null,
@@ -109,8 +158,11 @@ export function updatesDisabledReason(input: {
   readonly packaged: boolean;
   readonly platform: NodeJS.Platform;
   readonly inApplicationsFolder: boolean;
+  readonly version: string;
 }): string | null {
   if (!input.packaged) return "Updates are off in development builds.";
+
+  if (buildChannel(input.version) === "preview") return "Preview builds don't update.";
 
   if (input.platform !== "darwin" && input.platform !== "win32")
     return "Updates aren't available on this platform yet.";
@@ -124,6 +176,9 @@ export function updatesDisabledReason(input: {
 
 /** The part of electron-updater's `AppUpdater` this uses; a fake in tests. */
 export interface Updater {
+  channel: string | null;
+  allowPrerelease: boolean;
+  allowDowngrade: boolean;
   checkForUpdates(): Promise<object | null>;
   quitAndInstall(): void;
   on(event: "checking-for-update", listener: () => void): void;
@@ -142,6 +197,10 @@ export interface UpdatesOptions {
   readonly load: () => Promise<Updater>;
   readonly currentVersion: string;
   readonly disabled: string | null;
+  /** The track the person picked, if they did; their build's channel otherwise. */
+  readonly track: DesktopUpdateTrack | undefined;
+  /** Saves a newly picked track for later launches. */
+  readonly saveTrack: (track: DesktopUpdateTrack) => void;
   readonly now: () => number;
   readonly setTimeout: (run: () => void, ms: number) => void;
   readonly setInterval: (run: () => void, ms: number) => void;
@@ -155,7 +214,7 @@ export interface UpdatesOptions {
  */
 export function createUpdates(options: UpdatesOptions) {
   const { now } = options;
-  let state = initialUpdateState(options.currentVersion, options.disabled);
+  let state = initialUpdateState(options.currentVersion, options.disabled, options.track);
   let pending: Promise<DesktopUpdateState> | undefined;
   let updater: Updater | undefined;
   let loading: Promise<Updater | undefined> | undefined;
@@ -204,7 +263,16 @@ export function createUpdates(options: UpdatesOptions) {
       return Promise.resolve(state);
 
     pending ??= load()
-      .then((loaded) => loaded?.checkForUpdates())
+      .then((loaded) => {
+        if (!loaded) return null;
+        const settings = trackSettings(state.track, options.currentVersion);
+        loaded.channel = settings.channel;
+        loaded.allowPrerelease = settings.allowPrerelease;
+        // After the channel: electron-updater turns downgrades on whenever the channel is set.
+        loaded.allowDowngrade = settings.allowDowngrade;
+
+        return loaded.checkForUpdates();
+      })
       .catch((error) => {
         // electron-updater emits "error" too; this covers a rejection without one.
         apply({ type: "error", message: error instanceof Error ? error.message : String(error) });
@@ -229,6 +297,30 @@ export function createUpdates(options: UpdatesOptions) {
     },
     install() {
       if (state.status === "downloaded") updater?.quitAndInstall();
+    },
+    /**
+     * Switches between Stable and Nightly, saves the choice and checks the new track at once. An
+     * update already downloaded stays ready; one found on the old track is forgotten.
+     */
+    setTrack(track: DesktopUpdateTrack): Promise<DesktopUpdateState> {
+      if (track === state.track) return Promise.resolve(state);
+
+      options.saveTrack(track);
+      const downloaded = state.status === "downloaded";
+
+      state = downloaded
+        ? { ...state, track }
+        : {
+            ...state,
+            track,
+            status: state.status === "disabled" ? "disabled" : "idle",
+            version: null,
+            percent: null,
+            message: state.status === "disabled" ? state.message : null,
+          };
+      options.publish(state);
+
+      return check();
     },
     /** Settles once the updater is loaded and listening (tests wait on it). */
     ready: async () => {

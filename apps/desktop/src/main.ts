@@ -1,4 +1,4 @@
-import { DESKTOP_IPC, type DesktopHandoff } from "@crm/core/desktop";
+import { DESKTOP_IPC, DESKTOP_UPDATE_TRACKS, type DesktopHandoff } from "@crm/core/desktop";
 import {
   app,
   BrowserWindow,
@@ -20,6 +20,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  writeFileSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -42,7 +43,12 @@ import {
 } from "./browser-cookies.ts";
 import { Option } from "effect";
 import { startLoopback } from "./loopback.ts";
-import { createUpdates, updatesDisabledReason } from "./updates.ts";
+import {
+  createUpdates,
+  parseSavedTrack,
+  serializeTrack,
+  updatesDisabledReason,
+} from "./updates.ts";
 import {
   allowsPermission,
   contentSecurityPolicy,
@@ -624,7 +630,18 @@ ipcMain.on(DESKTOP_IPC.haptic, (event) => {
   haptics.perform();
 });
 
-// Releases come from GitHub Releases through electron-updater (ADR 0046).
+const TRACK_FILE = join(app.getPath("userData"), "update-track.json");
+
+function readTrackFile() {
+  try {
+    return readFileSync(TRACK_FILE, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+// Releases come from GitHub Releases through electron-updater (ADR 0046), Stable or Nightly
+// (ADR 0051).
 const updates = createUpdates({
   load: () => import("electron-updater").then((module) => module.autoUpdater),
   currentVersion: app.getVersion(),
@@ -632,7 +649,10 @@ const updates = createUpdates({
     packaged: app.isPackaged,
     platform: process.platform,
     inApplicationsFolder: process.platform !== "darwin" || app.isInApplicationsFolder(),
+    version: app.getVersion(),
   }),
+  track: parseSavedTrack(readTrackFile()),
+  saveTrack: (track) => writeFileSync(TRACK_FILE, serializeTrack(track)),
   now: Date.now,
   setTimeout,
   setInterval,
@@ -654,6 +674,15 @@ ipcMain.handle(DESKTOP_IPC.checkForUpdates, (event) => {
 ipcMain.on(DESKTOP_IPC.installUpdate, (event) => {
   assertTrustedSender(event);
   updates.install();
+});
+
+ipcMain.handle(DESKTOP_IPC.setUpdateTrack, (event, track: string) => {
+  assertTrustedSender(event);
+  const chosen = DESKTOP_UPDATE_TRACKS.find((known) => known === track);
+
+  if (!chosen) throw new Error("Unknown update track");
+
+  return updates.setTrack(chosen);
 });
 
 async function launch() {

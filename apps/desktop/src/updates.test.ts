@@ -6,19 +6,31 @@ import {
   UPDATE_STARTUP_DELAY_MS,
   createUpdates,
   initialUpdateState,
+  parseSavedTrack,
   reduceUpdate,
+  serializeTrack,
   updateErrorMessage,
   updatesDisabledReason,
   type Updater,
 } from "./updates.ts";
 
 class FakeUpdater extends EventEmitter implements Updater {
+  channel: string | null = null;
+  allowPrerelease = false;
+  allowDowngrade = false;
+  /** Each check's settings, as electron-updater saw them. */
+  seen: { channel: string | null; allowPrerelease: boolean; allowDowngrade: boolean }[] = [];
   checks = 0;
   installs = 0;
   result: () => Promise<object | null> = () => Promise.resolve(null);
 
   checkForUpdates() {
     this.checks++;
+    this.seen.push({
+      channel: this.channel,
+      allowPrerelease: this.allowPrerelease,
+      allowDowngrade: this.allowDowngrade,
+    });
 
     return this.result();
   }
@@ -28,7 +40,11 @@ class FakeUpdater extends EventEmitter implements Updater {
   }
 }
 
-async function setup(disabled: string | null = null) {
+async function setup(
+  disabled: string | null = null,
+  { version = "1.0.0", track }: { version?: string; track?: "stable" | "nightly" } = {},
+) {
+  const saved: string[] = [];
   const updater = new FakeUpdater();
   const published: DesktopUpdateState[] = [];
   const timers: { kind: "timeout" | "interval"; ms: number; run: () => void }[] = [];
@@ -42,8 +58,10 @@ async function setup(disabled: string | null = null) {
 
       return Promise.resolve(updater);
     },
-    currentVersion: "1.0.0",
+    currentVersion: version,
     disabled,
+    track,
+    saveTrack: (chosen) => saved.push(chosen),
     now: () => clock,
     setTimeout: (run, ms) => timers.push({ kind: "timeout", ms, run }),
     setInterval: (run, ms) => timers.push({ kind: "interval", ms, run }),
@@ -56,6 +74,7 @@ async function setup(disabled: string | null = null) {
     updater,
     updates,
     loads: () => loads,
+    saved,
     published,
     timers,
     tick: (ms: number) => {
@@ -204,7 +223,7 @@ describe("desktop updates", () => {
     expect(timers).toEqual([]);
     expect(published).toEqual([]);
     expect(updates.state()).toEqual(
-      initialUpdateState("1.0.0", "Updates are off in development builds."),
+      initialUpdateState("1.0.0", "Updates are off in development builds.", "stable"),
     );
   });
 
@@ -217,7 +236,12 @@ describe("desktop updates", () => {
 
 describe("when updates are off", () => {
   test("development builds, Linux, and apps outside Applications on macOS", async () => {
-    const base = { packaged: true, platform: "darwin" as const, inApplicationsFolder: true };
+    const base = {
+      packaged: true,
+      platform: "darwin" as const,
+      inApplicationsFolder: true,
+      version: "0.1.0",
+    };
 
     expect(updatesDisabledReason(base)).toBeNull();
     expect(
@@ -232,6 +256,9 @@ describe("when updates are off", () => {
     expect(updatesDisabledReason({ ...base, inApplicationsFolder: false })).toBe(
       "Move Comp AI to your Applications folder to get updates.",
     );
+    expect(updatesDisabledReason({ ...base, version: "0.1.1-preview.20261201.3" })).toBe(
+      "Preview builds don't update.",
+    );
   });
 });
 
@@ -244,5 +271,74 @@ describe("update error messages", () => {
     expect(updateErrorMessage("Cannot update while running on a read-only volume")).toMatch(
       /Applications/,
     );
+  });
+});
+
+describe("update tracks", () => {
+  test("a build follows its own channel until the person picks one", async () => {
+    expect((await setup(null, { version: "0.1.1-nightly.20261201.4" })).updates.state().track).toBe(
+      "nightly",
+    );
+    expect((await setup(null, { version: "0.1.0" })).updates.state().track).toBe("stable");
+    expect((await setup(null, { version: "0.1.0", track: "nightly" })).updates.state().track).toBe(
+      "nightly",
+    );
+  });
+
+  test("Stable reads the latest release; Nightly reads prereleases on the nightly channel", async () => {
+    const stable = await setup(null, { version: "0.1.0" });
+    await stable.updates.check();
+    const nightly = await setup(null, { version: "0.1.0", track: "nightly" });
+    await nightly.updates.check();
+
+    expect(stable.updater.seen).toEqual([
+      { channel: "latest", allowPrerelease: false, allowDowngrade: false },
+    ]);
+    expect(nightly.updater.seen).toEqual([
+      { channel: "nightly", allowPrerelease: true, allowDowngrade: false },
+    ]);
+  });
+
+  test("moving a nightly build to Stable saves the choice and may go back a version", async () => {
+    const { updater, updates, saved, published } = await setup(null, {
+      version: "0.1.2-nightly.20261201.4",
+    });
+
+    await updates.setTrack("stable");
+
+    expect(saved).toEqual(["stable"]);
+    expect(published[0]).toMatchObject({ track: "stable", status: "idle" });
+    expect(updater.seen).toEqual([
+      { channel: "latest", allowPrerelease: false, allowDowngrade: true },
+    ]);
+  });
+
+  test("picking the current track changes nothing", async () => {
+    const { updater, updates, saved } = await setup(null, { version: "0.1.0" });
+
+    await updates.setTrack("stable");
+
+    expect(saved).toEqual([]);
+    expect(updater.checks).toBe(0);
+  });
+
+  test("a downloaded update stays ready across a switch", async () => {
+    const { updater, updates } = await setup(null, { version: "0.1.0" });
+
+    updater.emit("update-downloaded", { version: "0.1.1" });
+    await updates.setTrack("nightly");
+
+    expect(updates.state()).toMatchObject({
+      track: "nightly",
+      status: "downloaded",
+      version: "0.1.1",
+    });
+  });
+
+  test("the saved track survives only as valid JSON", () => {
+    expect(parseSavedTrack(serializeTrack("nightly"))).toBe("nightly");
+    expect(parseSavedTrack('{"track":"beta"}')).toBeUndefined();
+    expect(parseSavedTrack("not json")).toBeUndefined();
+    expect(parseSavedTrack(undefined)).toBeUndefined();
   });
 });

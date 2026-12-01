@@ -1,4 +1,4 @@
-import { desktopBridge, type DesktopUpdateState } from "@crm/core/desktop";
+import { desktopBridge, type DesktopUpdateState, type DesktopUpdateTrack } from "@crm/core/desktop";
 import { mutationOptions } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
@@ -64,6 +64,26 @@ export const checkForUpdatesMutation = mutationOptions({
       throw new Error("Updates are only available in the desktop app.");
 
     return bridge.checkForUpdates();
+  },
+  onSuccess: set,
+});
+
+/** Whether this desktop build can switch tracks; builds before ADR 0051 can't. */
+export function canChooseUpdateTrack() {
+  const bridge = desktopBridge();
+
+  return Boolean(bridge && "setUpdateTrack" in bridge);
+}
+
+export const setUpdateTrackMutation = mutationOptions({
+  mutationKey: ["desktop", "updates", "track"],
+  mutationFn: async (track: DesktopUpdateTrack) => {
+    const bridge = desktopBridge();
+
+    if (!bridge || !("setUpdateTrack" in bridge))
+      throw new Error("Update Comp AI to choose between Stable and Nightly.");
+
+    return bridge.setUpdateTrack(track);
   },
   onSuccess: set,
 });

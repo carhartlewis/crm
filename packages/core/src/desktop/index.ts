@@ -23,8 +23,14 @@ export type DesktopUpdateStatus =
   | "downloaded"
   | "error";
 
+/** Which releases the app follows (ADR 0051): Stable, or Nightly builds of main. */
+export type DesktopUpdateTrack = "stable" | "nightly";
+
+export const DESKTOP_UPDATE_TRACKS: readonly DesktopUpdateTrack[] = ["stable", "nightly"];
+
 export interface DesktopUpdateState {
   readonly status: DesktopUpdateStatus;
+  readonly track: DesktopUpdateTrack;
   readonly currentVersion: string;
   /** The version found or downloaded. */
   readonly version: string | null;
@@ -57,6 +63,8 @@ export interface DesktopBridge {
   checkForUpdates(): Promise<DesktopUpdateState>;
   /** Quits and installs a downloaded update. Does nothing until one is downloaded. */
   installUpdate(): void;
+  /** Follows Stable or Nightly from now on, and checks that track at once. */
+  setUpdateTrack(track: DesktopUpdateTrack): Promise<DesktopUpdateState>;
   /**
    * Runs Google sign-in in the system browser. Resolves with a single-use code and the PKCE
    * verifier; the renderer redeems both at `/api/auth/desktop/redeem` for its own session.
@@ -112,6 +120,7 @@ export const DESKTOP_IPC = {
   updateChanged: "updates:changed",
   checkForUpdates: "updates:check",
   installUpdate: "updates:install",
+  setUpdateTrack: "updates:track",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

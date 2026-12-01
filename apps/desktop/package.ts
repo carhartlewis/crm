@@ -1,7 +1,11 @@
 /*
- * `bun run package [--mac | --win] [--dir] [--unsigned]`: a release build of the desktop app
- * in release/, with the update files electron-updater reads (latest-mac.yml, latest.yml). It never
- * publishes; the Release desktop workflow uploads the files to a GitHub release (ADR 0046).
+ * `bun run package [--mac | --win] [--dir] [--unsigned] [--version <v>] [--channel <c>]`: a release
+ * build of the desktop app in release/. It never publishes; the Release desktop workflow uploads the
+ * files to a GitHub release (ADR 0046, ADR 0051).
+ *
+ * `--version` defaults to apps/desktop/package.json's. `--channel` picks the update feed baked in:
+ * `stable` (latest-mac.yml, latest.yml), `nightly` (nightly-mac.yml, nightly.yml, from GitHub
+ * prereleases) or `preview`, which has none, so a preview build is never offered an update.
  *
  * Needs CRM_WEB_URL and CRM_API_URL (the production origins, baked in). Signed macOS builds read
  * CSC_LINK and CSC_KEY_PASSWORD (Developer ID Application .p12) and notarize with APPLE_API_KEY
@@ -43,6 +47,8 @@ const { values: flags } = parseArgs({
     win: { type: "boolean" },
     dir: { type: "boolean" },
     unsigned: { type: "boolean" },
+    version: { type: "string" },
+    channel: { type: "string", default: "stable" },
   },
 });
 
@@ -51,7 +57,14 @@ const here = import.meta.dirname;
 const assets = join(here, "assets");
 const require = createRequire(join(here, "package.json"));
 const desktop = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
-const version = String(desktop.version);
+const version = flags.version ?? String(desktop.version);
+const channel = flags.channel;
+
+if (channel !== "stable" && channel !== "nightly" && channel !== "preview")
+  throw new Error("--channel must be stable, nightly or preview");
+
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Bad --version ${version}`);
+
 const electronVersion = String(require("electron/package.json").version);
 const platform = flags.win ? "win" : flags.mac || process.platform === "darwin" ? "mac" : "win";
 const [owner, repo] = UPDATE_REPOSITORY.split("/");
@@ -127,8 +140,13 @@ try {
       // Flipping fuses voids the ad hoc signature; an unsigned Mac build needs it back to launch.
       resetAdHocDarwinSignature: platform === "mac" && !signed,
     },
-    // Writes latest*.yml next to the installers and app-update.yml into the app.
-    publish: { provider: "github", owner, repo, releaseType: "release" },
+    // Writes the channel's update files next to the installers and app-update.yml into the app.
+    publish:
+      channel === "preview"
+        ? null
+        : channel === "nightly"
+          ? { provider: "github", owner, repo, channel: "nightly", releaseType: "prerelease" }
+          : { provider: "github", owner, repo, releaseType: "release" },
     mac: {
       target: [
         { target: "dmg", arch: ["arm64", "x64"] },

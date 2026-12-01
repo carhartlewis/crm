@@ -4,6 +4,7 @@ import { describeDesktopUpdate } from "./desktop-updates.ts";
 
 const base: DesktopUpdateState = {
   status: "idle",
+  track: "stable",
   currentVersion: "0.1.0",
   version: null,
   percent: null,
