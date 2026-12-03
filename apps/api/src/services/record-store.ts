@@ -1,6 +1,9 @@
-import type { Db } from "@crm/core/db";
+import type { Db } from "@comp/core/db";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { insertEventIn } from "./hub/hub-store-pg.ts";
+import type { HubRecordInput } from "./hub/hub-store.ts";
+import { outboxRow } from "./hub/outbox.ts";
 import { type DbTx, transactWithTxid } from "./txid.ts";
-import { recordWorkflowEvent, type WorkflowEventInput } from "./workflow-events.ts";
 
 /** The CRM record tables written through the API. */
 export type RecordTable = "company" | "contact" | "deal" | "activity";
@@ -75,8 +78,8 @@ export interface RecordTx {
   /** Adds the contact to the deal, or sets their role when already on it. */
   putDealContact(row: DealContactRow): Promise<void>;
   removeDealContact(workspaceId: string, dealId: string, contactId: string): Promise<boolean>;
-  /** Records a workflow event in this transaction (spec 4.5): it exists only if the write commits. */
-  event(event: WorkflowEventInput): Promise<void>;
+  /** Records an event in this transaction (ADR 0054): it exists only if the write commits. */
+  event(event: HubRecordInput): Promise<void>;
 }
 
 /** Runs `fn` in one Postgres transaction and returns its result with that transaction's id. */
@@ -227,7 +230,7 @@ function recordTx(tx: DbTx): RecordTx {
     },
     removeDealContact: async (workspaceId, dealId, contactId) =>
       (await dealContacts.where({ workspaceId, dealId, contactId }).delete()) !== null,
-    event: (event) => recordWorkflowEvent(tx, event),
+    event: (event) => insertEventIn(tx, outboxRow(event, createId(ID_PREFIXES.workflow_event))),
   };
 }
 

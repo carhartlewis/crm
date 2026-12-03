@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { presetByKey } from "@crm/workflows/presets";
+import { presetByKey } from "@comp/workflows/presets";
 import {
   applyDraftOps,
   compareDefinitions,
@@ -16,8 +16,8 @@ const load = {
   name: "Load the company",
   kind: "read",
   outputs: [{ name: "company", description: "The company." }],
-  tools: [{ kind: "crm", tool: "get_company" }],
-  code: "export default async function ({ crm }) {\n  return { company: null };\n}\n",
+  tools: [{ kind: "comp", tool: "get_company" }],
+  code: "export default async function ({ comp }) {\n  return { company: null };\n}\n",
 };
 
 const notify = {

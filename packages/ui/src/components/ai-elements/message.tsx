@@ -2,9 +2,9 @@
 
 import { cn } from "../../lib/utils";
 import { memo, type ComponentProps, type HTMLAttributes } from "react";
-import { Button } from "@crm/ui/components/button";
-import { Markdown, type ReactiveIslands } from "@crm/ui/components/markdown";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+import { Button } from "@comp/ui/components/button";
+import { Markdown, type ReactiveIslands } from "@comp/ui/components/markdown";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 
 /** Who wrote a message. Matches the AI SDK's `UIMessage["role"]` without depending on it. */
 export type MessageRole = "user" | "assistant" | "system";

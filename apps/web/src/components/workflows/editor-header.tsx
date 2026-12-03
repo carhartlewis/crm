@@ -5,21 +5,22 @@ import pause from "@carbon/icons/es/pause/16.js";
 import play from "@carbon/icons/es/play/16.js";
 import recentlyViewed from "@carbon/icons/es/recently-viewed/16.js";
 import warning from "@carbon/icons/es/warning/16.js";
-import { Badge } from "@crm/ui/components/badge";
-import { Button, buttonVariants } from "@crm/ui/components/button";
+import { Badge } from "@comp/ui/components/badge";
+import { Button, buttonVariants } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
-import { PageShellActions, PageShellHeading } from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
+import { preloadable } from "@comp/ui/lib/preloadable";
+import { PageShellActions, PageShellHeading } from "@comp/ui/patterns/page-shell";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactElement, useState } from "react";
+import { Fragment, type ReactElement, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { WorkspacePageHeader } from "../shell/page-header.tsx";
 import {
@@ -36,7 +37,12 @@ import {
   runNowBlock,
   statusActions,
 } from "./editor-model.ts";
-import { RunInputDialog } from "./editor-run-input.tsx";
+import type { RunInputDialogProps } from "./editor-run-input.tsx";
+
+// Rarely used, and it brings the record pickers: loaded when Run now is pointed at or pressed.
+const RunInputDialog = preloadable<RunInputDialogProps>(() =>
+  import("./editor-run-input.tsx").then((module) => ({ default: module.RunInputDialog })),
+);
 
 const BackIcon = carbonIcon(arrowLeft);
 const CheckIcon = carbonIcon(checkmark);
@@ -147,6 +153,8 @@ export function EditorHeader({
 
   // The label never changes to "Running": the run's state shows on the canvas and in the logs.
   const [asking, setAsking] = useState(false);
+  // Mounted from the first ask on, so the dialog keeps its close animation.
+  const [asked, setAsked] = useState(false);
   const fields = manualFields(workflow.definition);
 
   const run = useMutation({
@@ -219,24 +227,33 @@ export function EditorHeader({
             size="sm"
             loading={run.isPending}
             disabled={blocked !== null}
-            onClick={() =>
-              fields.length > 0 ? setAsking(true) : run.mutate({ workspaceId, id: workflow.id })
-            }
+            onPointerEnter={fields.length > 0 ? RunInputDialog.preload : undefined}
+            onFocus={fields.length > 0 ? RunInputDialog.preload : undefined}
+            onClick={() => {
+              if (fields.length === 0) return run.mutate({ workspaceId, id: workflow.id });
+
+              setAsked(true);
+              setAsking(true);
+            }}
           >
             <PlayIcon />
             Run now
           </Button>
         </Why>
-        <RunInputDialog
-          open={asking}
-          onOpenChange={setAsking}
-          workflowName={workflow.name}
-          workspaceId={workspaceId}
-          fields={fields}
-          onRun={async (input) => {
-            await run.mutateAsync({ workspaceId, id: workflow.id, input });
-          }}
-        />
+        {asked && (
+          <Suspense fallback={null}>
+            <RunInputDialog
+              open={asking}
+              onOpenChange={setAsking}
+              workflowName={workflow.name}
+              workspaceId={workspaceId}
+              fields={fields}
+              onRun={async (input) => {
+                await run.mutateAsync({ workspaceId, id: workflow.id, input });
+              }}
+            />
+          </Suspense>
+        )}
         <Why reason={publish === "published" ? null : publishBlock}>
           {publish === "published" ? (
             <Button variant="outline" size="sm" disabled>

@@ -390,7 +390,7 @@ const decodeActiveWorkspace = Schema.decodeUnknownSync(
  */
 export function createAuth(deps: AuthDependencies) {
   const auth = betterAuth({
-    appName: "CRM",
+    appName: "Comp AI",
     // Only the API uses Google credentials, including for unattended mailbox sync.
     disabledPaths: ["/get-access-token", "/refresh-token"],
     database: deps.database,
@@ -424,7 +424,7 @@ export function createAuth(deps: AuthDependencies) {
     rateLimit: { enabled: true, storage: "secondary-storage" },
     advanced: {
       // Set by apps/api from the TCP peer (or its loopback proxy), never trusted from clients.
-      ipAddress: { ipAddressHeaders: ["x-crm-client-ip"] },
+      ipAddress: { ipAddressHeaders: ["x-comp-client-ip"] },
     },
     databaseHooks: {
       // Keeps the mailbox in step with each Google grant: a first sign-in, a later sign-in with

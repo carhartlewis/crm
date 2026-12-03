@@ -1,5 +1,5 @@
 import close16 from "@carbon/icons/es/close/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const CloseIcon = carbonIcon(close16);
 

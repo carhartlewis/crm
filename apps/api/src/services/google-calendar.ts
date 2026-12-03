@@ -1,9 +1,9 @@
-import { GOOGLE_CALENDAR_READ_SCOPE } from "@crm/core/email";
+import { GOOGLE_CALENDAR_READ_SCOPE } from "@comp/core/email";
 import { Option, Schema } from "effect";
 import type { Pool } from "pg";
 import type { AuthService } from "./Auth.ts";
 import type { AgentCaller } from "./Memory.ts";
-import { answer, refuse, tool } from "./crm-tools.ts";
+import { answer, refuse, tool } from "./comp-tools.ts";
 
 const timestamp = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/),

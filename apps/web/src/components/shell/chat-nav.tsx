@@ -3,15 +3,15 @@ import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import folderIcon from "@carbon/icons/es/folder/16.js";
 import pinGlyph from "@carbon/icons/es/pin/16.js";
 import pinFilled from "@carbon/icons/es/pin--filled/16.js";
-import { chatTitleError, folderNameError, parsePinKey, type PinKind, pinKey } from "@crm/core/chat";
+import { chatTitleError, folderNameError, parsePinKey, pinKey } from "@comp/core/chat";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   SidebarGroupAction,
   SidebarMenu,
@@ -19,21 +19,18 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
-} from "@crm/ui/components/sidebar";
+} from "@comp/ui/components/sidebar";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { type Chat, updateChatMutation } from "../../lib/chats.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
-import { isPageId, pageById, pageForPath } from "../../lib/pages.ts";
-import { ariaKeyShortcuts, pinnedShortcut } from "../../lib/shortcuts.ts";
+import { ariaKeyShortcuts, pinnedChatShortcut } from "../../lib/shortcuts.ts";
 import { folderOf, moveToFolder, pinAt, recentChats } from "../../lib/sidebar-layout.ts";
 import { type ChatMenuRequest, MenuIcon } from "../chat/chat-menu.tsx";
 import { NameDialog } from "../chat/name-dialog.tsx";
 import { type ChatsApi, editLayoutAt, reorderPinnedAt, useChats } from "../chat/use-chats.ts";
-import type { SidebarSection } from "../../lib/sidebar-sections.ts";
-import { NavLink } from "./nav-link.tsx";
 import { NavSection } from "./nav-section.tsx";
 import { chatDragDrop } from "./chat-drag.ts";
 import { reorderable } from "./reorder.ts";
@@ -55,9 +52,8 @@ interface NavProps {
 }
 
 /**
- * The chat part of the sidebar (ADR 0018, ADR 0034): Pinned (pages and chats in one order),
- * Folders and Recents. Loaded as its own chunk with the synced chats; until then the
- * shell shows the pinned pages alone.
+ * The chat part of the sidebar under the tabs (ADR 0018, ADR 0034, spec 4.2): Pinned chats,
+ * Folders and Recents. Loaded as its own chunk with the synced chats.
  */
 export default function ChatNav({ userId, workspaceId }: NavProps) {
   const api = useChats(workspaceId, userId);
@@ -97,39 +93,9 @@ export default function ChatNav({ userId, workspaceId }: NavProps) {
     [workspaceId, userId],
   );
 
-  // ⌥1–⌥9 run through Pinned's pages, then on through the pinned chats.
-  const pinnedPages = api.layout.pinned.filter((key) => {
-    const pin = parsePinKey(key);
-
-    return pin?.kind === "page" && isPageId(pin.id);
-  }).length;
-
-  const pinnedChats = api.layout.pinned.some((key) => {
-    const pin = parsePinKey(key);
-
-    return pin?.kind === "chat" && api.chatById(pin.id) !== undefined;
-  });
-
   return (
     <div ref={dragRef}>
-      {/* With no pinned chats yet, Pinned takes the first one dropped. */}
-      <PinGroup
-        label="Pinned"
-        section="pinned"
-        collapsible={false}
-        kinds={["page"]}
-        hotkeyOffset={0}
-        takesChats={!pinnedChats}
-        {...rowProps}
-      />
-      <PinGroup
-        label="Pinned chats"
-        section="pinned-chats"
-        kinds={["chat"]}
-        hotkeyOffset={pinnedPages}
-        takesChats
-        {...rowProps}
-      />
+      <PinGroup {...rowProps} />
       <FoldersGroup {...rowProps} />
       <RecentsGroup {...rowProps} />
       {dialog && (
@@ -150,50 +116,18 @@ interface RowProps extends NavProps {
   readonly onRequest: (dialog: Dialog) => void;
 }
 
-interface PinGroupProps extends RowProps {
-  readonly label: string;
-  readonly section: SidebarSection;
-  /** False keeps the section always open (Pinned's pages). */
-  readonly collapsible?: boolean;
-  /** Which pins this group shows: pages in Pinned, chats in Pinned chats. */
-  readonly kinds: readonly PinKind[];
-  /** The ⌥ number before this group's first row; no hotkeys when absent. */
-  readonly hotkeyOffset?: number;
-  /** Chats dragged from Recents or a folder can be dropped between its rows. */
-  readonly takesChats?: boolean;
-}
-
 /**
- * A group of pins in the user's one pinned order: Pinned (pages) or Pinned chats. Drag to reorder within the group, a haptic tick per slot; ⌥1–⌥9 open the first
- * nine of Pinned and Pinned chats.
+ * Pinned chats, in the user's pinned order: drag to reorder, a haptic tick per slot; ⌥7–⌥9 open
+ * the first three. Chats dragged from Recents or a folder drop between its rows, and with none
+ * pinned yet its label still takes the first one.
  */
-function PinGroup({
-  label,
-  section,
-  collapsible,
-  kinds,
-  hotkeyOffset,
-  takesChats = false,
-  api,
-  userId,
-  workspaceId,
-  pathname,
-  onRequest,
-}: PinGroupProps) {
-  const shown = new Set(kinds);
-
+function PinGroup({ api, userId, workspaceId, pathname, onRequest }: RowProps) {
   // Pins whose chat is gone (deleted, or not synced yet) are skipped, not shown empty.
   const visible = api.layout.pinned.flatMap((key, index) => {
     const entry = parsePinKey(key);
 
-    if (!entry || !shown.has(entry.kind)) return [];
-
-    if (entry.kind === "page") return isPageId(entry.id) ? [{ key, index, pin: entry }] : [];
-
-    return api.chatById(entry.id) ? [{ key, index, pin: entry }] : [];
+    return entry?.kind === "chat" && api.chatById(entry.id) ? [{ key, index, id: entry.id }] : [];
   });
-
-  const activePage = pageForPath(pathname)?.id;
 
   // Rows carry their place in the whole order (`data-pin-index`), so the drop maps the shown
   // slots back to it; the save reads the current row itself, so this callback stays stable.
@@ -214,37 +148,18 @@ function PinGroup({
     [workspaceId, userId],
   );
 
-  if (visible.length === 0) return null;
-
   return (
-    <NavSection userId={userId} section={section} label={label} collapsible={collapsible}>
+    <NavSection userId={userId} section="pinned-chats" label="Pinned chats">
       {/* Chats dropped between its rows are pinned there (chat-drag.ts). */}
-      <SidebarMenu ref={listRef} aria-label={label} data-drop-pinned={takesChats || undefined}>
-        {visible.map(({ key, index: pinIndex, pin: item }, index) => {
-          const shortcutIndex = hotkeyOffset === undefined ? undefined : hotkeyOffset + index;
-          const shortcut = shortcutIndex === undefined ? undefined : pinnedShortcut(shortcutIndex);
-
-          if (item.kind === "page" && isPageId(item.id)) {
-            return (
-              <SidebarMenuItem key={key} data-reorder-item data-pin-index={pinIndex}>
-                <NavLink
-                  page={pageById(item.id)}
-                  active={item.id === activePage}
-                  shortcut={shortcut}
-                  userId={userId}
-                  workspaceId={workspaceId}
-                />
-              </SidebarMenuItem>
-            );
-          }
-
-          const chat = api.chatById(item.id);
+      <SidebarMenu ref={listRef} aria-label="Pinned chats" data-drop-pinned>
+        {visible.map(({ key, index: pinIndex, id }, index) => {
+          const chat = api.chatById(id);
 
           return chat ? (
             <ChatRow
               key={key}
               chat={chat}
-              shortcutIndex={shortcutIndex}
+              shortcutIndex={index}
               pinIndex={pinIndex}
               api={api}
               userId={userId}
@@ -389,7 +304,7 @@ interface ChatRowProps extends RowProps {
 
 /** A chat in the sidebar. Hovering preloads its route, so its history is fetched before the click. */
 function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
-  const shortcut = shortcutIndex === undefined ? undefined : pinnedShortcut(shortcutIndex);
+  const shortcut = shortcutIndex === undefined ? undefined : pinnedChatShortcut(shortcutIndex);
   const key = pinKey("chat", chat.id);
   const pinned = props.api.layout.pinned.includes(key);
   // An unpinned chat drags onto Pinned, a folder or Recents (chat-drag.ts); a pinned one reorders.

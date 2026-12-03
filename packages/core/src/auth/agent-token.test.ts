@@ -32,7 +32,7 @@ describe("agent tokens", () => {
     expect(await verifyAgentToken("t".repeat(40), token, 2_000)).toBeNull();
     expect(await verifyAgentToken(secret, forged, 2_000)).toBeNull();
     expect(await verifyAgentToken(secret, "eyJhbGciOi.jwt.token", 2_000)).toBeNull();
-    expect(await verifyAgentToken(secret, "crm1.garbage", 2_000)).toBeNull();
+    expect(await verifyAgentToken(secret, "comp1.garbage", 2_000)).toBeNull();
   });
 });
 
@@ -45,7 +45,7 @@ describe("step tokens", () => {
       nodeKey: "load",
       itemIndex: 2,
       grants: [
-        { kind: "crm" as const, tool: "get_company" },
+        { kind: "comp" as const, tool: "get_company" },
         { kind: "app" as const, connectionId: "slack", access: "write" as const },
       ],
       preview: true,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { RunView, WorkflowStepView } from "@crm/ui/patterns/workflow/types";
+import type { RunView, WorkflowStepView } from "@comp/ui/patterns/workflow/types";
 import type { WorkflowRow, WorkflowVersionRow } from "../../lib/synced-workflows.ts";
 import {
   editorWorkflow,

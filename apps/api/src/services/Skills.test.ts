@@ -1,6 +1,6 @@
-import { createMemoryKv } from "@crm/core/kv";
+import { createMemoryKv } from "@comp/core/kv";
 import { describe, expect, test } from "bun:test";
-import type { Fetch } from "@crm/integrations/skills-sh";
+import type { Fetch } from "@comp/integrations/skills-sh";
 import { Effect, Exit } from "effect";
 import { createMemorySkillStore } from "./skill-store-memory.ts";
 import { makeSkills } from "./Skills.ts";

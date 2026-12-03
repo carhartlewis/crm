@@ -1,5 +1,5 @@
-import { HANDOFF_COOKIE, codeKey, sha256 } from "@crm/core/auth/desktop-handoff";
-import { createMemoryKv } from "@crm/core/kv";
+import { HANDOFF_COOKIE, codeKey, sha256 } from "@comp/core/auth/desktop-handoff";
+import { createMemoryKv } from "@comp/core/kv";
 import { describe, expect, test } from "bun:test";
 import { DesktopCallback, DesktopStart } from "../http/desktop.ts";
 import { makeDesktopHandoff, type HandoffSession } from "./desktop-handoff.ts";

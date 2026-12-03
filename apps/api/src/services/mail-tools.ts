@@ -1,13 +1,13 @@
 import type { makeMailSync } from "./mail-sync.ts";
 import type { makeMailSender } from "./mail-send.ts";
 import type { mailMessages } from "./mail-messages.ts";
-import { Invalid, MailDraftInput } from "@crm/core/api";
+import { Invalid, MailDraftInput } from "@comp/core/api";
 import { mailDrafts } from "./mail-drafts.ts";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { GmailError } from "@crm/mail/gmail";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { GmailError } from "@comp/mail/gmail";
 import { Schema } from "effect";
 import type { SqlQuery } from "./mail-db.ts";
-import { answer, refuse, tool } from "./crm-tools.ts";
+import { answer, refuse, tool } from "./comp-tools.ts";
 import type { EnrichmentToolCaller } from "./enrichment-tools.ts";
 
 const SearchInput = Schema.Struct({
@@ -30,8 +30,8 @@ export function mailTools(
             name,
             description:
               name === "reply_email"
-                ? "Send a saved reply draft in its original Google Mail thread. Create it using crm__draft_email with replyToId, then pass its draftId."
-                : "Send a saved draft from the member's Google Mail account. Use the draft ID returned by crm__draft_email. A successful retry returns the original delivery.",
+                ? "Send a saved reply draft in its original Google Mail thread. Create it using comp__draft_email with replyToId, then pass its draftId."
+                : "Send a saved draft from the member's Google Mail account. Use the draft ID returned by comp__draft_email. A successful retry returns the original delivery.",
             readOnly: false,
             openWorld: true,
             input: Schema.Struct({ draftId: Schema.String }),

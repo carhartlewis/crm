@@ -1,34 +1,111 @@
 import { describe, expect, test } from "bun:test";
-import { rankSearch } from "@crm/ui/lib/search-rank";
-import { newCompany } from "./companies.ts";
-import { newContact } from "./contacts.ts";
-import { newDeal } from "./deals.ts";
-import { companyHit, contactHit, dealHit, type RecordHit } from "./record-search.ts";
+import { rankSearch } from "@comp/ui/lib/search-rank";
+import type { Control, Framework } from "./compliance/rows.ts";
+import { newPerson } from "./compliance/people.ts";
+import { newPolicy } from "./compliance/policies.ts";
+import { newRisk } from "./compliance/risks.ts";
+import { newTask } from "./compliance/tasks.ts";
+import { newVendor } from "./compliance/vendors.ts";
+import { RECORD_KINDS } from "./records.ts";
+import { controlByScfId, type RecordHit, recordHits, vendorHit } from "./record-search.ts";
 
-const roo = {
-  ...newCompany({
-    workspaceId: "ws_a",
-    ownerId: null,
-    name: "Roo Capital",
-    domain: "roocapital.com",
-  }),
-  industry: "Venture Capital",
-  city: "Miami",
+const ada = newPerson("ws_a", {
+  name: "Ada Park",
+  email: "Ada@Example.com",
+  title: "Staff engineer",
+  department: "Platform",
+  manager_person_id: null,
+  employment: "employee",
+  started_at: null,
+});
+
+const aws = newVendor("ws_a", {
+  name: "Amazon Web Services",
+  domain: "aws.amazon.com",
+  criticality: "critical",
+  owner_user_id: null,
+  data_shared: [],
+  is_subprocessor: true,
+});
+
+const control = (scf_id: string, name: string, in_scope = true): Control => ({
+  id: `ctl_${scf_id}`,
+  workspace_id: "ws_a",
+  release_id: "rel",
+  scf_id,
+  domain_code: scf_id.split("-")[0] ?? "",
+  name,
+  weight: 10,
+  cadence: null,
+  status: "not_started",
+  not_applicable_reason: null,
+  owner_user_id: null,
+  notes: null,
+  in_scope,
+  state: "incomplete",
+  evidence_status: "none",
+  evidence_due_at: null,
+  open_signals: 0,
+  blocking_signals: 0,
+  accepted_until: null,
+  state_changed_at: null,
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-01T00:00:00Z",
+});
+
+const soc2: Framework = {
+  id: "frm_soc2",
+  workspace_id: "ws_a",
+  release_id: "rel",
+  key: "soc2",
+  fdis: ["general-aicpa-tsc-2017"],
+  name: "SOC 2",
+  score_unit: "criterion",
+  profiles: ["security"],
+  status: "active",
+  sort: 0,
+  adopted_by_id: null,
+  adopted_at: "2026-12-01T00:00:00Z",
+  archived_at: null,
 };
 
-const nate = {
-  ...newContact("ws_a", null, {
-    first_name: "Nate",
-    last_name: "DaPore",
-    email: "nate@roocapital.com",
-    title: "Founder & Managing Partner",
-    phone: "+1 (843) 607-8601",
-    company_id: roo.id,
-    linkedin_url: "https://www.linkedin.com/in/natedapore",
-  }),
-};
+const controls = [
+  control("IAC-02", "Identification & authentication for organizational users"),
+  control("CRY-09", "Cryptographic key management", false),
+];
 
-const hits: readonly RecordHit[] = [companyHit(roo), contactHit(nate, roo.name)];
+const hits: readonly RecordHit[] = recordHits({
+  tasks: [
+    newTask("ws_a", "usr", {
+      title: "Rotate the root keys",
+      description: null,
+      assignee_user_id: null,
+      due_at: null,
+    }),
+  ],
+  people: [ada],
+  policies: [
+    newPolicy("ws_a", {
+      name: "Access control policy",
+      owner_user_id: null,
+      approver_user_id: null,
+      review_frequency: "yearly",
+    }),
+  ],
+  vendors: [aws],
+  risks: [
+    newRisk("ws_a", {
+      title: "Stolen laptop",
+      description: null,
+      scf_risk_id: "R-AC-4",
+      owner_user_id: null,
+      inherent_likelihood: 2,
+      inherent_impact: 4,
+    }),
+  ],
+  frameworks: [soc2, { ...soc2, id: "frm_old", key: "gdpr", name: "GDPR", status: "archived" }],
+  controls,
+});
 
 const searchable = hits.map((hit) => Object.assign({ section: hit.kind }, hit));
 
@@ -37,43 +114,43 @@ const found = (query: string) =>
   rankSearch(searchable, query).map(({ item }) => `${item.kind}:${item.label}`);
 
 describe("⌘K record search", () => {
-  test("finds a record by its name", () => {
-    expect(found("nate")[0]).toBe("contact:Nate DaPore");
-    expect(found("roo cap")[0]).toBe("company:Roo Capital");
+  test("every record kind has a source", () => {
+    expect(new Set(hits.map((hit) => hit.kind))).toEqual(new Set(RECORD_KINDS));
   });
 
-  test("finds contacts by their company, title, email, phone or LinkedIn handle", () => {
-    expect(found("roo capital")).toContain("contact:Nate DaPore");
-    expect(found("managing partner")).toEqual(["contact:Nate DaPore"]);
-    expect(found("nate@roocapital")).toContain("contact:Nate DaPore");
-    expect(found("8436078601")).toEqual(["contact:Nate DaPore"]);
-    expect(found("natedapore")).toEqual(["contact:Nate DaPore"]);
+  test("finds each kind by its name", () => {
+    expect(found("rotate root")[0]).toBe("task:Rotate the root keys");
+    expect(found("ada park")[0]).toBe("person:Ada Park");
+    expect(found("access control policy")[0]).toBe("policy:Access control policy");
+    expect(found("amazon")[0]).toBe("vendor:Amazon Web Services");
+    expect(found("stolen laptop")[0]).toBe("risk:Stolen laptop");
+    expect(found("soc 2")[0]).toBe("framework:SOC 2");
   });
 
-  test("shows a record's picture only when it has one", () => {
-    const withLogo = { ...roo, icon_url: "https://cdn.test/roo.png" };
-    const withPhoto = { ...nate, image_url: "https://cdn.test/nate.jpg" };
-
-    const deal = newDeal("ws_a", null, {
-      name: "Roo seed",
-      company_id: roo.id,
-      stage: "lead",
-      amount: null,
-      currency: "USD",
-      expected_close_date: null,
-    });
-
-    expect(companyHit(roo).mark).toBeNull();
-    expect(companyHit(withLogo).mark).toEqual({ kind: "company", company: withLogo });
-    expect(contactHit(nate, null).mark).toBeNull();
-    expect(contactHit(withPhoto, null).mark).toEqual({ kind: "contact", contact: withPhoto });
-    expect(dealHit(deal, withLogo).mark).toEqual({ kind: "company", company: withLogo });
-    expect(dealHit(deal, null).mark).toBeNull();
+  test("finds people by email or department, vendors by domain, risks by SCF risk", () => {
+    expect(found("ada@example.com")).toContain("person:Ada Park");
+    expect(found("platform")).toEqual(["person:Ada Park"]);
+    expect(found("aws.amazon.com")).toContain("vendor:Amazon Web Services");
+    expect(found("R-AC-4")).toContain("risk:Stolen laptop");
   });
 
-  test("finds companies by domain, industry or city", () => {
-    expect(found("roocapital.com")).toContain("company:Roo Capital");
-    expect(found("venture")).toEqual(["company:Roo Capital"]);
-    expect(found("miami")).toEqual(["company:Roo Capital"]);
+  test("finds in-scope controls by SCF id; archived frameworks and out-of-scope controls stay out", () => {
+    expect(found("IAC-02")[0]).toStartWith("control:IAC-02");
+    expect(found("CRY-09")).toEqual([]);
+    expect(found("gdpr")).toEqual([]);
+  });
+
+  test("an exact SCF id picks its control only when a framework maps it", () => {
+    expect(controlByScfId(controls, " iac-02 ")?.scf_id).toBe("IAC-02");
+    expect(controlByScfId(controls, "CRY-09")).toBeUndefined();
+    expect(controlByScfId(controls, "IAC")).toBeUndefined();
+  });
+
+  test("shows a vendor's logo only when it has one", () => {
+    expect(vendorHit(aws).mark).toBeNull();
+
+    const withLogo = { ...aws, logo: "https://cdn.test/aws.png" };
+
+    expect(vendorHit(withLogo).mark).toEqual({ kind: "vendor", vendor: withLogo });
   });
 });

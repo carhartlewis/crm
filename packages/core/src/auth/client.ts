@@ -3,7 +3,7 @@ import { createAuthClient } from "better-auth/react";
 import { workspaceSchema } from "../workspace/index.ts";
 
 /** Browser auth client. `baseURL` is the origin that serves the better-auth handler under /api/auth. */
-export function createCrmAuthClient(baseURL: string) {
+export function createCompAuthClient(baseURL: string) {
   return createAuthClient({
     baseURL,
     plugins: [
@@ -13,4 +13,4 @@ export function createCrmAuthClient(baseURL: string) {
   });
 }
 
-export type CrmAuthClient = ReturnType<typeof createCrmAuthClient>;
+export type CompAuthClient = ReturnType<typeof createCompAuthClient>;

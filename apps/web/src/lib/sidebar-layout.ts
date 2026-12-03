@@ -1,11 +1,11 @@
-import { type Folder, type PinKey, pinKey, type SidebarLayout } from "@crm/core/chat";
+import { type Folder, type PinKey, pinKey, type SidebarLayout } from "@comp/core/chat";
 
 /**
- * Pure edits to a user's sidebar layout (ADR 0018): the Pinned order and personal folders. The
+ * Pure edits to a user's sidebar layout (ADR 0018): the Pinned chats order and personal folders. The
  * chat nav applies one, then saves the whole row; the API runs the same rules again.
  */
 
-/** Pins a chat at the end of Pinned, or unpins it. Pages are always pinned. */
+/** Pins a chat at the end of Pinned chats, or unpins it. */
 export function togglePin(order: readonly PinKey[], key: PinKey): PinKey[] {
   return order.includes(key) ? order.filter((item) => item !== key) : [...order, key];
 }

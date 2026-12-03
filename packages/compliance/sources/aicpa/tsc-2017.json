@@ -1,0 +1,2002 @@
+[
+  {
+    "id": "CC1.1",
+    "name": "COSO Principle 1",
+    "text": "The entity demonstrates a commitment to integrity and ethical values."
+  },
+  {
+    "id": "CC1.1-POF1",
+    "name": "Sets the Tone at the Top",
+    "text": "The board of directors and management, at all levels, demonstrate through their directives, actions, and behavior the importance of integrity and ethical values to support the functioning of the system of internal control."
+  },
+  {
+    "id": "CC1.1-POF2",
+    "name": "Establishes Standards of Conduct",
+    "text": "The expectations of the board of directors and senior management concerning integrity and ethical values are defined in the entity’s standards of conduct and understood at all levels of the entity and by outsourced service providers and business partners."
+  },
+  {
+    "id": "CC1.1-POF3",
+    "name": "Evaluates Adherence to Standards of Conduct",
+    "text": "Processes are in place to evaluate the performance of individuals and teams against the entity’s expected standards of conduct."
+  },
+  {
+    "id": "CC1.1-POF4",
+    "name": "Addresses Deviations in a Timely Manner",
+    "text": "Deviations from the entity’s expected standards of conduct are identified and remedied in a timely and consistent manner."
+  },
+  {
+    "id": "CC1.1-POF5",
+    "name": "Considers Contractors and Vendor Employees in Demonstrating Its Commitment",
+    "text": "Management and the board of directors consider the use of contractors and vendor employees in its processes for establishing standards of conduct, evaluating adherence to those standards, and addressing deviations in a timely manner."
+  },
+  {
+    "id": "CC1.2",
+    "name": "COSO Principle 2",
+    "text": "The board of directors demonstrates independence from management and exercises oversight of the development and performance of internal control."
+  },
+  {
+    "id": "CC1.2-POF1",
+    "name": "Establishes Oversight Responsibilities",
+    "text": "The board of directors identifies and accepts its oversight responsibilities in relation to established requirements and expectations."
+  },
+  {
+    "id": "CC1.2-POF2",
+    "name": "Applies Relevant Expertise",
+    "text": "The board of directors defines, maintains, and periodically evaluates the skills and expertise needed among its members to enable them to ask probing questions of senior management and take commensurate action."
+  },
+  {
+    "id": "CC1.2-POF3",
+    "name": "Operates Independently",
+    "text": "The board of directors has sufficient members who are independent from management and objective in evaluations and decision making."
+  },
+  {
+    "id": "CC1.2-POF4",
+    "name": "Supplements Board Expertise",
+    "text": "The board of directors supplements its expertise relevant to security, availability, processing integrity, confidentiality, and privacy, as needed, through the use of a subcommittee or consultants."
+  },
+  {
+    "id": "CC1.3",
+    "name": "COSO Principle 3",
+    "text": "Management establishes, with board oversight, structures, reporting lines, and appropriate authorities and responsibilities in the pursuit of objectives."
+  },
+  {
+    "id": "CC1.3-POF1",
+    "name": "Considers All Structures of the Entity",
+    "text": "Management and the board of directors consider the multiple structures used (including operating units, legal entities, geographic distribution, and outsourced service providers) to support the achievement of objectives."
+  },
+  {
+    "id": "CC1.3-POF2",
+    "name": "Establishes Reporting Lines",
+    "text": "Management designs and evaluates lines of reporting for each entity structure to enable execution of authorities and responsibilities and flow of information to manage the activities of the entity."
+  },
+  {
+    "id": "CC1.3-POF3",
+    "name": "Defines, Assigns, and Limits Authorities and Responsibilities",
+    "text": "Management and the board of directors delegate authority, define responsibilities, and use appropriate processes and technology to assign responsibility and segregate duties as necessary at the various levels of the organization."
+  },
+  {
+    "id": "CC1.3-POF4",
+    "name": "Addresses Specific Requirements When Defining Authorities and Responsibilities",
+    "text": "Management and the board of directors consider requirements relevant to security, availability, processing integrity, confidentiality, and privacy when defining authorities and responsibilities."
+  },
+  {
+    "id": "CC1.3-POF5",
+    "name": "Considers Interactions With External Parties When Establishing Structures, Reporting Lines, Authorities, and Responsibilities",
+    "text": "Management and the board of directors consider the need for the entity to interact with and monitor the activities of external parties when establishing structures, reporting lines, authorities, and responsibilities."
+  },
+  {
+    "id": "CC1.3-POF6",
+    "name": "Establishes Structures, Reporting Lines, and Authorities to Support Compliance With Legal and Contractual Privacy Requirements",
+    "text": "When establishing structures, reporting lines, and authorities, management considers legal and contractual privacy requirements and objectives."
+  },
+  {
+    "id": "CC1.4",
+    "name": "COSO Principle 4",
+    "text": "The entity demonstrates a commitment to attract, develop, and retain competent individuals in alignment with objectives."
+  },
+  {
+    "id": "CC1.4-POF1",
+    "name": "Establishes Policies and Practices",
+    "text": "Policies and practices reflect expectations of competence necessary to support the achievement of objectives."
+  },
+  {
+    "id": "CC1.4-POF2",
+    "name": "Evaluates Competence and Addresses Shortcomings",
+    "text": "The board of directors and management evaluate competence across the entity and in outsourced service providers in relation to established policies and practices and act as necessary to address shortcomings."
+  },
+  {
+    "id": "CC1.4-POF3",
+    "name": "Attracts, Develops, and Retains Individuals",
+    "text": "The entity provides the mentoring and training needed to attract, develop, and retain sufficient and competent personnel and outsourced service providers to support the achievement of objectives."
+  },
+  {
+    "id": "CC1.4-POF4",
+    "name": "Plans and Prepares for Succession",
+    "text": "Senior management and the board of directors develop contingency plans for assignments of responsibility important for internal control."
+  },
+  {
+    "id": "CC1.4-POF5",
+    "name": "Considers the Background of Individuals",
+    "text": "The entity considers the background of potential and existing personnel, contractors, and vendor employees when determining whether to employ and retain the individuals."
+  },
+  {
+    "id": "CC1.4-POF6",
+    "name": "Considers the Technical Competency of Individuals",
+    "text": "The entity considers the technical competency of potential and existing personnel, contractors, and vendor employees when determining whether to employ and retain the individuals."
+  },
+  {
+    "id": "CC1.4-POF7",
+    "name": "Provides Training to Maintain Technical Competencies",
+    "text": "The entity provides training programs, including continuing education and training, to ensure skill sets and technical competency of existing personnel, contractors, and vendor employees are developed and maintained."
+  },
+  {
+    "id": "CC1.5",
+    "name": "COSO Principle 5",
+    "text": "The entity holds individuals accountable for their internal control responsibilities in the pursuit of objectives."
+  },
+  {
+    "id": "CC1.5-POF1",
+    "name": "Enforces Accountability Through Structures, Authorities, and Responsibilities",
+    "text": "Management and the board of directors establish the mechanisms to communicate and hold individuals accountable for performance of internal control responsibilities across the entity and implement corrective action as necessary."
+  },
+  {
+    "id": "CC1.5-POF2",
+    "name": "Establishes Performance Measures, Incentives, and Rewards",
+    "text": "Management and the board of directors establish performance measures, incentives, and other rewards appropriate for responsibilities at all levels of the entity, reflecting appropriate dimensions of performance and expected standards of conduct, and considering the achievement of both short-term and longer-term objectives."
+  },
+  {
+    "id": "CC1.5-POF3",
+    "name": "Evaluates Performance Measures, Incentives, and Rewards for Ongoing Relevance",
+    "text": "Management and the board of directors align incentives and rewards with the fulfillment of internal control responsibilities in the achievement of objectives."
+  },
+  {
+    "id": "CC1.5-POF4",
+    "name": "Considers Excessive Pressures",
+    "text": "Management and the board of directors evaluate and adjust pressures associated with the achievement of objectives as they assign responsibilities, develop performance measures, and evaluate performance."
+  },
+  {
+    "id": "CC1.5-POF5",
+    "name": "Evaluates Performance and Rewards or Disciplines Individuals",
+    "text": "Management and the board of directors evaluate performance of internal control responsibilities, including adherence to standards of conduct and expected levels of competence, and provide rewards or exercise disciplinary action, as appropriate."
+  },
+  {
+    "id": "CC1.5-POF6",
+    "name": "Takes Disciplinary Actions",
+    "text": "A sanctions process is defined, and applied as needed, when an employee violates the entity’s privacy policies or when an employee’s negligent behavior causes a privacy incident."
+  },
+  {
+    "id": "CC2.1",
+    "name": "COSO Principle 13",
+    "text": "The entity obtains or generates and uses relevant, quality information to support the functioning of internal control."
+  },
+  {
+    "id": "CC2.1-POF1",
+    "name": "Identifies Information Requirements",
+    "text": "A process is in place to identify the information required and expected to support the functioning of the other components of internal control and the achievement of the entity’s objectives."
+  },
+  {
+    "id": "CC2.1-POF2",
+    "name": "Captures Internal and External Sources of Data",
+    "text": "Information systems capture internal and external sources of data."
+  },
+  {
+    "id": "CC2.1-POF3",
+    "name": "Processes Relevant Data Into Information",
+    "text": "Information systems process and transform relevant data into information."
+  },
+  {
+    "id": "CC2.1-POF4",
+    "name": "Maintains Quality Throughout Processing",
+    "text": "Information systems produce information that is timely, current, accurate, complete, accessible, protected, verifiable, and retained. Information is reviewed to assess its relevance in supporting the internal control components."
+  },
+  {
+    "id": "CC2.1-POF5",
+    "name": "Documents Data Flow",
+    "text": "The entity documents and uses internal and external information and data flows to support the design and operation of controls."
+  },
+  {
+    "id": "CC2.1-POF6",
+    "name": "Manages Assets",
+    "text": "The entity identifies, documents, and maintains records of system components such as infrastructure, software, and other information assets. Information assets include physical endpoint devices and systems, virtual systems, data and data flows, external information systems, and organizational roles."
+  },
+  {
+    "id": "CC2.1-POF7",
+    "name": "Classifies Information",
+    "text": "The entity classifies information by its relevant characteristics (for example, personally identifiable information, confidential customer information, and intellectual property) to support identification of threats to the information and the design and operation of controls."
+  },
+  {
+    "id": "CC2.1-POF8",
+    "name": "Uses Information That Is Complete and Accurate",
+    "text": "The entity uses information and reports that are complete, accurate, current, and valid in the operation of controls."
+  },
+  {
+    "id": "CC2.1-POF9",
+    "name": "Manages the Location of Assets",
+    "text": "The entity identifies, documents, and maintains records of physical location and custody of information assets, particularly for those stored outside the physical security control of the entity (for example, software and data stored on vendor devices or employee mobile phones under a bring-yourown-device policy)."
+  },
+  {
+    "id": "CC2.2",
+    "name": "COSO Principle 14",
+    "text": "The entity internally communicates information, including objectives and responsibilities for internal control, necessary to support the functioning of internal control."
+  },
+  {
+    "id": "CC2.2-POF1",
+    "name": "Communicates Internal Control Information",
+    "text": "A process is in place to communicate required information to enable all personnel to understand and carry out their internal control responsibilities."
+  },
+  {
+    "id": "CC2.2-POF2",
+    "name": "Communicates With the Board of Directors",
+    "text": "Communication exists between management and the board of directors so that both have information needed to fulfill their roles with respect to the entity’s objectives."
+  },
+  {
+    "id": "CC2.2-POF3",
+    "name": "Provides Separate Communication Lines",
+    "text": "Separate communication channels, such as whistle-blower hotlines, are in place and serve as fail-safe mechanisms to enable anonymous or confidential communication when normal channels are inoperative or ineffective."
+  },
+  {
+    "id": "CC2.2-POF4",
+    "name": "Selects Relevant Method of Communication",
+    "text": "The method of communication considers the timing, audience, and nature of the information."
+  },
+  {
+    "id": "CC2.2-POF5",
+    "name": "Communicates Responsibilities",
+    "text": "Entity personnel with responsibility for designing, developing, implementing, operating, maintaining, or monitoring system controls receive communications about their responsibilities, including changes in their responsibilities, and have the information necessary to carry out those responsibilities."
+  },
+  {
+    "id": "CC2.2-POF6",
+    "name": "Communicates Information on Reporting Failures, Incidents, Concerns, and Other Matters",
+    "text": "Entity personnel are provided with information on how to report systems failures, incidents, concerns, and other complaints."
+  },
+  {
+    "id": "CC2.2-POF7",
+    "name": "Communicates Objectives and Changes to Objectives",
+    "text": "The entity communicates its objectives and changes to those objectives to personnel in a timely manner."
+  },
+  {
+    "id": "CC2.2-POF8",
+    "name": "Communicates Information to Improve Security Knowledge and Awareness",
+    "text": "The entity communicates information to improve security knowledge and awareness and to model appropriate security behaviors to personnel through a security awareness training program."
+  },
+  {
+    "id": "CC2.2-POF9",
+    "name": "Communicates Information to Improve Privacy Knowledge and Awareness",
+    "text": "The entity communicates information to improve privacy knowledge and awareness and to model appropriate behaviors to personnel through a privacy awareness training program."
+  },
+  {
+    "id": "CC2.2-POF10",
+    "name": "Communicates Incident Reporting Methods",
+    "text": "The entity has communicated to employees and others within the entity the process used to report a suspected privacy incident."
+  },
+  {
+    "id": "CC2.2-POF11",
+    "name": "Communicates Information About System Operation and Boundaries",
+    "text": "The entity prepares and communicates information about the design and operation of the system and its boundaries to authorized personnel to enable them to understand their role in the system and the results of system operation."
+  },
+  {
+    "id": "CC2.2-POF12",
+    "name": "Communicates System Objectives",
+    "text": "The entity communicates its objectives to personnel to enable them to carry out their responsibilities."
+  },
+  {
+    "id": "CC2.2-POF13",
+    "name": "Communicates System Changes",
+    "text": "System changes that affect responsibilities or the achievement of the entity's objectives are communicated in a timely manner."
+  },
+  {
+    "id": "CC2.3",
+    "name": "COSO Principle 15",
+    "text": "The entity communicates with external parties regarding matters affecting the functioning of internal control."
+  },
+  {
+    "id": "CC2.3-POF1",
+    "name": "Communicates to External Parties",
+    "text": "Processes are in place to communicate relevant and timely information to external parties, including shareholders, partners, owners, regulators, customers, financial analysts, and other external parties."
+  },
+  {
+    "id": "CC2.3-POF2",
+    "name": "Enables Inbound Communications",
+    "text": "Open communication channels allow input from customers, consumers, suppliers, external auditors, regulators, financial analysts, and others, providing management and the board of directors with relevant information."
+  },
+  {
+    "id": "CC2.3-POF3",
+    "name": "Communicates With the Board of Directors",
+    "text": "Relevant information resulting from assessments conducted by external parties is communicated to the board of directors."
+  },
+  {
+    "id": "CC2.3-POF4",
+    "name": "Provides Separate Communication Lines",
+    "text": "Separate communication channels, such as whistle-blower hotlines, are in place and serve as fail-safe mechanisms to enable anonymous or confidential communication when normal channels are inoperative or ineffective."
+  },
+  {
+    "id": "CC2.3-POF5",
+    "name": "Selects Relevant Method of Communication",
+    "text": "The method of communication considers the timing, audience, and nature of the communication and legal, regulatory, and fiduciary requirements and expectations."
+  },
+  {
+    "id": "CC2.3-POF6",
+    "name": "Communicates Objectives Related to Confidentiality and Changes to Those Objectives",
+    "text": "The entity communicates, to external users, vendors, business partners, and others whose products or services, or both, are part of the system, the entity’s objectives related to confidentiality and the protection of confidential information, as well as changes to those objectives."
+  },
+  {
+    "id": "CC2.3-POF7",
+    "name": "Communicates Objectives Related to Privacy and Changes to Those Objectives",
+    "text": "The entity communicates, to external users, vendors, business partners, and others whose products or services, or both, are part of the system, the entity’s objectives related to privacy and the protection of personal information, as well as changes to those objectives."
+  },
+  {
+    "id": "CC2.3-POF8",
+    "name": "Communicates Incident Reporting Methods",
+    "text": "The entity communicates to user entities, third parties, data subjects, and others the process used to report a suspected privacy incident."
+  },
+  {
+    "id": "CC2.3-POF9",
+    "name": "Communicates Information About System Operation and Boundaries",
+    "text": "The entity prepares and communicates information about the design and operation of the system and its boundaries to authorized external users to permit users to understand their role in the system and the results of system operation."
+  },
+  {
+    "id": "CC2.3-POF10",
+    "name": "Communicates System Objectives",
+    "text": "The entity communicates its system objectives to appropriate external users."
+  },
+  {
+    "id": "CC2.3-POF11",
+    "name": "Communicates System Responsibilities",
+    "text": "External users with responsibility for designing, developing, implementing, operating, maintaining, and monitoring system controls receive information about such responsibilities and have the information necessary to carry out such responsibilities."
+  },
+  {
+    "id": "CC2.3-POF12",
+    "name": "Communicates Information on Reporting System Failures, Incidents, Concerns, and Other Matters",
+    "text": "External users are provided with information on how to report systems failures, incidents, concerns, and other complaints to appropriate entity personnel."
+  },
+  {
+    "id": "CC3.1",
+    "name": "COSO Principle 6",
+    "text": "The entity specifies objectives with sufficient clarity to enable the identification and assessment of risks relating to objectives."
+  },
+  {
+    "id": "CC3.1-POF1",
+    "name": "Reflects Management's Choices",
+    "text": "Operations objectives reflect management's choices about structure, industry considerations, and performance of the entity."
+  },
+  {
+    "id": "CC3.1-POF2",
+    "name": "Considers Tolerances for Risk",
+    "text": "Management considers the acceptable levels of variation relative to the achievement of operations objectives."
+  },
+  {
+    "id": "CC3.1-POF3",
+    "name": "Includes Operations and Financial Performance Goals",
+    "text": "The organization reflects the desired level of operations and financial performance for the entity within operations objectives."
+  },
+  {
+    "id": "CC3.1-POF4",
+    "name": "Forms a Basis for Committing of Resources",
+    "text": "Management uses operations objectives as a basis for allocating resources needed to attain desired operations and financial performance."
+  },
+  {
+    "id": "CC3.1-POF5",
+    "name": "Complies With Applicable Accounting Standards",
+    "text": "Financial reporting objectives are consistent with accounting principles suitable and available for that entity. The accounting principles selected are appropriate in the circumstances."
+  },
+  {
+    "id": "CC3.1-POF6",
+    "name": "Considers Materiality",
+    "text": "Management considers materiality in financial statement presentation."
+  },
+  {
+    "id": "CC3.1-POF7",
+    "name": "Reflects Entity Activities",
+    "text": "External reporting reflects the underlying transactions and events to show qualitative characteristics and assertions."
+  },
+  {
+    "id": "CC3.1-POF8",
+    "name": "Complies With Externally Established Frameworks",
+    "text": "Management establishes objectives consistent with laws and regulations or standards and frameworks of recognized external organizations."
+  },
+  {
+    "id": "CC3.1-POF9",
+    "name": "Considers the Required Level of Precision",
+    "text": "Management reflects the required level of precision and accuracy suitable for user needs and based on criteria established by third parties in nonfinancial reporting."
+  },
+  {
+    "id": "CC3.1-POF10",
+    "name": "Reflects Entity Activities",
+    "text": "External reporting reflects the underlying transactions and events within a range of acceptable limits."
+  },
+  {
+    "id": "CC3.1-POF11",
+    "name": "Reflects Management's Choices",
+    "text": "Internal reporting provides management with accurate and complete information regarding management's choices and information needed in managing the entity."
+  },
+  {
+    "id": "CC3.1-POF12",
+    "name": "Considers the Required Level of Precision",
+    "text": "Management reflects the required level of precision and accuracy suitable for user needs in nonfinancial reporting objectives and materiality within financial reporting objectives."
+  },
+  {
+    "id": "CC3.1-POF13",
+    "name": "Reflects Entity Activities",
+    "text": "Internal reporting reflects the underlying transactions and events within a range of acceptable limits."
+  },
+  {
+    "id": "CC3.1-POF14",
+    "name": "Reflects External Laws and Regulations",
+    "text": "Laws and regulations establish minimum standards of conduct, which the entity integrates into compliance objectives."
+  },
+  {
+    "id": "CC3.1-POF15",
+    "name": "Considers Tolerances for Risk",
+    "text": "Management considers the acceptable levels of variation relative to the achievement of operations objectives."
+  },
+  {
+    "id": "CC3.1-POF16",
+    "name": "Establishes Sub-Objectives for Risk Assessment",
+    "text": "Management identifies sub-objectives for use in risk assessment related to security, availability, processing integrity, confidentiality, or privacy to support the achievement of the entity’s objectives."
+  },
+  {
+    "id": "CC3.2",
+    "name": "COSO Principle 7",
+    "text": "The entity identifies risks to the achievement of its objectives across the entity and analyzes risks as a basis for determining how the risks should be managed."
+  },
+  {
+    "id": "CC3.2-POF1",
+    "name": "Includes Entity, Subsidiary, Division, Operating Unit, and Functional Levels",
+    "text": "The entity identifies and assesses risk at the entity, subsidiary, division, operating unit, and functional levels relevant to the achievement of objectives."
+  },
+  {
+    "id": "CC3.2-POF2",
+    "name": "Analyzes Internal and External Factors",
+    "text": "Risk identification considers both internal and external factors and their impact on the achievement of objectives."
+  },
+  {
+    "id": "CC3.2-POF3",
+    "name": "Involves Appropriate Levels of Management",
+    "text": "The entity puts into place effective risk assessment mechanisms that involve appropriate levels of management."
+  },
+  {
+    "id": "CC3.2-POF4",
+    "name": "Estimates Significance of Risks Identified",
+    "text": "Identified risks are analyzed through a process that includes estimating the potential significance of the risk."
+  },
+  {
+    "id": "CC3.2-POF5",
+    "name": "Determines How to Respond to Risks",
+    "text": "Risk assessment includes considering how the risk should be managed and whether to accept, avoid, reduce, or share the risk."
+  },
+  {
+    "id": "CC3.2-POF6",
+    "name": "Identifies Threats to Objectives",
+    "text": "The entity identifies threats to the achievement of its objectives from intentional (including malicious) and unintentional acts and environmental events."
+  },
+  {
+    "id": "CC3.2-POF7",
+    "name": "Identifies Vulnerability of System Components",
+    "text": "The entity identifies the vulnerabilities of system components, including system processes, infrastructure, software, and other information assets."
+  },
+  {
+    "id": "CC3.2-POF8",
+    "name": "Analyzes Threats and Vulnerabilities From Vendors, Business Partners, and Other Parties",
+    "text": "The entity's risk assessment process includes the analysis of potential threats and vulnerabilities arising from vendors providing goods and services, as well as threats and vulnerabilities arising from business partners, customers, and other third parties with access to the entity's information systems."
+  },
+  {
+    "id": "CC3.2-POF9",
+    "name": "Assesses the Significance of the Risks",
+    "text": "The entity assesses the significance of the identified risks, including (1) determining the criticality of system components, including information assets, in achieving the objectives; (2) assessing the susceptibility of the identified vulnerabilities to the identified threats (3) assessing the likelihood of the identified risks (4) assessing the magnitude of the effect of potential risks to the achievement of the objectives; (5) considering the potential effects of unidentified threats and vulnerabilities on the assessed risks; (6) developing risk mitigation strategies to address the assessed risks; and (7) evaluating the appropriateness of residual risk (including whether to accept, reduce, or share such risks)."
+  },
+  {
+    "id": "CC3.3",
+    "name": "COSO Principle 8",
+    "text": "The entity considers the potential for fraud in assessing risks to the achievement of objectives."
+  },
+  {
+    "id": "CC3.3-POF1",
+    "name": "Considers Various Types of Fraud",
+    "text": "The assessment of fraud considers fraudulent reporting, possible loss of assets, and corruption resulting from the various ways that fraud and misconduct can occur."
+  },
+  {
+    "id": "CC3.3-POF2",
+    "name": "Assesses Incentives and Pressures",
+    "text": "The assessment of fraud risks considers incentives and pressures."
+  },
+  {
+    "id": "CC3.3-POF3",
+    "name": "Assesses Opportunities",
+    "text": "The assessment of fraud risk considers opportunities for unauthorized acquisition, use, or disposal of assets, altering the entity’s reporting records, or committing other inappropriate acts."
+  },
+  {
+    "id": "CC3.3-POF4",
+    "name": "Assesses Attitudes and Rationalizations",
+    "text": "The assessment of fraud risk considers how management and other personnel might engage in or justify inappropriate actions."
+  },
+  {
+    "id": "CC3.3-POF5",
+    "name": "Considers the Risks Related to the Use of IT and Access to Information",
+    "text": "The assessment of fraud risks includes consideration of internal and external threats and vulnerabilities that arise specifically from the use of IT and access to information."
+  },
+  {
+    "id": "CC3.4",
+    "name": "COSO Principle 9",
+    "text": "The entity identifies and assesses changes that could significantly impact the system of internal control."
+  },
+  {
+    "id": "CC3.4-POF1",
+    "name": "Assesses Changes in the External Environment",
+    "text": "The risk identification process considers changes to the regulatory, economic, and physical environment in which the entity operates."
+  },
+  {
+    "id": "CC3.4-POF2",
+    "name": "Assesses Changes in the Business Model",
+    "text": "The entity considers the potential impacts of new business lines, dramatically altered compositions of existing business lines, acquired or divested business operations on the system of internal control, rapid growth, changing reliance on foreign geographies, and new technologies."
+  },
+  {
+    "id": "CC3.4-POF3",
+    "name": "Assesses Changes in Leadership",
+    "text": "The entity considers changes in management and respective attitudes and philosophies on the system of internal control."
+  },
+  {
+    "id": "CC3.4-POF4",
+    "name": "Assesses Changes in Systems and Technology",
+    "text": "The risk identification process considers changes arising from changes in the entity’s systems and changes in the technology environment."
+  },
+  {
+    "id": "CC3.4-POF5",
+    "name": "Assesses Changes in Vendor and Business Partner Relationships",
+    "text": "The risk identification process considers changes in vendor and business partner relationships."
+  },
+  {
+    "id": "CC3.4-POF6",
+    "name": "Assesses Changes in Threats and Vulnerabilities",
+    "text": "The risk identification process assesses changes in (1) internal and external threats to and vulnerabilities of the components of the entity’s systems and (2) the likelihood and magnitude of the resultant risks to the achievement of the entity’s objectives."
+  },
+  {
+    "id": "CC4.1",
+    "name": "COSO Principle 16",
+    "text": "The entity selects, develops, and performs ongoing and/or separate evaluations to ascertain whether the components of internal control are present and functioning."
+  },
+  {
+    "id": "CC4.1-POF1",
+    "name": "Considers a Mix of Ongoing and Separate Evaluations",
+    "text": "Management includes a balance of ongoing and separate evaluations."
+  },
+  {
+    "id": "CC4.1-POF2",
+    "name": "Considers Rate of Change",
+    "text": "Management considers the rate of change in business and business processes when selecting and developing ongoing and separate evaluations."
+  },
+  {
+    "id": "CC4.1-POF3",
+    "name": "Establishes Baseline Understanding",
+    "text": "The design and current state of an internal control system are used to establish a baseline for ongoing and separate evaluations."
+  },
+  {
+    "id": "CC4.1-POF4",
+    "name": "Uses Knowledgeable Personnel",
+    "text": "Evaluators performing ongoing and separate evaluations have sufficient knowledge to understand what is being evaluated."
+  },
+  {
+    "id": "CC4.1-POF5",
+    "name": "Integrates With Business Processes",
+    "text": "Ongoing evaluations are built into the business processes and adjust to changing conditions."
+  },
+  {
+    "id": "CC4.1-POF6",
+    "name": "Adjusts Scope and Frequency",
+    "text": "Management varies the scope and frequency of separate evaluations depending on risk."
+  },
+  {
+    "id": "CC4.1-POF7",
+    "name": "Objectively Evaluates",
+    "text": "Separate evaluations are performed periodically to provide objective feedback."
+  },
+  {
+    "id": "CC4.1-POF8",
+    "name": "Considers Different Types of Ongoing and Separate Evaluations",
+    "text": "Management uses a variety of ongoing and separate risk and control evaluations to determine whether internal controls are present and functioning. Depending on the entity’s objectives, such risk and control evaluations may include first- and second-line monitoring and control testing, internal audit assessments, compliance assessments, resilience assessments, vulnerability scans, security assessment, penetration testing, and third-party assessments."
+  },
+  {
+    "id": "CC4.2",
+    "name": "COSO Principle 17",
+    "text": "The entity evaluates and communicates internal control deficiencies in a timely manner to those parties responsible for taking corrective action, including senior management and the board of directors, as appropriate."
+  },
+  {
+    "id": "CC4.2-POF1",
+    "name": "Assesses Results",
+    "text": "Management and the board of directors, as appropriate, assess results of ongoing and separate evaluations."
+  },
+  {
+    "id": "CC4.2-POF2",
+    "name": "Communicates Deficiencies",
+    "text": "Deficiencies are communicated to parties responsible for taking corrective action and to senior management and the board of directors, as appropriate."
+  },
+  {
+    "id": "CC4.2-POF3",
+    "name": "Monitors Corrective Action",
+    "text": "Management tracks whether deficiencies are remedied on a timely basis."
+  },
+  {
+    "id": "CC5.1",
+    "name": "COSO Principle 10",
+    "text": "The entity selects and develops control activities that contribute to the mitigation of risks to the achievement of objectives to acceptable levels."
+  },
+  {
+    "id": "CC5.1-POF1",
+    "name": "Integrates With Risk Assessment",
+    "text": "Control activities help ensure that risk responses that address and mitigate risks are carried out."
+  },
+  {
+    "id": "CC5.1-POF2",
+    "name": "Considers Entity-Specific Factors",
+    "text": "Management considers how the environment, complexity, nature, and scope of its operations, as well as the specific characteristics of its organization, affect the selection and development of control activities."
+  },
+  {
+    "id": "CC5.1-POF3",
+    "name": "Determines Relevant Business Processes",
+    "text": "Management determines which relevant business processes require control activities."
+  },
+  {
+    "id": "CC5.1-POF4",
+    "name": "Evaluates a Mix of Control Activity Types",
+    "text": "Control activities include a range and variety of controls and may include a balance of approaches to mitigate risks, considering both manual and automated controls, and preventive and detective controls."
+  },
+  {
+    "id": "CC5.1-POF5",
+    "name": "Considers at What Level Activities Are Applied",
+    "text": "Management considers control activities at various levels in the entity."
+  },
+  {
+    "id": "CC5.1-POF6",
+    "name": "Addresses Segregation of Duties",
+    "text": "Management segregates incompatible duties and, where such segregation is not practical, management selects and develops alternative control activities."
+  },
+  {
+    "id": "CC5.2",
+    "name": "COSO Principle 11",
+    "text": "The entity also selects and develops general control activities over technology to support the achievement of objectives."
+  },
+  {
+    "id": "CC5.2-POF1",
+    "name": "Determines Dependency Between the Use of Technology in Business Processes and Technology General Controls",
+    "text": "Management understands and determines the dependency and linkage between business processes, automated control activities, and technology general controls."
+  },
+  {
+    "id": "CC5.2-POF2",
+    "name": "Establishes Relevant Technology Infrastructure Control Activities",
+    "text": "Management selects and develops control activities over the technology infrastructure, which are designed and implemented to help ensure the completeness, accuracy, and availability of technology processing."
+  },
+  {
+    "id": "CC5.2-POF3",
+    "name": "Establishes Relevant Security Management Process Controls Activities",
+    "text": "Management selects and develops control activities that are designed and implemented to restrict technology access rights to authorized users commensurate with their job responsibilities and to protect the entity’s assets from external threats."
+  },
+  {
+    "id": "CC5.2-POF4",
+    "name": "Establishes Relevant Technology Acquisition, Development, and Maintenance Process Control Activities",
+    "text": "Management selects and develops control activities over the acquisition, development, and maintenance of technology and its infrastructure to achieve management’s objectives."
+  },
+  {
+    "id": "CC5.3",
+    "name": "COSO Principle 12",
+    "text": "The entity deploys control activities through policies that establish what is expected and in procedures that put policies into action."
+  },
+  {
+    "id": "CC5.3-POF1",
+    "name": "Establishes Policies and Procedures to Support Deployment of Management’s Directives",
+    "text": "Management establishes control activities that are built into business processes and employees’ day-to-day activities through policies establishing what is expected and relevant procedures specifying actions."
+  },
+  {
+    "id": "CC5.3-POF2",
+    "name": "Establishes Responsibility and Accountability for Executing Policies and Procedures",
+    "text": "Management establishes responsibility and accountability for control activities with management (or other designated personnel) of the business unit or function in which the relevant risks reside."
+  },
+  {
+    "id": "CC5.3-POF3",
+    "name": "Performs in a Timely Manner",
+    "text": "Responsible personnel perform control activities in a timely manner as defined by the policies and procedures."
+  },
+  {
+    "id": "CC5.3-POF4",
+    "name": "Takes Corrective Action",
+    "text": "Responsible personnel investigate and act on matters identified as a result of executing control activities."
+  },
+  {
+    "id": "CC5.3-POF5",
+    "name": "Performs Using Competent Personnel",
+    "text": "Competent personnel with sufficient authority perform control activities with diligence and continuing focus."
+  },
+  {
+    "id": "CC5.3-POF6",
+    "name": "Reassesses Policies and Procedures",
+    "text": "Management periodically reviews control activities to determine their continued relevance and refreshes them when necessary."
+  },
+  {
+    "id": "CC6.1",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity implements logical access security software, infrastructure, and architectures over protected information assets to protect them from security events to meet the entity's objectives."
+  },
+  {
+    "id": "CC6.1-POF1",
+    "name": "Identifies and Manages the Inventory of Information Assets",
+    "text": "The entity identifies, inventories, classifies, and manages information assets (for example, infrastructure, software, and data)."
+  },
+  {
+    "id": "CC6.1-POF2",
+    "name": "Assesses New Architectures",
+    "text": "The entity identifies new system architectures and assesses their security prior to implementation into the system environment."
+  },
+  {
+    "id": "CC6.1-POF3",
+    "name": "Restricts Logical Access",
+    "text": "The entity restricts logical access to information assets, including infrastructure (for example, server, storage, network elements, APIs, and endpoint devices), software, and data (at rest, during processing, or in transmission) through the use of access control software, rule sets, and standard configuration hardening processes."
+  },
+  {
+    "id": "CC6.1-POF4",
+    "name": "Identifies and Authenticates Users",
+    "text": "The entity identifies and authenticates persons, infrastructure, and software prior to accessing information assets, whether locally or remotely. The entity uses more complex or advanced user authentication techniques such as multifactor authentication when such protections are deemed appropriate based on its risk mitigation strategy."
+  },
+  {
+    "id": "CC6.1-POF5",
+    "name": "Considers Network Segmentation",
+    "text": "The entity uses network segmentation, zero trust architectures, and other techniques to isolate unrelated portions of the entity's information technology from each other based on the entity’s risk mitigation strategy."
+  },
+  {
+    "id": "CC6.1-POF6",
+    "name": "Manages Points of Access",
+    "text": "Points of access by outside entities and the types of data that flow through the points of access are identified, inventoried, and managed."
+  },
+  {
+    "id": "CC6.1-POF7",
+    "name": "Restricts Access to Information Assets",
+    "text": "Combinations of data classification, separate data structures, port restrictions, access protocol restrictions, user identification, and digital certificates are used to establish access control rules and configuration standards for information assets."
+  },
+  {
+    "id": "CC6.1-POF8",
+    "name": "Manages Identification and Authentication",
+    "text": "Identification and authentication requirements are established, documented, and managed for individuals and systems accessing entity information, infrastructure, and software."
+  },
+  {
+    "id": "CC6.1-POF9",
+    "name": "Manages Credentials for Infrastructure and Software",
+    "text": "New internal and external infrastructure and software are registered, authorized, and documented prior to being granted access credentials and implemented on the network or access point. Credentials are removed and access is disabled when access is no longer required or the infrastructure and software are no longer in use."
+  },
+  {
+    "id": "CC6.1-POF10",
+    "name": "Uses Encryption to Protect Data",
+    "text": "The entity uses encryption to protect data (at rest, during processing, or in transmission), when such protections are deemed appropriate based on the entity’s risk mitigation strategy."
+  },
+  {
+    "id": "CC6.1-POF11",
+    "name": "Protects Cryptographic Keys",
+    "text": "The entity protects cryptographic keys during generation, storage, use, and destruction. Cryptographic modules, algorithms, key lengths, and architectures are appropriate based on the entity’s risk mitigation strategy."
+  },
+  {
+    "id": "CC6.1-POF12",
+    "name": "Restricts Access to and Use of Confidential Information for Identified Purposes",
+    "text": "Logical access to and use of confidential information is restricted to identified purposes."
+  },
+  {
+    "id": "CC6.1-POF13",
+    "name": "Restricts Access to and the Use of Personal Information",
+    "text": "Logical access to and use of personal information is restricted to authorized personnel who require such access to fulfill the identified purposes to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "CC6.2",
+    "name": "Logical and Physical Access Controls",
+    "text": "Prior to issuing system credentials and granting system access, the entity registers and authorizes new internal and external users whose access is administered by the entity. For those users whose access is administered by the entity, user system credentials are removed when user access is no longer authorized."
+  },
+  {
+    "id": "CC6.2-POF1",
+    "name": "Creates Access Credentials to Protected Information Assets",
+    "text": "The entity creates credentials for accessing protected information assets based on an authorization from the system's asset owner or authorized custodian. Authorization is required for the creation of all types of credentials of individuals (for example, employees, contractors, vendors, and business partner personnel), systems, and software."
+  },
+  {
+    "id": "CC6.2-POF2",
+    "name": "Reviews Validity of Access Credentials",
+    "text": "The entity reviews access credentials on a periodic basis for validity (for example, employees, contractors, vendors, and business partner personnel) and inappropriate system or service accounts."
+  },
+  {
+    "id": "CC6.2-POF3",
+    "name": "Prevents the Use of Credentials When No Longer Valid",
+    "text": "Processes are in place to disable, destroy, or otherwise prevent the use of access credentials when no longer valid."
+  },
+  {
+    "id": "CC6.3",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity authorizes, modifies, or removes access to data, software, functions, and other protected information assets based on roles, responsibilities, or the system design and changes, giving consideration to the concepts of least privilege and segregation of duties, to meet the entity’s objectives."
+  },
+  {
+    "id": "CC6.3-POF1",
+    "name": "Creates or Modifies Access to Protected Information Assets",
+    "text": "Processes are in place to create or modify access to protected information assets based on authorization from the asset’s owner."
+  },
+  {
+    "id": "CC6.3-POF2",
+    "name": "Removes Access to Protected Information Assets",
+    "text": "Processes are in place to remove access to protected information assets when no longer required."
+  },
+  {
+    "id": "CC6.3-POF3",
+    "name": "Uses Access Control Structures",
+    "text": "The entity uses access control structures, such as role-based access controls, to restrict access to protected information assets, limit privileges, and support segregation of incompatible functions."
+  },
+  {
+    "id": "CC6.3-POF4",
+    "name": "Reviews Access Roles and Rules",
+    "text": "The appropriateness of access roles and access rules is reviewed on a periodic basis for unnecessary and inappropriate individuals (for example, employees, contractors, vendors, business partner personnel) and inappropriate system or service accounts. Access roles and rules are modified, as appropriate."
+  },
+  {
+    "id": "CC6.4",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity restricts physical access to facilities and protected information assets (for example, data center facilities, backup media storage, and other sensitive locations) to authorized personnel to meet the entity’s objectives."
+  },
+  {
+    "id": "CC6.4-POF1",
+    "name": "Creates or Modifies Physical Access",
+    "text": "Processes are in place to create or modify physical access by employees, contractors, vendors, and business partner personnel to facilities such as data centers, office spaces, and work areas, based on appropriate authorization."
+  },
+  {
+    "id": "CC6.4-POF2",
+    "name": "Removes Physical Access",
+    "text": "Processes are in place to remove physical access to facilities and protected information assets when an employee, contractor, vendor, or business partner no longer requires access."
+  },
+  {
+    "id": "CC6.4-POF3",
+    "name": "Recovers Physical Devices",
+    "text": "Processes are in place to recover entity devices (for example, badges, laptops, and mobile devices) when an employee, contractor, vendor, or business partner no longer requires access."
+  },
+  {
+    "id": "CC6.4-POF4",
+    "name": "Reviews Physical Access",
+    "text": "Processes are in place to periodically review physical access to help ensure consistency with job responsibilities."
+  },
+  {
+    "id": "CC6.5",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity discontinues logical and physical protections over physical assets only after the ability to read or recover data and software from those assets has been diminished and is no longer required to meet the entity’s objectives."
+  },
+  {
+    "id": "CC6.5-POF1",
+    "name": "Removes Data and Software for Disposal",
+    "text": "Procedures are in place to remove, delete, or otherwise render data and software inaccessible from physical assets and other devices owned by the entity, its vendors, and employees when the data and software are no longer required on the asset or the asset will no longer be under the control of the entity."
+  },
+  {
+    "id": "CC6.5-POF2",
+    "name": "Removes Data and Software for Disposal",
+    "text": "Procedures are in place to remove, delete, or otherwise render data and software inaccessible from physical assets and other devices owned by the entity, its vendors, and employees when the data and software are no longer required on the asset or the asset will no longer be under the control of the entity."
+  },
+  {
+    "id": "CC6.6",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity implements logical access security measures to protect against threats from sources outside its system boundaries."
+  },
+  {
+    "id": "CC6.6-POF1",
+    "name": "Restricts Access",
+    "text": "The types of activities that can occur through a communication channel (for example, FTP site, router port) are restricted."
+  },
+  {
+    "id": "CC6.6-POF2",
+    "name": "Protects Identification and Authentication Credentials",
+    "text": "Identification and authentication credentials are protected during transmission outside its system boundaries."
+  },
+  {
+    "id": "CC6.6-POF3",
+    "name": "Requires Additional Authentication or Credentials",
+    "text": "Additional authentication information or credentials are required when accessing the system from outside its boundaries."
+  },
+  {
+    "id": "CC6.6-POF4",
+    "name": "Implements Boundary Protection Systems",
+    "text": "Boundary protection systems (for example, firewalls, demilitarized zones, intrusion detection or prevention systems, and endpoint detection and response systems) are configured, implemented, and maintained to protect external access points."
+  },
+  {
+    "id": "CC6.7",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity restricts the transmission, movement, and removal of information to authorized internal and external users and processes, and protects it during transmission, movement, or removal to meet the entity’s objectives."
+  },
+  {
+    "id": "CC6.7-POF1",
+    "name": "Restricts the Ability to Perform Transmission",
+    "text": "Data loss prevention processes and technologies are used to restrict ability to authorize and execute transmission, movement, and removal of information."
+  },
+  {
+    "id": "CC6.7-POF2",
+    "name": "Uses Encryption Technologies or Secure Communication Channels to Protect Data",
+    "text": "Encryption technologies or secured communication channels are used to protect transmission of data and other communications beyond connectivity access points."
+  },
+  {
+    "id": "CC6.7-POF3",
+    "name": "Protects Removal Media",
+    "text": "Encryption technologies and physical asset protections are used for removable media (such as USB drives and backup tapes), as appropriate."
+  },
+  {
+    "id": "CC6.7-POF4",
+    "name": "Protects Endpoint Devices",
+    "text": "Processes and controls are in place to protect endpoint devices (such as mobile devices, laptops, desktops, and sensors)."
+  },
+  {
+    "id": "CC6.8",
+    "name": "Logical and Physical Access Controls",
+    "text": "The entity implements controls to prevent or detect and act upon the introduction of unauthorized or malicious software to meet the entity’s objectives."
+  },
+  {
+    "id": "CC6.8-POF1",
+    "name": "Restricts Installation and Modification of Application and Software",
+    "text": "The ability to install and modify applications and software is restricted to authorized individuals. Utility software capable of bypassing normal operating or security procedures is limited to use by authorized individuals and is monitored regularly."
+  },
+  {
+    "id": "CC6.8-POF2",
+    "name": "Detects Unauthorized Changes to Software and Configuration Parameters",
+    "text": "Processes are in place to detect changes to software and configuration parameters that may be indicative of unauthorized or malicious software."
+  },
+  {
+    "id": "CC6.8-POF3",
+    "name": "Uses a Defined Change Control Process",
+    "text": "A management-defined change control process is used for the implementation of software."
+  },
+  {
+    "id": "CC6.8-POF4",
+    "name": "Uses Antivirus and Anti-Malware Software",
+    "text": "Antivirus and anti-malware software on servers and endpoint devices is configured, implemented, and maintained to provide for the interception or detection and remediation of malware."
+  },
+  {
+    "id": "CC6.8-POF5",
+    "name": "Scans Information Assets From Outside the Entity for Malware and Other Unauthorized Software",
+    "text": "Procedures are in place to scan information assets that have been transferred or returned to the entity’s custody for malware and other unauthorized software. Detected malware or other software is removed prior to connection to the entity’s network."
+  },
+  {
+    "id": "CC7.1",
+    "name": "System Operations",
+    "text": "To meet its objectives, the entity uses detection and monitoring procedures to identify (1) changes to configurations that result in the introduction of new vulnerabilities, and (2) susceptibilities to newly discovered vulnerabilities."
+  },
+  {
+    "id": "CC7.1-POF1",
+    "name": "Uses Defined Configuration Standards",
+    "text": "The entity has defined configuration standards to be used for hardening systems."
+  },
+  {
+    "id": "CC7.1-POF2",
+    "name": "Monitors Infrastructure and Software",
+    "text": "The entity monitors infrastructure and software for noncompliance with the standards, which could threaten the achievement of the entity's objectives."
+  },
+  {
+    "id": "CC7.1-POF3",
+    "name": "Implements Change-Detection Mechanisms",
+    "text": "The IT system includes a change-detection mechanism (for example, file integrity monitoring tools) to alert personnel to unauthorized modifications of critical system files, configuration files, or content files."
+  },
+  {
+    "id": "CC7.1-POF4",
+    "name": "Detects Unknown or Unauthorized Components",
+    "text": "Procedures are in place to detect the introduction of unknown or unauthorized components."
+  },
+  {
+    "id": "CC7.1-POF5",
+    "name": "Conducts Vulnerability Scans",
+    "text": "The entity conducts infrastructure and software vulnerability scans designed to identify potential vulnerabilities or misconfigurations on a periodic basis and after significant changes are made to the environment. Action is taken to remediate identified deficiencies in a timely manner to support the achievement of the entity’s objectives."
+  },
+  {
+    "id": "CC7.2",
+    "name": "System Operations",
+    "text": "The entity monitors system components and the operation of those components for anomalies that are indicative of malicious acts, natural disasters, and errors affecting the entity's ability to meet its objectives; anomalies are analyzed to determine whether they represent security events."
+  },
+  {
+    "id": "CC7.2-POF1",
+    "name": "Implements Detection Policies, Procedures, and Tools",
+    "text": "Detection policies, procedures, and tools are defined and implemented on infrastructure and software to identify potential intrusions, inappropriate access, and anomalies in the operation of or unusual activity on systems. Procedures may include (1) a defined governance process for security event detection and management; (2) use of intelligence sources to identify newly discovered threats and vulnerabilities; and (3) logging of unusual system activities."
+  },
+  {
+    "id": "CC7.2-POF2",
+    "name": "Designs Detection Measures",
+    "text": "Detection measures are designed to identify anomalies that could result from actual or attempted (1) compromise of physical barriers; (2) unauthorized actions of authorized personnel; (3) use of compromised identification and authentication credentials; (4) unauthorized access from outside the system boundaries; (5) compromise of authorized external parties; and (6) implementation or connection of unauthorized hardware and software."
+  },
+  {
+    "id": "CC7.2-POF3",
+    "name": "Implements Filters to Analyze Anomalies",
+    "text": "Management has implemented procedures to filter, summarize, and analyze anomalies to identify security events."
+  },
+  {
+    "id": "CC7.2-POF4",
+    "name": "Monitors Detection Tools for Effective Operation",
+    "text": "Management has implemented processes to monitor and maintain the effectiveness of detection tools."
+  },
+  {
+    "id": "CC7.3",
+    "name": "System Operations",
+    "text": "The entity evaluates security events to determine whether they could or have resulted in a failure of the entity to meet its objectives (security incidents) and, if so, takes actions to prevent or address such failures."
+  },
+  {
+    "id": "CC7.3-POF1",
+    "name": "Responds to Security Incidents",
+    "text": "Procedures are in place for responding to security incidents and evaluating the effectiveness of those policies and procedures on a periodic basis."
+  },
+  {
+    "id": "CC7.3-POF2",
+    "name": "Communicates and Reviews Detected Security Events",
+    "text": "Detected security events are communicated to and reviewed by the individuals responsible for the management of the security program, and actions are taken, if necessary."
+  },
+  {
+    "id": "CC7.3-POF3",
+    "name": "Develops and Implements Procedures to Analyze Security Incidents",
+    "text": "Procedures are in place to analyze security incidents and determine system impact."
+  },
+  {
+    "id": "CC7.3-POF4",
+    "name": "Assesses the Impact on Confidential Information",
+    "text": "Detected security events are evaluated to determine whether they could or did result in the unauthorized disclosure or use of confidential information."
+  },
+  {
+    "id": "CC7.3-POF5",
+    "name": "Determines Confidential Information Used or Disclosed",
+    "text": "When an unauthorized use or disclosure of confidential information has occurred, the affected information is identified and actions are taken to help prevent future recurrence and address control failures to support the achievement of entity objectives."
+  },
+  {
+    "id": "CC7.3-POF6",
+    "name": "Assesses the Impact on Personal Information",
+    "text": "Detected security events are evaluated to determine whether they could or did result in the unauthorized disclosure or use of personal information and whether there has been a failure to comply with applicable laws or regulations."
+  },
+  {
+    "id": "CC7.3-POF7",
+    "name": "Determines Personal Information Used or Disclosed",
+    "text": "When an unauthorized use or disclosure of personal information has occurred, the affected information is identified and actions are taken to help prevent future recurrence and address control failures to support the achievement of entity objectives."
+  },
+  {
+    "id": "CC7.4",
+    "name": "System Operations",
+    "text": "The entity responds to identified security incidents by executing a defined incident-response program to understand, contain, remediate, and communicate security incidents, as appropriate."
+  },
+  {
+    "id": "CC7.4-POF1",
+    "name": "Assigns Roles and Responsibilities",
+    "text": "Roles and responsibilities for the design, implementation, maintenance, and execution of the incident-response program are assigned, including the use of external resources when necessary."
+  },
+  {
+    "id": "CC7.4-POF2",
+    "name": "Contains and Responds to Security Incidents",
+    "text": "Procedures are in place to respond to and contain security incidents that actively threaten entity objectives."
+  },
+  {
+    "id": "CC7.4-POF3",
+    "name": "Mitigates Ongoing Security Incidents",
+    "text": "Procedures are in place to mitigate the effects of ongoing security incidents."
+  },
+  {
+    "id": "CC7.4-POF4",
+    "name": "Resolves Security Incidents",
+    "text": "Procedures are in place to resolve security incidents through closure of vulnerabilities, removal of unauthorized access, and other remediation actions."
+  },
+  {
+    "id": "CC7.4-POF5",
+    "name": "Restores Operations",
+    "text": "Procedures are in place to restore data and business operations to an interim state that permits the achievement of entity objectives."
+  },
+  {
+    "id": "CC7.4-POF6",
+    "name": "Develops and Implements Communication of Security Incidents",
+    "text": "Protocols for communicating, in a timely manner, information regarding security incidents and actions taken to affected parties are developed and implemented to support the achievement of the entity's objectives."
+  },
+  {
+    "id": "CC7.4-POF7",
+    "name": "Obtains Understanding of Nature of Incident and Determines Containment Strategy",
+    "text": "An understanding of the nature (for example, the method by which the incident occurred and the affected system resources) and severity of the security incident is obtained to determine the appropriate response and containment strategy, including (1) a determination of the appropriate response time frame, and (2) the determination and execution of the containment approach."
+  },
+  {
+    "id": "CC7.4-POF8",
+    "name": "Remediates Identified Vulnerabilities",
+    "text": "Identified vulnerabilities are remediated through the development and execution of remediation activities."
+  },
+  {
+    "id": "CC7.4-POF9",
+    "name": "Communicates Remediation Activities",
+    "text": "Remediation activities are documented and communicated in accordance with the incident-response program."
+  },
+  {
+    "id": "CC7.4-POF10",
+    "name": "Evaluates the Effectiveness of Incident Response",
+    "text": "The design of incident-response activities is evaluated for effectiveness on a periodic basis."
+  },
+  {
+    "id": "CC7.4-POF11",
+    "name": "Periodically Evaluates Incidents",
+    "text": "Periodically, management reviews incidents related to security, availability, processing integrity, confidentiality, and privacy and identifies the need for system changes based on incident patterns and root causes."
+  },
+  {
+    "id": "CC7.4-POF12",
+    "name": "Applies Breach Response Procedures",
+    "text": "Breach response procedures are defined and applied in the event of a confirmed privacy incident."
+  },
+  {
+    "id": "CC7.4-POF13",
+    "name": "Communicates Unauthorized Use and Disclosure",
+    "text": "Events that resulted in unauthorized use or disclosure of personal information are communicated to the data subjects, legal and regulatory authorities, and others as required."
+  },
+  {
+    "id": "CC7.4-POF14",
+    "name": "Application of Sanctions",
+    "text": "The conduct of individuals and organizations operating under the authority of the entity and involved in the unauthorized use or disclosure of personal information is evaluated and, if appropriate, sanctioned in accordance with entity policies and legal and regulatory requirements."
+  },
+  {
+    "id": "CC7.5",
+    "name": "System Operations",
+    "text": "The entity identifies, develops, and implements activities to recover from identified security incidents."
+  },
+  {
+    "id": "CC7.5-POF1",
+    "name": "Restores the Affected Environment",
+    "text": "The activities restore the affected environment to functional operation by rebuilding systems, updating software, installing patches, modifying access controls, and changing configurations, as needed."
+  },
+  {
+    "id": "CC7.5-POF2",
+    "name": "Communicates Information About the Incident",
+    "text": "Communications about the nature of the incident, recovery actions taken, and activities required for the prevention of future security incidents are made to management and others as appropriate (internal and external)."
+  },
+  {
+    "id": "CC7.5-POF3",
+    "name": "Determines Root Cause of the Incident",
+    "text": "The root cause of the incident is determined."
+  },
+  {
+    "id": "CC7.5-POF4",
+    "name": "Implements Changes to Prevent and Detect Recurrences",
+    "text": "Additional architecture or changes to preventive and detective controls are implemented to prevent and detect incident recurrences in a timely manner."
+  },
+  {
+    "id": "CC7.5-POF5",
+    "name": "Improves Response and Recovery Procedures",
+    "text": "Lessons learned are analyzed and the incident-response plan and recovery procedures are improved."
+  },
+  {
+    "id": "CC7.5-POF6",
+    "name": "Implements Incident-Recovery Plan Testing",
+    "text": "Incident-recovery plan testing is performed on a periodic basis. The testing includes (1) development of testing scenarios based on threat likelihood and magnitude; (2) consideration of relevant system components from across the entity that can impair availability; (3) scenarios that consider the potential for the lack of availability of key personnel; and (4) revision of resilience posture and continuity plans based on test results."
+  },
+  {
+    "id": "CC8.1",
+    "name": "Change Management",
+    "text": "The entity authorizes, designs, develops or acquires, configures, documents, tests, approves, and implements changes to infrastructure, data, software, and procedures to meet its objectives."
+  },
+  {
+    "id": "CC8.1-POF1",
+    "name": "Manages Changes Throughout the System Life Cycle",
+    "text": "A process for managing system changes throughout the life cycle of the system and its components (infrastructure, data, software, and manual and automated procedures) is used to support the achievement of entity objectives."
+  },
+  {
+    "id": "CC8.1-POF2",
+    "name": "Authorizes Changes",
+    "text": "A process is in place to authorize system and architecture changes prior to design, development, or acquisition and configuration."
+  },
+  {
+    "id": "CC8.1-POF3",
+    "name": "Designs and Develops Changes",
+    "text": "A process is in place to design and develop system changes in a secure manner to support the achievement of entity objectives."
+  },
+  {
+    "id": "CC8.1-POF4",
+    "name": "Documents Changes",
+    "text": "A process is in place to document system changes to support ongoing maintenance of the system and to support internal and external users in performing their responsibilities."
+  },
+  {
+    "id": "CC8.1-POF5",
+    "name": "Tracks System Changes",
+    "text": "A process is in place to track system changes prior to implementation."
+  },
+  {
+    "id": "CC8.1-POF6",
+    "name": "Configures Software",
+    "text": "A process is in place to select, implement, maintain, and monitor configuration parameters used to control the functionality of developed and acquired software."
+  },
+  {
+    "id": "CC8.1-POF7",
+    "name": "Tests System Changes",
+    "text": "A process is in place to test internally developed and acquired system changes prior to implementation into the production environment. Examples of testing may include unit, integration, regression, static and dynamic application source code, quality assurance, or automated testing (whether point in time or continuous)."
+  },
+  {
+    "id": "CC8.1-POF8",
+    "name": "Approves System Changes",
+    "text": "A process is in place to approve system changes prior to implementation."
+  },
+  {
+    "id": "CC8.1-POF9",
+    "name": "Deploys System Changes",
+    "text": "A process is in place to implement system changes with consideration of segregation of responsibilities (for example, restricting unilateral code development or testing and implementation by a single user) to prevent or detect unauthorized changes."
+  },
+  {
+    "id": "CC8.1-POF10",
+    "name": "Identifies and Evaluates System Changes",
+    "text": "Objectives affected by system changes are identified, and the ability of the modified system to support the achievement of the objectives is evaluated throughout the system development life cycle."
+  },
+  {
+    "id": "CC8.1-POF11",
+    "name": "Identifies Changes in Infrastructure, Data, Software, and Procedures Required to Remediate Incidents",
+    "text": "Changes in infrastructure, data, software, and procedures required to remediate incidents are identified and the change process is initiated upon identification."
+  },
+  {
+    "id": "CC8.1-POF12",
+    "name": "Creates Baseline Configuration of IT Technology",
+    "text": "A baseline configuration of IT and control systems is created and maintained."
+  },
+  {
+    "id": "CC8.1-POF13",
+    "name": "Provides for Changes Necessary in Emergency Situations",
+    "text": "A process is in place for authorizing, designing, testing, approving, and implementing changes necessary in emergency situations (that is, changes that need to be implemented in an urgent time frame)."
+  },
+  {
+    "id": "CC8.1-POF14",
+    "name": "Manages Patch Changes",
+    "text": "A process is in place to identify, evaluate, test, approve, and implement patches in a timely manner on infrastructure and software."
+  },
+  {
+    "id": "CC8.1-POF15",
+    "name": "Considers System Resilience",
+    "text": "The entity considers system resilience when designing its systems and tests resilience during development to help ensure the entity’s ability to respond to, recover from, and resume operations through significant disruptions."
+  },
+  {
+    "id": "CC8.1-POF16",
+    "name": "Protects Confidential Information",
+    "text": "The entity protects confidential information during system design, development, testing, implementation, and change processes to support the achievement of the entity’s objectives related to confidentiality."
+  },
+  {
+    "id": "CC8.1-POF17",
+    "name": "Protects Personal Information",
+    "text": "The entity protects personal information during system design, development, testing, implementation, and change processes to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "CC8.1-POF18",
+    "name": "Privacy by Design",
+    "text": "The entity considers privacy requirements in the design of its systems and processes and limits the collection and processing of personal information to what is necessary for the identified purpose."
+  },
+  {
+    "id": "CC9.1",
+    "name": "Risk Mitigation",
+    "text": "The entity identifies, selects, and develops risk mitigation activities for risks arising from potential business disruptions."
+  },
+  {
+    "id": "CC9.1-POF1",
+    "name": "Considers Mitigation of Risks of Business Disruption",
+    "text": "Risk mitigation activities include the development of planned policies, procedures, communications, and alternative processing solutions to respond to, mitigate, and recover from incidents that disrupt business operations. Those resilience policies and procedures include monitoring processes, information, and communications to support the achievement of the entity's objectives during response, mitigation, and recovery efforts."
+  },
+  {
+    "id": "CC9.1-POF2",
+    "name": "Considers the Use of Insurance to Mitigate Financial Impact Risks",
+    "text": "The risk management activities consider the use of insurance to offset the financial impact of loss events that would otherwise impair the ability of the entity to support the achievement of its objectives."
+  },
+  {
+    "id": "CC9.2",
+    "name": "Risk Mitigation",
+    "text": "The entity assesses and manages risks associated with vendors and business partners."
+  },
+  {
+    "id": "CC9.2-POF1",
+    "name": "Establishes Requirements for Vendor and Business Partner Engagements",
+    "text": "The entity establishes specific requirements for vendor and business partner engagements that include (1) scope of services and product specifications, (2) roles and responsibilities, (3) compliance requirements, and (4) service levels."
+  },
+  {
+    "id": "CC9.2-POF2",
+    "name": "Identifies Vulnerabilities",
+    "text": "The entity evaluates vulnerabilities arising from vendor and business partner relationships, including third-party access to the entity’s IT systems and connections with third-party networks."
+  },
+  {
+    "id": "CC9.2-POF3",
+    "name": "Assesses Vendor and Business Partner Risks",
+    "text": "The entity inventories, tiers, and assesses, on a periodic basis, threats arising from relationships with vendors and business partners (and those entities’ vendors and business partners) and the vulnerability of the entity's objectives to those threats. Examples of threats arising from relationships with vendors and business partners include those arising from their (1) financial failure, (2) security vulnerabilities, (3) operational disruption, and (4) failure to meet business or regulatory requirements."
+  },
+  {
+    "id": "CC9.2-POF4",
+    "name": "Assigns Responsibility and Accountability for Managing Vendors and Business Partners",
+    "text": "The entity assigns responsibility and accountability for the management of risks and changes to services associated with vendors and business partners."
+  },
+  {
+    "id": "CC9.2-POF5",
+    "name": "Establishes Communication Protocols for Vendors and Business Partners",
+    "text": "The entity establishes communication and resolution protocols for service or product issues related to vendors and business partners."
+  },
+  {
+    "id": "CC9.2-POF6",
+    "name": "Establishes Exception Handling Procedures From Vendors and Business Partners",
+    "text": "The entity establishes exception handling procedures for service or product issues related to vendors and business partners."
+  },
+  {
+    "id": "CC9.2-POF7",
+    "name": "Assesses Vendor and Business Partner Performance",
+    "text": "The entity assesses the performance of vendors and business partners, as frequently as warranted, based on the risk associated with the vendor or business partner."
+  },
+  {
+    "id": "CC9.2-POF8",
+    "name": "Implements Procedures for Addressing Issues Identified During Vendor and Business Partner Assessments",
+    "text": "The entity implements procedures for addressing issues identified with vendor and business partner relationships."
+  },
+  {
+    "id": "CC9.2-POF9",
+    "name": "Implements Procedures for Terminating Vendor and Business Partner Relationships",
+    "text": "The entity implements procedures for terminating vendor and business partner relationships based on predefined considerations. Those procedures may include safe return of data and its removal from the vendor or business partner system."
+  },
+  {
+    "id": "CC9.2-POF10",
+    "name": "Obtains Confidentiality Commitments From Vendors and Business Partners",
+    "text": "The entity obtains confidentiality commitments that are consistent with the entity’s confidentiality commitments and requirements from vendors and business partners who have access to confidential information."
+  },
+  {
+    "id": "CC9.2-POF11",
+    "name": "Assesses Compliance With Confidentiality Commitments of Vendors and Business Partners",
+    "text": "On a periodic and as-needed basis, the entity assesses compliance by vendors and business partners with the entity’s confidentiality commitments and requirements."
+  },
+  {
+    "id": "CC9.2-POF12",
+    "name": "Obtains Privacy Commitments From Vendors and Business Partners",
+    "text": "The entity obtains privacy commitments, consistent with the entity’s privacy commitments and requirements, from vendors and business partners who have access to personal information."
+  },
+  {
+    "id": "CC9.2-POF13",
+    "name": "Assesses Compliance With Privacy Commitments of Vendors and Business Partners",
+    "text": "On a periodic and as-needed basis, the entity assesses compliance by vendors and business partners with the entity’s privacy commitments and requirements and takes corrective action as necessary."
+  },
+  {
+    "id": "A1.1",
+    "name": "Additional Criteria for Availability",
+    "text": "The entity maintains, monitors, and evaluates current processing capacity and use of system components (infrastructure, data, and software) to manage capacity demand and to enable the implementation of additional capacity to help meet its objectives."
+  },
+  {
+    "id": "A1.1-POF1",
+    "name": "Measures Current Usage",
+    "text": "The use of the system components is measured to establish a baseline for capacity management and to use when monitoring and evaluating the risk of impaired availability due to capacity constraints."
+  },
+  {
+    "id": "A1.1-POF2",
+    "name": "Forecasts Capacity",
+    "text": "The expected average and peak use of system components is forecasted and compared to system capacity and associated tolerances. Forecasting considers system resilience and capacity in the event of the failure of system components that constrain capacity."
+  },
+  {
+    "id": "A1.1-POF3",
+    "name": "Makes Changes Based on Forecasts",
+    "text": "The system change management process is initiated when forecasted usage exceeds capacity tolerances."
+  },
+  {
+    "id": "A1.2",
+    "name": "Additional Criteria for Availability",
+    "text": "The entity authorizes, designs, develops or acquires, implements, operates, approves, maintains, and monitors environmental protections, software, data backup processes, and recovery infrastructure to meet its objectives."
+  },
+  {
+    "id": "A1.2-POF1",
+    "name": "Identifies Environmental Threats",
+    "text": "As part of the risk assessment process, management identifies environmental threats that could impair the availability of the system, including threats resulting from adverse weather, failure of environmental control systems, electrical discharge, fire, and water."
+  },
+  {
+    "id": "A1.2-POF2",
+    "name": "Designs Detection Measures",
+    "text": "Detection measures are implemented to identify anomalies that could result from environmental threat events."
+  },
+  {
+    "id": "A1.2-POF3",
+    "name": "Implements and Maintains Environmental Protection Mechanisms",
+    "text": "Management implements and maintains environmental protection mechanisms to prevent and mitigate environmental events."
+  },
+  {
+    "id": "A1.2-POF4",
+    "name": "Implements Alerts to Analyze Anomalies",
+    "text": "Management implements alerts that are communicated to personnel for analysis to identify environmental threat events."
+  },
+  {
+    "id": "A1.2-POF5",
+    "name": "Responds to Environmental Threat Events",
+    "text": "Procedures are in place for responding to environmental threat events and for evaluating the effectiveness of those policies and procedures on a periodic basis. This includes automatic mitigation systems (for example, uninterruptable power system and generator backup subsystem)."
+  },
+  {
+    "id": "A1.2-POF6",
+    "name": "Communicates and Reviews Detected Environmental Threat Events",
+    "text": "Detected environmental threat events are communicated to and reviewed by the individuals responsible for the management of the system, and actions are taken, if necessary."
+  },
+  {
+    "id": "A1.2-POF7",
+    "name": "Determines Data Requiring Backup",
+    "text": "Data is evaluated to determine whether backup is required."
+  },
+  {
+    "id": "A1.2-POF8",
+    "name": "Performs Data Backup",
+    "text": "Procedures are in place for backing up data, monitoring to detect backup failures, and initiating corrective action when such failures occur."
+  },
+  {
+    "id": "A1.2-POF9",
+    "name": "Addresses Offsite Storage",
+    "text": "Backup data is stored in a location at a distance from its principal storage location sufficient that the likelihood of a security or environmental threat event affecting both sets of data is reduced to an appropriate level."
+  },
+  {
+    "id": "A1.2-POF10",
+    "name": "Implements Alternate Processing Infrastructure",
+    "text": "Measures are implemented for migrating processing to alternate infrastructure in the event normal processing infrastructure becomes unavailable. Measures may include geographic separation, redundancy, and failover capabilities for components."
+  },
+  {
+    "id": "A1.2-POF11",
+    "name": "Considers Data Recoverability",
+    "text": "Management identifies threats to data recoverability (for example, ransomware attacks) that could impair the availability of the system and related data and implements mitigation procedures."
+  },
+  {
+    "id": "A1.3",
+    "name": "Additional Criteria for Availability",
+    "text": "The entity tests recovery plan procedures supporting system recovery to meet its objectives."
+  },
+  {
+    "id": "A1.3-POF1",
+    "name": "Implements Business Continuity Plan Testing",
+    "text": "Business continuity plan testing is performed on a periodic basis to test the entity’s ability to respond to, recover from, and resume operations through significant disruptions. Testing includes (1) development of testing scenarios based on threat likelihood and magnitude; (2) consideration of system components from across the entity and vendors that can impair availability; (3) scenarios that consider the potential for the lack of availability of key personnel or vendors; and (4) revision of continuity plans and systems based on test results."
+  },
+  {
+    "id": "A1.3-POF2",
+    "name": "Tests Integrity and Completeness of Backup Data",
+    "text": "The integrity and completeness of backup information is tested on a periodic basis."
+  },
+  {
+    "id": "C1.1",
+    "name": "Additional Criteria for Confidentiality",
+    "text": "The entity identifies and maintains confidential information to meet the entity’s objectives related to confidentiality."
+  },
+  {
+    "id": "C1.1-POF1",
+    "name": "Defines and Identifies Confidential information",
+    "text": "Procedures are in place to define, identify, and designate confidential information when it is received or created."
+  },
+  {
+    "id": "C1.1-POF2",
+    "name": "Retains Confidential Information",
+    "text": "Confidential information is retained for no longer than necessary to fulfill the identified purpose, unless a law or regulation specifically requires otherwise."
+  },
+  {
+    "id": "C1.1-POF3",
+    "name": "Protects Confidential Information From Destruction",
+    "text": "Policies and procedures are in place to protect confidential information from erasure or destruction during the specified retention period of the information."
+  },
+  {
+    "id": "C1.2",
+    "name": "Additional Criteria for Confidentiality",
+    "text": "The entity disposes of confidential information to meet the entity’s objectives related to confidentiality."
+  },
+  {
+    "id": "C1.2-POF1",
+    "name": "Identifies Confidential Information for Destruction",
+    "text": "Procedures are in place to identify confidential information requiring destruction when the end of the retention period is reached."
+  },
+  {
+    "id": "C1.2-POF2",
+    "name": "Destroys Confidential Information",
+    "text": "Policies and procedures are in place to automatically or manually erase or otherwise destroy confidential information that has been identified for destruction."
+  },
+  {
+    "id": "PI1.1",
+    "name": "Additional Criteria for Processing Integrity",
+    "text": "The entity obtains or generates, uses, and communicates relevant, quality information regarding the objectives related to processing, including definitions of data processed and product and service specifications, to support the use of products and services."
+  },
+  {
+    "id": "PI1.1-POF1",
+    "name": "Identifies Functional and Nonfunctional Requirements and Information Specifications",
+    "text": "The entity identifies and communicates functional and nonfunctional requirements related to system processing and information specifications required to support the use of products and services."
+  },
+  {
+    "id": "PI1.1-POF2",
+    "name": "Defines Data Necessary to Support a Product or Service",
+    "text": "When data is provided as part of a service or product or as part of a reporting obligation related to a product or service:"
+  },
+  {
+    "id": "PI1.1-POF3",
+    "name": "Defines Information Necessary to Support the Use of a Good or Product",
+    "text": "When information provided by the entity is needed to use the good or product in accordance with its specifications:"
+  },
+  {
+    "id": "PI1.2",
+    "name": "Additional Criteria for Processing Integrity",
+    "text": "The entity implements policies and procedures over system inputs, including controls over completeness and accuracy, to result in products, services, and reporting to meet the entity’s objectives."
+  },
+  {
+    "id": "PI1.2-POF1",
+    "name": "Defines Characteristics of Processing Inputs",
+    "text": "The characteristics of processing inputs that are necessary to meet requirements are defined."
+  },
+  {
+    "id": "PI1.2-POF2",
+    "name": "Evaluates Processing Inputs",
+    "text": "Processing inputs are evaluated for compliance with defined input requirements."
+  },
+  {
+    "id": "PI1.2-POF3",
+    "name": "Creates and Maintains Records of System Inputs",
+    "text": "Records of system input activities are created and maintained completely and accurately in a timely manner."
+  },
+  {
+    "id": "PI1.3",
+    "name": "Additional Criteria for Processing Integrity",
+    "text": "The entity implements policies and procedures over system processing to result in products, services, and reporting to meet the entity’s objectives."
+  },
+  {
+    "id": "PI1.3-POF1",
+    "name": "Defines Processing Specifications",
+    "text": "The processing specifications that are necessary to meet product or service requirements are defined."
+  },
+  {
+    "id": "PI1.3-POF2",
+    "name": "Defines Processing Activities",
+    "text": "Processing activities are defined to result in products or services that meet specifications."
+  },
+  {
+    "id": "PI1.3-POF3",
+    "name": "Detects and Corrects Processing or Production Activity Errors",
+    "text": "Errors encountered in processing or production activities are detected and corrected in a timely manner."
+  },
+  {
+    "id": "PI1.3-POF4",
+    "name": "Records System Processing Activities",
+    "text": "System processing activities are recorded completely and accurately in a timely manner."
+  },
+  {
+    "id": "PI1.3-POF5",
+    "name": "Processes Inputs",
+    "text": "Inputs are processed completely, accurately, and timely as authorized in accordance with defined processing activities."
+  },
+  {
+    "id": "PI1.4",
+    "name": "Additional Criteria for Processing Integrity",
+    "text": "The entity implements policies and procedures to make available or deliver output completely, accurately, and timely in accordance with specifications to meet the entity’s objectives."
+  },
+  {
+    "id": "PI1.4-POF1",
+    "name": "Protects Output",
+    "text": "Output is protected when stored or delivered, or both, to prevent theft, destruction, corruption, or deterioration that would prevent output from meeting specifications."
+  },
+  {
+    "id": "PI1.4-POF2",
+    "name": "Distributes Output Only to Intended Parties",
+    "text": "Output is distributed or made available only to intended parties."
+  },
+  {
+    "id": "PI1.4-POF3",
+    "name": "Distributes Output Completely and Accurately",
+    "text": "Procedures are in place to provide for the completeness, accuracy, and timeliness of distributed output."
+  },
+  {
+    "id": "PI1.4-POF4",
+    "name": "Creates and Maintains Records of System Output Activities",
+    "text": "Records of system output activities are created and maintained completely and accurately in a timely manner."
+  },
+  {
+    "id": "PI1.5",
+    "name": "Additional Criteria for Processing Integrity",
+    "text": "The entity implements policies and procedures to store inputs, items in processing, and outputs completely, accurately, and timely in accordance with system specifications to meet the entity’s objectives."
+  },
+  {
+    "id": "PI1.5-POF1",
+    "name": "Protects Stored Items",
+    "text": "Stored items are protected to prevent theft, corruption, destruction, or deterioration that would prevent output from meeting specifications."
+  },
+  {
+    "id": "PI1.5-POF2",
+    "name": "Archives and Protects System Records",
+    "text": "System records are archived, and archives are protected against theft, corruption, destruction, or deterioration that would prevent them from being used."
+  },
+  {
+    "id": "PI1.5-POF3",
+    "name": "Stores Data Completely and Accurately",
+    "text": "Procedures are in place to provide for the complete, accurate, and timely storage of data."
+  },
+  {
+    "id": "PI1.5-POF4",
+    "name": "Creates and Maintains Records of System Storage Activities",
+    "text": "Records of system storage activities are created and maintained completely and accurately in a timely manner."
+  },
+  {
+    "id": "P1.0",
+    "name": "Privacy Criteria Related to Notice and Communication of Objectives Related to Privacy",
+    "text": "Privacy Criteria Related to Notice and Communication of Objectives Related to Privacy"
+  },
+  {
+    "id": "P1.1",
+    "name": "Privacy Criteria Related to Notice and Communication of Objectives Related to Privacy",
+    "text": "The entity provides notice to data subjects about its privacy practices to meet the entity’s objectives related to privacy. The notice is updated and communicated to data subjects in a timely manner for changes to the entity’s privacy practices, including changes in the use of personal information, to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P1.1-POF1",
+    "name": "Communicates to Data Subjects [C]",
+    "text": "Notice is provided to data subjects regarding the following:\n- Purpose for collecting personal information\n- Choice and consent\n- Types of personal information collected\n- Methods of collection (for example, use of cookies or other tracking techniques)\n- Use, retention, and disposal\n- Access\n- Disclosure to third parties\n- Security for privacy\n- Quality, including data subjects’ responsibilities for quality\n- Monitoring and enforcement\nIf personal information is collected from sources other than the individual, such sources are described in the privacy notice."
+  },
+  {
+    "id": "P1.1-POF2",
+    "name": "Provides Notice to Data Subjects [C]",
+    "text": "Notice is provided to data subjects (1) at or before the time personal information is collected or as soon as practical thereafter, (2) at or before the entity changes its privacy notice or as soon as practical thereafter, or (3) before personal information is used for new purposes not previously identified."
+  },
+  {
+    "id": "P1.1-POF3",
+    "name": "Covers Entities and Activities in Notice [C]",
+    "text": "An objective description of the entities and activities covered is included in the entity’s privacy notice."
+  },
+  {
+    "id": "P1.1-POF4",
+    "name": "Uses Clear Language and Presents a Current Privacy Notice in a Location Easily Found by Data Subjects [C]",
+    "text": "The entity’s privacy notice is current, dated, uses clear language, and is in a location that can be easily found by data subjects."
+  },
+  {
+    "id": "P1.1-POF5",
+    "name": "Reviews the Privacy Notice [C]",
+    "text": "A process is defined to periodically review the content of the privacy notice and to implement any identified updates."
+  },
+  {
+    "id": "P1.1-POF6",
+    "name": "Communicates Changes to Notice [C]",
+    "text": "Data subjects are informed when changes are made to the privacy notice and the nature of such changes."
+  },
+  {
+    "id": "P1.1-POF7",
+    "name": "Retains Prior Notices [C]",
+    "text": "Prior versions of the privacy notice are retained in accordance with internal requirements to document prior communications."
+  },
+  {
+    "id": "P2.0",
+    "name": "Privacy Criteria Related to Choice and Consent",
+    "text": "Privacy Criteria Related to Choice and Consent"
+  },
+  {
+    "id": "P2.1",
+    "name": "Privacy Criteria Related to Choice and Consent",
+    "text": "The entity communicates choices available regarding the collection, use, retention, disclosure, and disposal of personal information to the data subjects and the consequences, if any, of each choice. Explicit consent for the collection, use, retention, disclosure, and disposal of personal information is obtained from data subjects or other authorized persons, if required. Such consent is obtained only for the intended purpose of the information to meet the entity’s objectives related to privacy. The entity’s basis for determining implicit consent for the collection, use, retention, disclosure, and disposal of personal information is documented."
+  },
+  {
+    "id": "P2.1-POF1",
+    "name": "Communicates to Data Subjects [C]",
+    "text": "Data subjects are informed (a) about the choices available to them with respect to the collection, use, and disclosure of personal information and (b) that implicit or explicit consent is required to collect, use, and disclose personal information, unless a law or regulation specifically requires or allows otherwise."
+  },
+  {
+    "id": "P2.1-POF2",
+    "name": "Communicates Consequences of Denying or Withdrawing Consent [C]",
+    "text": "When personal information is collected, data subjects are informed of the consequences of refusing to provide personal information or denying or withdrawing consent to use personal information for purposes identified in the notice."
+  },
+  {
+    "id": "P2.1-POF3",
+    "name": "Obtains Implicit or Explicit Consent [C]",
+    "text": "Implicit or explicit consent is obtained from data subjects at or before the time personal information is collected or soon thereafter. The individual’s preferences expressed in his or her consent are confirmed and implemented."
+  },
+  {
+    "id": "P2.1-POF4",
+    "name": "Documents and Obtains Consent for New Purposes and Uses [C]",
+    "text": "If information that was previously collected is to be used for purposes not previously identified in the privacy notice, the new purpose is documented, the data subject is notified, and implicit or explicit consent is obtained prior to such new use or purpose."
+  },
+  {
+    "id": "P2.1-POF5",
+    "name": "Obtains Explicit Consent for Sensitive Information [C]",
+    "text": "Explicit consent is obtained directly from the data subject when sensitive personal information is collected, used, or disclosed, unless a law or regulation specifically requires otherwise."
+  },
+  {
+    "id": "P2.1-POF6",
+    "name": "Obtains Consent for Data Transfers [C]",
+    "text": "Consent is obtained before personal information is transferred to or from an individual’s endpoint device."
+  },
+  {
+    "id": "P3.0",
+    "name": "Privacy Criteria Related to Collection",
+    "text": "Privacy Criteria Related to Collection"
+  },
+  {
+    "id": "P3.1",
+    "name": "Privacy Criteria Related to Collection",
+    "text": "Personal information is collected consistent with the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P3.1-POF1",
+    "name": "Limits the Collection of Personal Information [P][C]",
+    "text": "The collection of personal information is limited to that necessary to support the achievement of the entity’s objectives."
+  },
+  {
+    "id": "P3.1-POF2",
+    "name": "Collects Information by Fair and Lawful Means [P][C]",
+    "text": "Methods of collecting personal information are reviewed by management before they are implemented to confirm that personal information is obtained (a) fairly, without intimidation or deception, and (b) lawfully, adhering to all relevant rules of law, whether derived from statute or common law, relating to the collection of personal information."
+  },
+  {
+    "id": "P3.1-POF3",
+    "name": "Collects Information From Reliable Sources [P][C]",
+    "text": "Management confirms that third parties from whom personal information is collected (that is, sources other than the individual) are reliable sources that collect information fairly and lawfully."
+  },
+  {
+    "id": "P3.1-POF4",
+    "name": "Informs Data Subjects When Additional Information Is Acquired [P][C]",
+    "text": "Data subjects are informed if the entity develops or acquires additional information about them for its use."
+  },
+  {
+    "id": "P3.2",
+    "name": "Privacy Criteria Related to Collection",
+    "text": "For information requiring explicit consent, the entity communicates the need for such consent as well as the consequences of a failure to provide consent for the request for personal information and obtains the consent prior to the collection of the information to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P3.2-POF1",
+    "name": "Informs Data Subjects of Consequences of Failure to Provide Consent [C]",
+    "text": "Data subjects are informed of the consequences of failing to provide the entity with explicit consent."
+  },
+  {
+    "id": "P3.2-POF2",
+    "name": "Documents Explicit Consent to Retain Information [C]",
+    "text": "Documentation of explicit consent for the collection, use, or disclosure of sensitive personal information is retained to support the achievement of entity objectives related to privacy."
+  },
+  {
+    "id": "P4.0",
+    "name": "Privacy Criteria Related to Use, Retention, and Disposal",
+    "text": "Privacy Criteria Related to Use, Retention, and Disposal"
+  },
+  {
+    "id": "P4.1",
+    "name": "Privacy Criteria Related to Use, Retention, and Disposal",
+    "text": "The entity limits the use of personal information to the purposes identified in the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P4.1-POF1",
+    "name": "Uses Personal Information for Intended Purposes [P][C]",
+    "text": "Personal information is used only for the intended purposes for which it was collected and only when implicit or explicit consent has been obtained, unless a law or regulation specifically requires otherwise."
+  },
+  {
+    "id": "P4.2",
+    "name": "Privacy Criteria Related to Use, Retention, and Disposal",
+    "text": "The entity retains personal information consistent with the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P4.2-POF1",
+    "name": "Retains Personal Information [P][C]",
+    "text": "Personal information is retained for no longer than necessary to fulfill the stated purposes, unless a law or regulation specifically requires otherwise."
+  },
+  {
+    "id": "P4.2-POF2",
+    "name": "Protects Personal Information [P][C]",
+    "text": "Policies and procedures have been implemented to protect personal information from erasure or destruction during the specified retention period of the information."
+  },
+  {
+    "id": "P4.3",
+    "name": "Privacy Criteria Related to Use, Retention, and Disposal",
+    "text": "The entity securely disposes of personal information to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P4.3-POF1",
+    "name": "Captures, Identifies, and Flags Requests for Deletion [P][C]",
+    "text": "Requests for deletion of personal information are captured and information related to the requests is identified and flagged for destruction to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P4.3-POF2",
+    "name": "Disposes of, Destroys, and Redacts Personal Information [P][C]",
+    "text": "Personal information no longer retained is anonymized, disposed of, or destroyed in a manner that prevents loss, theft, misuse, or unauthorized access."
+  },
+  {
+    "id": "P4.3-POF3",
+    "name": "Destroys Personal Information [P][C]",
+    "text": "Policies and procedures are implemented to erase or otherwise destroy personal information that has been identified for destruction."
+  },
+  {
+    "id": "P5.0",
+    "name": "Privacy Criteria Related to Access",
+    "text": "Privacy Criteria Related to Access"
+  },
+  {
+    "id": "P5.1",
+    "name": "Privacy Criteria Related to Access",
+    "text": "The entity grants identified and authenticated data subjects the ability to access their stored personal information for review and, upon request, provides physical or electronic copies of that information to data subjects to meet the entity’s objectives related to privacy. If access is denied, data subjects are informed of the denial and reason for such denial, as required, to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P5.1-POF1",
+    "name": "Responds to Data Controller Requests [P]",
+    "text": "The entity has a process to respond to data subject requests received from data controllers in accordance with service agreements and privacy objectives. Such process may include authentication of the request, permitting access where appropriate, responding within a reasonable time, and notification if the request is denied."
+  },
+  {
+    "id": "P5.1-POF2",
+    "name": "Authenticates Data Subjects’ Identity [P][C]",
+    "text": "The identity of data subjects who request access to their personal information is authenticated before they are given access to that information."
+  },
+  {
+    "id": "P5.1-POF3",
+    "name": "Permits Data Subjects Access to Their Personal Information [P][C]",
+    "text": "Data subjects are able to determine whether the entity maintains personal information about them and, upon request, may obtain access to their personal information."
+  },
+  {
+    "id": "P5.1-POF4",
+    "name": "Provides Understandable Personal Information Within Reasonable Time [P][C]",
+    "text": "Personal information is provided to data subjects in an understandable form, in a reasonable time frame, and at a reasonable cost, if any."
+  },
+  {
+    "id": "P5.1-POF5",
+    "name": "Informs Data Subjects If Access Is Denied [P][C]",
+    "text": "When data subjects are denied access to their personal information, the entity informs them of the denial and the reason for the denial in a timely manner, unless prohibited by law or regulation."
+  },
+  {
+    "id": "P5.2",
+    "name": "Privacy Criteria Related to Access",
+    "text": "The entity corrects, amends, or appends personal information based on information provided by data subjects and communicates such information to third parties, as committed or required, to meet the entity’s objectives related to privacy. If a request for correction is denied, data subjects are informed of the denial and reason for such denial to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P5.2-POF1",
+    "name": "Responds to Data Controller Requests [P]",
+    "text": "The entity has a process to respond to data controllers’ update requests, including updates to personal information and denial of requests, in accordance with service agreements to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P5.2-POF2",
+    "name": "Communicates Denial of Access Requests [P][C]",
+    "text": "Data subjects are informed, in writing, of the reason a request for access to their personal information was denied, the source of the entity’s legal right to deny such access, if applicable, and the individual’s right, if any, to challenge such denial, as specifically permitted or required by law or regulation."
+  },
+  {
+    "id": "P5.2-POF3",
+    "name": "Permits Data Subjects to Update or Correct Personal Information [P][C]",
+    "text": "Data subjects are able to update or correct personal information held by the entity. The entity communicates updates, corrections, and deletion requests to third parties that were previously provided with the data subject’s personal information consistent with the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P5.2-POF4",
+    "name": "Communicates Denial of Correction Requests [P][C]",
+    "text": "Data subjects are informed, in writing, about the reason a request for correction of personal information was denied and how they may appeal."
+  },
+  {
+    "id": "P6.0",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "Privacy Criteria Related to Disclosure and Notification"
+  },
+  {
+    "id": "P6.1",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity discloses personal information to third parties with the explicit consent of data subjects and such consent is obtained prior to disclosure to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.1-POF1",
+    "name": "Communicates Privacy Policies to Third Parties [P][C]",
+    "text": "Privacy policies or other specific instructions or requirements for handling personal information are communicated to third parties to whom personal information is disclosed."
+  },
+  {
+    "id": "P6.1-POF2",
+    "name": "Discloses Personal Information Only When Appropriate [P][C]",
+    "text": "Personal information is disclosed to third parties only for the purposes for which it was collected or created and only when implicit or explicit consent has been obtained from the data subject, unless a law or regulation specifically requires otherwise."
+  },
+  {
+    "id": "P6.1-POF3",
+    "name": "Discloses Personal Information Only to Appropriate Third Parties [P][C]",
+    "text": "Personal information is disclosed only to third parties who have agreements with the entity to protect personal information in a manner consistent with the relevant aspects of the entity’s privacy notice or other specific instructions or requirements."
+  },
+  {
+    "id": "P6.1-POF4",
+    "name": "Discloses Information to Third Parties for New Purposes and Uses [P][C]",
+    "text": "Personal information is disclosed to third parties for new purposes or uses only with the prior implicit or explicit consent of data subjects."
+  },
+  {
+    "id": "P6.2",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity creates and retains a complete, accurate, and timely record of authorized disclosures of personal information to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.2-POF1",
+    "name": "Creates and Retains Record of Authorized Disclosures [P][C]",
+    "text": "The entity creates and maintains a record of authorized disclosures of personal information that is complete, accurate, and timely."
+  },
+  {
+    "id": "P6.3",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity creates and retains a complete, accurate, and timely record of detected or reported unauthorized disclosures (including breaches) of personal information to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.3-POF1",
+    "name": "Creates and Retains Record of Detected or Reported Unauthorized Disclosures [P] [C]",
+    "text": "The entity creates and maintains a record of detected or reported unauthorized disclosures of personal information that is complete, accurate, and timely."
+  },
+  {
+    "id": "P6.4",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity obtains privacy commitments from vendors and other third parties who have access to personal information to meet the entity’s objectives related to privacy. The entity assesses those parties’ compliance on a periodic and as-needed basis and takes corrective action, if necessary."
+  },
+  {
+    "id": "P6.4-POF1",
+    "name": "Evaluates Third-Party Compliance With Privacy Commitments [P][C]",
+    "text": "The entity has procedures in place to evaluate whether third parties have effective controls to meet the terms of the agreement, instructions, or requirements."
+  },
+  {
+    "id": "P6.4-POF2",
+    "name": "Remediates Misuse of Personal Information by a Third Party [P][C]",
+    "text": "The entity takes remedial action in response to misuse of personal information by a third party to whom the entity has transferred such information."
+  },
+  {
+    "id": "P6.4-POF3",
+    "name": "Obtains Commitments to Report Unauthorized Disclosures [P][C]",
+    "text": "A process exists for obtaining commitments from vendors and other third parties to report to the entity actual or suspected unauthorized disclosures of personal information."
+  },
+  {
+    "id": "P6.5",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity obtains commitments from vendors and other third parties with access to personal information to notify the entity in the event of actual or suspected unauthorized disclosures of personal information. Such notifications are reported to appropriate personnel and acted on in accordance with established incident-response procedures to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.5-POF1",
+    "name": "Remediates Misuse of Personal Information by a Third Party [P][C]",
+    "text": "The entity takes remedial action in response to misuse of personal information by a third party to whom the entity has transferred such information."
+  },
+  {
+    "id": "P6.5-POF2",
+    "name": "Reports Actual or Suspected Unauthorized Disclosures [P][C]",
+    "text": "A process exists for obtaining commitments from vendors and other third parties to report to the entity actual or suspected unauthorized disclosures of personal information."
+  },
+  {
+    "id": "P6.6",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity provides notification of breaches and incidents to affected data subjects, regulators, and others to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.6-POF1",
+    "name": "Identifies Reporting Requirements [P][C]",
+    "text": "The entity has a process for determining whether notification of a privacy breach is required, including the method to be used, the timeline, and the identification of recipients of such notifications."
+  },
+  {
+    "id": "P6.6-POF2",
+    "name": "Provides Notice of Breaches and Incidents [P][C]",
+    "text": "The entity has a process for providing notice of breaches and incidents to affected data subjects, regulators, and others to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.7",
+    "name": "Privacy Criteria Related to Disclosure and Notification",
+    "text": "The entity provides data subjects with an accounting of the personal information held and disclosure of the data subjects’ personal information, upon the data subjects’ request, to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P6.7-POF1",
+    "name": "Responds to Data Controller Requests [P]",
+    "text": "The entity has a process to respond to data controller requests for an accounting of personal information held in accordance with service agreements and privacy objectives."
+  },
+  {
+    "id": "P6.7-POF2",
+    "name": "Identifies Types of Personal Information and Handling Process [P][C]",
+    "text": "The types of personal information and sensitive personal information and the related processes, systems, and third parties involved in the handling of such information are identified."
+  },
+  {
+    "id": "P6.7-POF3",
+    "name": "Captures, Identifies, and Communicates Requests for Information [P][C]",
+    "text": "Requests for an accounting of personal information held and disclosures of the data subjects’ personal information are captured and information related to the requests is identified and communicated to data subjects to support the achievement of the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P7.0",
+    "name": "Privacy Criteria Related to Quality",
+    "text": "Privacy Criteria Related to Quality"
+  },
+  {
+    "id": "P7.1",
+    "name": "Privacy Criteria Related to Quality",
+    "text": "The entity collects and maintains accurate, up-to-date, complete, and relevant personal information to meet the entity’s objectives related to privacy."
+  },
+  {
+    "id": "P7.1-POF1",
+    "name": "Ensures Accuracy and Completeness of Personal Information [P][C]",
+    "text": "Personal information is accurate and complete for the purposes for which it is to be used."
+  },
+  {
+    "id": "P7.1-POF2",
+    "name": "Ensures Relevance of Personal Information [P][C]",
+    "text": "Personal information is relevant to the purposes for which it is to be used."
+  },
+  {
+    "id": "P8.0",
+    "name": "Privacy Criteria Related to Monitoring and Enforcement",
+    "text": "Privacy Criteria Related to Monitoring and Enforcement"
+  },
+  {
+    "id": "P8.1",
+    "name": "Privacy Criteria Related to Monitoring and Enforcement",
+    "text": "The entity implements a process for receiving, addressing, resolving, and communicating the resolution of inquiries, complaints, and disputes from data subjects and others and periodically monitors compliance to meet the entity’s objectives related to privacy. Corrections and other necessary actions related to identified deficiencies are made or taken in a timely manner."
+  },
+  {
+    "id": "P8.1-POF1",
+    "name": "Communicates to Data Subjects or Data Controllers [P][C]",
+    "text": "Data subjects or data controllers are informed about how to contact the entity with inquiries, complaints, and disputes."
+  },
+  {
+    "id": "P8.1-POF2",
+    "name": "Addresses Inquiries, Complaints, and Disputes [P][C]",
+    "text": "A process is in place to address inquiries, complaints, and disputes."
+  },
+  {
+    "id": "P8.1-POF3",
+    "name": "Documents and Communicates Dispute Resolution and Recourse [P][C]",
+    "text": "Each complaint is addressed and the resolution is documented and communicated to the individual."
+  },
+  {
+    "id": "P8.1-POF4",
+    "name": "Documents and Reports Compliance Review Results [P][C]",
+    "text": "Compliance with objectives related to privacy are reviewed and documented and the results of such reviews are reported to management. If problems are identified, remediation plans are developed and implemented."
+  },
+  {
+    "id": "P8.1-POF5",
+    "name": "Documents and Reports Instances of Noncompliance [P][C]",
+    "text": "Instances of noncompliance with objectives related to privacy are documented and reported and, if needed, corrective and disciplinary measures are taken on a timely basis."
+  },
+  {
+    "id": "P8.1-POF6",
+    "name": "Performs Ongoing Monitoring [P][C]",
+    "text": "Ongoing procedures are performed for monitoring the effectiveness of controls over personal information and for taking timely corrective actions when necessary."
+  }
+]

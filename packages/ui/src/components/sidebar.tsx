@@ -4,21 +4,21 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
-import { useIsMobile, useIsNarrowWindow } from "@crm/ui/hooks/use-mobile";
-import { Button } from "@crm/ui/components/button";
-import { Input } from "@crm/ui/components/input";
-import { Separator } from "@crm/ui/components/separator";
+import { useIsMobile, useIsNarrowWindow } from "@comp/ui/hooks/use-mobile";
+import { Button } from "@comp/ui/components/button";
+import { Input } from "@comp/ui/components/input";
+import { Separator } from "@comp/ui/components/separator";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@crm/ui/components/sheet";
-import { Skeleton } from "@crm/ui/components/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+} from "@comp/ui/components/sheet";
+import { Skeleton } from "@comp/ui/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 import sidePanelOpen16 from "@carbon/icons/es/side-panel--open/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   nextOpenState,
   parseSidebarWidth,
@@ -26,7 +26,7 @@ import {
   settledWidth,
   SIDEBAR_WIDTH,
   type WidthZone,
-} from "@crm/ui/lib/sidebar-width";
+} from "@comp/ui/lib/sidebar-width";
 
 const SidePanelOpenIcon = carbonIcon(sidePanelOpen16);
 

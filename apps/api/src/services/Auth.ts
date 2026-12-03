@@ -1,16 +1,16 @@
 import { setMailConnection } from "./mail-connection.ts";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { SessionUser } from "@crm/core/api";
-import { createAuth } from "@crm/core/auth";
-import { registerAgentClient, WORKSPACE_CLAIM } from "@crm/core/auth/mcp";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { SessionUser } from "@comp/core/api";
+import { createAuth } from "@comp/core/auth";
+import { registerAgentClient, WORKSPACE_CLAIM } from "@comp/core/auth/mcp";
 import { requireMcpAuth } from "@better-auth/mcp";
 import {
   type AgentTokenOrigin,
   isAgentToken,
   type StepScope,
   verifyAgentToken,
-} from "@crm/core/auth/agent-token";
-import { isUsageOrigin, type UsageOrigin } from "@crm/core/usage";
+} from "@comp/core/auth/agent-token";
+import { isUsageOrigin, type UsageOrigin } from "@comp/core/usage";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
 import type { DesktopCallback, DesktopStart } from "../http/desktop.ts";
@@ -20,7 +20,8 @@ import { Images } from "./Images.ts";
 import { Kv } from "./Kv.ts";
 import { Memory, supermemoryKey } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
+import { WorkflowQueue } from "./WorkflowQueue.ts";
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect(),
@@ -114,7 +115,7 @@ const decodeMcpClaims = Schema.decodeUnknownOption(
 const decodeRedirect = Schema.decodeUnknownPromise(Schema.Struct({ url: Schema.String }));
 
 /** better-auth as an Effect service. Tests provide `Auth.of(...)` with a fake instead of this layer. */
-export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/services/Auth") {
+export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/services/Auth") {
   static readonly layer = Layer.effect(
     Auth,
     Effect.gen(function* () {
@@ -123,7 +124,8 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
       const kv = yield* Kv;
       const images = yield* Images;
       const memory = yield* Memory;
-      const workflowEvents = yield* WorkflowEvents;
+      const hub = yield* Hub;
+      const workflowQueue = yield* WorkflowQueue;
 
       const gateway = new URL("/api/mcp", config.authUrl).href;
 
@@ -171,7 +173,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
         onWorkspaceCreated: (workspaceId) => {
           void memory.researchWorkspace(workspaceId);
           // The workspace's system workflows (spec 5.4), on the engine's queue.
-          workflowEvents.jobs
+          workflowQueue
             .provision(workspaceId)
             .catch((cause: unknown) =>
               Effect.runFork(Effect.logWarning("workflows: provision failed", cause)),
@@ -179,9 +181,15 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
         },
         // `member.joined` (spec 4.5): better-auth writes the member outside our transactions.
         onMemberJoined: (workspaceId, userId) => {
-          workflowEvents
+          hub
             .recordNow([
-              { type: "member.joined", workspaceId, subjectId: userId, actorUserId: userId },
+              {
+                type: "member.joined",
+                workspaceId,
+                subjectId: userId,
+                actorUserId: userId,
+                payload: {},
+              },
             ])
             .catch((cause: unknown) =>
               Effect.runFork(Effect.logWarning("workflows: member.joined failed", cause)),
@@ -337,6 +345,13 @@ export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/service
       });
     }),
   ).pipe(
-    Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer, WorkflowEvents.layer]),
+    Layer.provide([
+      Postgres.layer,
+      Kv.layer,
+      Images.layer,
+      Memory.layer,
+      Hub.layer,
+      WorkflowQueue.layer,
+    ]),
   );
 }

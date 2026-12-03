@@ -4,9 +4,9 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
-} from "@crm/ui/components/ai-elements/prompt-input";
-import { Button } from "@crm/ui/components/button";
-import { PageShell } from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/components/ai-elements/prompt-input";
+import { Button } from "@comp/ui/components/button";
+import { PageShell } from "@comp/ui/patterns/page-shell";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";

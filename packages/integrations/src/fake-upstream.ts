@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Integration } from "./catalog.ts";
 
 /**
- * Tests only (`@crm/integrations/testing`). Test double for a third-party app: an MCP server that requires a bearer token, its RFC 9728
+ * Tests only (`@comp/integrations/testing`). Test double for a third-party app: an MCP server that requires a bearer token, its RFC 9728
  * metadata, and an OAuth authorization server with dynamic registration and CIMD. Served
  * through `fetch`, so tests run without a network.
  */

@@ -1,11 +1,11 @@
-import type { MemoryGraph } from "@crm/core/api";
-import { whenIdle } from "@crm/ui/lib/when-idle";
+import type { MemoryGraph } from "@comp/core/api";
+import { whenIdle } from "@comp/ui/lib/when-idle";
 import {
   type GraphPositions,
   type LayoutDocument,
   layoutDocuments,
   type LayoutResponse,
-} from "@crm/ui/patterns/memory-graph-layout-protocol";
+} from "@comp/ui/patterns/memory-graph-layout-protocol";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { memoryKeys, type MemoryTarget } from "../../lib/memory.ts";
 import { syncedMemoryGraph } from "../../lib/memory-graph.ts";
@@ -65,7 +65,7 @@ const worker = createLayoutWorkerClient(() => {
 
 const layOutOnMainThread = async (documents: readonly LayoutDocument[], signal: AbortSignal) => {
   // Loaded only for this fallback; the library it uses is already in the graph's chunk.
-  const { createLayoutRun } = await import("@crm/ui/patterns/memory-graph-layout");
+  const { createLayoutRun } = await import("@comp/ui/patterns/memory-graph-layout");
 
   return layOutInSlices(documents, {
     createRun: createLayoutRun,

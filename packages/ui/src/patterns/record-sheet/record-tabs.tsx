@@ -1,4 +1,4 @@
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
 import type { ReactNode } from "react";
 
 export type RecordTabSpec<Tab extends string = string> = {

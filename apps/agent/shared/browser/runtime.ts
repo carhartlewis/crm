@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ToolContext } from "eve/tools";
 import { publicRoutePath } from "eve/channels";
-import type { BrowserState } from "@crm/core/browser-stream";
-import { crmCaller } from "../../agents/crm/agent/lib/crm-caller.ts";
+import type { BrowserState } from "@comp/core/browser-stream";
+import { compCaller } from "../../agents/comp/agent/lib/comp-caller.ts";
 import {
   claimBrowserStartup,
   browserRegistration,
@@ -20,7 +20,7 @@ import {
   linkSource,
   streamSource,
   stepsSource,
-} from "@crm/core/browser-relay/sources";
+} from "@comp/core/browser-relay/sources";
 import { desktopRelay, type DesktopRelay } from "./relay.ts";
 
 /** The worker's files in the sandbox, by path. */
@@ -46,7 +46,7 @@ const ownerFile = z.object({
   network: z.enum(["device", "cloud"]).optional(),
 });
 
-const OWNER_PATH = ".crm-browser/owner.json";
+const OWNER_PATH = ".comp-browser/owner.json";
 
 /** A browser worker that answered recently, from this code, on this network and mode. */
 function isRunning(view: BrowserState | null, network: string, mode: string) {
@@ -77,7 +77,7 @@ function placement(desktop: DesktopRelay | null, savedNetwork: "device" | "cloud
  * trip; the sandbox is touched only to start one.
  */
 export async function ensureBrowser(ctx: ToolContext) {
-  const caller = crmCaller(ctx.session.auth.current);
+  const caller = compCaller(ctx.session.auth.current);
 
   if (!caller?.workspaceId) throw new Error("A signed-in workspace member is required");
   const session = ctx.session.id;
@@ -140,27 +140,27 @@ export async function ensureBrowser(ctx: ToolContext) {
   ).href;
 
   const env: BrowserEnvironment = {
-    CRM_BROWSER_STREAM_ENDPOINT: endpoint,
-    CRM_BROWSER_TOKEN: registration.token,
-    CRM_BROWSER_WORKER_VERSION: WORKER_VERSION,
+    COMP_BROWSER_STREAM_ENDPOINT: endpoint,
+    COMP_BROWSER_TOKEN: registration.token,
+    COMP_BROWSER_WORKER_VERSION: WORKER_VERSION,
     AGENT_BROWSER_SCREENSHOT_FORMAT: "jpeg",
     AGENT_BROWSER_SCREENSHOT_QUALITY: "55",
     AGENT_BROWSER_MAX_OUTPUT: "50000",
     AGENT_BROWSER_CONTENT_BOUNDARIES: "1",
     // Keep a profile only in this session's isolated sandbox.
-    AGENT_BROWSER_PROFILE: "/workspace/.crm-browser/profile",
+    AGENT_BROWSER_PROFILE: "/workspace/.comp-browser/profile",
   };
 
   const proxy = process.env["BROWSER_PROXY_URL"];
 
   if (network === "device" && desktop) {
-    env["CRM_BROWSER_RELAY_ENDPOINT"] = new URL(
+    env["COMP_BROWSER_RELAY_ENDPOINT"] = new URL(
       publicRoutePath(`/eve/v1/browser-relay/${encodeURIComponent(session)}`),
       origin,
     ).href;
-    env["CRM_BROWSER_RELAY_LEASE"] = desktop.lease;
+    env["COMP_BROWSER_RELAY_LEASE"] = desktop.lease;
 
-    if (mode === "native") env["CRM_BROWSER_NATIVE"] = "1";
+    if (mode === "native") env["COMP_BROWSER_NATIVE"] = "1";
   } else if (proxy) env["AGENT_BROWSER_PROXY"] = proxy;
   env["AGENT_BROWSER_ARGS"] =
     "--disable-blink-features=AutomationControlled,--disable-quic,--proxy-bypass-list=<-loopback>,--dns-prefetch-disable,--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
@@ -170,8 +170,8 @@ export async function ensureBrowser(ctx: ToolContext) {
 
 interface BrowserEnvironment {
   [key: string]: string;
-  CRM_BROWSER_STREAM_ENDPOINT: string;
-  CRM_BROWSER_TOKEN: string;
-  CRM_BROWSER_WORKER_VERSION: string;
+  COMP_BROWSER_STREAM_ENDPOINT: string;
+  COMP_BROWSER_TOKEN: string;
+  COMP_BROWSER_WORKER_VERSION: string;
   AGENT_BROWSER_PROFILE: string;
 }

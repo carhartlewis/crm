@@ -1,10 +1,10 @@
-import { nextOpenState } from "@crm/ui/lib/sidebar-width";
-import { rubberBand } from "@crm/ui/lib/rubber-band";
+import { nextOpenState } from "@comp/ui/lib/sidebar-width";
+import { rubberBand } from "@comp/ui/lib/rubber-band";
 import { useSyncExternalStore } from "react";
 
 /**
  * The workflow editor's three pane edges (spec 8.2): chat | workflow, canvas | detail and
- * canvas | logs. They use the sidebar rail model (`@crm/ui/lib/sidebar-width`): the size follows
+ * canvas | logs. They use the sidebar rail model (`@comp/ui/lib/sidebar-width`): the size follows
  * the pointer between the limits, sticks at the default, and resists past a limit. The chat and logs
  * also collapse to a rail and header respectively when dragged past their minima, and open again when
  * dragged back. Sizes live in cookies, as `sidebar_width` does, and components read them with

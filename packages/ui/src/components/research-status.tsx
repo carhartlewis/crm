@@ -1,8 +1,8 @@
 import time16 from "@carbon/icons/es/time/16.js";
 import warning16 from "@carbon/icons/es/warning/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Spinner } from "@crm/ui/components/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Spinner } from "@comp/ui/components/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 
 const TimeIcon = carbonIcon(time16);
 const WarningIcon = carbonIcon(warning16);

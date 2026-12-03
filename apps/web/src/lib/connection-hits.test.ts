@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rankSearch } from "@crm/ui/lib/search-rank";
+import { rankSearch } from "@comp/ui/lib/search-rank";
 import { catalogOf, connectionHits } from "./connections.ts";
 
 const hits = connectionHits(catalogOf([]), [{ integration: "granola" }]);

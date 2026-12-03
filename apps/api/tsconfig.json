@@ -1,5 +1,5 @@
 {
-  "extends": "@crm/typescript-config/base.json",
+  "extends": "@comp/typescript-config/base.json",
   "compilerOptions": {
     "module": "Preserve",
     "moduleResolution": "Bundler",
@@ -11,5 +11,5 @@
     "lib": ["ESNext"],
     "types": ["bun"]
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

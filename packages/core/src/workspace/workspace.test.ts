@@ -5,7 +5,7 @@ import {
   normalizeWebsite,
   normalizeWorkspaceName,
   workspaceSlug,
-} from "@crm/core/workspace";
+} from "@comp/core/workspace";
 
 describe("normalizeWebsite", () => {
   test("adds https and canonicalises", () => {

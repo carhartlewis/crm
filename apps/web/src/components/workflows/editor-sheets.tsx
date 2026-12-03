@@ -1,6 +1,6 @@
 import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
-import { Button } from "@crm/ui/components/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@crm/ui/components/field";
+import { Button } from "@comp/ui/components/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@comp/ui/components/field";
 import {
   Sheet,
   SheetContent,
@@ -8,14 +8,14 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@crm/ui/components/sheet";
-import { Skeleton } from "@crm/ui/components/skeleton";
-import { Textarea } from "@crm/ui/components/textarea";
-import { ConfirmDialog } from "@crm/ui/patterns/confirm-dialog";
-import { PublishDialog } from "@crm/ui/patterns/workflow/publish-dialog";
-import type { WorkflowView } from "@crm/ui/patterns/workflow/types";
-import { VersionsSheet } from "@crm/ui/patterns/workflow/versions-sheet";
-import { WHAT_CHANGED_MAX, whatChangedProblem } from "@crm/workflows/rules";
+} from "@comp/ui/components/sheet";
+import { Skeleton } from "@comp/ui/components/skeleton";
+import { Textarea } from "@comp/ui/components/textarea";
+import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
+import { PublishDialog } from "@comp/ui/patterns/workflow/publish-dialog";
+import type { WorkflowView } from "@comp/ui/patterns/workflow/types";
+import { VersionsSheet } from "@comp/ui/patterns/workflow/versions-sheet";
+import { WHAT_CHANGED_MAX, whatChangedProblem } from "@comp/workflows/rules";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";

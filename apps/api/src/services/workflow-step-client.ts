@@ -1,5 +1,5 @@
-import type { JsonValue } from "@crm/workflows/json";
-import type { RunnerGrant } from "@crm/workflows/runner";
+import type { JsonValue } from "@comp/workflows/json";
+import type { RunnerGrant } from "@comp/workflows/runner";
 import { Option, Schema } from "effect";
 import { agentRoute } from "./agent-route.ts";
 

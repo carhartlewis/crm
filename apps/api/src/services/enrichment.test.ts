@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readTregAnswer, type Treg, type TregRequest } from "@crm/core/enrichment";
-import { createMemoryKv } from "@crm/core/kv";
+import { readTregAnswer, type Treg, type TregRequest } from "@comp/core/enrichment";
+import { createMemoryKv } from "@comp/core/kv";
 import {
   type EnrichmentCaller,
   makeEnrichment,

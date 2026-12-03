@@ -47,7 +47,7 @@ export function makeElectric(deps: ElectricDeps): ElectricService {
 
 /** The Electric sync service behind the shape proxy. Tests provide `makeElectric` with a fake fetch. */
 export class Electric extends Context.Service<Electric, ElectricService>()(
-  "@crm/api/services/Electric",
+  "@comp/api/services/Electric",
 ) {
   static readonly layer = Layer.effect(
     Electric,

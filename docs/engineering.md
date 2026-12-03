@@ -34,7 +34,7 @@ statically readable class expressions, and no component restyling beyond layout.
 The component implementation directory (`**/components/ui/**`) may define its own
 appearance; it is exempt only from `no-restyle`. Shared patterns in `packages/ui/src/patterns/**` (the data table, page shell, record sheet) compose components and own their appearance the same way, so they are exempt from `no-restyle` too.
 
-Shared `@crm/ui` imports are recognized. Once an app exists, configure its actual
+Shared `@comp/ui` imports are recognized. Once an app exists, configure its actual
 `components.json` and Tailwind v4 theme so discovery can supply precise tokens,
 variants, and suggestions. Update the override if its component directory differs.
 Theme-based unknown-class validation is intentionally not enabled before a theme

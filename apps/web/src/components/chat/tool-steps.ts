@@ -1,6 +1,6 @@
-import type { ToolStepState } from "@crm/ui/patterns/tool-step";
+import type { ToolStepState } from "@comp/ui/patterns/tool-step";
 import { Option, Schema } from "effect";
-import { formatUsage, totalUsage } from "@crm/core/usage";
+import { formatUsage, totalUsage } from "@comp/core/usage";
 import type { EveMessage, EveMessagePart } from "eve/client";
 import { callUsage, startedWorkflow } from "../../lib/tool-results.ts";
 

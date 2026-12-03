@@ -1,5 +1,5 @@
-import { type DealBase, NO_BASE, type RateQuote } from "@crm/core/money";
-import { isOpenStage, REPORTING_CURRENCY } from "@crm/core/records";
+import { type DealBase, NO_BASE, type RateQuote } from "@comp/core/money";
+import { isOpenStage, REPORTING_CURRENCY } from "@comp/core/records";
 import { type DealAmount, type MoneyStore, type MoneyTx } from "./money-store.ts";
 
 export interface MemoryRate extends RateQuote {

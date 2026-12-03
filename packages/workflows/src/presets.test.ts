@@ -4,8 +4,10 @@ import {
   materializePlan,
   matchPresetTriggers,
   type PresetIdKind,
+  isRetiredPreset,
   presetByKey,
   type PresetWorkflow,
+  RETIRED_PRESETS,
   shouldUpdate,
   SYSTEM_PRESETS,
   updatePlan,
@@ -37,8 +39,14 @@ const preset = (key: string): WorkflowPreset => {
 };
 
 describe("SYSTEM_PRESETS", () => {
-  test("ships research, field, and contact sync workflows", () => {
-    expect(SYSTEM_PRESETS.map((entry) => [entry.key, entry.concurrency])).toEqual([
+  test("ships no system workflow: core checks are direct jobs (ADR 0054)", () => {
+    expect(SYSTEM_PRESETS).toEqual([]);
+  });
+});
+
+describe("RETIRED_PRESETS", () => {
+  test("holds the research, field and contact sync workflows", () => {
+    expect(RETIRED_PRESETS.map((entry) => [entry.key, entry.concurrency])).toEqual([
       ["research-company", 25],
       ["research-contact", 10],
       ["research-deal", 2],
@@ -49,7 +57,14 @@ describe("SYSTEM_PRESETS", () => {
     ]);
   });
 
-  test.each(SYSTEM_PRESETS.map((entry) => [entry.key, entry] as const))(
+  test("presetByKey still finds a retired preset, and only retired keys are retired", () => {
+    expect(presetByKey("research-company")?.key).toBe("research-company");
+    expect(isRetiredPreset("fill-field")).toBe(true);
+    expect(isRetiredPreset("something-else")).toBe(false);
+    expect(presetByKey("something-else")).toBeNull();
+  });
+
+  test.each(RETIRED_PRESETS.map((entry) => [entry.key, entry] as const))(
     "%s decodes and can publish",
     (_key, entry) => {
       const decoded = decodeDefinition(entry.definition);
@@ -73,7 +88,7 @@ describe("SYSTEM_PRESETS", () => {
       expect(research?.agent?.skill).toBe(`research-${kind}`);
       expect(research?.agent?.permissionMode).toBe("auto");
       expect(research?.agent?.returns.map((field) => field.name)).toEqual(["outcome", "summary"]);
-      expect(definition.nodes[2]?.code).toContain(`crm.emit("${kind}.researched"`);
+      expect(definition.nodes[2]?.code).toContain(`comp.emit("${kind}.researched"`);
       expect(definition.manual?.subject).toEqual({ kind, from: `${kind}_id` });
     }
   });
@@ -95,19 +110,19 @@ describe("SYSTEM_PRESETS", () => {
     expect(definition.nodes[1]?.agent?.returns).toContainEqual(
       expect.objectContaining({ name: "not_found", type: "list" }),
     );
-    expect(definition.nodes[2]?.code).toContain('crm.emit("field.filled"');
+    expect(definition.nodes[2]?.code).toContain('comp.emit("field.filled"');
   });
 
   test("preset code calls only the tools its step is granted", () => {
-    for (const entry of SYSTEM_PRESETS)
+    for (const entry of RETIRED_PRESETS)
       for (const node of entry.definition.nodes) {
         if (node.code === null) continue;
 
-        const called = [...node.code.matchAll(/crm\.tools\.([a-z_]+)\(/g)].map(
+        const called = [...node.code.matchAll(/comp\.tools\.([a-z_]+)\(/g)].map(
           (match) => match[1] ?? "",
         );
 
-        const granted = node.tools.flatMap((grant) => (grant.kind === "crm" ? [grant.tool] : []));
+        const granted = node.tools.flatMap((grant) => (grant.kind === "comp" ? [grant.tool] : []));
 
         for (const tool of called) expect(granted).toContain(tool);
       }
@@ -123,7 +138,7 @@ describe("materializePlan", () => {
       workspaceId: "ws_1",
       ownerKind: "system",
       presetKey: "research-company",
-      presetVersion: 1,
+      presetVersion: 2,
       customizedAt: null,
       status: "active",
       activeVersionId: "wfv_2",

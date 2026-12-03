@@ -6,7 +6,7 @@ import {
   nameKey,
   type PersonIdentity,
   sameFirstName,
-} from "@crm/core/records";
+} from "@comp/core/records";
 
 const ben: PersonIdentity = {
   firstName: "Ben",

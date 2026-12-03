@@ -5,11 +5,11 @@ import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
 /**
  * What the agent learns about records (ADR 0024): proposed contact facts, contact briefs, the
  * email and meeting activity it logs, and the record a chat is about. The API stores what the
- * agent writes through `crm__` tools; the web shows it. Rules shared by both live here.
+ * agent writes through `comp__` tools; the web shows it. Rules shared by both live here.
  */
 
 /** The record kinds a chat can be about (a record sheet's Agent tab). */
-export const CHAT_RECORD_KINDS = ["company", "contact", "deal"] as const;
+export const CHAT_RECORD_KINDS = ["policy", "vendor", "risk", "control"] as const;
 
 export type ChatRecordKind = (typeof CHAT_RECORD_KINDS)[number];
 
@@ -20,7 +20,7 @@ export function isChatRecordKind(value: string): value is ChatRecordKind {
 }
 
 /** Whether `id` is a valid id for a record of `kind`. */
-export function isRecordOfKind(kind: ChatRecordKind, id: string) {
+export function isRecordOfKind(kind: keyof typeof ID_PREFIXES, id: string) {
   return isRecordId(ID_PREFIXES[kind], id);
 }
 

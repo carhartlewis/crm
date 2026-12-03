@@ -1,14 +1,14 @@
-import type { WorkflowDefinition } from "@crm/workflows/definition";
-import type { StepStatus } from "@crm/workflows/graph";
-import type { JsonValue } from "@crm/workflows/json";
-import type { MaterializePlan, StoredTrigger, UpdatePlan } from "@crm/workflows/presets";
+import type { WorkflowDefinition } from "@comp/workflows/definition";
+import type { StepStatus } from "@comp/workflows/graph";
+import type { JsonValue } from "@comp/workflows/json";
+import type { MaterializePlan, StoredTrigger, UpdatePlan } from "@comp/workflows/presets";
 import type {
   ItemStatusValue,
   RunStatusValue,
   RunTriggerType,
   SuspendedReason,
   WorkflowStatusValue,
-} from "@crm/workflows/model";
+} from "@comp/workflows/model";
 
 /**
  * What the workflow engine reads and writes (spec 5, 7). Postgres in the API
@@ -211,9 +211,9 @@ export type InsertRunResult =
   | { readonly kind: "existing"; readonly run: CreatedRun };
 
 export interface WorkflowStore {
-  // Events and dispatch (spec 4.5, 5).
+  // Events and schedules (spec 4.5, 5). Dispatch is the hub's (ADR 0054, `hub/hub-store.ts`).
 
-  /** Inserts events into the outbox, outside any record write (emits and `member.joined`). */
+  /** Inserts a step's emits into the outbox, outside any record write. */
   recordEvents(
     events: readonly {
       readonly workspaceId: string;
@@ -222,20 +222,6 @@ export interface WorkflowStore {
       readonly actorUserId: string | null;
     }[],
   ): Promise<void>;
-  /**
-   * In one transaction: locks up to `limit` unprocessed events (`FOR UPDATE SKIP LOCKED`), asks
-   * `plan` which runs each starts, inserts them with ON CONFLICT DO NOTHING on
-   * `(event_id, trigger_id)`, and marks the events processed. Returns the runs that are new, and
-   * the workflows of the triggers that listened.
-   */
-  claimEvents(
-    limit: number,
-    plan: (event: EventRow, listening: readonly ListeningTrigger[]) => readonly NewRun[],
-  ): Promise<{
-    readonly events: readonly EventRow[];
-    readonly runs: readonly CreatedRun[];
-    readonly workflows: readonly WorkflowRow[];
-  }>;
   /**
    * In one transaction: locks schedule triggers due at `now`, asks `plan` for the run of each
    * (null for none) and its next due time, inserts the runs (unique on `(trigger_id,
@@ -250,8 +236,6 @@ export interface WorkflowStore {
       version: VersionRow | null,
     ) => { readonly run: NewRun | null; readonly nextRunAt: Date | null },
   ): Promise<readonly CreatedRun[]>;
-  /** Pruned after 7 days: processed events that occurred before `before`. */
-  pruneEvents(before: Date): Promise<number>;
   /**
    * One retention batch: reads the next `window` finished runs (`succeeded`, `failed`,
    * `canceled`) in finish order after `after` that finished before `before`, and deletes up to
@@ -376,7 +360,7 @@ export interface WorkflowStore {
     before: Date,
   ): Promise<readonly { runId: string; nodeKey: string; itemIndex: number | null }[]>;
   /**
-   * `waiting` runs created before `before` that nothing will wake: no `crm.wait` due after `now`
+   * `waiting` runs created before `before` that nothing will wake: no `comp.wait` due after `now`
    * and no agent lease that ends after `now`. Their job was lost (a settle that came while a pass
    * still ran, a lost delayed job, or items that wait for a slot).
    */
@@ -385,6 +369,14 @@ export interface WorkflowStore {
   // Presets (spec 5.4).
 
   workspaces(): Promise<readonly string[]>;
+  /**
+   * Archives the system workflows made from these preset keys, in one workspace or in every one
+   * (null). Archived ones stay as they are. The number archived.
+   */
+  archivePresetWorkflows(
+    presetKeys: readonly string[],
+    workspaceId: string | null,
+  ): Promise<number>;
   /** Writes the plan in one transaction; false when the workspace already has the preset key. */
   materialize(plan: MaterializePlan): Promise<boolean>;
   /** System workflows from this preset whose preset version is below `version`. */

@@ -4,7 +4,7 @@ import {
   PageShellContent,
   PageShellHeading,
   PageShellTitle,
-} from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/patterns/page-shell";
 import type { ReactNode } from "react";
 import { WorkspacePageHeader } from "../shell/page-header.tsx";
 

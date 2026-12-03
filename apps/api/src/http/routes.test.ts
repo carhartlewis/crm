@@ -1,19 +1,20 @@
 import { MailMessages } from "../services/mail-messages.ts";
+import { ComplianceUnavailable } from "../services/compliance/testing.ts";
 import { MailSender } from "../services/mail-send.ts";
 import { MailDrafts } from "../services/mail-drafts.ts";
 import { noCopies } from "../services/memory-copy.ts";
 import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
-import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
-import { SessionUser } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { createMemoryKv } from "@crm/core/kv";
+import { createImageCache, createChatFiles, createMemoryStorage } from "@comp/core/storage";
+import { SessionUser } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { createMemoryKv } from "@comp/core/kv";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { Auth, AuthError, type SessionInfo } from "../services/Auth.ts";
 import { Chats, makeChats } from "../services/Chats.ts";
 import { createMemoryChatStore } from "../services/chat-store-memory.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { Intel, makeIntel } from "../services/Intel.ts";
 import { createMemoryIntelStore } from "../services/intel-store-memory.ts";
 import { Companies, makeCompanies } from "../services/Companies.ts";
@@ -204,6 +205,7 @@ const presetRuns: unknown[] = [];
 const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
+      ComplianceUnavailable,
       FakeAuth,
       Layer.succeed(
         MailMessages,
@@ -256,7 +258,7 @@ const app = HttpRouter.toWebHandler(
       Layer.succeed(Usage, makeUsage(emptyUsage)),
       FakeChats,
       Layer.succeed(Intel, makeIntel(createMemoryIntelStore(["ws_a:user_1"]).store)),
-      Layer.succeed(CrmTools, { forCaller: () => [], contextFor: async () => null }),
+      Layer.succeed(CompTools, { forCaller: () => [], contextFor: async () => null }),
       FakeElectric,
       FakeConnections,
       Layer.succeed(

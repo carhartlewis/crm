@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@crm/core/kv";
+import { createMemoryKv } from "@comp/core/kv";
 import { Effect, Exit } from "effect";
-import { parseCollect, parseIdentify } from "@crm/core/tracking";
+import { parseCollect, parseIdentify } from "@comp/core/tracking";
 import { badRequest, makeTracking, TRACKING_RATE_LIMIT, type TrackingService } from "./Tracking.ts";
 import { createMemoryTrackingStore } from "./tracking-store-memory.ts";
 

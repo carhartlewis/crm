@@ -33,13 +33,13 @@ const LISTS: Record<string, [string, string]> = {
 const MAX_ITEMS = ${FILL_MAX_ITEMS};
 const PAGE = ${FILL_LIST_LIMIT};
 
-export default async function ({ inputs, crm }: Step) {
+export default async function ({ inputs, comp }: Step) {
   const fieldId = inputs.manual?.field_id;
   const refill = inputs.manual?.refill === true;
   let field = null;
 
   for (const entity of Object.keys(LISTS)) {
-    const { fields } = await crm.tools.list_fields({ entity });
+    const { fields } = await comp.tools.list_fields({ entity });
     const found = fields.find((candidate: { id: string }) => candidate.id === fieldId);
 
     if (found) {
@@ -48,11 +48,11 @@ export default async function ({ inputs, crm }: Step) {
     }
   }
 
-  if (!field) return crm.skip("The field is gone.");
+  if (!field) return comp.skip("The field is gone.");
 
-  if (!field.agentFilled) return crm.skip("Agents may not fill this field.");
+  if (!field.agentFilled) return comp.skip("Agents may not fill this field.");
 
-  if (!field.brief) return crm.skip("The field has no brief, so an agent cannot tell what counts as an answer.");
+  if (!field.brief) return comp.skip("The field has no brief, so an agent cannot tell what counts as an answer.");
 
   const [tool, key] = LISTS[field.entity];
   const record_ids: string[] = [];
@@ -60,7 +60,7 @@ export default async function ({ inputs, crm }: Step) {
   let after: string | null = null;
 
   while (record_ids.length <= MAX_ITEMS) {
-    const page = await crm.tools[tool]({ order: "oldest", limit: PAGE, ...(after ? { after } : {}) });
+    const page = await comp.tools[tool]({ order: "oldest", limit: PAGE, ...(after ? { after } : {}) });
     const records: { id: string }[] = page[key];
 
     read += records.length;
@@ -69,7 +69,7 @@ export default async function ({ inputs, crm }: Step) {
     for (let start = 0; start < records.length && record_ids.length <= MAX_ITEMS; start += 10) {
       const batch = records.slice(start, start + 10);
       const answers = await Promise.all(
-        batch.map((record) => crm.tools.list_fields({ entity: field.entity, record_id: record.id })),
+        batch.map((record) => comp.tools.list_fields({ entity: field.entity, record_id: record.id })),
       );
 
       answers.forEach((answer, index) => {
@@ -91,9 +91,9 @@ export default async function ({ inputs, crm }: Step) {
       \`More than \${MAX_ITEMS} \${field.entity} records need "\${field.label}", more than one fill allows. An owner or admin can raise the limit: MAX_ITEMS in this step and maxItems in the fill step.\`,
     );
 
-  crm.log(\`\${record_ids.length} of \${read} \${field.entity} records need "\${field.label}".\`);
+  comp.log(\`\${record_ids.length} of \${read} \${field.entity} records need "\${field.label}".\`);
 
-  if (record_ids.length === 0) return crm.skip(\`No \${field.entity} records need "\${field.label}".\`);
+  if (record_ids.length === 0) return comp.skip(\`No \${field.entity} records need "\${field.label}".\`);
 
   return {
     field: { id: field.id, key: field.key, label: field.label, entity: field.entity },
@@ -105,7 +105,7 @@ export default async function ({ inputs, crm }: Step) {
 `;
 
 const REPORT_CODE = `// Add up the batches and tell other workflows that the field was filled.
-export default async function ({ inputs, crm }: Step) {
+export default async function ({ inputs, comp }: Step) {
   let filled = 0;
   let unanswered = 0;
 
@@ -116,7 +116,7 @@ export default async function ({ inputs, crm }: Step) {
     unanswered += Number(result.unanswered) || 0;
   }
 
-  crm.emit("field.filled", inputs.field.id);
+  comp.emit("field.filled", inputs.field.id);
 
   return { filled, unanswered, failed_batches: inputs.failed };
 }
@@ -124,7 +124,7 @@ export default async function ({ inputs, crm }: Step) {
 
 export const fillField: WorkflowPreset = {
   key: "fill-field",
-  version: 2,
+  version: 3,
   name: "Fill a field",
   description:
     "Fills an agent-filled field on the records that have no value, ten records per agent session.",
@@ -144,10 +144,10 @@ export const fillField: WorkflowPreset = {
           { name: "refill", description: "True when agent values are replaced too." },
         ],
         tools: [
-          { kind: "crm", tool: "list_fields" },
-          { kind: "crm", tool: "list_companies" },
-          { kind: "crm", tool: "list_contacts" },
-          { kind: "crm", tool: "list_deals" },
+          { kind: "comp", tool: "list_fields" },
+          { kind: "comp", tool: "list_companies" },
+          { kind: "comp", tool: "list_contacts" },
+          { kind: "comp", tool: "list_deals" },
         ],
         code: PLAN_CODE,
         agent: null,

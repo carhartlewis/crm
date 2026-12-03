@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createId } from "@crm/core/ids";
+import { createId } from "@comp/core/ids";
 import { Effect } from "effect";
 import { makeCompanies } from "./Companies.ts";
 import { createMemoryRecordStore } from "./record-store-memory.ts";
@@ -36,7 +36,13 @@ describe("workflow events from record writes (spec 4.5)", () => {
     await run(env.companies.create(alice, { id, name: "Acme", domain: null }));
 
     expect(env.workflowEvents()).toEqual([
-      { type: "company.created", workspaceId: "ws_a", subjectId: id, actorUserId: "user_alice" },
+      {
+        type: "company.created",
+        workspaceId: "ws_a",
+        subjectId: id,
+        actorUserId: "user_alice",
+        payload: {},
+      },
     ]);
     expect(env.woken).toEqual(["company"]);
   });

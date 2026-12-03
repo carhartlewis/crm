@@ -1,5 +1,5 @@
-import { Field, FieldDescription, FieldError, FieldLabel } from "@crm/ui/components/field";
-import { Input } from "@crm/ui/components/input";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@comp/ui/components/field";
+import { Input } from "@comp/ui/components/input";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ComponentProps } from "react";
 

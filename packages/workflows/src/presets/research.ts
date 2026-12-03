@@ -2,7 +2,7 @@ import type { WorkflowPreset } from "../presets.ts";
 
 /**
  * The research presets (spec 5.4 and the presets table in 10): `load` reads the record and skips
- * it when there is nothing to do, `research` is a `crm` agent session with the kind's research
+ * it when there is nothing to do, `research` is a `comp` agent session with the kind's research
  * skill, and `announce` emits `<kind>.researched`. An event starts each one; a manual run with the
  * record's ID starts it again (the cut-over runs one for every record still `pending`).
  */
@@ -79,19 +79,19 @@ function loadCode(kind: ResearchKind, text: KindText): string {
 
   return `// Read the ${kind}. Skip it when it is archived. An event skips it too when it was researched in
 // the last ${RESEARCH_FRESH_DAYS} days; a manual run is a request to research it again, so it runs.
-export default async function ({ inputs, crm }: Step) {
+export default async function ({ inputs, comp }: Step) {
   const id = inputs.event?.subjectId ?? inputs.manual?.${idPort};
 
-  if (!id) return crm.skip("The run names no ${kind}.");
+  if (!id) return comp.skip("The run names no ${kind}.");
 
-  const record = await crm.tools.${text.tool}({ id });
+  const record = await comp.tools.${text.tool}({ id });
 
-  if (record.archivedAt) return crm.skip("The ${kind} is archived.");
+  if (record.archivedAt) return comp.skip("The ${kind} is archived.");
 
   const researchedAt = record.enrichedAt ? Date.parse(record.enrichedAt) : Number.NaN;
 
   if (inputs.event && Date.now() - researchedAt < ${RESEARCH_FRESH_DAYS} * ${DAY_MS})
-    return crm.skip("The ${kind} was researched in the last ${RESEARCH_FRESH_DAYS} days.");
+    return comp.skip("The ${kind} was researched in the last ${RESEARCH_FRESH_DAYS} days.");
 
   return {
     ${idPort}: record.id,
@@ -108,12 +108,12 @@ ${fields}
  */
 function announceCode(kind: ResearchKind): string {
   return `// Tell other workflows that research finished. "Nothing found" ends the run as skipped; "failed" fails it.
-export default async function ({ inputs, crm }: Step) {
+export default async function ({ inputs, comp }: Step) {
   if (inputs.outcome === "failed") throw new Error(inputs.summary || "Research could not finish.");
 
-  crm.emit("${kind}.researched", inputs.${kind}_id);
+  comp.emit("${kind}.researched", inputs.${kind}_id);
 
-  if (inputs.outcome === "nothing_found") return crm.skip(inputs.summary || "Research found nothing.");
+  if (inputs.outcome === "nothing_found") return comp.skip(inputs.summary || "Research found nothing.");
 
   return { ${kind}_id: inputs.${kind}_id, outcome: inputs.outcome, summary: inputs.summary };
 }
@@ -142,7 +142,7 @@ function researchPreset(kind: ResearchKind): WorkflowPreset {
 
   return {
     key: `research-${kind}`,
-    version: 1,
+    version: 2,
     name: `Research new ${kind === "company" ? "companies" : `${kind}s`}`,
     description: `When a ${kind} is created, an agent researches it, fills its fields and writes its brief.`,
     concurrency: text.concurrency,
@@ -155,7 +155,7 @@ function researchPreset(kind: ResearchKind): WorkflowPreset {
           kind: "read",
           inputs: [],
           outputs: loadOutputs,
-          tools: [{ kind: "crm", tool: text.tool }],
+          tools: [{ kind: "comp", tool: text.tool }],
           code: loadCode(kind, text),
           agent: null,
           each: null,

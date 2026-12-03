@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { InvokeToolFn, InvokeToolOptions } from "eve/channels";
-import { crmProxy } from "../../../../shared/crm-auth.ts";
+import { compProxy } from "../../../../shared/comp-auth.ts";
 import { handleRunStep, RUN_STEP_TOOL } from "./steps-route.ts";
 
 const secret = "s".repeat(40);
-const auth = crmProxy(secret);
+const auth = compProxy(secret);
 const body = { runId: "wfr_1", nodeKey: "load", code: "export default () => 1" };
 
 const request = (headers: Record<string, string>, payload: string = JSON.stringify(body)) =>
@@ -49,7 +49,7 @@ describe("handleRunStep", () => {
     // The arrival time goes with the step, so its limit counts the sandbox's start.
     expect(calls[0]?.input).toEqual({ ...body, receivedAt: 1_234 });
     expect(calls[0]?.options.key).toBe("wfr_1:load");
-    expect(calls[0]?.options.auth.principalId).toBe("crm-api");
+    expect(calls[0]?.options.auth.principalId).toBe("comp-api");
   });
 
   test("leaves Docker invocations unkeyed", async () => {
@@ -95,7 +95,7 @@ describe("handleRunStep", () => {
     const { invokeTool, calls } = fakeInvoke(completed);
 
     const response = await handleRunStep(
-      request({ authorization: `Bearer ${secret}`, "x-crm-user-id": "user_1" }),
+      request({ authorization: `Bearer ${secret}`, "x-comp-user-id": "user_1" }),
       { auth, invokeTool },
     );
 

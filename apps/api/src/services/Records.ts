@@ -1,6 +1,6 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
-import { isCompanyId } from "@crm/core/company";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
+import { isCompanyId } from "@comp/core/company";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import {
   CONTACT_FIELDS,
   contactName,
@@ -24,11 +24,11 @@ import {
   optionalText,
   REPORTING_CURRENCY,
   requiredText,
-} from "@crm/core/records";
-import { type DealBase, dealBase } from "@crm/core/money";
+} from "@comp/core/records";
+import { type DealBase, dealBase } from "@comp/core/money";
 import { Context, Effect, Layer } from "effect";
 import { Database } from "./Database.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
 import { keepPrimaryContact } from "./primary-contact.ts";
 import { type DealBaseLookup, dealBaseLookup } from "./Money.ts";
 import { pgMoneyStore } from "./money-store.ts";
@@ -368,6 +368,7 @@ export function makeRecords(
         // Only a new contact: a merge into a duplicate is not a new person (ADR 0032).
         await tx.event({
           type: "contact.created",
+          payload: {},
           workspaceId,
           subjectId: input.id,
           actorUserId: actor.userId,
@@ -501,6 +502,7 @@ export function makeRecords(
         });
         await tx.event({
           type: "deal.created",
+          payload: {},
           workspaceId,
           subjectId: input.id,
           actorUserId: actor.userId,
@@ -591,6 +593,7 @@ export function makeRecords(
           await touchActivity(tx, workspaceId, { companyId: companyOf(current) }, at);
           await tx.event({
             type: "deal.stage_changed",
+            payload: {},
             workspaceId,
             subjectId: id,
             actorUserId: actor.userId,
@@ -775,14 +778,14 @@ function createActivityId() {
 }
 
 export class Records extends Context.Service<Records, RecordsService>()(
-  "@crm/api/services/Records",
+  "@comp/api/services/Records",
 ) {
   static readonly layer = Layer.effect(
     Records,
     Effect.gen(function* () {
       const rates = dealBaseLookup(pgMoneyStore(yield* Postgres));
-      const workflowEvents = yield* WorkflowEvents;
-      const wake = () => workflowEvents.wake();
+      const hub = yield* Hub;
+      const wake = () => hub.wake();
 
       return makeRecords(prismaRecordStore(yield* Database), undefined, rates, {
         contactCreated: wake,
@@ -790,5 +793,5 @@ export class Records extends Context.Service<Records, RecordsService>()(
         dealStageChanged: wake,
       });
     }),
-  ).pipe(Layer.provide([Database.layer, Postgres.layer, WorkflowEvents.layer]));
+  ).pipe(Layer.provide([Database.layer, Postgres.layer, Hub.layer]));
 }

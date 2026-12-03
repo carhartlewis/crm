@@ -7,9 +7,9 @@ import {
   NoActiveWorkspace,
   NotFound,
   UpstreamUnavailable,
-} from "@crm/core/api";
-import { isCompanyId } from "@crm/core/company";
-import { isContactId, isDealId } from "@crm/core/records";
+} from "@comp/core/api";
+import { isCompanyId } from "@comp/core/company";
+import { isContactId, isDealId } from "@comp/core/records";
 import {
   copiedSourceId,
   isNoteSourceId,
@@ -18,10 +18,10 @@ import {
   type MemoryRows,
   memoryNoteError,
   RESEARCH_SOURCE,
-} from "@crm/core/memory";
-import type { CompanyResearcher } from "@crm/core/brand";
-import type { Db } from "@crm/core/db";
-import type { BatchKv as KvStore } from "@crm/core/kv";
+} from "@comp/core/memory";
+import type { CompanyResearcher } from "@comp/core/brand";
+import type { Db } from "@comp/core/db";
+import type { BatchKv as KvStore } from "@comp/core/kv";
 import {
   EMPTY_PROFILE,
   type GraphSource,
@@ -34,9 +34,9 @@ import {
   mentionedCompanies,
   brandingText,
   researchText,
-} from "@crm/memory";
-import type { CompanyRecall, Recall } from "@crm/memory/recall";
-import { createSupermemoryStore } from "@crm/memory/supermemory";
+} from "@comp/memory";
+import type { CompanyRecall, Recall } from "@comp/memory/recall";
+import { createSupermemoryStore } from "@comp/memory/supermemory";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
 import type { Actor } from "./Companies.ts";
@@ -88,7 +88,7 @@ export interface WorkspaceRow {
   readonly website: string;
 }
 
-/** The CRM rows memory reads. Prisma in production, a fake in tests. */
+/** Comp AI rows memory reads. Prisma in production, a fake in tests. */
 export interface MemoryDirectory {
   isMember(workspaceId: string, userId: string): Promise<boolean>;
   workspace(id: string): Promise<WorkspaceRow | null>;
@@ -162,7 +162,7 @@ export interface MemoryService {
   ) => Effect.Effect<readonly MemoryHit[], MemoryError>;
   /**
    * Adds a member's note under the id the browser chose (`newNoteSourceId`): its processing row
-   * is written to the copy at once and the txid returned, like a CRM record write. The store write
+   * is written to the copy at once and the txid returned, like a Comp AI record write. The store write
    * follows in the background.
    */
   readonly addNote: (
@@ -498,14 +498,14 @@ const BRAND_FACTS =
   "Remember brand guidelines as concrete facts about this company. Preserve exact palette values, logo variants and asset URLs, font families, weights and files, type scale, spacing, shadows, component styles and taglines. Attribute observed design choices to the website.";
 
 function workspaceContext(workspace: WorkspaceRow) {
-  return `Memory of ${workspace.name} (${workspace.website}), the company that uses this CRM. Remember every concrete fact about ${workspace.name} as its own memory: what it does and sells, its industry, locations, people and their roles, customers, products, pricing, tools and ways of working. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
+  return `Memory of ${workspace.name} (${workspace.website}), the company that uses this Comp AI workspace. Remember every concrete fact about ${workspace.name} as its own memory: what it does and sells, its industry, locations, people and their roles, customers, products, pricing, tools and ways of working. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
 }
 
 function companyContext(workspace: WorkspaceRow | null, company: CompanyRow) {
   const owner = workspace?.name ?? "the workspace";
   const site = company.domain ? ` (${company.domain})` : "";
 
-  return `Memory of ${company.name}${site}, a customer, prospect or partner that ${owner} tracks in its CRM. Remember every concrete fact about ${company.name} as its own memory: what it does and sells, its industry, locations and offices, people and their roles, customers, portfolio or partners, products, size and contact details, and its needs, deals, tools, decisions and history with ${owner}. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
+  return `Memory of ${company.name}${site}, a customer, prospect or partner that ${owner} tracks in Comp AI. Remember every concrete fact about ${company.name} as its own memory: what it does and sells, its industry, locations and offices, people and their roles, customers, portfolio or partners, products, size and contact details, and its needs, deals, tools, decisions and history with ${owner}. Public facts from its website are worth remembering. ${BRAND_FACTS}`;
 }
 
 function contactContext(workspace: WorkspaceRow | null, contact: ContactRow) {
@@ -513,14 +513,14 @@ function contactContext(workspace: WorkspaceRow | null, contact: ContactRow) {
   const role = [contact.title, contact.companyName].filter(Boolean).join(" at ");
   const about = role ? ` (${role})` : "";
 
-  return `Memory of ${contact.name}${about}, a person that ${owner} tracks in its CRM. Remember every concrete fact about ${contact.name} as its own memory: their role, team and responsibilities, background, location, how they like to be contacted, what they care about, their needs, objections and decisions, and their history with ${owner}.`;
+  return `Memory of ${contact.name}${about}, a person that ${owner} tracks in Comp AI. Remember every concrete fact about ${contact.name} as its own memory: their role, team and responsibilities, background, location, how they like to be contacted, what they care about, their needs, objections and decisions, and their history with ${owner}.`;
 }
 
 function dealContext(workspace: WorkspaceRow | null, deal: DealRow) {
   const owner = workspace?.name ?? "the workspace";
   const company = deal.companyName ? ` with ${deal.companyName}` : "";
 
-  return `Memory of the deal "${deal.name}"${company}, which ${owner} tracks in its CRM. Remember every concrete fact about this deal as its own memory: what is being bought and why, scope, pricing and budget, timeline, decision makers and process, competitors, risks, objections, next steps and agreements.`;
+  return `Memory of the deal "${deal.name}"${company}, which ${owner} tracks in Comp AI. Remember every concrete fact about this deal as its own memory: what is being bought and why, scope, pricing and budget, timeline, decision makers and process, competitors, risks, objections, next steps and agreements.`;
 }
 
 async function put(memory: MemoryStore, ns: string, source: MemorySource) {
@@ -1647,7 +1647,7 @@ function log(message: string, cause?: unknown) {
 export const supermemoryKey = (key: Option.Option<Redacted.Redacted>) =>
   Option.filter(key, (value) => Redacted.value(value) !== "");
 
-export class Memory extends Context.Service<Memory, MemoryService>()("@crm/api/services/Memory") {
+export class Memory extends Context.Service<Memory, MemoryService>()("@comp/api/services/Memory") {
   static readonly layer = Layer.effect(
     Memory,
     Effect.gen(function* () {

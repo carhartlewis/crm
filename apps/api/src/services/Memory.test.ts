@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { Invalid, NoActiveWorkspace, NotFound, UpstreamUnavailable } from "@crm/core/api";
-import type { BrandResearch } from "@crm/core/brand";
-import { type MemoryStore, memoryNamespace } from "@crm/memory";
-import { createInMemoryStore } from "@crm/memory/testing";
-import { type BatchKv, createMemoryKv } from "@crm/core/kv";
+import { Invalid, NoActiveWorkspace, NotFound, UpstreamUnavailable } from "@comp/core/api";
+import type { BrandResearch } from "@comp/core/brand";
+import { type MemoryStore, memoryNamespace } from "@comp/memory";
+import { createInMemoryStore } from "@comp/memory/testing";
+import { type BatchKv, createMemoryKv } from "@comp/core/kv";
 import { Effect, Exit } from "effect";
 import {
   copiedSourceId,
@@ -11,7 +11,7 @@ import {
   RESEARCH_SOURCE,
   storeSourceId,
   toMemoryGraph,
-} from "@crm/core/memory";
+} from "@comp/core/memory";
 import { BACKFILL_KEY, makeMemory, type MemoryService, subjectOf } from "./Memory.ts";
 import { FOLLOW_FOR_MS, type MemoryCopyJob, RACE_DELAY_MS } from "./memory-copy.ts";
 import { createInMemoryCopyQueue } from "./memory-copy-memory.ts";

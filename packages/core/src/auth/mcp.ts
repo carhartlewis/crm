@@ -13,8 +13,8 @@ import { Schema } from "effect";
  * reference, then the `workspace_id` claim), because connections belong to a workspace.
  */
 
-/** Fixed client id of the CRM agent. */
-export const AGENT_CLIENT_ID = "crm-agent";
+/** Fixed client id of the Comp AI agent. */
+export const AGENT_CLIENT_ID = "comp-agent";
 
 const isWorkspaceId = Schema.is(Schema.NonEmptyString);
 
@@ -39,7 +39,7 @@ export interface McpAuthOptions {
 export function agentClient(options: Pick<McpAuthOptions, "agentCallbackPrefix">, now: Date) {
   return {
     clientId: AGENT_CLIENT_ID,
-    name: "CRM assistant",
+    name: "Comp AI assistant",
     redirectUris: [options.agentCallbackPrefix],
     tokenEndpointAuthMethod: "none",
     grantTypes: ["authorization_code", "refresh_token"],

@@ -1,0 +1,101 @@
+import { scoreFramework } from "@comp/compliance/score";
+import {
+  type ControlEvidenceStatus,
+  type ControlStatus,
+  type Relationship,
+  CONTROL_EVIDENCE_STATUSES,
+  CONTROL_STATUSES,
+  isOneOf,
+  RELATIONSHIPS,
+} from "@comp/core/compliance";
+import type { DbTx } from "../../txid.ts";
+import { upsertScoreDay } from "./columns.ts";
+import { unique, type WriteScope } from "./scope.ts";
+
+/**
+ * `ScoreWriter` (spec 7.5): one `framework_score_day` row per active framework and UTC day, from
+ * the same `scoreFramework` the browser runs on synced rows. A second write that day replaces it.
+ */
+
+/** A framework's score from rows read in a transaction. */
+export async function frameworkScoreIn(tx: DbTx, workspaceId: string, frameworkId: string) {
+  const requirements = await tx.orm.public.Requirement.where({ workspaceId, frameworkId })
+    .select("id", "scored", "mapped")
+    .all();
+
+  const requirementIds = requirements.map((requirement) => requirement.id);
+
+  const links =
+    requirementIds.length === 0
+      ? []
+      : await tx.orm.public.RequirementControl.where({ workspaceId })
+          .where((row) => row.requirementId.in(requirementIds))
+          .select("requirementId", "controlId", "relationship", "strength")
+          .all();
+
+  const controlIds = unique(links.map((link) => link.controlId));
+
+  const controls =
+    controlIds.length === 0
+      ? []
+      : await tx.orm.public.Control.where({ workspaceId })
+          .where((row) => row.id.in(controlIds))
+          .select("id", "status", "evidenceStatus", "blockingSignals", "weight")
+          .all();
+
+  return scoreFramework({
+    requirements,
+    links: links.flatMap((link) =>
+      isOneOf(RELATIONSHIPS, link.relationship)
+        ? [{ ...link, relationship: link.relationship satisfies Relationship }]
+        : [],
+    ),
+    controls: controls.map((control) => ({
+      id: control.id,
+      weight: control.weight,
+      blockingSignals: control.blockingSignals,
+      status: (isOneOf(CONTROL_STATUSES, control.status)
+        ? control.status
+        : "not_started") satisfies ControlStatus,
+      evidenceStatus: (isOneOf(CONTROL_EVIDENCE_STATUSES, control.evidenceStatus)
+        ? control.evidenceStatus
+        : "none") satisfies ControlEvidenceStatus,
+    })),
+  });
+}
+
+/** Writes the day's row for the workspace's active frameworks, or only `frameworkIds`. */
+export async function writeScoreDay(
+  tx: DbTx,
+  scope: WriteScope,
+  day: string,
+  frameworkIds?: readonly string[],
+) {
+  const frameworks = await tx.orm.public.Framework.where({
+    workspaceId: scope.workspaceId,
+    status: "active",
+  })
+    .select("id")
+    .all();
+
+  const chosen = frameworks.filter(
+    (framework) => frameworkIds === undefined || frameworkIds.includes(framework.id),
+  );
+
+  for (const framework of chosen) {
+    // oxlint-disable-next-line no-await-in-loop -- one framework after another.
+    const score = await frameworkScoreIn(tx, scope.workspaceId, framework.id);
+
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await upsertScoreDay(tx, {
+      workspaceId: scope.workspaceId,
+      frameworkId: framework.id,
+      day,
+      percent: score.percent,
+      met: score.met,
+      scored: score.scored,
+    });
+  }
+
+  return chosen.length;
+}

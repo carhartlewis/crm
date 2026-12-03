@@ -7,8 +7,8 @@ import chevronRight16 from "@carbon/icons/es/chevron--right/16.js";
 import filter16 from "@carbon/icons/es/filter/16.js";
 import settings16 from "@carbon/icons/es/settings/16.js";
 import { cn } from "../../lib/utils";
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
 import {
   Command,
   CommandEmpty,
@@ -16,7 +16,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@crm/ui/components/command";
+} from "@comp/ui/components/command";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -31,7 +31,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
+} from "@comp/ui/components/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -41,13 +41,13 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@crm/ui/components/table";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
-import { isString } from "@crm/ui/lib/guards";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
-import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+} from "@comp/ui/components/table";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
+import { isString } from "@comp/ui/lib/guards";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
+import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
   Fragment,

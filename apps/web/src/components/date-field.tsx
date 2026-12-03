@@ -1,5 +1,5 @@
-import { DatePicker } from "@crm/ui/components/date-picker";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@crm/ui/components/field";
+import { DatePicker } from "@comp/ui/components/date-picker";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@comp/ui/components/field";
 import type { AnyFieldApi } from "@tanstack/react-form";
 
 /** A TanStack Form date ("2026-11-26", or "" when empty) picked from the shared calendar. */

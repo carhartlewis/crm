@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { LocalTool } from "@crm/integrations/gateway";
+import type { LocalTool } from "@comp/integrations/gateway";
 import {
   type AppTool,
   hiddenFromWorkflows,
@@ -10,10 +10,10 @@ import {
 
 const caller: ToolCaller = { userId: "u_ana", workspaceId: "ws_a" };
 
-function crmTool(name: string, readOnly: boolean, call: LocalTool["call"]): LocalTool {
+function compTool(name: string, readOnly: boolean, call: LocalTool["call"]): LocalTool {
   return {
     tool: {
-      name: `crm__${name}`,
+      name: `comp__${name}`,
       description: name,
       inputSchema: { type: "object" },
       annotations: { readOnlyHint: readOnly },
@@ -35,38 +35,38 @@ const calendar: AppTool = {
 describe("workflow tools", () => {
   test("lists the CRM tools without start_workflow, and the member's app tools", async () => {
     const tools = makeWorkflowTools({
-      crm: () => [
-        crmTool("get_company", true, reply("{}")),
-        crmTool("start_workflow", false, reply("{}")),
+      comp: () => [
+        compTool("get_company", true, reply("{}")),
+        compTool("start_workflow", false, reply("{}")),
       ],
       apps: { list: async () => [calendar], call: async () => ({ isError: false, text: "[]" }) },
     });
 
     expect((await tools.list(caller)).map((tool) => [tool.kind, tool.name])).toEqual([
-      ["crm", "get_company"],
+      ["comp", "get_company"],
       ["app", "list_events"],
     ]);
   });
 
   test("step grants drop the CRM tools that are closed to workflows", () => {
     expect(hiddenFromWorkflows("start_workflow")).toBe(true);
-    expect(hiddenFromWorkflows("crm__start_workflow")).toBe(true);
+    expect(hiddenFromWorkflows("comp__start_workflow")).toBe(true);
     expect(hiddenFromWorkflows("get_company")).toBe(false);
     expect(
       stepGrants([
-        { kind: "crm", tool: "start_workflow" },
-        { kind: "crm", tool: "get_company" },
+        { kind: "comp", tool: "start_workflow" },
+        { kind: "comp", tool: "get_company" },
         { kind: "app", connectionId: "start_workflow", access: "write" },
       ]),
     ).toEqual([
-      { kind: "crm", tool: "get_company" },
+      { kind: "comp", tool: "get_company" },
       { kind: "app", connectionId: "start_workflow", access: "write" },
     ]);
   });
 
   test("a gateway that fails leaves the CRM tools listed", async () => {
     const tools = makeWorkflowTools({
-      crm: () => [crmTool("get_company", true, reply("{}"))],
+      comp: () => [compTool("get_company", true, reply("{}"))],
       apps: {
         list: async () => {
           throw new Error("gateway down");
@@ -87,10 +87,10 @@ describe("workflow tools", () => {
 
   test("try runs reads only, and a tool that throws answers tool_error", async () => {
     const tools = makeWorkflowTools({
-      crm: () => [
-        crmTool("get_company", true, reply('{"name":"Acme"}')),
-        crmTool("update_company", false, reply("{}")),
-        crmTool("list_deals", true, async () => {
+      comp: () => [
+        compTool("get_company", true, reply('{"name":"Acme"}')),
+        compTool("update_company", false, reply("{}")),
+        compTool("list_deals", true, async () => {
           throw new Error("database down");
         }),
       ],
@@ -102,7 +102,7 @@ describe("workflow tools", () => {
       },
     });
 
-    expect(await tools.tryTool(caller, { tool: "crm__get_company", input: {} })).toEqual({
+    expect(await tools.tryTool(caller, { tool: "comp__get_company", input: {} })).toEqual({
       ok: true,
       output: { name: "Acme" },
     });
@@ -124,12 +124,12 @@ describe("workflow tools", () => {
     ).toEqual({ ok: false, code: "tool_error", message: "list_events failed: socket closed" });
   });
 
-  test("try never runs a read that sends its input outside the CRM", async () => {
+  test("try never runs a read that sends its input outside Comp AI", async () => {
     const fetched: string[] = [];
 
     const tools = makeWorkflowTools({
-      crm: () => [
-        crmTool("read_web_page", true, async (args) => {
+      comp: () => [
+        compTool("read_web_page", true, async (args) => {
           fetched.push(String(args.url));
 
           return { content: [{ type: "text" as const, text: "{}" }] };

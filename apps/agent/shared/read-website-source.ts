@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { codeStorage } from "@crm/core/code-storage";
+import { codeStorage } from "@comp/core/code-storage";
 import { siteRepo } from "./save-website-source.ts";
 
 // The session and slug select the repository. The model never supplies a remote or credential.

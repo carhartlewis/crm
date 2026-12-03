@@ -1,9 +1,9 @@
-import type { JsonObject } from "@crm/workflows/json";
+import type { JsonObject } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
 import { Client } from "eve/client";
 import { agentRoute } from "./agent-route.ts";
 
-/** The person a chat request acts for, as the agent's `crmProxy` auth reads them. */
+/** The person a chat request acts for, as the agent's `compProxy` auth reads them. */
 export interface AgentCaller {
   readonly id: string;
   readonly name: string;
@@ -51,48 +51,48 @@ export interface ChatAgent {
 /** The part of a WebSocket the relay proxy uses. */
 export type AgentSocket = Pick<WebSocket, "send" | "close" | "addEventListener" | "readyState">;
 
-/** Headers the agent's `crmProxy` auth trusts, because only the API knows the secret. */
+/** Headers the agent's `compProxy` auth trusts, because only the API knows the secret. */
 export interface CallerHeaders {
   authorization: string;
-  "x-crm-user-id"?: string;
-  "x-crm-user-name"?: string;
-  "x-crm-user-email"?: string;
-  "x-crm-workspace-id"?: string;
-  "x-crm-permission-mode"?: string;
-  "x-crm-record-kind"?: string;
-  "x-crm-record-id"?: string;
-  "x-crm-origin"?: string;
-  "x-crm-workflow-run"?: string;
-  "x-crm-workflow-node"?: string;
-  "x-crm-workflow-item"?: string;
+  "x-comp-user-id"?: string;
+  "x-comp-user-name"?: string;
+  "x-comp-user-email"?: string;
+  "x-comp-workspace-id"?: string;
+  "x-comp-permission-mode"?: string;
+  "x-comp-record-kind"?: string;
+  "x-comp-record-id"?: string;
+  "x-comp-origin"?: string;
+  "x-comp-workflow-run"?: string;
+  "x-comp-workflow-node"?: string;
+  "x-comp-workflow-item"?: string;
 }
 
 export function callerHeaders(secret: string, caller: AgentCaller | null) {
   const headers: CallerHeaders = { authorization: `Bearer ${secret}` };
 
   if (caller) {
-    headers["x-crm-user-id"] = caller.id;
+    headers["x-comp-user-id"] = caller.id;
     // Header values are Latin-1; names can be anything, so they travel URI-encoded.
-    headers["x-crm-user-name"] = encodeURIComponent(caller.name);
-    headers["x-crm-user-email"] = encodeURIComponent(caller.email);
+    headers["x-comp-user-name"] = encodeURIComponent(caller.name);
+    headers["x-comp-user-email"] = encodeURIComponent(caller.email);
 
-    if (caller.workspaceId) headers["x-crm-workspace-id"] = caller.workspaceId;
+    if (caller.workspaceId) headers["x-comp-workspace-id"] = caller.workspaceId;
 
-    if (caller.permissionMode) headers["x-crm-permission-mode"] = caller.permissionMode;
+    if (caller.permissionMode) headers["x-comp-permission-mode"] = caller.permissionMode;
 
     if (caller.record) {
-      headers["x-crm-record-kind"] = caller.record.kind;
-      headers["x-crm-record-id"] = caller.record.id;
+      headers["x-comp-record-kind"] = caller.record.kind;
+      headers["x-comp-record-id"] = caller.record.id;
     }
 
-    if (caller.origin) headers["x-crm-origin"] = caller.origin;
+    if (caller.origin) headers["x-comp-origin"] = caller.origin;
 
     if (caller.workflowStep) {
-      headers["x-crm-workflow-run"] = caller.workflowStep.runId;
-      headers["x-crm-workflow-node"] = caller.workflowStep.nodeKey;
+      headers["x-comp-workflow-run"] = caller.workflowStep.runId;
+      headers["x-comp-workflow-node"] = caller.workflowStep.nodeKey;
 
       if (caller.workflowStep.itemIndex !== null)
-        headers["x-crm-workflow-item"] = String(caller.workflowStep.itemIndex);
+        headers["x-comp-workflow-item"] = String(caller.workflowStep.itemIndex);
     }
   }
 

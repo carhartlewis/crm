@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Suspense } from "react";
 import { renderToReadableStream, renderToString } from "react-dom/server";
-import { preloadable } from "@crm/ui/lib/preloadable";
+import { preloadable } from "@comp/ui/lib/preloadable";
 
 function Greeting({ name }: { name: string }) {
   return <p>{`Hello ${name}`}</p>;

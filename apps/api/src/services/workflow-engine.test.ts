@@ -1,8 +1,8 @@
-import { SYSTEM_PRESETS } from "@crm/workflows/presets";
+import { RETIRED_PRESETS } from "@comp/workflows/presets";
 import { describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@crm/core/kv";
-import type { WorkflowDefinition, WorkflowNode } from "@crm/workflows/definition";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+import { createMemoryKv } from "@comp/core/kv";
+import type { WorkflowDefinition, WorkflowNode } from "@comp/workflows/definition";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import type { StepEnvelope } from "./workflow-step-client.ts";
 import type { AgentCaller } from "./chat-agent.ts";
 import {
@@ -18,6 +18,8 @@ import type { SessionOutcome } from "./workflow-sessions.ts";
 import { createMemorySlots } from "./workflow-slots.ts";
 import type { StepReply, StepRequest } from "./workflow-step-client.ts";
 import { createMemoryWorkflowStore } from "./workflow-store-memory.ts";
+import { createMemoryHubStore } from "./hub/hub-store-memory.ts";
+import { makeHub } from "./hub/hub-core.ts";
 import { definitionJson, type WorkflowStore } from "./workflow-store.ts";
 
 const WS = "ws_1";
@@ -87,6 +89,11 @@ function setup(
     /** Wraps the store the engine uses, to watch its reads. */
     wrapStore?: (store: WorkflowStore) => WorkflowStore;
     pruneWindow?: number;
+    /** By default the retired presets stand in as presets, so provisioning has some to make. */
+    presets?: typeof RETIRED_PRESETS;
+    retired?: typeof RETIRED_PRESETS;
+    /** No agent secret: the hub plans runs but queues no `run` job. */
+    engineOff?: boolean;
   } = {},
 ) {
   let clock = T0;
@@ -157,7 +164,29 @@ function setup(
     sleep: async () => {},
     retryWaitsMs: [1, 1],
     pruneWindow: options.pruneWindow,
+    presets: options.presets ?? RETIRED_PRESETS,
+    retired: options.retired ?? [],
   });
+
+  // The hub's dispatch over the same outbox and runs: it plans event runs, the engine runs them.
+  const hub = makeHub({
+    store: createMemoryHubStore({ now, outbox: memory.outbox, runs: memory.runSink }).store,
+    listeners: [],
+    writers: () => ({}),
+    jobs: { deliver: async () => {}, reconcile: async () => {}, wake: async () => {} },
+    runs: options.engineOff
+      ? null
+      : {
+          run: async (runId) => {
+            queued.push({ runId, at: undefined });
+          },
+        },
+    newId: (kind) => `${kind}_${(ids += 1)}`,
+    now,
+    log: (message) => logs.push(message),
+  });
+
+  const dispatch = () => hub.dispatch();
 
   const definition =
     options.definition ??
@@ -214,11 +243,12 @@ function setup(
     await memory.store.recordEvents([
       { workspaceId: WS, type: "company.created", subjectId, actorUserId: ALICE },
     ]);
-    await engine.dispatch();
+    await dispatch();
   };
 
   return {
     engine,
+    dispatch,
     memory,
     slots,
     kv,
@@ -270,7 +300,7 @@ describe("dispatch", () => {
     await env.memory.store.recordEvents([
       { workspaceId: WS, type: "company.created", subjectId: "com_1", actorUserId: ALICE },
     ]);
-    await Promise.all([env.engine.dispatch(), env.engine.dispatch(), env.engine.dispatch()]);
+    await Promise.all([env.dispatch(), env.dispatch(), env.dispatch()]);
 
     expect(env.memory.runs()).toHaveLength(1);
   });
@@ -286,13 +316,27 @@ describe("dispatch", () => {
     expect(env.memory.runs()).toHaveLength(0);
   });
 
+  test("with the engine off, dispatch inserts the run and queues no job; the reaper queues it", async () => {
+    const env = setup({ engineOff: true });
+
+    await env.emit();
+
+    expect(env.onlyRun().status).toBe("queued");
+    expect(env.queued).toEqual([]);
+
+    // The engine starts: its reaper finds the queued run with no job.
+    env.tick(61_000);
+    expect((await env.engine.reap()).lost).toBe(1);
+    expect(env.queued).toEqual([{ runId: env.onlyRun().id, at: undefined }]);
+  });
+
   test("an event of another type starts nothing", async () => {
     const env = setup();
 
     await env.memory.store.recordEvents([
       { workspaceId: WS, type: "deal.created", subjectId: "del_1", actorUserId: ALICE },
     ]);
-    await env.engine.dispatch();
+    await env.dispatch();
 
     expect(env.memory.runs()).toHaveLength(0);
   });
@@ -404,7 +448,7 @@ describe("advancing a run", () => {
     expect(env.memory.stepOf(run.id, "c")?.status).toBe("skipped");
   });
 
-  test("crm.skip ends the run as succeeded with its reason", async () => {
+  test("comp.skip ends the run as succeeded with its reason", async () => {
     const definition = chain(
       [code("a"), code("b")],
       [
@@ -513,9 +557,9 @@ describe("advancing a run", () => {
 
     await loop.emit();
     await loop.drain();
-    await loop.engine.dispatch();
+    await loop.dispatch();
     await loop.drain();
-    await loop.engine.dispatch();
+    await loop.dispatch();
     await loop.drain();
 
     // company.created starts one run, which emits once; the run that emit starts emits nothing.
@@ -626,7 +670,7 @@ describe("advancing a run", () => {
     await env.memory.store.recordEvents([
       { workspaceId: WS, type: "company.created", subjectId: "com_1", actorUserId: "user_gone" },
     ]);
-    await env.engine.dispatch();
+    await env.dispatch();
     await env.drain();
 
     expect(env.onlyRun().actsAs).toBe(ALICE);
@@ -984,16 +1028,6 @@ describe("the reaper", () => {
     expect(env.memory.itemsOf(run.id, "work")[0]?.status).toBe("failed");
     expect(env.onlyRun().status).toBe("failed");
   });
-
-  test("prunes processed events after 7 days", async () => {
-    const env = setup();
-
-    await env.emit();
-    env.tick(8 * 86_400_000);
-
-    expect((await env.engine.reap()).pruned).toBe(1);
-    expect(env.memory.events()).toHaveLength(0);
-  });
 });
 
 /** Starts a run of the test workflow, with no subject. */
@@ -1222,39 +1256,7 @@ describe("retention", () => {
   });
 });
 
-describe("dispatch reads", () => {
-  const research = chain([agent("research")], [["trigger", "research"]]);
-
-  test("an event whose research run started reads no workflow again", async () => {
-    let presetReads = 0;
-
-    const env = setup({
-      definition: research,
-      presetKey: "research-company",
-      publishedBy: null,
-      wrapStore: (store) => ({
-        ...store,
-        presetWorkflow: (workspaceId, presetKey) => {
-          presetReads += 1;
-
-          return store.presetWorkflow(workspaceId, presetKey);
-        },
-      }),
-    });
-
-    await env.emit("com_1");
-
-    expect(env.memory.runs()).toHaveLength(1);
-    expect(presetReads).toBe(0);
-
-    // No run: the paused workflow it already read gives the record its status.
-    env.memory.patchWorkflow("wfk_1", { status: "paused" });
-    await env.emit("com_2");
-
-    expect(env.memory.enrichmentOf("company", "com_2")?.status).toBe("skipped");
-    expect(presetReads).toBe(0);
-  });
-
+describe("research reads", () => {
   test("the research start loops read each workflow and version once", async () => {
     const reads = { preset: 0, workflow: 0, version: 0, run: 0 };
 
@@ -1565,16 +1567,7 @@ describe("the research status mirror", () => {
     });
   });
 
-  test("a paused research workflow marks new records skipped", async () => {
-    const env = setup({ definition, presetKey: "research-company", publishedBy: null });
-
-    env.memory.patchWorkflow("wfk_1", { status: "paused" });
-    await env.emit();
-
-    expect(env.memory.enrichmentOf("company", "com_1")?.status).toBe("skipped");
-  });
-
-  test("other workflows never touch the record; with no research workflow it waits for provisioning", async () => {
+  test("other workflows never touch the record", async () => {
     const env = setup({ definition });
 
     await env.emit();
@@ -1582,11 +1575,42 @@ describe("the research status mirror", () => {
 
     expect(env.onlyRun().status).toBe("waiting");
     expect(env.memory.enrichmentOf("company", "com_1")).toBeNull();
-    expect(env.provisions).toEqual([WS]);
   });
 });
 
 describe("presets", () => {
+  test("ships no presets and archives the retired ones in every workspace, once (ADR 0054)", async () => {
+    const env = setup({ presetKey: "research-company", presets: [], retired: RETIRED_PRESETS });
+
+    const [research] = env.memory.workflows();
+
+    if (!research) throw new Error("workflow");
+
+    env.memory.addMember("ws_2:user_carol");
+    env.memory.addWorkflow({
+      ...research,
+      id: "wfk_fill",
+      workspaceId: "ws_2",
+      presetKey: "fill-field",
+      status: "paused",
+    });
+
+    expect(await env.engine.provisionAll()).toEqual({ created: 0, updated: 0, archived: 2 });
+    expect(env.memory.workflows().map((w) => [w.id, w.status])).toEqual([
+      ["wfk_1", "archived"],
+      ["wfk_fill", "archived"],
+    ]);
+    // An archived workflow starts no run.
+    await env.emit();
+    expect(env.memory.runs()).toEqual([]);
+
+    // Once: a later start archives nothing; a workspace's provisioning still archives its own.
+    env.memory.patchWorkflow("wfk_fill", { status: "active" });
+    expect((await env.engine.provisionAll()).archived).toBe(0);
+    expect(await env.engine.provisionWorkspace("ws_2")).toBe(0);
+    expect(env.memory.workflows().find((w) => w.id === "wfk_fill")?.status).toBe("archived");
+  });
+
   test("materializes every preset once per workspace and once per preset version", async () => {
     const env = setup();
 
@@ -1594,10 +1618,10 @@ describe("presets", () => {
 
     const first = await env.engine.provisionAll();
 
-    expect(first.created).toBe(SYSTEM_PRESETS.length * 2);
-    expect(await env.engine.provisionAll()).toEqual({ created: 0, updated: 0 });
+    expect(first.created).toBe(RETIRED_PRESETS.length * 2);
+    expect(await env.engine.provisionAll()).toEqual({ created: 0, updated: 0, archived: 0 });
     expect(await env.engine.provisionWorkspace("ws_2")).toBe(0);
-    expect(await env.engine.provisionWorkspace("ws_3")).toBe(SYSTEM_PRESETS.length);
+    expect(await env.engine.provisionWorkspace("ws_3")).toBe(RETIRED_PRESETS.length);
 
     const research = env.memory
       .workflows()
@@ -1621,7 +1645,7 @@ describe("presets", () => {
     env.memory.patchWorkflow(fill.id, { presetVersion: 0, customizedAt: new Date(T0) });
 
     expect((await env.engine.provisionAll()).updated).toBe(1);
-    expect(env.memory.workflows().find((w) => w.id === research.id)?.presetVersion).toBe(1);
+    expect(env.memory.workflows().find((w) => w.id === research.id)?.presetVersion).toBe(2);
     expect(env.memory.workflows().find((w) => w.id === fill.id)?.presetVersion).toBe(0);
   });
 
@@ -1739,19 +1763,6 @@ describe("review fixes", () => {
     expect(subjects).toContain("ctc_late");
   });
 
-  test("a job that fails to queue leaves no record pending: statuses come first", async () => {
-    const env = setup({ definition: research, presetKey: "research-company", publishedBy: null });
-
-    env.memory.patchWorkflow("wfk_1", { status: "paused" });
-    await env.memory.store.recordEvents([
-      { workspaceId: WS, type: "company.created", subjectId: "com_1", actorUserId: ALICE },
-    ]);
-
-    await env.engine.dispatch();
-
-    expect(env.memory.enrichmentOf("company", "com_1")?.status).toBe("skipped");
-  });
-
   test("the reaper reconciles open records with no live research run", async () => {
     const env = setup({ definition: research, presetKey: "research-company", publishedBy: null });
 
@@ -1781,28 +1792,6 @@ describe("review fixes", () => {
 
     // At most every 10 minutes.
     expect((await env.engine.reap()).reconciled).toBe(0);
-  });
-
-  test("a missing research workflow asks for provisioning, which researches the skipped record", async () => {
-    const env = setup();
-
-    env.memory.addRecord("company", "com_1", WS);
-    await env.emit("com_1");
-
-    // The record waits for the workflow instead of being skipped for good.
-    expect(env.provisions).toEqual([WS]);
-    expect(env.memory.enrichmentOf("company", "com_1")).toBeNull();
-
-    await env.engine.provisionWorkspace(WS);
-
-    const researchFlow = env.memory.workflows().find((w) => w.presetKey === "research-company");
-
-    expect(
-      env.memory
-        .runs()
-        .filter((run) => run.workflowId === researchFlow?.id && run.subjectId === "com_1"),
-    ).toHaveLength(1);
-    expect(env.memory.enrichmentOf("company", "com_1")?.status).toBe("pending");
   });
 
   test("a settle that comes before the step stored its session is kept and applied", async () => {

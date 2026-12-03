@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { answerLayoutRequest, createLayoutRun } from "@crm/ui/patterns/memory-graph-layout";
+import { answerLayoutRequest, createLayoutRun } from "@comp/ui/patterns/memory-graph-layout";
 import type {
   GraphPositions,
   LayoutDocument,
   LayoutResponse,
-} from "@crm/ui/patterns/memory-graph-layout-protocol";
+} from "@comp/ui/patterns/memory-graph-layout-protocol";
 import {
   computeLayout,
   createLayoutCache,
@@ -165,7 +165,7 @@ describe("createLayoutCache", () => {
 
     const junk = memoryStorage();
 
-    junk.setItem("crm:memory-layout:v1:rec", '{"s":"x","ids":["a"],"xy":[1]}');
+    junk.setItem("comp:memory-layout:v1:rec", '{"s":"x","ids":["a"],"xy":[1]}');
 
     expect(createLayoutCache({ storage: junk }).get("rec")).toBeUndefined();
   });

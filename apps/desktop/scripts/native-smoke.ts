@@ -17,7 +17,7 @@ import {
   guardBrowserPage,
 } from "../src/native-browser/electron.ts";
 
-const partition = "persist:crm-browser-0123456789abcdef";
+const partition = "persist:comp-browser-0123456789abcdef";
 const results: Record<string, unknown> = {};
 
 app.enableSandbox();

@@ -1,8 +1,8 @@
 import chevronLeft from "@carbon/icons/es/chevron--left/16.js";
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import search from "@carbon/icons/es/search/16.js";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
 import { useRouter } from "@tanstack/react-router";
 import { shortcuts } from "../../lib/shortcuts.ts";
 import { HotkeyTooltip } from "../hotkey-tooltip.tsx";

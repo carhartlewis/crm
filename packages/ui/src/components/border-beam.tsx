@@ -1,5 +1,5 @@
 import { BorderBeam as Beam, type BorderBeamProps } from "border-beam";
-import { useTheme } from "@crm/ui/components/theme-provider";
+import { useTheme } from "@comp/ui/components/theme-provider";
 
 export type { BorderBeamProps };
 

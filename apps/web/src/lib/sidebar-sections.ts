@@ -1,14 +1,14 @@
 import { useSyncExternalStore } from "react";
 
 /** The sidebar's sections, each opened and closed from its label. */
-export type SidebarSection = "pinned" | "pinned-chats" | "folders" | "recents";
+export type SidebarSection = "pinned-chats" | "folders" | "recents";
 
 /**
  * Which sections a person closed, on this device: a view preference like the sidebar's own open
  * state, not CRM data, so it is not synced. Read with `useSyncExternalStore`, so every section
  * (and the shell's first paint) agrees without effects.
  */
-const storageKey = (userId: string) => `crm:sidebar-sections:${userId}`;
+const storageKey = (userId: string) => `comp:sidebar-sections:${userId}`;
 const listeners = new Set<() => void>();
 const cache = new Map<string, string>();
 
@@ -26,7 +26,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
 
   const onStorage = (event: StorageEvent) => {
-    if (event.key?.startsWith("crm:sidebar-sections:")) listener();
+    if (event.key?.startsWith("comp:sidebar-sections:")) listener();
   };
 
   window.addEventListener("storage", onStorage);

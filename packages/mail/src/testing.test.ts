@@ -29,7 +29,7 @@ const outgoing: OutgoingMail = {
   to: [{ email: "bob@example.org" }],
   subject: "Proposal",
   text: "Here it is",
-  messageId: "<out_1@mail.crm.test>",
+  messageId: "<out_1@mail.comp.test>",
 };
 
 const run = Effect.runPromise;
@@ -46,7 +46,7 @@ describe("createMemoryGmail", () => {
 
     const message = parseGmailMessage(await run(gmail.getMessage(sent.id, { format: "full" })));
 
-    expect(message.messageId).toBe("<out_1@mail.crm.test>");
+    expect(message.messageId).toBe("<out_1@mail.comp.test>");
     expect(message.text).toBe("Here it is");
     expect(message.internalDate).toBe(START);
 
@@ -67,7 +67,7 @@ describe("createMemoryGmail", () => {
     const message = parseGmailMessage(await run(gmail.getMessage(sent.id, { format: "full" })));
 
     expect(message.messageId).toMatch(/@mail\.gmail\.com>$/);
-    expect(message.messageId).not.toBe("<out_1@mail.crm.test>");
+    expect(message.messageId).not.toBe("<out_1@mail.comp.test>");
   });
 
   test("a message without a Message-ID gets one", async () => {
@@ -89,8 +89,8 @@ describe("createMemoryGmail", () => {
         to: [{ email: "ada@example.com" }],
         subject: "Re: Proposal",
         text: "Thanks",
-        inReplyTo: "<out_1@mail.crm.test>",
-        references: ["<out_1@mail.crm.test>"],
+        inReplyTo: "<out_1@mail.comp.test>",
+        references: ["<out_1@mail.comp.test>"],
       },
     });
 
@@ -107,7 +107,7 @@ describe("createMemoryGmail", () => {
       gmail.send({
         raw: buildMimeSync({
           ...outgoing,
-          messageId: "<out_2@mail.crm.test>",
+          messageId: "<out_2@mail.comp.test>",
           subject: "Re: Proposal",
         }),
         threadId: sent.threadId,
@@ -284,7 +284,7 @@ describe("createMemoryGmail", () => {
     const ids = async (q: string) =>
       ((await run(gmail.listMessages({ q }))).messages ?? []).map((message) => message.id);
 
-    expect(await ids("rfc822msgid:out_1@mail.crm.test")).toEqual([sent.id]);
+    expect(await ids("rfc822msgid:out_1@mail.comp.test")).toEqual([sent.id]);
     expect(await ids("rfc822msgid:<in_9@example.org>")).toEqual([inbound.id]);
     expect(await ids("in:sent")).toEqual([sent.id]);
     expect(await ids("from:carol@example.org")).toEqual([inbound.id]);
@@ -378,6 +378,6 @@ describe("createMemoryGmail", () => {
 
     expect(
       gmail.messages().map((message) => headerValue(message.payload?.headers, "message-id")),
-    ).toEqual(["<out_1@mail.crm.test>", "<in@x>"]);
+    ).toEqual(["<out_1@mail.comp.test>", "<in@x>"]);
   });
 });

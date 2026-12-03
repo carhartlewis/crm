@@ -1,4 +1,4 @@
-import { parseBrowserCookies, type BrowserAction } from "@crm/core/browser";
+import { parseBrowserCookies, type BrowserAction } from "@comp/core/browser";
 import type { BrowserCommand } from "./broker.ts";
 
 export function viewerCommand(action: BrowserAction): Omit<BrowserCommand, "id" | "expiresAt"> {

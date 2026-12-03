@@ -325,7 +325,7 @@ function attachmentPart(attachment: MailAttachment): string {
 }
 
 const randomBoundary = () =>
-  `=_crm_${Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("hex")}`;
+  `=_comp_${Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("hex")}`;
 
 /** Builds the message. Throws `MimeError`; `buildMime` is the Effect form. */
 export function buildMimeSync(mail: OutgoingMail, options: BuildMimeOptions = {}): string {

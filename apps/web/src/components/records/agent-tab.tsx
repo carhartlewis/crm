@@ -1,18 +1,18 @@
 import add16 from "@carbon/icons/es/add/16.js";
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
-import { isPermissionMode, titleFromMessage } from "@crm/core/chat";
-import { Button } from "@crm/ui/components/button";
+import { isPermissionMode, titleFromMessage } from "@comp/core/chat";
+import { Button } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Skeleton } from "@crm/ui/components/skeleton";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Skeleton } from "@comp/ui/components/skeleton";
 import { useLiveQuery } from "@tanstack/react-db";
-import { formatUsage } from "@crm/core/usage";
+import { formatUsage } from "@comp/core/usage";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useRecordSpend } from "../../lib/usage.ts";
 import { Suspense } from "react";

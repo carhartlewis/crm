@@ -1,5 +1,5 @@
-import { COMPANY_VISITS_SYNC_PATH, CONTACT_VISITS_SYNC_PATH } from "@crm/core/api";
-import { MAX_ROLLUP_VISITS, websiteRollup } from "@crm/core/tracking";
+import { COMPANY_VISITS_SYNC_PATH, CONTACT_VISITS_SYNC_PATH } from "@comp/core/api";
+import { MAX_ROLLUP_VISITS, websiteRollup } from "@comp/core/tracking";
 import { useLiveQuery } from "@tanstack/react-db";
 import { mutationOptions } from "@tanstack/react-query";
 import { useMemo } from "react";

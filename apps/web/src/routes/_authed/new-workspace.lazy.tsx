@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { createLazyFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";

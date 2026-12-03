@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 import {
   awaitRunRow,
   awaitTxid,

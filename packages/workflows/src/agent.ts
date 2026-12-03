@@ -3,7 +3,7 @@ import type { AgentReturn } from "./definition.ts";
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.ts";
 
 /**
- * Agent steps (spec 4.3): the task the `crm` agent gets, the output schema built from `returns`,
+ * Agent steps (spec 4.3): the task the `comp` agent gets, the output schema built from `returns`,
  * the check of the typed result at settle, and the session's create-once key.
  */
 

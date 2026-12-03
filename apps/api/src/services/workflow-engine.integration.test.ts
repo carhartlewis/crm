@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { createMemoryKv } from "@crm/core/kv";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { createMemoryKv } from "@comp/core/kv";
 import { RedisClient } from "bun";
 import { Pool } from "pg";
 import { type EngineIdKind, makeWorkflowEngine } from "./workflow-engine.ts";
@@ -8,8 +8,11 @@ import { createWorkflowQueue } from "./workflow-bullmq.ts";
 import { createRedisSlots } from "./workflow-slots.ts";
 import type { StepReply } from "./workflow-step-client.ts";
 import { pgWorkflowStore } from "./workflow-store-pg.ts";
-import type { JsonObject } from "@crm/workflows/json";
-import { SYSTEM_PRESETS, presetByKey, updatePlan } from "@crm/workflows/presets";
+import type { JsonObject } from "@comp/workflows/json";
+import { RETIRED_PRESETS, presetByKey, updatePlan } from "@comp/workflows/presets";
+import { createDb } from "@comp/core/db";
+import { makeHub } from "./hub/hub-core.ts";
+import { pgHubStore } from "./hub/hub-store-pg.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { derivedDraft } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
@@ -23,7 +26,7 @@ import { definitionJson } from "./workflow-store.ts";
 
 const DATABASE_URL =
   process.env["WORKFLOW_TEST_DATABASE_URL"] ??
-  "postgresql://postgres:postgres@localhost:55432/crm_workflows_engine_test";
+  "postgresql://postgres:postgres@localhost:55432/comp_workflows_engine_test";
 
 const REDIS_URL = process.env["WORKFLOW_TEST_REDIS_URL"] ?? "redis://localhost:56379/1";
 
@@ -67,7 +70,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
   const queued: { runId: string; at: number | undefined }[] = [];
 
   test("workspace creation queues one provisioning job across repeated requests", async () => {
-    const { queue, jobs } = createWorkflowQueue(REDIS_URL, `crm-test-${workspaceId}`);
+    const { queue, jobs } = createWorkflowQueue(REDIS_URL, `comp-test-${workspaceId}`);
 
     try {
       await jobs.provision(workspaceId);
@@ -89,7 +92,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
 
   const engine = makeWorkflowEngine({
     store,
-    slots: createRedisSlots(redis, `crm-test-${workspaceId}`),
+    slots: createRedisSlots(redis, `comp-test-${workspaceId}`),
     kv: createMemoryKv(),
     jobs: {
       run: async (runId, at) => {
@@ -134,6 +137,25 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
     log: () => {},
     sleep: async () => {},
     retryWaitsMs: [1, 1],
+    // The retired presets stand in as presets, so provisioning has some to make.
+    presets: RETIRED_PRESETS,
+    retired: [],
+  });
+
+  // The hub plans event runs (ADR 0054); the engine runs them.
+  const hub = makeHub({
+    store: pgHubStore(pool, createDb(pool), () => createId(ID_PREFIXES.hub_delivery)),
+    listeners: [],
+    writers: () => ({}),
+    jobs: { deliver: async () => {}, reconcile: async () => {}, wake: async () => {} },
+    runs: {
+      run: async (runId) => {
+        queued.push({ runId, at: undefined });
+      },
+    },
+    newId: (kind) => createId(ID_PREFIXES[kind]),
+    now: Date.now,
+    log: () => {},
   });
 
   const drain = async () => {
@@ -172,7 +194,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       workspaceId,
     ]);
 
-    expect(await engine.provisionWorkspace(workspaceId)).toBe(SYSTEM_PRESETS.length);
+    expect(await engine.provisionWorkspace(workspaceId)).toBe(RETIRED_PRESETS.length);
     expect(await engine.provisionWorkspace(workspaceId)).toBe(0);
 
     await store.recordEvents([
@@ -180,7 +202,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
     ]);
 
     // Two dispatchers at once: one run.
-    await Promise.all([engine.dispatch(), engine.dispatch()]);
+    await Promise.all([hub.dispatch(), hub.dispatch()]);
 
     const runs = await pool.query("SELECT id, acts_as FROM workflow_run WHERE workspace_id = $1", [
       workspaceId,
@@ -468,7 +490,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
   });
 
   test("slots on Redis keep each workflow's limit and renew a held slot", async () => {
-    const slots = createRedisSlots(redis, `crm-test-${workspaceId}`);
+    const slots = createRedisSlots(redis, `comp-test-${workspaceId}`);
     const at = Date.now();
 
     expect(await slots.acquire(workspaceId, "wfk_x", "a", at, at + 60_000, 1)).toBe(true);
@@ -594,7 +616,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       })),
     );
 
-    await engine.dispatch();
+    await hub.dispatch();
 
     const runs = await pool.query<{ id: string; subject_id: string; steps: number }>(
       `SELECT r.id, r.subject_id, (SELECT count(*)::int FROM workflow_step_run s WHERE s.run_id = r.id) AS steps

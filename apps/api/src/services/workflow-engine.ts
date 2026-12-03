@@ -1,11 +1,11 @@
-import type { AgentTokenClaims } from "@crm/core/auth/agent-token";
-import type { Kv } from "@crm/core/kv";
+import type { AgentTokenClaims } from "@comp/core/auth/agent-token";
+import type { Kv } from "@comp/core/kv";
 import {
   agentOperationId,
   agentOutputSchema,
   checkAgentResult,
   renderAgentTask,
-} from "@crm/workflows/agent";
+} from "@comp/workflows/agent";
 import {
   DEFAULT_AGENT_TIMEOUT,
   decodeDefinition,
@@ -13,22 +13,16 @@ import {
   type ManualConfig,
   type WorkflowDefinition,
   type WorkflowNode,
-} from "@crm/workflows/definition";
-import { parseDuration } from "@crm/workflows/duration";
-import { aggregateItems, type EachOutput, type ItemResult, planItems } from "@crm/workflows/each";
+} from "@comp/workflows/definition";
+import { parseDuration } from "@comp/workflows/duration";
+import { aggregateItems, type EachOutput, type ItemResult, planItems } from "@comp/workflows/each";
 import {
   enrichmentStatusOf,
   enrichmentStatusWithoutRun,
   mirrorsEnrichment,
-} from "@crm/workflows/enrichment";
-import {
-  EVENT_SUBJECTS,
-  isEmittableEvent,
-  isEventType,
-  matchTriggers,
-  WorkflowEventPayload,
-} from "@crm/workflows/events";
-import { grantsCanWrite, runnerGrants } from "@crm/workflows/grants";
+} from "@comp/workflows/enrichment";
+import { emittersOf, isEmittableEvent, WorkflowEventPayload } from "@comp/workflows/events";
+import { grantsCanWrite, runnerGrants } from "@comp/workflows/grants";
 import {
   type RunStart,
   readySteps,
@@ -37,37 +31,35 @@ import {
   type StepStates,
   stepInputs,
   stepsToSkip,
-} from "@crm/workflows/graph";
-import { isJsonObject, type JsonObject, type JsonValue } from "@crm/workflows/json";
+} from "@comp/workflows/graph";
+import { isJsonObject, type JsonObject, type JsonValue } from "@comp/workflows/json";
 import {
   LIMITS,
   MAX_CONSECUTIVE_FAILURES,
   MAX_PARALLEL_STEPS,
   type RunStatusValue,
-} from "@crm/workflows/model";
+} from "@comp/workflows/model";
 import {
   materializePlan,
   type PresetIdKind,
+  RETIRED_PRESETS,
   SYSTEM_PRESETS,
   shouldUpdate,
   updatePlan,
   type WorkflowPreset,
-} from "@crm/workflows/presets";
+} from "@comp/workflows/presets";
 
-import { nextRunAt, ScheduleConfig } from "@crm/workflows/schedule";
+import { nextRunAt, ScheduleConfig } from "@comp/workflows/schedule";
 import { Option, Schema } from "effect";
 import type { AgentCaller } from "./chat-agent.ts";
 import { itemMember, runMember, type WorkflowSlots } from "./workflow-slots.ts";
 import type { RunStep, StepEnvelope, StepReply, StepRequest } from "./workflow-step-client.ts";
 import { stepGrants } from "./workflow-tools.ts";
 import type { AgentSessions, SessionOutcome } from "./workflow-sessions.ts";
+import { decodeVersion, stepRows, subjectDedupeKey } from "./workflow-plan.ts";
 import type {
-  CreatedRun,
-  EventRow,
   ItemPatch,
   ItemRow,
-  ListeningTrigger,
-  NewRun,
   PendingRecord,
   RunRow,
   StaleRecord,
@@ -79,8 +71,8 @@ import type {
 } from "./workflow-store.ts";
 
 /**
- * The workflow engine (spec 5): dispatch, the schedule tick, run advancement, settle, the reaper
- * and presets, over an injected store, slots, job queue, step runner and agent sessions. BullMQ
+ * The workflow engine (spec 5): the schedule tick, run advancement, settle, the reaper and
+ * presets, over an injected store, slots, job queue, step runner and agent sessions. BullMQ
  * calls into it (`workflow-bullmq.ts`); tests call it directly with in-memory parts. All retry
  * state lives in Postgres: BullMQ jobs are only wake-ups, and every job may run twice.
  */
@@ -98,9 +90,9 @@ export type EngineIdKind =
 export interface EngineJobs {
   /** Adds a `run` job, delayed until `at` when given. */
   run(runId: string, at?: number): Promise<void>;
-  /** Adds the deduplicated `dispatch` job (`wake()` after an event). */
+  /** Wakes the hub's deduplicated `dispatch` job after a step's emits (`Hub.wake`). */
   wake(): Promise<void>;
-  /** Adds the workspace's `provision` job; dispatch asks for it when a research workflow is missing. */
+  /** Adds the workspace's `provision` job; the reaper asks for it when a research workflow is missing. */
   provision?(workspaceId: string): Promise<void>;
 }
 
@@ -116,7 +108,7 @@ export interface EngineDependencies {
   readonly mintToken: (claims: AgentTokenClaims, ttlMs: number) => Promise<string>;
   /** Where step code reaches the API's step gateway. */
   readonly apiUrl: string;
-  /** Whether a `crm__` tool is read-only (its `readOnlyHint`); unknown tools count as writes. */
+  /** Whether a `comp__` tool is read-only (its `readOnlyHint`); unknown tools count as writes. */
   readonly readOnlyTool: (tool: string) => boolean;
   readonly newId: (kind: EngineIdKind) => string;
   readonly now: () => number;
@@ -127,6 +119,10 @@ export interface EngineDependencies {
   readonly retryWaitsMs?: readonly number[];
   /** Finished runs one retention batch reads (`PRUNE_WINDOW`); tests make it small. */
   readonly pruneWindow?: number | undefined;
+  /** The presets provisioning materializes; `SYSTEM_PRESETS` by default. */
+  readonly presets?: readonly WorkflowPreset[];
+  /** The presets whose workflows provisioning archives; `RETIRED_PRESETS` by default. */
+  readonly retired?: readonly WorkflowPreset[];
 }
 
 /** A manual run or a preview (spec 4.5, 6). */
@@ -179,15 +175,6 @@ export interface SettleInput {
 export type SettleResult =
   | { readonly ok: true; readonly settled: boolean }
   | { readonly ok: false; readonly status: 404 | 502; readonly message: string };
-
-/** Events one dispatch page claims. */
-export const EVENT_BATCH = 100;
-
-/** Pages one dispatch job claims, so a backlog cannot hold the worker. */
-export const MAX_EVENT_PAGES = 20;
-
-/** Processed events are deleted after this long. */
-export const EVENT_RETENTION_MS = 7 * 86_400_000;
 
 /** Finished runs are deleted this long after they finished, except a record's latest run. */
 export const RUN_RETENTION_MS = 30 * 86_400_000;
@@ -248,10 +235,10 @@ const RECONCILE_LIMIT = 200;
 
 const RECONCILE_MARK = "workflow:reconcile:records";
 
-/** A `crm.wait` resumes at least this much later, so a zero wait cannot spin. */
+/** A `comp.wait` resumes at least this much later, so a zero wait cannot spin. */
 export const MIN_WAIT_MS = 5000;
 
-/** Compute a code step has used across its executions (a `crm.wait` resumes it). */
+/** Compute a code step has used across its executions (a `comp.wait` resumes it). */
 const computeKey = (runId: string, nodeKey: string) => `workflow:compute:${runId}:${nodeKey}`;
 
 /** Long enough for the longest run: a wait lasts at most 30 days. */
@@ -284,6 +271,9 @@ const BLOCKED_MARK_SECONDS = 4;
 /** At most one follow-up job per run in 5 seconds for jobs that found the run in a pass. */
 const rewakeKey = (runId: string) => `workflow:rewake:${runId}`;
 
+/** Set once these retired presets' workflows are archived in every workspace. */
+const retiredMark = (keys: readonly string[]) => `workflow:retired:${keys.join(",")}`;
+
 const presetMark = (preset: WorkflowPreset) => `workflow:preset:${preset.key}:v${preset.version}`;
 
 export const AGENT_QUESTION_ERROR =
@@ -302,7 +292,7 @@ const errorText = (envelope: StepEnvelope) => {
   return envelope.code && envelope.code !== "threw" ? `[${envelope.code}] ${message}` : message;
 };
 
-/** When a `crm.wait` resumes: after `for`, at `until`, or the later of the two; at most 30 days. */
+/** When a `comp.wait` resumes: after `for`, at `until`, or the later of the two; at most 30 days. */
 export function resumeAtOf(wait: StepEnvelope["wait"], now: number): number {
   const duration = wait?.for;
 
@@ -389,29 +379,11 @@ export function checkManualInput(
   return { ok: true, input: cleaned };
 }
 
-/** The table an event type's subject lives in, for the status mirror and record history. */
-const subjectOf = (type: string, subjectId: string | null) =>
-  isEventType(type) && subjectId ? { kind: EVENT_SUBJECTS[type], id: subjectId } : null;
-
-const decodeVersion = (version: VersionRow | null) => {
-  if (!version) return null;
-
-  const decoded = decodeDefinition(version.definition);
-
-  return decoded.ok ? decoded.definition : null;
-};
-
 const decodeEventPayload = Schema.decodeUnknownOption(WorkflowEventPayload);
 
-/** One live run per record when the definition asks for it (`manual.dedupe`), whatever started it. */
-const subjectDedupeKey = (
-  definition: WorkflowDefinition,
-  subject: { readonly kind: string; readonly id: string } | null,
-) => (definition.manual?.dedupe && subject ? `${subject.kind}:${subject.id}` : null);
-
 /**
- * Which workflows may emit an event (spec 4.5): `<kind>.researched` only the `research-<kind>`
- * system workflow, `field.filled` only `fill-field`. A run that an emitted event started never
+ * Which workflows may emit an event (spec 4.5): only the system workflows that the catalog names
+ * as the event's `emitters`, such as `research-company` for `company.researched`. A run that an emitted event started never
  * emits again, so no chain of emits and triggers can start runs for ever.
  */
 export function emitRefusal(
@@ -419,16 +391,19 @@ export function emitRefusal(
   workflow: Pick<WorkflowRow, "ownerKind" | "presetKey">,
   start: RunStart,
 ): string | null {
-  if (!isEmittableEvent(type)) return `crm.emit("${type}") was dropped: steps can't emit it.`;
+  if (!isEmittableEvent(type)) return `comp.emit("${type}") was dropped: steps can't emit it.`;
 
-  const emitter =
-    type === "field.filled" ? "fill-field" : `research-${type.slice(0, -".researched".length)}`;
+  const emitters = emittersOf(type);
 
-  if (workflow.ownerKind !== "system" || workflow.presetKey !== emitter)
-    return `crm.emit("${type}") was dropped: only the ${emitter} workflow emits it.`;
+  if (
+    workflow.ownerKind !== "system" ||
+    workflow.presetKey === null ||
+    !emitters.includes(workflow.presetKey)
+  )
+    return `comp.emit("${type}") was dropped: only the ${emitters.join(" or ")} workflow emits it.`;
 
   if (start.kind === "event" && isEmittableEvent(start.event.type))
-    return `crm.emit("${type}") was dropped: this run was started by an emitted event, and such runs emit nothing.`;
+    return `comp.emit("${type}") was dropped: this run was started by an emitted event, and such runs emit nothing.`;
 
   return null;
 }
@@ -464,14 +439,6 @@ export function previewEachLog(plan: {
   return `Preview: ran ${plan.batches.length} of ${plan.batchCount} batches. The real run would take ${batches} (${items}).`;
 }
 
-/** The payload an event run keeps (`inputs.event`). */
-const eventPayload = (event: EventRow): JsonObject => ({
-  type: event.type,
-  subjectId: event.subjectId ?? "",
-  actorUserId: event.actorUserId,
-  occurredAt: event.occurredAt.toISOString(),
-});
-
 /** One pass's view of a run: its rows and its definition. */
 interface PassContext {
   readonly run: RunRow;
@@ -495,15 +462,6 @@ const MANUAL_TYPES = {
 const decodeEarlySettle = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ sessionId: Schema.String, outcome: Schema.String })),
 );
-
-const TriggerEvent = Schema.Struct({ event: Schema.String });
-
-const decodeTriggerEvent = Schema.decodeUnknownOption(TriggerEvent);
-
-/** An event trigger's stored config, as `matchTriggers` reads it. */
-function triggerEventOf(config: JsonValue): { readonly event?: string } {
-  return Option.getOrElse(decodeTriggerEvent(config), () => ({}));
-}
 
 /** Runner and `each` results as stored JSON: they are plain JSON, so the round trip keeps them. */
 function jsonOf(value: EachOutput): JsonValue {
@@ -594,6 +552,8 @@ function once<A>(cache: Map<string, Promise<A>>, key: string, load: () => Promis
 
 export function makeWorkflowEngine(deps: EngineDependencies) {
   const { store, slots, kv, jobs, now } = deps;
+  const presets = deps.presets ?? SYSTEM_PRESETS;
+  const retiredKeys = (deps.retired ?? RETIRED_PRESETS).map((preset) => preset.key);
 
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -630,7 +590,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
   /**
    * Compute the run's code steps used so far (spec 5.3: 30 minutes per run). A step that resumes
-   * after `crm.wait` counts every execution: its row keeps only the latest, so the total is kept
+   * after `comp.wait` counts every execution: its row keeps only the latest, so the total is kept
    * beside it.
    */
   async function computeUsed(context: PassContext, steps: readonly StepRow[]) {
@@ -670,67 +630,6 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       .catch((cause: unknown) => deps.log(`workflows: mirror for ${current.id} failed`, cause));
   }
 
-  /**
-   * A company or contact was created, and no research run started for it (the research workflow
-   * is paused, archived, suspended or missing, or its trigger is off): its status says `skipped`
-   * at once instead of `pending` for ever. `loaded` are the workflows dispatch read for the page:
-   * an event whose research run started needs no read.
-   */
-  async function mirrorWithoutRun(
-    events: readonly EventRow[],
-    runs: readonly CreatedRun[],
-    loaded: readonly WorkflowRow[],
-  ) {
-    for (const event of events) {
-      const kind =
-        event.type === "company.created"
-          ? "company"
-          : event.type === "contact.created"
-            ? "contact"
-            : null;
-
-      if (!kind || !event.subjectId) continue;
-
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- one record after another; each on its own.
-        await mirrorOneWithoutRun(event, kind, event.subjectId, runs, loaded);
-      } catch (cause) {
-        // The reaper's reconcile picks the record up later.
-        deps.log(`workflows: status for ${kind} ${event.subjectId} failed`, cause);
-      }
-    }
-  }
-
-  async function mirrorOneWithoutRun(
-    event: EventRow,
-    kind: "company" | "contact",
-    subjectId: string,
-    runs: readonly CreatedRun[],
-    loaded: readonly WorkflowRow[],
-  ) {
-    const presetKey = `research-${kind}`;
-
-    const workflow =
-      loaded.find(
-        (candidate) =>
-          candidate.workspaceId === event.workspaceId && candidate.presetKey === presetKey,
-      ) ?? (await store.presetWorkflow(event.workspaceId, presetKey));
-
-    if (runs.some((run) => run.eventId === event.id && run.workflowId === workflow?.id)) return;
-
-    // The workspace's provision job was lost or has not run yet: the record stays `pending`, and
-    // provisioning researches the records that wait for the workflow, this one too.
-    if (!workflow) {
-      if (await requestProvision(event.workspaceId)) return;
-    }
-    // A live run about the record already holds its dedupe key (a manual run started first).
-    else if (await store.hasLiveRun(event.workspaceId, workflow.id, kind, subjectId)) return;
-
-    const status = enrichmentStatusWithoutRun(workflow) ?? "skipped";
-
-    await store.setEnrichment(kind, event.workspaceId, subjectId, status, null);
-  }
-
   /** Queues the workspace's provision job, at most once a minute; false when there is none. */
   async function requestProvision(workspaceId: string) {
     if (!jobs.provision) return false;
@@ -742,101 +641,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Dispatch and the schedule tick (spec 4.5, 5).
-
-  const stepRows = (definition: WorkflowDefinition) =>
-    definition.nodes.map((node) => ({
-      id: deps.newId("workflow_step_run"),
-      nodeKey: node.key,
-      nodeName: node.name,
-    }));
-
-  /** Which runs an event starts: matching triggers on active, published, unsuspended workflows. */
-  function planEvent(event: EventRow, listening: readonly ListeningTrigger[]): NewRun[] {
-    const { type } = event;
-
-    if (!isEventType(type)) return [];
-
-    const matched = new Set(
-      matchTriggers(
-        { type },
-        listening.map(({ trigger }) => ({
-          id: trigger.id,
-          type: trigger.type,
-          enabled: trigger.enabled,
-          config: triggerEventOf(trigger.config),
-        })),
-      ),
-    );
-
-    return listening.flatMap(({ trigger, workflow, version }) => {
-      if (!matched.has(trigger.id)) return [];
-
-      if (
-        workflow.status !== "active" ||
-        workflow.suspendedReason !== null ||
-        !version ||
-        version.id !== workflow.activeVersionId
-      )
-        return [];
-
-      const definition = decodeVersion(version);
-
-      if (!definition) return [];
-
-      const subject = subjectOf(event.type, event.subjectId);
-
-      return [
-        {
-          id: deps.newId("workflow_run"),
-          workspaceId: event.workspaceId,
-          workflowId: workflow.id,
-          versionId: version.id,
-          triggerType: "event",
-          eventId: event.id,
-          triggerId: trigger.id,
-          scheduledSlot: null,
-          requestKey: null,
-          // The same key a manual run takes, so an event run and a manual run about the same
-          // record never run side by side.
-          dedupeKey: subjectDedupeKey(definition, subject),
-          input: eventPayload(event),
-          subjectKind: subject?.kind ?? null,
-          subjectId: subject?.id ?? null,
-          startedBy: null,
-          // 7.1: the publisher; a preset version acts as the event's actor (checked at start).
-          actsAs: version.publishedBy ?? event.actorUserId,
-          steps: stepRows(definition),
-        },
-      ];
-    });
-  }
-
-  async function dispatch() {
-    let started = 0;
-
-    for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- each page claims what the last one left.
-      const { events, runs, workflows } = await store.claimEvents(EVENT_BATCH, planEvent);
-
-      // Statuses first: a record whose research will not run must not stay `pending` because a
-      // job failed to queue. A run whose job failed to queue is picked up by the reaper.
-      // oxlint-disable-next-line no-await-in-loop -- after the commit, then the next page.
-      await mirrorWithoutRun(events, runs, workflows);
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      const queued = await Promise.allSettled(runs.map((run) => jobs.run(run.id)));
-
-      for (const result of queued)
-        if (result.status === "rejected")
-          deps.log("workflows: a run's job could not be queued", result.reason);
-
-      started += runs.length;
-
-      if (events.length < EVENT_BATCH) break;
-    }
-
-    return started;
-  }
+  // The schedule tick (spec 4.5, 5). Dispatch is the hub's (ADR 0054, `hub/hub-core.ts`).
 
   async function scheduleTick() {
     const at = new Date(now());
@@ -874,7 +679,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
           subjectId: null,
           startedBy: null,
           actsAs: version.publishedBy,
-          steps: stepRows(definition),
+          steps: stepRows(definition, deps.newId),
         },
       };
     });
@@ -988,7 +793,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       subjectId: subject?.id ?? null,
       startedBy: input.startedBy,
       actsAs: input.kind === "preview" ? input.startedBy : (version.publishedBy ?? input.startedBy),
-      steps: stepRows(definition),
+      steps: stepRows(definition, deps.newId),
     });
 
     if (result.kind === "created") {
@@ -1268,7 +1073,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     );
   }
 
-  /** Step states for readiness: a `crm.wait` step whose time has come is ready again. */
+  /** Step states for readiness: a `comp.wait` step whose time has come is ready again. */
   function readinessStates(
     definition: WorkflowDefinition,
     rows: ReadonlyMap<string, StepRow>,
@@ -1820,7 +1625,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
       const { patch } = await runCode(context, node, inputs, item.index, attempt);
 
-      // An item cannot wait; a `crm.wait` in an item fails it.
+      // An item cannot wait; a `comp.wait` in an item fails it.
       const itemPatch: ItemPatch =
         patch.status === "waiting"
           ? {
@@ -2130,7 +1935,6 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       lost: 0,
       stalled: 0,
       waits: 0,
-      pruned: 0,
       prunedRuns: 0,
       prunedPreviews: 0,
       reconciled: 0,
@@ -2171,7 +1975,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
       summary.leases += 1;
 
-      // The step failed, but its session would go on working on the record (the crm agent has no
+      // The step failed, but its session would go on working on the record (the comp agent has no
       // idle timeout) beside a retry or the next run: end it.
       if (outcome.turn === "running" || outcome.turn === "paused")
         // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -2237,7 +2041,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       summary.stalled += 1;
     }
 
-    // Waiting runs that nothing will wake: a due `crm.wait` whose delayed job was lost, a settle
+    // Waiting runs that nothing will wake: a due `comp.wait` whose delayed job was lost, a settle
     // that came while a pass still ran, or items whose retry job was lost. `advance` claims the
     // run, so an extra job does nothing twice.
     for (const runId of await store.idleWaits(new Date(at), new Date(at - LOST_RUN_MS))) {
@@ -2245,8 +2049,6 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       await jobs.run(runId);
       summary.waits += 1;
     }
-
-    summary.pruned = await store.pruneEvents(new Date(at - EVENT_RETENTION_MS));
 
     try {
       summary.prunedRuns = await pruneRuns(new Date(at - RUN_RETENTION_MS));
@@ -2478,23 +2280,34 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     return plan ? store.applyPresetUpdate(workflow.id, workflow.presetVersion, plan) : false;
   }
 
-  /** Every preset in one workspace (on `workspace.created`). */
+  /** Every preset in one workspace (on `workspace.created`); its retired presets are archived. */
   async function provisionWorkspace(workspaceId: string) {
     let created = 0;
 
-    for (const preset of SYSTEM_PRESETS) {
+    for (const preset of presets) {
       // oxlint-disable-next-line no-await-in-loop -- one preset after another.
       if (await materializeIn(workspaceId, preset)) created += 1;
     }
 
+    if (retiredKeys.length > 0) await store.archivePresetWorkflows(retiredKeys, workspaceId);
+
     return created;
   }
 
-  /** At startup, once per preset version: materialize where missing, update unchanged copies. */
+  /**
+   * At startup, once per preset version: materialize where missing, update unchanged copies.
+   * Once per retired list, the retired presets' workflows are archived in every workspace (ADR
+   * 0054): no core check ships as a preset.
+   */
   async function provisionAll() {
-    const summary = { created: 0, updated: 0 };
+    const summary = { created: 0, updated: 0, archived: 0 };
 
-    for (const preset of SYSTEM_PRESETS) {
+    if (retiredKeys.length > 0 && !(await kv.get(retiredMark(retiredKeys)))) {
+      summary.archived = await store.archivePresetWorkflows(retiredKeys, null);
+      await kv.set(retiredMark(retiredKeys), "1", PROVISION_MARK_SECONDS);
+    }
+
+    for (const preset of presets) {
       // oxlint-disable-next-line no-await-in-loop -- one preset after another.
       if (await kv.get(presetMark(preset))) continue;
 
@@ -2566,7 +2379,6 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
   }
 
   return {
-    dispatch,
     scheduleTick,
     startRun,
     cancelRun,

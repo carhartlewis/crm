@@ -1,12 +1,9 @@
-import { StackedCard } from "@crm/ui/components/card";
-import { SidebarSlackCard } from "../connections/slack-card.tsx";
-import { GoogleMailCard } from "../connections/google-mail-card.tsx";
 import plug from "@carbon/icons/es/plug/16.js";
-import { buttonVariants } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   Sidebar,
   SidebarContent,
+  SidebarGroup,
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
@@ -15,20 +12,15 @@ import {
   SidebarRail,
   SidebarView,
   useSidebar,
-} from "@crm/ui/components/sidebar";
-import { preloadable } from "@crm/ui/lib/preloadable";
+} from "@comp/ui/components/sidebar";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { Link } from "@tanstack/react-router";
 import { Suspense } from "react";
-import { prewarmChat } from "../../lib/chat-api.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { isSettingsPath } from "../../lib/settings.ts";
-import { shortcuts } from "../../lib/shortcuts.ts";
-import { CompLogo } from "../brand.tsx";
-import { HotkeyTooltip } from "../hotkey-tooltip.tsx";
 import { SettingsNav } from "../settings/settings-nav.tsx";
-import { NavSection } from "./nav-section.tsx";
-import { PinnedNav } from "./pinned-nav.tsx";
+import { TabNav } from "./tab-nav.tsx";
 import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
 import { UpdateButton } from "./update-button.tsx";
 import { SearchButton, TitleBarControls } from "./title-bar.tsx";
@@ -36,8 +28,8 @@ import { WorkspaceMenu } from "./workspace-menu.tsx";
 
 const ConnectionsIcon = carbonIcon(plug);
 
-// Pinned chats, Folders and Recents read synced data: their own chunk. It is
-// the sidebar's main content, so it starts loading with the shell, not on idle.
+// Pinned chats, Folders and Recents read synced data: their own chunk. It starts loading with
+// the shell, not on idle.
 const ChatNav = preloadable(() => import("./chat-nav.tsx"));
 
 void ChatNav.preload();
@@ -107,45 +99,22 @@ function WideContent({
           </div>
           <TitleBarControls onSearch={onSearch} onSearchIntent={onSearchIntent} />
         </div>
-        <HotkeyTooltip shortcut={shortcuts.newChat} side="right">
-          {/* A link styled as a button: it navigates, so it keeps the link role. */}
-          <Link
-            to="/"
-            className={buttonVariants({
-              variant: "outline",
-              className: "app-region-no-drag w-full",
-            })}
-            // A session is made ready while the pointer travels; the first answer comes sooner.
-            onPointerEnter={() => prewarmChat()}
-            onFocus={() => prewarmChat()}
-          >
-            <CompLogo />
-            Ask CRM
-          </Link>
-        </HotkeyTooltip>
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
         {inSettings ? (
           <SettingsNav />
         ) : (
-          <Suspense
-            fallback={
-              <NavSection userId={userId} section="pinned" label="Pinned" collapsible={false}>
-                <PinnedNav userId={userId} workspaceId={workspaceId} />
-              </NavSection>
-            }
-          >
-            <ChatNav key={workspaceId} userId={userId} workspaceId={workspaceId} />
-          </Suspense>
+          <>
+            <SidebarGroup>
+              <TabNav userId={userId} workspaceId={workspaceId} />
+            </SidebarGroup>
+            <Suspense fallback={null}>
+              <ChatNav key={workspaceId} userId={userId} workspaceId={workspaceId} />
+            </Suspense>
+          </>
         )}
       </SidebarContent>
       <SidebarFooter>
-        <div className="not-has-data-[slot=card-content]:hidden">
-          <StackedCard beam="continuous" size="sm">
-            <GoogleMailCard workspaceId={workspaceId} sidebar={{ userId, workspaceId }} />
-            <SidebarSlackCard userId={userId} workspaceId={workspaceId} />
-          </StackedCard>
-        </div>
         {/* Settings has its own Connections row in SettingsNav. */}
         {inSettings ? null : (
           <SidebarMenu>
@@ -165,12 +134,11 @@ function WideContent({
 }
 
 /**
- * The icon rail, the closed sidebar on every desktop page: New chat, the pinned pages (or settings'
- * pages) and the footer, each an icon with its name in a tooltip or peek, in the page's colour so
+ * The icon rail, the closed sidebar on every desktop page: the seven tabs (or settings' pages)
+ * and the footer, each an icon with its name in a tooltip or peek, in the page's colour so
  * the window reads as one surface. The toggle, search, back and forward lead the page header
  * (page-header.tsx); in a narrow window the toggle and search sit at the rail's top instead, and
- * back and forward stay on ⌘[ and ⌘] (ADR 0036). ⌘B widens it. Pinned pages don't reorder here: that saves through the chat
- * nav, in the wide sidebar.
+ * back and forward stay on ⌘[ and ⌘] (ADR 0036). ⌘B widens it.
  */
 function RailContent({
   userId,
@@ -192,30 +160,15 @@ function RailContent({
             <SearchButton {...controls} named />
           </div>
         )}
-        <HotkeyTooltip shortcut={shortcuts.newChat} side="right" label="Ask CRM">
-          <Link
-            to="/"
-            aria-label="Ask CRM"
-            className={buttonVariants({
-              variant: "outline",
-              size: "icon",
-              className: "app-region-no-drag",
-            })}
-            onPointerEnter={() => prewarmChat()}
-            onFocus={() => prewarmChat()}
-          >
-            <CompLogo />
-          </Link>
-        </HotkeyTooltip>
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
         {inSettings ? (
           <SettingsNav />
         ) : (
           // Pinned chats, folders and recents have no icons: they come back with ⌘B.
-          <NavSection userId={userId} section="pinned" label="Pinned" collapsible={false}>
-            <PinnedNav userId={userId} workspaceId={workspaceId} />
-          </NavSection>
+          <SidebarGroup>
+            <TabNav userId={userId} workspaceId={workspaceId} />
+          </SidebarGroup>
         )}
       </SidebarContent>
       <SidebarFooter>

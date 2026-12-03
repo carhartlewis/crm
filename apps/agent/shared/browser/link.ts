@@ -1,1 +1,1 @@
-export { RelayRefused, runRelayLink, type RelaySocket } from "@crm/core/browser-relay/link";
+export { RelayRefused, runRelayLink, type RelaySocket } from "@comp/core/browser-relay/link";

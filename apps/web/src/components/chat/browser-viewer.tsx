@@ -9,20 +9,20 @@ import {
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { desktopBridge, nativeChatKey } from "@crm/core/desktop";
+import { desktopBridge, nativeChatKey } from "@comp/core/desktop";
 import { CookieImportDialog } from "./cookie-import-dialog.tsx";
-import { browserAction, parseBrowserCookies } from "@crm/core/browser";
-import { STREAM_MAX_FPS, type BrowserState, type ViewerInput } from "@crm/core/browser-stream";
-import { AgentCursor } from "@crm/ui/components/agent-cursor";
-import { Button, buttonVariants } from "@crm/ui/components/button";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
-import { Input } from "@crm/ui/components/input";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { browserAction, parseBrowserCookies } from "@comp/core/browser";
+import { STREAM_MAX_FPS, type BrowserState, type ViewerInput } from "@comp/core/browser-stream";
+import { AgentCursor } from "@comp/ui/components/agent-cursor";
+import { Button, buttonVariants } from "@comp/ui/components/button";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
+import { Input } from "@comp/ui/components/input";
+import { carbonIcon } from "@comp/ui/components/icon";
 import arrowLeft from "@carbon/icons/es/arrow--left/16.js";
 import arrowRight from "@carbon/icons/es/arrow--right/16.js";
 import renew from "@carbon/icons/es/renew/16.js";
 import more from "@carbon/icons/es/overflow-menu--horizontal/16.js";
-import { cn } from "@crm/ui/lib/utils";
+import { cn } from "@comp/ui/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -34,7 +34,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
+} from "@comp/ui/components/dropdown-menu";
 import add from "@carbon/icons/es/add/16.js";
 import {
   browserActionOptions,

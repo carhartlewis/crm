@@ -4,7 +4,7 @@ export interface ImageCacheDependencies {
   storage: Storage;
   fetch?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
   /**
-   * Square logo URLs for a domain, best first (`createContextDev` from `@crm/core/brand`).
+   * Square logo URLs for a domain, best first (`createContextDev` from `@comp/core/brand`).
    * Without it, `logo` falls back to the favicon.
    */
   logoSources?: (domain: string) => Promise<readonly string[]>;
@@ -126,7 +126,7 @@ export function avatarSource(image: string) {
 
 /**
  * The hosts contact photos are copied from, each with the path its photos live under: context.dev
- * (`PERSON_PHOTO_PATTERN` in `@crm/core/brand`), LinkedIn's media host, and the image host one
+ * (`PERSON_PHOTO_PATTERN` in `@comp/core/brand`), LinkedIn's media host, and the image host one
  * profile provider uses (ADR 0027). The URL comes through the agent, so the server fetches no
  * other host.
  */

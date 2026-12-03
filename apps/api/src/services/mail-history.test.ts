@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createMemoryGmail } from "@crm/mail/testing";
+import { createMemoryGmail } from "@comp/mail/testing";
 import { syncHistory } from "./mail-history.ts";
 
 const raw = (from: string) =>

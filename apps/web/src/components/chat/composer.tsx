@@ -11,8 +11,8 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-} from "@crm/ui/components/ai-elements/prompt-input";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/ai-elements/prompt-input";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -52,7 +52,7 @@ import {
 
 import { ArtifactContext, withArtifact } from "./artifact-context.ts";
 import close from "@carbon/icons/es/close/16.js";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 
 const CloseIcon = carbonIcon(close);
 

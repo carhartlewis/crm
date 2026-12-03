@@ -18,7 +18,7 @@ import * as z from "zod";
  *    window's cookie. Codes are single-use (atomic take) and live two minutes.
  */
 
-export const HANDOFF_COOKIE = "crm_desktop_handoff";
+export const HANDOFF_COOKIE = "comp_desktop_handoff";
 export const START_TTL_SECONDS = 10 * 60;
 export const CODE_TTL_SECONDS = 2 * 60;
 

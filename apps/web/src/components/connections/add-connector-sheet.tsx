@@ -1,6 +1,6 @@
-import { connectorNameError, connectorUrlError } from "@crm/integrations";
-import { Button } from "@crm/ui/components/button";
-import { FieldGroup } from "@crm/ui/components/field";
+import { connectorNameError, connectorUrlError } from "@comp/integrations";
+import { Button } from "@comp/ui/components/button";
+import { FieldGroup } from "@comp/ui/components/field";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -8,7 +8,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";

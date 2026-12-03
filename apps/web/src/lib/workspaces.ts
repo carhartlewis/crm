@@ -1,5 +1,5 @@
 import { mutationOptions } from "@tanstack/react-query";
-import { toWorkspaceInput, workspaceSlug, type WorkspaceInput } from "@crm/core/workspace";
+import { toWorkspaceInput, workspaceSlug, type WorkspaceInput } from "@comp/core/workspace";
 import { authClient } from "./auth.ts";
 import { resetAuth, workspaceChanged } from "./session.ts";
 

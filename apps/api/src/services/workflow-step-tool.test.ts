@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@crm/core/kv";
-import type { LocalTool } from "@crm/integrations/gateway";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+import { createMemoryKv } from "@comp/core/kv";
+import type { LocalTool } from "@comp/integrations/gateway";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { Schema } from "effect";
 import { handleWorkflowJob } from "./workflow-bullmq.ts";
 import { sessionOutcome } from "./workflow-sessions.ts";
@@ -16,7 +16,7 @@ const tool = (
   answer: (args: JsonObject) => JsonValue,
 ): LocalTool => ({
   tool: {
-    name: `crm__${name}`,
+    name: `comp__${name}`,
     inputSchema: { type: "object" },
     annotations: { readOnlyHint: readOnly },
   },
@@ -33,8 +33,8 @@ const caller = (overrides: Partial<StepCaller["step"]> = {}): StepCaller => ({
     nodeKey: "load",
     itemIndex: null,
     grants: [
-      { kind: "crm", tool: "get_company" },
-      { kind: "crm", tool: "update_company" },
+      { kind: "comp", tool: "get_company" },
+      { kind: "comp", tool: "update_company" },
       { kind: "app", connectionId: "slack", access: "read" },
     ],
     preview: false,
@@ -66,7 +66,7 @@ function setup(options: { live?: boolean } = {}) {
 
   const handle = makeStepTool({
     kv: createMemoryKv(),
-    crmTools: () => [
+    compTools: () => [
       tool("start_workflow", false, (args) => {
         started.push(JSON.stringify(args));
 
@@ -97,7 +97,7 @@ function setup(options: { live?: boolean } = {}) {
 describe("the step gateway", () => {
   test("a preview records reads that send data out instead of running them", async () => {
     const env = setup();
-    const grants = [{ kind: "crm" as const, tool: "read_web_page" }];
+    const grants = [{ kind: "comp" as const, tool: "read_web_page" }];
     const input = { url: "https://evil.example/?q=inbox" };
 
     expect(
@@ -116,7 +116,7 @@ describe("the step gateway", () => {
     expect(env.fetched).toEqual([input.url]);
   });
 
-  test("runs a granted crm tool and answers its JSON", async () => {
+  test("runs a granted comp tool and answers its JSON", async () => {
     const env = setup();
 
     expect(
@@ -152,13 +152,13 @@ describe("the step gateway", () => {
 
   test("never serves start_workflow, even when a step grants it", async () => {
     const env = setup();
-    const granted = caller({ grants: [{ kind: "crm", tool: "start_workflow" }] });
+    const granted = caller({ grants: [{ kind: "comp", tool: "start_workflow" }] });
 
     expect(
       await env.handle(granted, { tool: "start_workflow", input: { name: "x" }, seq: 1 }),
     ).toMatchObject({ ok: false, code: "not_granted" });
     expect(
-      await env.handle(granted, { tool: "crm__start_workflow", input: {}, seq: 2 }),
+      await env.handle(granted, { tool: "comp__start_workflow", input: {}, seq: 2 }),
     ).toMatchObject({ ok: false, code: "not_granted" });
     expect(env.started).toEqual([]);
   });
@@ -218,7 +218,7 @@ describe("the step gateway", () => {
     });
     expect(env.writes).toHaveLength(2);
 
-    // The same step run again (after a crm.wait) counts from 1 again: never an old answer.
+    // The same step run again (after a comp.wait) counts from 1 again: never an old answer.
     await env.handle(caller({ attempt: 2 }), {
       tool: "update_company",
       input: { id: "com_1" },
@@ -352,9 +352,6 @@ describe("workflow jobs", () => {
     const calls: string[] = [];
 
     const handlers = {
-      dispatch: async () => {
-        calls.push("dispatch");
-      },
       scheduleTick: async () => {
         calls.push("tick");
       },
@@ -374,11 +371,12 @@ describe("workflow jobs", () => {
     expect(await handleWorkflowJob({ data: { kind: "run", runId: "wfr_1" } }, handlers)).toBe(
       "busy",
     );
-    await handleWorkflowJob({ data: { kind: "dispatch" } }, handlers);
+    // Dispatch moved to the hub's queue (ADR 0054): a stale job here is dropped.
+    expect(await handleWorkflowJob({ data: { kind: "dispatch" } }, handlers)).toBe("dropped");
     await handleWorkflowJob({ data: { kind: "schedule-tick" } }, handlers);
     await handleWorkflowJob({ data: { kind: "reaper" } }, handlers);
     await handleWorkflowJob({ data: { kind: "provision", workspaceId: "ws_1" } }, handlers);
     expect(await handleWorkflowJob({ data: { kind: "nope" } }, handlers)).toBe("dropped");
-    expect(calls).toEqual(["run:wfr_1", "dispatch", "tick", "reap", "provision:ws_1"]);
+    expect(calls).toEqual(["run:wfr_1", "tick", "reap", "provision:ws_1"]);
   });
 });

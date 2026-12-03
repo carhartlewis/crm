@@ -1,11 +1,11 @@
-import { SAVED_VIEWS_SYNC_PATH } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { SavedViewEntity } from "@crm/core/views";
+import { SAVED_VIEWS_SYNC_PATH } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { SavedViewEntity } from "@comp/core/views";
 import {
   LIST_SEARCH_PARAM,
   type ListSearchParams,
-} from "@crm/ui/patterns/data-table/list-search-params";
-import { scopedKey } from "@crm/ui/patterns/data-table/table-query";
+} from "@comp/ui/patterns/data-table/list-search-params";
+import { scopedKey } from "@comp/ui/patterns/data-table/table-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { pickColumns, syncedRecords } from "./synced-records.ts";
 

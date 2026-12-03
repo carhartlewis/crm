@@ -1,16 +1,15 @@
-import type { JsonValue } from "@crm/workflows/json";
+import type { JsonValue } from "@comp/workflows/json";
 import type {
   ItemStatusValue,
   RunStatusValue,
   RunTriggerType,
   SuspendedReason,
-} from "@crm/workflows/model";
-import type { StepStatus } from "@crm/workflows/graph";
+} from "@comp/workflows/model";
+import type { StepStatus } from "@comp/workflows/graph";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import {
   definitionJson,
   type CreatedRun,
-  type EventRow,
   type InsertRunResult,
   type ItemRow,
   type ListeningTrigger,
@@ -31,10 +30,10 @@ import { insertDraft, setActive } from "./workflow-draft-columns.ts";
  * JSON) and leave as camelCase.
  */
 
-type Db = Pool | PoolClient;
+export type Db = Pool | PoolClient;
 
 /** A query parameter: text, numbers, flags, times, JSON text or text arrays. */
-type Param = string | number | boolean | Date | null | readonly (string | null)[];
+export type Param = string | number | boolean | Date | null | readonly (string | null)[];
 
 const LIVE = "('queued', 'running', 'waiting')";
 
@@ -119,15 +118,6 @@ interface TriggerDbRow extends QueryResultRow {
   readonly config: JsonValue;
   readonly enabled: boolean;
   readonly next_run_at: Date | null;
-}
-
-interface EventDbRow extends QueryResultRow {
-  readonly id: string;
-  readonly workspace_id: string;
-  readonly type: string;
-  readonly subject_id: string | null;
-  readonly actor_user_id: string | null;
-  readonly occurred_at: Date;
 }
 
 interface RunDbRow extends QueryResultRow {
@@ -221,7 +211,7 @@ const versionOf = (row: VersionDbRow): VersionRow => ({
   publishedBy: row.published_by,
 });
 
-const triggerOf = (row: TriggerDbRow): TriggerRow => ({
+export const triggerOf = (row: TriggerDbRow): TriggerRow => ({
   id: row.id,
   workspaceId: row.workspace_id,
   workflowId: row.workflow_id,
@@ -229,15 +219,6 @@ const triggerOf = (row: TriggerDbRow): TriggerRow => ({
   config: row.config,
   enabled: row.enabled,
   nextRunAt: row.next_run_at,
-});
-
-const eventOf = (row: EventDbRow): EventRow => ({
-  id: row.id,
-  workspaceId: row.workspace_id,
-  type: row.type,
-  subjectId: row.subject_id,
-  actorUserId: row.actor_user_id,
-  occurredAt: row.occurred_at,
 });
 
 const runOf = (row: RunDbRow): RunRow => ({
@@ -373,7 +354,7 @@ async function one<R extends QueryResultRow, A>(
   return row ? map(row) : null;
 }
 
-async function many<R extends QueryResultRow, A>(
+export async function many<R extends QueryResultRow, A>(
   db: Db,
   query: string,
   params: readonly Param[],
@@ -386,7 +367,10 @@ async function changed(db: Db, query: string, params: readonly Param[]) {
   return ((await db.query(query, [...params])).rowCount ?? 0) > 0;
 }
 
-async function transaction<A>(pool: Pool, fn: (client: PoolClient) => Promise<A>): Promise<A> {
+export async function transaction<A>(
+  pool: Pool,
+  fn: (client: PoolClient) => Promise<A>,
+): Promise<A> {
   const client = await pool.connect();
 
   try {
@@ -412,7 +396,7 @@ async function transaction<A>(pool: Pool, fn: (client: PoolClient) => Promise<A>
  * clashes with one before it in the list is skipped as if inserted after it. The runs written, in
  * list order.
  */
-async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<RunRow[]> {
+export async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<RunRow[]> {
   if (runs.length === 0) return [];
 
   const steps = runs.flatMap((run) => run.steps.map((step) => ({ ...step, runId: run.id })));
@@ -474,7 +458,7 @@ async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<RunRow[]>
   return written.toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
-const createdFrom = (run: RunRow): CreatedRun => ({
+export const createdFrom = (run: RunRow): CreatedRun => ({
   id: run.id,
   workspaceId: run.workspaceId,
   workflowId: run.workflowId,
@@ -482,7 +466,7 @@ const createdFrom = (run: RunRow): CreatedRun => ({
 });
 
 /** Workflows and their active versions by workflow id. */
-async function workflowsWithVersions(db: Db, workflowIds: readonly string[]) {
+export async function workflowsWithVersions(db: Db, workflowIds: readonly string[]) {
   const workflows = new Map<string, WorkflowRow>();
   const versions = new Map<string, VersionRow>();
 
@@ -514,7 +498,7 @@ async function workflowsWithVersions(db: Db, workflowIds: readonly string[]) {
 }
 
 /** Each trigger with its workflow and the version that workflow would run. */
-function listeningFrom(
+export function listeningFrom(
   triggers: readonly TriggerRow[],
   workflows: ReadonlyMap<string, WorkflowRow>,
   versions: ReadonlyMap<string, VersionRow>,
@@ -586,59 +570,6 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       );
     },
 
-    claimEvents: (limit, plan) =>
-      transaction(pool, async (client) => {
-        const events = await many(
-          client,
-          `SELECT id, workspace_id, type, subject_id, actor_user_id, occurred_at
-             FROM workflow_event
-            WHERE processed_at IS NULL
-            ORDER BY occurred_at
-            LIMIT $1
-            FOR UPDATE SKIP LOCKED`,
-          [limit],
-          eventOf,
-        );
-
-        if (events.length === 0) return { events, runs: [], workflows: [] };
-
-        const triggers = await many(
-          client,
-          `SELECT * FROM workflow_trigger
-            WHERE type = 'event' AND enabled
-              AND workspace_id = ANY($1::text[]) AND config->>'event' = ANY($2::text[])`,
-          [
-            [...new Set(events.map((event) => event.workspaceId))],
-            [...new Set(events.map((event) => event.type))],
-          ],
-          triggerOf,
-        );
-
-        const { workflows, versions } = await workflowsWithVersions(
-          client,
-          triggers.map((trigger) => trigger.workflowId),
-        );
-
-        const listening = listeningFrom(triggers, workflows, versions);
-
-        // Every run the page starts, in event order, in one insert.
-        const planned = events.flatMap((event) =>
-          plan(
-            event,
-            listening.filter((entry) => entry.trigger.workspaceId === event.workspaceId),
-          ),
-        );
-
-        const runs = (await insertRunRows(client, planned)).map(createdFrom);
-
-        await client.query(
-          "UPDATE workflow_event SET processed_at = now() WHERE id = ANY($1::text[])",
-          [events.map((event) => event.id)],
-        );
-
-        return { events, runs, workflows: [...workflows.values()] };
-      }),
-
     claimSchedules: (at, limit, plan) =>
       transaction(pool, async (client) => {
         const triggers = await many(
@@ -684,14 +615,6 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
 
         return runs.map(createdFrom);
       }),
-
-    pruneEvents: async (before) =>
-      (
-        await pool.query(
-          "DELETE FROM workflow_event WHERE processed_at IS NOT NULL AND occurred_at < $1",
-          [before],
-        )
-      ).rowCount ?? 0,
 
     pruneRuns: async (before, after, limit, window) =>
       (await one(
@@ -1045,6 +968,16 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
 
     workspaces: () =>
       many(pool, "SELECT id FROM workspace ORDER BY id", [], (row: { id: string }) => row.id),
+
+    archivePresetWorkflows: async (presetKeys, workspaceId) =>
+      (
+        await pool.query(
+          `UPDATE workflow SET status = 'archived', updated_at = now()
+            WHERE owner_kind = 'system' AND preset_key = ANY($1::text[]) AND status <> 'archived'
+              AND ($2::text IS NULL OR workspace_id = $2)`,
+          [[...presetKeys], workspaceId],
+        )
+      ).rowCount ?? 0,
 
     materialize: (plan) =>
       transaction(pool, async (client) => {

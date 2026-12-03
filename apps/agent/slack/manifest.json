@@ -1,7 +1,7 @@
 {
   "display_information": {
-    "name": "CRM",
-    "description": "Ask CRM about your workspace and approve changes in Slack.",
+    "name": "Comp AI",
+    "description": "Ask Comp AI about your workspace and approve changes in Slack.",
     "background_color": "#171717"
   },
   "features": {
@@ -10,7 +10,7 @@
       "messages_tab_read_only_enabled": false
     },
     "bot_user": {
-      "display_name": "CRM",
+      "display_name": "Comp AI",
       "always_online": false
     }
   },

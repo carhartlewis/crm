@@ -1,8 +1,12 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { contactName, dealStage } from "@crm/core/records";
-import { type Company, companiesCollection } from "./companies.ts";
-import { type Contact, contactsCollection } from "./contacts.ts";
-import { type Deal, dealsCollection } from "./deals.ts";
+import { controlsCollection, frameworksCollection } from "./compliance/frameworks.ts";
+import { CONTROL_STATE_LABELS, labelOf, TASK_STATUS_LABELS } from "./compliance/labels.ts";
+import { peopleCollection } from "./compliance/people.ts";
+import { policiesCollection } from "./compliance/policies.ts";
+import { risksCollection } from "./compliance/risks.ts";
+import type { Control, Framework, Person, Policy, Risk, Task, Vendor } from "./compliance/rows.ts";
+import { tasksCollection } from "./compliance/tasks.ts";
+import { vendorsCollection } from "./compliance/vendors.ts";
 import type { RecordKind } from "./records.ts";
 
 /** A record ⌘K can find; choosing it opens the record's sheet. */
@@ -12,111 +16,152 @@ export interface RecordHit {
   readonly label: string;
   /**
    * Also searched, not shown: what people type when they look for the record without its name,
-   * such as a company's domain or industry, or a contact's email, company or phone.
+   * such as a person's email or a vendor's domain.
    */
   readonly keywords: readonly string[];
-  /**
-   * The picture its table row shows, when there is one: a company's logo, a contact's photo, or
-   * a deal's company logo. Without one, the row keeps its page's icon rather than initials.
-   */
+  /** The picture its table row shows, when there is one: a vendor's logo. */
   readonly mark: RecordMark | null;
 }
 
-export type RecordMark =
-  | { readonly kind: "company"; readonly company: Company }
-  | { readonly kind: "contact"; readonly contact: Contact };
-
-const companyMark = (company: Company | null): RecordMark | null =>
-  company && (company.icon_url ?? company.logo_url) ? { kind: "company", company } : null;
-
-const contactMark = (contact: Contact): RecordMark | null =>
-  contact.image_url ? { kind: "contact", contact } : null;
+export type RecordMark = { readonly kind: "vendor"; readonly vendor: Vendor };
 
 /** The values that are set, so empty fields add nothing to search. */
 const present = (values: readonly (string | null | undefined)[]) =>
   values.flatMap((value) => (value?.trim() ? [value.trim()] : []));
 
-/** A LinkedIn profile's handle (`ada-park` in `linkedin.com/in/ada-park`), or null. */
-function linkedinHandle(url: string | null) {
-  return url ? (/linkedin\.com\/in\/([^/?#]+)/i.exec(url)?.[1] ?? null) : null;
+export function taskHit(task: Task): RecordHit {
+  return {
+    kind: "task",
+    id: task.id,
+    label: task.title,
+    keywords: present([labelOf(TASK_STATUS_LABELS, task.status)]),
+    mark: null,
+  };
 }
 
-/** A phone number's digits, so `+1 (843) 607-8601` is found by typing `8436078601`. */
-const phoneDigits = (phone: string | null) => phone?.replaceAll(/\D/g, "") || null;
-
-export function companyHit(company: Company): RecordHit {
+/** A person, found by name or by their email, title or department. */
+export function personHit(person: Person): RecordHit {
   return {
-    kind: "company",
-    id: company.id,
-    label: company.name,
+    kind: "person",
+    id: person.id,
+    label: person.name,
+    keywords: present([person.email, person.title, person.department]),
+    mark: null,
+  };
+}
+
+export function policyHit(policy: Policy): RecordHit {
+  return {
+    kind: "policy",
+    id: policy.id,
+    label: policy.name,
+    keywords: present([policy.description]),
+    mark: null,
+  };
+}
+
+/** A vendor, found by name or domain, shown with its logo when it has one. */
+export function vendorHit(vendor: Vendor): RecordHit {
+  return {
+    kind: "vendor",
+    id: vendor.id,
+    label: vendor.name,
+    keywords: present([vendor.domain]),
+    mark: vendor.logo ? { kind: "vendor", vendor } : null,
+  };
+}
+
+export function riskHit(risk: Risk): RecordHit {
+  return {
+    kind: "risk",
+    id: risk.id,
+    label: risk.title,
+    keywords: present([risk.scf_risk_id, risk.category]),
+    mark: null,
+  };
+}
+
+export function frameworkHit(framework: Framework): RecordHit {
+  return { kind: "framework", id: framework.id, label: framework.name, keywords: [], mark: null };
+}
+
+/** A control, found by its SCF id (`IAC-02`) or its name. */
+export function controlHit(control: Control): RecordHit {
+  return {
+    kind: "control",
+    id: control.id,
+    label: `${control.scf_id} ${control.name}`,
     keywords: present([
-      company.domain,
-      company.industry,
-      company.city,
-      company.country,
-      company.email,
-      phoneDigits(company.phone),
+      control.scf_id,
+      control.scf_id.replace("-", ""),
+      labelOf(CONTROL_STATE_LABELS, control.state),
     ]),
-    mark: companyMark(company),
+    mark: null,
   };
 }
 
-/** A contact, found by name or by their email, title, company, phone or LinkedIn handle. */
-export function contactHit(contact: Contact, companyName: string | null): RecordHit {
-  return {
-    kind: "contact",
-    id: contact.id,
-    label: contactName(contact),
-    keywords: present([
-      contact.email,
-      contact.title,
-      companyName,
-      phoneDigits(contact.phone),
-      linkedinHandle(contact.linkedin_url),
-    ]),
-    mark: contactMark(contact),
-  };
+/** The in-scope control whose SCF id is exactly `query` (`iac-02` too), for ⌘K to put first. */
+export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
+  controls: readonly C[],
+  query: string,
+) {
+  const wanted = query.trim().toUpperCase();
+
+  return wanted
+    ? controls.find((control) => control.in_scope && control.scf_id === wanted)
+    : undefined;
 }
 
-/** A deal, found by name or by its company and stage, shown with its company's logo. */
-export function dealHit(deal: Deal, company: Company | null): RecordHit {
-  return {
-    kind: "deal",
-    id: deal.id,
-    label: deal.name,
-    keywords: present([company?.name, dealStage(deal.stage).label]),
-    mark: companyMark(company),
-  };
-}
-
-/**
- * Every record ⌘K searches, read locally from synced collections (subscribing starts each sync),
- * so typing never waits on the network and a record added anywhere is found at once. The object
- * lists one source per record kind: a new kind fails type checking here until it has one.
- */
-export function useRecordHits(workspaceId: string): readonly RecordHit[] {
-  const companies =
-    useLiveQuery({ query: (q) => q.from({ company: companiesCollection(workspaceId) }) }).data ??
-    [];
-
-  const contacts =
-    useLiveQuery({ query: (q) => q.from({ contact: contactsCollection(workspaceId) }) }).data ?? [];
-
-  const deals =
-    useLiveQuery({ query: (q) => q.from({ deal: dealsCollection(workspaceId) }) }).data ?? [];
-
-  const companiesById = new Map(companies.map((company) => [company.id, company]));
-  const companyOf = (id: string | null) => (id ? (companiesById.get(id) ?? null) : null);
-
+/** Records ⌘K offers: active ones, and only the controls a framework maps. */
+export function recordHits(rows: {
+  readonly tasks: readonly Task[];
+  readonly people: readonly Person[];
+  readonly policies: readonly Policy[];
+  readonly vendors: readonly Vendor[];
+  readonly risks: readonly Risk[];
+  readonly frameworks: readonly Framework[];
+  readonly controls: readonly Control[];
+}): readonly RecordHit[] {
   const byKind = {
-    company: companies.filter((company) => !company.archived_at).map(companyHit),
-    contact: contacts
-      .filter((contact) => !contact.archived_at)
-      .map((contact) => contactHit(contact, companyOf(contact.company_id)?.name ?? null)),
-    deal: deals
-      .filter((deal) => !deal.archived_at)
-      .map((deal) => dealHit(deal, companyOf(deal.company_id))),
+    task: rows.tasks.filter((task) => !task.archived_at).map(taskHit),
+    person: rows.people.filter((person) => !person.archived_at).map(personHit),
+    policy: rows.policies.filter((policy) => policy.status !== "archived").map(policyHit),
+    vendor: rows.vendors.filter((vendor) => vendor.status !== "archived").map(vendorHit),
+    risk: rows.risks.filter((risk) => !risk.archived_at).map(riskHit),
+    framework: rows.frameworks
+      .filter((framework) => framework.status === "active")
+      .map(frameworkHit),
+    control: rows.controls.filter((control) => control.in_scope).map(controlHit),
   } satisfies { readonly [K in RecordKind]: readonly RecordHit[] };
 
   return Object.values(byKind).flat();
+}
+
+/** A live query's rows, empty until the first arrive. */
+const live = <T extends object>(rows: T[] | undefined) => rows ?? [];
+
+/**
+ * Every record ⌘K searches, read locally from synced collections (subscribing starts each sync),
+ * so typing never waits on the network and a record added anywhere is found at once. A new
+ * kind fails type checking in `recordHits` until it has a source.
+ */
+export function useRecordHits(workspaceId: string) {
+  const tasks = live(useLiveQuery((q) => q.from({ row: tasksCollection(workspaceId) })).data);
+  const people = live(useLiveQuery((q) => q.from({ row: peopleCollection(workspaceId) })).data);
+
+  const policies = live(useLiveQuery((q) => q.from({ row: policiesCollection(workspaceId) })).data);
+
+  const vendors = live(useLiveQuery((q) => q.from({ row: vendorsCollection(workspaceId) })).data);
+  const risks = live(useLiveQuery((q) => q.from({ row: risksCollection(workspaceId) })).data);
+
+  const frameworks = live(
+    useLiveQuery((q) => q.from({ row: frameworksCollection(workspaceId) })).data,
+  );
+
+  const controls = live(useLiveQuery((q) => q.from({ row: controlsCollection(workspaceId) })).data);
+
+  return {
+    hits: recordHits({ tasks, people, policies, vendors, risks, frameworks, controls }),
+    controls,
+  };
 }

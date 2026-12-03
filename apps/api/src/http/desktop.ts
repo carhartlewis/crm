@@ -2,7 +2,7 @@ import { Option, Schema } from "effect";
 
 /**
  * Desktop sign-in request shapes (RFC 8252 loopback redirect). The flow and its checks are in
- * services/desktop-handoff.ts and @crm/core/auth/desktop-handoff.
+ * services/desktop-handoff.ts and @comp/core/auth/desktop-handoff.
  */
 const Port = Schema.NumberFromString.pipe(
   Schema.check(Schema.isInt(), Schema.isBetween({ minimum: 1024, maximum: 65_535 })),

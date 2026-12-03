@@ -1,0 +1,346 @@
+import { Schema } from "effect";
+
+/**
+ * The fixed value sets of the compliance tables (spec 5.2). Columns hold them as `text` (ADR
+ * 0023), so these lists are the rules: the API checks writes against them, the event catalog
+ * names them in payloads, and the web app labels them. Client-safe.
+ */
+
+const literals = <const L extends readonly string[]>(values: L) => ({
+  values,
+  schema: Schema.Literals(values),
+});
+
+export const FRAMEWORK_STATUSES = ["active", "archived"] as const;
+export const FrameworkStatus = Schema.Literals(FRAMEWORK_STATUSES);
+
+export type FrameworkStatus = typeof FrameworkStatus.Type;
+
+/**
+ * SOC 2 trust services criteria a workspace can put in scope. Security is always on. The order
+ * matters: processing integrity (`PI1`) is tested before privacy (`P`), as both start with `P`.
+ */
+export const SOC2_PROFILES = [
+  "security",
+  "availability",
+  "confidentiality",
+  "processing_integrity",
+  "privacy",
+] as const;
+
+export const Soc2Profile = Schema.Literals(SOC2_PROFILES);
+
+export type Soc2Profile = typeof Soc2Profile.Type;
+
+/** How a framework's score counts its requirements (spec 7.3). */
+export const SCORE_UNITS = ["leaf", "criterion"] as const;
+export const ScoreUnit = Schema.Literals(SCORE_UNITS);
+
+export type ScoreUnit = typeof ScoreUnit.Type;
+
+/** STRM relations between a requirement and an SCF control (No Relationship is not a link). */
+export const RELATIONSHIPS = ["equal", "subset_of", "intersects_with"] as const;
+export const Relationship = Schema.Literals(RELATIONSHIPS);
+
+export type Relationship = typeof Relationship.Type;
+
+/** What a member says about a control. */
+export const CONTROL_STATUSES = [
+  "not_started",
+  "in_progress",
+  "implemented",
+  "inherited",
+  "not_applicable",
+] as const;
+
+export const ControlStatus = Schema.Literals(CONTROL_STATUSES);
+
+export type ControlStatus = typeof ControlStatus.Type;
+
+/** The hub's derived control state (spec 7.0). */
+export const CONTROL_STATES = [
+  "passing",
+  "failing",
+  "incomplete",
+  "accepted",
+  "not_applicable",
+] as const;
+
+export const ControlState = Schema.Literals(CONTROL_STATES);
+
+export type ControlState = typeof ControlState.Type;
+
+/** A control's evidence, over its applicable items (spec 7.0). */
+export const CONTROL_EVIDENCE_STATUSES = ["current", "due_soon", "incomplete", "none"] as const;
+export const ControlEvidenceStatus = Schema.Literals(CONTROL_EVIDENCE_STATUSES);
+
+export type ControlEvidenceStatus = typeof ControlEvidenceStatus.Type;
+
+/** One evidence item's status (spec 7.0). */
+export const EVIDENCE_STATUSES = ["current", "due_soon", "expired", "none"] as const;
+export const EvidenceStatus = Schema.Literals(EVIDENCE_STATUSES);
+
+export type EvidenceStatus = typeof EvidenceStatus.Type;
+
+export const EVIDENCE_FREQUENCIES = [
+  "once",
+  "monthly",
+  "quarterly",
+  "semi_annual",
+  "yearly",
+] as const;
+
+export const EvidenceFrequency = Schema.Literals(EVIDENCE_FREQUENCIES);
+
+export type EvidenceFrequency = typeof EvidenceFrequency.Type;
+
+/** Who added a proof. */
+export const PROOF_ORIGINS = ["member", "signal", "workflow", "agent", "system"] as const;
+export const ProofOrigin = Schema.Literals(PROOF_ORIGINS);
+
+export type ProofOrigin = typeof ProofOrigin.Type;
+
+export const SIGNAL_OUTCOMES = ["pass", "fail", "accepted", "void"] as const;
+export const SignalOutcome = Schema.Literals(SIGNAL_OUTCOMES);
+
+export type SignalOutcome = typeof SignalOutcome.Type;
+
+export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
+export const Severity = Schema.Literals(SEVERITIES);
+
+export type Severity = typeof Severity.Type;
+
+/**
+ * The kinds of source that produce signals, one per signal adapter (spec 8.10). Only the kinds
+ * whose module has landed: a module adds its kind with its adapter.
+ */
+export const SOURCE_KINDS = [
+  "workforce",
+  "policy",
+  "vendor",
+  "risk_register",
+  "risk_acceptance",
+] as const;
+
+export const SourceKind = Schema.Literals(SOURCE_KINDS);
+
+export type SourceKind = typeof SourceKind.Type;
+
+export const LINKED_BY = ["jev", "rule", "member"] as const;
+export const LinkedBy = Schema.Literals(LINKED_BY);
+
+export type LinkedBy = typeof LinkedBy.Type;
+
+export const TASK_STATUSES = ["open", "in_progress", "done", "canceled"] as const;
+export const TaskStatus = Schema.Literals(TASK_STATUSES);
+
+export type TaskStatus = typeof TaskStatus.Type;
+
+export const TASK_PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export const TaskPriority = Schema.Literals(TASK_PRIORITIES);
+
+export type TaskPriority = typeof TaskPriority.Type;
+
+/** Who made a task: `member`, `agent`, `workflow`, or `hub:<listener>` (a hub task). */
+export const TaskProducer = Schema.String.check(
+  Schema.isPattern(/^(?:member|agent|workflow|hub:[a-z][a-z0-9]*(?:-[a-z0-9]+)*)$/),
+);
+
+export type TaskProducer = typeof TaskProducer.Type;
+
+/** Whether a task is a hub task, which members can reassign but never complete or archive. */
+export function isHubProducer(producer: string) {
+  return producer.startsWith("hub:");
+}
+
+export const EMPLOYMENTS = ["employee", "contractor"] as const;
+export const Employment = Schema.Literals(EMPLOYMENTS);
+
+export type Employment = typeof Employment.Type;
+
+export const PERSON_STATUSES = ["joining", "active", "leaving", "left"] as const;
+export const PersonStatus = Schema.Literals(PERSON_STATUSES);
+
+export type PersonStatus = typeof PersonStatus.Type;
+
+/** How a person row arrived. */
+export const PERSON_SOURCES = ["manual", "member", "directory"] as const;
+export const PersonSource = Schema.Literals(PERSON_SOURCES);
+
+export type PersonSource = typeof PersonSource.Type;
+
+export const PERSON_CHECK_KINDS = [
+  "background_check",
+  "policy_acknowledgement",
+  "security_awareness",
+  "departure",
+  "device",
+] as const;
+
+export const PersonCheckKind = Schema.Literals(PERSON_CHECK_KINDS);
+
+export type PersonCheckKind = typeof PersonCheckKind.Type;
+
+export const PERSON_CHECK_STATUSES = ["pending", "passed", "failed", "exempt", "expired"] as const;
+export const PersonCheckStatus = Schema.Literals(PERSON_CHECK_STATUSES);
+
+export type PersonCheckStatus = typeof PersonCheckStatus.Type;
+
+export const POLICY_STATUSES = ["draft", "in_review", "published", "archived"] as const;
+export const PolicyStatus = Schema.Literals(POLICY_STATUSES);
+
+export type PolicyStatus = typeof PolicyStatus.Type;
+
+export const POLICY_VERSION_STATUSES = [
+  "draft",
+  "approved",
+  "published",
+  "declined",
+  "superseded",
+] as const;
+
+export const PolicyVersionStatus = Schema.Literals(POLICY_VERSION_STATUSES);
+
+export type PolicyVersionStatus = typeof PolicyVersionStatus.Type;
+
+/** Who wrote a policy version. */
+export const POLICY_VERSION_SOURCES = ["member", "agent", "drift"] as const;
+export const PolicyVersionSource = Schema.Literals(POLICY_VERSION_SOURCES);
+
+export type PolicyVersionSource = typeof PolicyVersionSource.Type;
+
+export const REVIEW_FREQUENCIES = ["quarterly", "semi_annual", "yearly"] as const;
+export const ReviewFrequency = Schema.Literals(REVIEW_FREQUENCIES);
+
+export type ReviewFrequency = typeof ReviewFrequency.Type;
+
+export const VENDOR_CRITICALITIES = ["critical", "high", "medium", "low"] as const;
+export const VendorCriticality = Schema.Literals(VENDOR_CRITICALITIES);
+
+export type VendorCriticality = typeof VendorCriticality.Type;
+
+export const VENDOR_STATUSES = ["in_review", "approved", "active", "archived"] as const;
+export const VendorStatus = Schema.Literals(VENDOR_STATUSES);
+
+export type VendorStatus = typeof VendorStatus.Type;
+
+export const VENDOR_DOCUMENT_KINDS = [
+  "soc2_type2",
+  "soc2_type1",
+  "iso27001",
+  "pentest_letter",
+  "dpa",
+  "other",
+] as const;
+
+export const VendorDocumentKind = Schema.Literals(VENDOR_DOCUMENT_KINDS);
+
+export type VendorDocumentKind = typeof VendorDocumentKind.Type;
+
+export const VENDOR_DOCUMENT_STATUSES = ["uploaded", "analyzing", "analyzed", "failed"] as const;
+export const VendorDocumentStatus = Schema.Literals(VENDOR_DOCUMENT_STATUSES);
+
+export type VendorDocumentStatus = typeof VendorDocumentStatus.Type;
+
+export const REPORT_OPINIONS = ["unqualified", "qualified", "adverse"] as const;
+export const ReportOpinion = Schema.Literals(REPORT_OPINIONS);
+
+export type ReportOpinion = typeof ReportOpinion.Type;
+
+export const VENDOR_REQUIREMENT_STATUSES = ["open", "met", "not_applicable"] as const;
+export const VendorRequirementStatus = Schema.Literals(VENDOR_REQUIREMENT_STATUSES);
+
+export type VendorRequirementStatus = typeof VendorRequirementStatus.Type;
+
+/** Where a risk came from; every kind but `member` is a hub risk, one per source. */
+export const RISK_SOURCE_KINDS = [
+  "member",
+  "vendor_finding",
+  "pentest_finding",
+  "vendor_document",
+  "control_gap",
+] as const;
+
+export const RiskSourceKind = Schema.Literals(RISK_SOURCE_KINDS);
+
+export type RiskSourceKind = typeof RiskSourceKind.Type;
+
+export const RISK_TREATMENTS = ["undecided", "mitigate", "accept", "transfer", "avoid"] as const;
+export const RiskTreatment = Schema.Literals(RISK_TREATMENTS);
+
+export type RiskTreatment = typeof RiskTreatment.Type;
+
+export const RISK_STATUSES = ["open", "closed"] as const;
+export const RiskStatus = Schema.Literals(RISK_STATUSES);
+
+export type RiskStatus = typeof RiskStatus.Type;
+
+/** Who linked a risk to a control: the catalog, a member, or the hub's `RiskWriter`. */
+export const RISK_CONTROL_SOURCES = ["catalog", "member", "hub"] as const;
+export const RiskControlSource = Schema.Literals(RISK_CONTROL_SOURCES);
+
+export type RiskControlSource = typeof RiskControlSource.Type;
+
+export const HUB_DELIVERY_STATUSES = ["pending", "running", "done", "failed"] as const;
+export const HubDeliveryStatus = Schema.Literals(HUB_DELIVERY_STATUSES);
+
+export type HubDeliveryStatus = typeof HubDeliveryStatus.Type;
+
+/** A likelihood or impact score: 1 to 5. */
+export const ScoreLevel = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }));
+
+/** The longest summary a proof or signal holds. */
+export const PROOF_SUMMARY_MAX = 300;
+
+/** The longest task description, in bytes. */
+export const TASK_DESCRIPTION_MAX_BYTES = 4096;
+
+/** An acceptance expires at most this many days after it is made. */
+export const ACCEPTANCE_MAX_DAYS = 365;
+
+/** Whether a value is one of a fixed set, for code that reads `text` columns. */
+export function isOneOf<const L extends readonly string[]>(
+  values: L,
+  value: string,
+): value is L[number] {
+  return values.some((candidate) => candidate === value);
+}
+
+/** The fixed sets by column, for checks that walk every set. */
+export const COMPLIANCE_SETS = {
+  "framework.status": literals(FRAMEWORK_STATUSES),
+  "framework.score_unit": literals(SCORE_UNITS),
+  "requirement_control.relationship": literals(RELATIONSHIPS),
+  "control.status": literals(CONTROL_STATUSES),
+  "control.state": literals(CONTROL_STATES),
+  "control.evidence_status": literals(CONTROL_EVIDENCE_STATUSES),
+  "evidence.status": literals(EVIDENCE_STATUSES),
+  "evidence.frequency": literals(EVIDENCE_FREQUENCIES),
+  "evidence_proof.origin_kind": literals(PROOF_ORIGINS),
+  "control_signal.outcome": literals(SIGNAL_OUTCOMES),
+  "control_signal.severity": literals(SEVERITIES),
+  "control_signal.source_kind": literals(SOURCE_KINDS),
+  "control_signal.linked_by": literals(LINKED_BY),
+  "task.status": literals(TASK_STATUSES),
+  "task.priority": literals(TASK_PRIORITIES),
+  "person.employment": literals(EMPLOYMENTS),
+  "person.status": literals(PERSON_STATUSES),
+  "person.source": literals(PERSON_SOURCES),
+  "person_check.kind": literals(PERSON_CHECK_KINDS),
+  "person_check.status": literals(PERSON_CHECK_STATUSES),
+  "policy.status": literals(POLICY_STATUSES),
+  "policy.review_frequency": literals(REVIEW_FREQUENCIES),
+  "policy_version.status": literals(POLICY_VERSION_STATUSES),
+  "policy_version.source": literals(POLICY_VERSION_SOURCES),
+  "vendor.criticality": literals(VENDOR_CRITICALITIES),
+  "vendor.status": literals(VENDOR_STATUSES),
+  "vendor_document.kind": literals(VENDOR_DOCUMENT_KINDS),
+  "vendor_document.status": literals(VENDOR_DOCUMENT_STATUSES),
+  "vendor_document.opinion": literals(REPORT_OPINIONS),
+  "vendor_requirement.status": literals(VENDOR_REQUIREMENT_STATUSES),
+  "risk.source_kind": literals(RISK_SOURCE_KINDS),
+  "risk.treatment": literals(RISK_TREATMENTS),
+  "risk.status": literals(RISK_STATUSES),
+  "risk_control.source": literals(RISK_CONTROL_SOURCES),
+  "hub_delivery.status": literals(HUB_DELIVERY_STATUSES),
+} as const;

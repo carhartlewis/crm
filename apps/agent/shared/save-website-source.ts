@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { codeStorage } from "@crm/core/code-storage";
+import { codeStorage } from "@comp/core/code-storage";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -12,7 +12,7 @@ const path = z
 
 export function siteRepo(session: string, site: string) {
   return (
-    "crm-site-" +
+    "comp-site-" +
     createHash("sha256")
       .update(JSON.stringify([session, site]))
       .digest("hex")

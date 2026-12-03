@@ -1,4 +1,4 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import {
   Invalid,
   NoActiveWorkspace,
@@ -7,9 +7,9 @@ import {
   type SkillsShResult,
   type SkillSummary,
   UpstreamUnavailable,
-} from "@crm/core/api";
-import type { Db } from "@crm/core/db";
-import { skillDescriptionError, skillInstructionsError, skillNameError } from "@crm/integrations";
+} from "@comp/core/api";
+import type { Db } from "@comp/core/db";
+import { skillDescriptionError, skillInstructionsError, skillNameError } from "@comp/integrations";
 import {
   type Fetch,
   fetchSkillsShSkill,
@@ -18,8 +18,8 @@ import {
   searchSkillsSh,
   type SkillsShResult as SkillsShEntry,
   topSkillsSh,
-} from "@crm/integrations/skills-sh";
-import { createPreloader, type Kv as KvStore } from "@crm/core/kv";
+} from "@comp/integrations/skills-sh";
+import { createPreloader, type Kv as KvStore } from "@comp/core/kv";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Database } from "./Database.ts";
 import { Kv } from "./Kv.ts";
@@ -451,7 +451,7 @@ export function prismaSkillStore(db: Db): SkillStore {
   };
 }
 
-export class Skills extends Context.Service<Skills, SkillsService>()("@crm/api/services/Skills") {
+export class Skills extends Context.Service<Skills, SkillsService>()("@comp/api/services/Skills") {
   static readonly layer = Layer.effect(
     Skills,
     Effect.gen(function* () {

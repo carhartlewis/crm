@@ -5,7 +5,7 @@
  * for a few minutes, so connections, skills and memory need no separate sign-in. The API checks
  * the signature, the expiry and the membership again on every call.
  *
- * Format: `crm1.<base64url JSON { u, w, exp, o?, r?, s? }>.<base64url HMAC-SHA256>`. `o` is what
+ * Format: `comp1.<base64url JSON { u, w, exp, o?, r?, s? }>.<base64url HMAC-SHA256>`. `o` is what
  * runs the turn and `r` the record it is about (`kind:id`), so paid calls are filed under them
  * (ADR 0027); they grant nothing. They can only narrow a token: the workflow editor's routes
  * (`/api/agent/workflows/:id/*`) need origin `workflow-editor` and `r` set to `workflow:<id>`.
@@ -18,7 +18,7 @@
 
 import { Option, Schema } from "effect";
 
-export const AGENT_TOKEN_PREFIX = "crm1.";
+export const AGENT_TOKEN_PREFIX = "comp1.";
 
 /** How long a minted token is valid. */
 export const AGENT_TOKEN_TTL_MS = 5 * 60 * 1000;
@@ -37,9 +37,9 @@ export const AGENT_TOKEN_ORIGINS = [
 
 export type AgentTokenOrigin = (typeof AGENT_TOKEN_ORIGINS)[number];
 
-/** A tool a step may call: a `crm__` tool without its prefix, or a connected app. */
+/** A tool a step may call: a `comp__` tool without its prefix, or a connected app. */
 export type StepGrant =
-  | { readonly kind: "crm"; readonly tool: string }
+  | { readonly kind: "comp"; readonly tool: string }
   | { readonly kind: "app"; readonly connectionId: string; readonly access: "read" | "write" };
 
 /** The one step a step token is for (spec 5.2). */
@@ -132,7 +132,7 @@ export function isAgentToken(token: string) {
 }
 
 const Grant = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("crm"), tool: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("comp"), tool: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal("app"),
     connectionId: Schema.String,

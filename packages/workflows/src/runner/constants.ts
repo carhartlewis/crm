@@ -12,31 +12,31 @@ export const MAX_LOG_BYTES = 8 * 1024;
 /** The longest error line a step keeps, in characters. */
 export const ERROR_LINE_LIMIT = 300;
 
-/** The longest a `crm.wait` may wait. */
+/** The longest a `comp.wait` may wait. */
 export const MAX_WAIT_MS = 30 * 86_400_000;
 
 /** The API route every SDK tool call goes to, under the `apiUrl` the engine passes. */
 export const STEP_TOOL_PATH = "/api/agent/workflows/step-tool";
 
 /** Sent with every call in a preview. The token's claim is what the gateway enforces. */
-export const PREVIEW_HEADER = "x-crm-preview";
+export const PREVIEW_HEADER = "x-comp-preview";
 
 /** How long one tool call may take. */
 export const TOOL_CALL_TIMEOUT_MS = 30_000;
 
 /**
- * The code a write fails with after its last try, when no answer came: the CRM may or may not have
+ * The code a write fails with after its last try, when no answer came: Comp AI may or may not have
  * made the change. The run view and the agent read it and never repeat the write blindly.
  */
 export const OUTCOME_UNKNOWN_CODE = "outcome_unknown";
 
 export const OUTCOME_UNKNOWN_MESSAGE =
-  "The CRM may or may not have made this change. Check it before you run the workflow again.";
+  "Comp AI may or may not have made this change. Check it before you run the workflow again.";
 
 /** Waits before the second, third and fourth try of a write. */
 export const DEFAULT_RETRY_WAITS_MS = [1_000, 3_000, 9_000];
 
-/** Codes that `crm.retry` never retries: repeating them cannot help, or may do harm. */
+/** Codes that `comp.retry` never retries: repeating them cannot help, or may do harm. */
 export const NEVER_RETRY_CODES = [OUTCOME_UNKNOWN_CODE, "not_granted", "bad_wait", "bad_emit"];
 
 /** The events step code may emit. The same list as `EMITTABLE_EVENTS` in `events.ts`. */
@@ -58,7 +58,7 @@ export type RunnerJson =
 
 /** A tool grant as the engine passes it to the runner. `write` comes from the tool's annotation. */
 export type RunnerGrant =
-  | { kind: "crm"; tool: string; write?: boolean }
+  | { kind: "comp"; tool: string; write?: boolean }
   | { kind: "app"; connectionId: string; access: "read" | "write" };
 
 /** What the engine writes to in.json. The runner deletes the file before it loads the step code. */
@@ -67,9 +67,9 @@ export type RunnerInput = {
   code?: string;
   inputs: { [port: string]: RunnerJson };
   grants: RunnerGrant[];
-  /** The `crm1.` token for this run and step. */
+  /** The `comp1.` token for this run and step. */
   token: string;
-  /** The API origin, such as https://crm.example.com. */
+  /** The API origin, such as https://comp.example.com. */
   apiUrl: string;
   preview: boolean;
   /** Waits between write tries; tests set short ones. Default 1 s, 3 s, 9 s. */
@@ -78,7 +78,7 @@ export type RunnerInput = {
 
 /** The body of POST {apiUrl}/api/agent/workflows/step-tool. */
 export type StepToolRequest = {
-  /** A `crm__` tool without its prefix (`get_company`), or a connected app's tool. */
+  /** A `comp__` tool without its prefix (`get_company`), or a connected app's tool. */
   tool: string;
   /** Set for a connected app's tool. */
   connectionId?: string;
@@ -101,7 +101,7 @@ export type WouldDo = {
   summary?: string;
 };
 
-/** An event the step asked for with `crm.emit`. The engine records it when the step succeeds. */
+/** An event the step asked for with `comp.emit`. The engine records it when the step succeeds. */
 export type EmittedEvent = { type: string; subjectId: string };
 
 export type RunnerErrorCode =

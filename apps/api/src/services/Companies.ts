@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   type ProfileKey,
   type ProfileRules,
@@ -9,7 +9,7 @@ import {
   resolveProfile,
   validateOptions,
   countryCode,
-} from "@crm/core/company-profile";
+} from "@comp/core/company-profile";
 import { Context, Effect, Layer } from "effect";
 import {
   authorizeWorkspace,
@@ -20,7 +20,7 @@ import {
 import { Database } from "./Database.ts";
 import { Images } from "./Images.ts";
 import { Memory } from "./Memory.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
 import { Postgres } from "./Postgres.ts";
 import {
   prismaRecordStore,
@@ -231,6 +231,7 @@ export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): C
         });
         await tx.event({
           type: "company.created",
+          payload: {},
           workspaceId,
           subjectId: id,
           actorUserId: actor.userId,
@@ -464,14 +465,14 @@ export async function backfillCompanyLogos(
 }
 
 export class Companies extends Context.Service<Companies, CompaniesService>()(
-  "@crm/api/services/Companies",
+  "@comp/api/services/Companies",
 ) {
   static readonly layer = Layer.effect(
     Companies,
     Effect.gen(function* () {
       const memory = yield* Memory;
       const images = yield* Images;
-      const workflowEvents = yield* WorkflowEvents;
+      const hub = yield* Hub;
       const store = prismaRecordStore(yield* Database);
       const pool = yield* Postgres;
 
@@ -504,20 +505,12 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
       );
 
       return makeCompanies(store, {
-        created: () => workflowEvents.wake(),
+        created: () => hub.wake(),
         researched: (workspaceId, id) => void memory.researchCompany(workspaceId, id),
         domainChanged: (workspaceId, id, domain) =>
           void copyCompanyLogo(store, images.logo, workspaceId, id, domain),
         removed: (workspaceId, id) => void memory.companyRemoved(workspaceId, id),
       });
     }),
-  ).pipe(
-    Layer.provide([
-      Database.layer,
-      Memory.layer,
-      Images.layer,
-      Postgres.layer,
-      WorkflowEvents.layer,
-    ]),
-  );
+  ).pipe(Layer.provide([Database.layer, Memory.layer, Images.layer, Postgres.layer, Hub.layer]));
 }

@@ -8,7 +8,7 @@ import {
   mailNudge,
   mailState,
   parseScopes,
-} from "@crm/core/email";
+} from "@comp/core/email";
 
 describe("parseScopes", () => {
   test("reads better-auth's commas and Google's spaces, without duplicates", () => {

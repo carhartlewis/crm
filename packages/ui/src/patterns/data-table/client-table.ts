@@ -1,4 +1,4 @@
-import { rankSearch } from "@crm/ui/lib/search-rank";
+import { rankSearch } from "@comp/ui/lib/search-rank";
 
 export type ClientTableInput = {
   q: string;

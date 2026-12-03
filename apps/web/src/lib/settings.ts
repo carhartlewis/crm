@@ -1,15 +1,15 @@
 import book from "@carbon/icons/es/book/16.js";
 import receipt from "@carbon/icons/es/receipt/16.js";
 import building from "@carbon/icons/es/building/16.js";
-import list from "@carbon/icons/es/list/16.js";
+import certificate from "@carbon/icons/es/certificate/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import toolKit from "@carbon/icons/es/tool-kit/16.js";
 import user from "@carbon/icons/es/user/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 /**
  * The settings pages, in the groups the sidebar shows while you're in settings (it swaps from
- * the pinned pages to these). Workspace settings are shared by every member; account settings
+ * the tabs to these). Workspace settings are shared by every member; account settings
  * are the signed-in person's own.
  */
 export const settingsGroups = [
@@ -17,7 +17,7 @@ export const settingsGroups = [
     label: "Workspace",
     pages: [
       { to: "/settings", label: "General", icon: carbonIcon(building) },
-      { to: "/settings/fields", label: "Workspace Fields", icon: carbonIcon(list) },
+      { to: "/settings/frameworks", label: "Frameworks", icon: carbonIcon(certificate) },
       { to: "/settings/memory", label: "Workspace Memory", icon: carbonIcon(book) },
       { to: "/settings/skills", label: "Workspace Skills", icon: carbonIcon(toolKit) },
       { to: "/settings/usage", label: "Usage", icon: carbonIcon(receipt) },

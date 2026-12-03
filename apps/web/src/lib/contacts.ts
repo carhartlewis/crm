@@ -1,5 +1,5 @@
-import { CONTACTS_SYNC_PATH } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { CONTACTS_SYNC_PATH } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { mutationOptions } from "@tanstack/react-query";
 import { archivedFlag, pickColumns, syncedRecords } from "./synced-records.ts";
 

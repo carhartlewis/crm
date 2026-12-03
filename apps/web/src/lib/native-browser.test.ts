@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { NativeBrowserBridge, NativeChat } from "@crm/core/desktop";
-import type { BrowserPointer } from "@crm/core/browser-stream";
+import type { NativeBrowserBridge, NativeChat } from "@comp/core/desktop";
+import type { BrowserPointer } from "@comp/core/browser-stream";
 import {
   DESKTOP_PAGE,
   createNativeBrowsers,
@@ -143,7 +143,7 @@ function fakeBridge(initial: Record<string, NativeChat>) {
 }
 
 const chatState: NativeChat = {
-  partition: "persist:crm-browser-0123456789abcdef",
+  partition: "persist:comp-browser-0123456789abcdef",
   cookiesImported: false,
   tabs: [
     { id: "A", url: "https://a.example/", title: "A", agent: false },

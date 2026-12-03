@@ -34,8 +34,8 @@ describe("tracking keys", () => {
   });
 
   test("the snippet points at the API's script with the key", () => {
-    expect(trackingSnippet("https://crm.example.com", KEY)).toBe(
-      `<script async src="https://crm.example.com/api/t/script.js" data-key="${KEY}"></script>`,
+    expect(trackingSnippet("https://comp.example.com", KEY)).toBe(
+      `<script async src="https://comp.example.com/api/t/script.js" data-key="${KEY}"></script>`,
     );
   });
 });

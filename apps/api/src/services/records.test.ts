@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createId } from "@crm/core/ids";
+import { createId } from "@comp/core/ids";
 import { Cause, Effect, Exit, Option, References } from "effect";
 import { makeCompanies } from "./Companies.ts";
 import { createMemoryRecordStore } from "./record-store-memory.ts";

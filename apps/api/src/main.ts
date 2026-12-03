@@ -11,7 +11,7 @@ import { Auth } from "./services/Auth.ts";
 import { Connections } from "./services/Connections.ts";
 import { Chats } from "./services/Chats.ts";
 import { Companies } from "./services/Companies.ts";
-import { CrmTools } from "./services/crm-tools.ts";
+import { CompTools } from "./services/comp-tools.ts";
 import { Electric } from "./services/Electric.ts";
 import { Fields } from "./services/Fields.ts";
 import { ChatFiles, Images } from "./services/Images.ts";
@@ -24,10 +24,19 @@ import { Skills } from "./services/Skills.ts";
 import { Kv } from "./services/Kv.ts";
 import { Postgres } from "./services/Postgres.ts";
 import { WorkflowEngine } from "./services/WorkflowEngine.ts";
-import { WorkflowEvents } from "./services/WorkflowEvents.ts";
+import { Hub } from "./services/hub/Hub.ts";
+import { WorkflowQueue } from "./services/WorkflowQueue.ts";
 import { Workflows } from "./services/Workflows.ts";
 import { Tracking } from "./services/Tracking.ts";
 import { Usage } from "./services/Usage.ts";
+import { Compliance } from "./services/Compliance.ts";
+import { Controls } from "./services/Controls.ts";
+import { Evidence } from "./services/Evidence.ts";
+import { People } from "./services/People.ts";
+import { Policies } from "./services/Policies.ts";
+import { Risks } from "./services/Risks.ts";
+import { Tasks } from "./services/Tasks.ts";
+import { Vendors } from "./services/Vendors.ts";
 
 const Server = Layer.unwrap(
   Effect.gen(function* () {
@@ -45,13 +54,14 @@ const Server = Layer.unwrap(
         Records.layer,
         Intel.layer,
         Fields.layer,
-        WorkflowEvents.layer,
+        Hub.layer,
+        WorkflowQueue.layer,
         WorkflowEngine.layer,
         Workflows.layer,
         Kv.layer,
         Postgres.layer,
         Chats.layer,
-        CrmTools.layer,
+        CompTools.layer,
         Electric.layer,
         Connections.layer,
         Skills.layer,
@@ -62,6 +72,14 @@ const Server = Layer.unwrap(
         ChatFiles.layer,
         Tracking.layer,
         Usage.layer,
+        Compliance.layer,
+        Controls.layer,
+        Evidence.layer,
+        Tasks.layer,
+        People.layer,
+        Policies.layer,
+        Vendors.layer,
+        Risks.layer,
       ]),
       Layer.provide(BunHttpServer.layer({ port: config.port })),
     );

@@ -1,6 +1,6 @@
 /**
  * Contract between the Electron preload script and the renderer. Client-safe: types and
- * constants only. The preload exposes `window.crmDesktop`; it is absent in a normal browser.
+ * constants only. The preload exposes `window.compDesktop`; it is absent in a normal browser.
  */
 export interface DesktopHandoff {
   readonly code: string;
@@ -109,11 +109,11 @@ export function browserPartition(userId: string, workspaceId: string) {
     second = Math.imul(second ^ code, 0x811c9dc5) >>> 0;
   }
 
-  return `persist:crm-browser-${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
+  return `persist:comp-browser-${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
 }
 
 /** The format main accepts for a browser partition. */
-export const BROWSER_PARTITION = /^persist:crm-browser-[a-f0-9]{16}$/;
+export const BROWSER_PARTITION = /^persist:comp-browser-[a-f0-9]{16}$/;
 
 export interface DesktopBridge {
   readonly platform: "darwin" | "win32" | "linux";
@@ -173,7 +173,7 @@ export interface DesktopBridge {
   readonly nativeBrowser?: NativeBrowserBridge;
 }
 
-export const DESKTOP_BRIDGE_KEY = "crmDesktop";
+export const DESKTOP_BRIDGE_KEY = "compDesktop";
 
 export const DESKTOP_IPC = {
   signInWithGoogle: "auth:google",
@@ -200,11 +200,11 @@ export const DESKTOP_IPC = {
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */
 export function desktopBridge(): DesktopBridge | undefined {
-  return window.crmDesktop;
+  return window.compDesktop;
 }
 
 declare global {
   interface Window {
-    readonly crmDesktop?: DesktopBridge;
+    readonly compDesktop?: DesktopBridge;
   }
 }

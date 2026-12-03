@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MEMORY_CORE_ID } from "@crm/core/api";
-import { type MemoryRows, toMemoryGraph } from "@crm/core/memory";
+import { MEMORY_CORE_ID } from "@comp/core/api";
+import { type MemoryRows, toMemoryGraph } from "@comp/core/memory";
 
 const graphFact = (id: string) => ({
   id,

@@ -1,10 +1,10 @@
-import type { Json } from "@crm/core/chat";
-import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import type { Json } from "@comp/core/chat";
+import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 import { Option, Schema } from "effect";
 
 /**
  * CRM list tools whose results the chat shows as a table (ADR 0024), as in the reference's agent
- * results: `crm__list_deals`, `crm__list_companies` and `crm__list_contacts`. Pure, so tested.
+ * results: `comp__list_deals`, `comp__list_companies` and `comp__list_contacts`. Pure, so tested.
  */
 
 const DealRow = Schema.Struct({
@@ -100,7 +100,7 @@ function outputReader<S extends Schema.Top & { readonly DecodingServices: never 
 const readWorkflow = outputReader(Schema.Struct({ id: Schema.String }));
 
 export function startedWorkflow(call: ToolCallResult): string | null {
-  if (call.state !== "completed" || !/(?:^|__)crm__start_workflow$/.test(call.name)) return null;
+  if (call.state !== "completed" || !/(?:^|__)comp__start_workflow$/.test(call.name)) return null;
 
   const id = readWorkflow(call.output)?.id;
 
@@ -157,9 +157,9 @@ export function toolPayload(output: ToolCallResult["output"]): Json | null {
   return (output ?? null) as Json;
 }
 
-/** Which list a tool name is, from its CRM tool name (`connections__crm__list_deals`). */
+/** Which list a tool name is, from its CRM tool name (`connections__comp__list_deals`). */
 function listTool(name: string) {
-  const match = /(?:^|__)crm__list_(deals|companies|contacts)$/.exec(name);
+  const match = /(?:^|__)comp__list_(deals|companies|contacts)$/.exec(name);
 
   return match?.[1] ?? null;
 }
@@ -220,7 +220,7 @@ export function withoutRepeatedTable(markdown: string) {
   return markdown;
 }
 
-/** One person from `crm__find_people` (ADR 0027), as the API answers it. */
+/** One person from `comp__find_people` (ADR 0027), as the API answers it. */
 const PersonRow = Schema.Struct({
   name: Schema.String,
   title: Schema.NullOr(Schema.String),
@@ -240,9 +240,9 @@ export type PersonResultRow = typeof PersonRow.Type;
 
 const readPeople = outputReader(Schema.Struct({ people: Schema.Array(PersonRow) }));
 
-/** The people a finished `crm__find_people` call found, or null for any other call. */
+/** The people a finished `comp__find_people` call found, or null for any other call. */
 export function peopleResult(call: ToolCallResult): readonly PersonResultRow[] | null {
-  if (call.state !== "completed" || !/(?:^|__)crm__find_people$/.test(call.name)) return null;
+  if (call.state !== "completed" || !/(?:^|__)comp__find_people$/.test(call.name)) return null;
 
   const rows = readPeople(call.output)?.people;
 

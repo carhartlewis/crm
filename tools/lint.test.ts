@@ -10,7 +10,7 @@ const diagnostics = (output: string) =>
   output.split("\n").filter((line) => /:\d+:\d+: (?:error|warning) /.test(line));
 
 async function lint(source: string, filename = "fixture.tsx") {
-  const directory = await mkdtemp(join(tmpdir(), "crm-lint-"));
+  const directory = await mkdtemp(join(tmpdir(), "comp-lint-"));
 
   try {
     const path = join(directory, filename);
@@ -84,7 +84,7 @@ describe("lint policy through the real Oxlint CLI", () => {
 
   test("rejects restyling shared components", async () => {
     const result = await lint(
-      'import { Button } from "@crm/ui/button";\n\nexport const view = <Button className="p-4" />;\n',
+      'import { Button } from "@comp/ui/button";\n\nexport const view = <Button className="p-4" />;\n',
     );
 
     expect(result.exitCode).not.toBe(0);
@@ -93,7 +93,7 @@ describe("lint policy through the real Oxlint CLI", () => {
 
   test("allows layout and semantic colors", async () => {
     const result = await lint(
-      'import { Button } from "@crm/ui/button";\n\nexport const view = <div className="bg-background text-foreground"><Button className="w-full" /></div>;\n',
+      'import { Button } from "@comp/ui/button";\n\nexport const view = <div className="bg-background text-foreground"><Button className="w-full" /></div>;\n',
     );
 
     expect(diagnostics(result.output)).toEqual([]);
@@ -109,8 +109,8 @@ describe("lint policy through the real Oxlint CLI", () => {
       'import * as React from "react";\n\nexport const tick = () => React.useLayoutEffect(() => undefined, []);\n',
     );
 
-    expect(named.output).toContain("crm(no-direct-effect)");
-    expect(namespaced.output).toContain("crm(no-direct-effect)");
+    expect(named.output).toContain("comp(no-direct-effect)");
+    expect(namespaced.output).toContain("comp(no-direct-effect)");
   });
 
   test("allows namespace React imports that don't use effects", async () => {

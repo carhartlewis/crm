@@ -1,5 +1,5 @@
-import { NATIVE_CDP_PORT, nativeControl } from "@crm/core/browser-relay";
-import { readLines, type RelayStream } from "@crm/core/browser-relay/sockets";
+import { NATIVE_CDP_PORT, nativeControl } from "@comp/core/browser-relay";
+import { readLines, type RelayStream } from "@comp/core/browser-relay/sockets";
 import { cdpConnection } from "./cdp.ts";
 import type { NativeBrowsers } from "./host.ts";
 import { noTrace, traceCdp, type Trace } from "./trace.ts";

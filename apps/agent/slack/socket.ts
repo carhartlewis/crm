@@ -33,7 +33,7 @@ async function listen(appToken: string, secret: string) {
       const message = envelope.parse(JSON.parse(event.data));
 
       if (message.type === "hello") {
-        console.info("CRM connected to Slack Socket Mode");
+        console.info("Comp AI connected to Slack Socket Mode");
 
         return;
       }
@@ -66,9 +66,9 @@ async function listen(appToken: string, secret: string) {
 
       if (delivered.ok && socket.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ envelope_id: message.envelope_id }));
-      else console.warn("CRM Slack delivery failed", delivered.status);
+      else console.warn("Comp AI Slack delivery failed", delivered.status);
     } catch {
-      console.warn("CRM could not handle a Slack envelope");
+      console.warn("Comp AI could not handle a Slack envelope");
     }
   });
   await new Promise<void>((resolve) =>
@@ -85,7 +85,7 @@ if (token && secret) {
       // oxlint-disable-next-line no-await-in-loop -- only one socket may consume this app's events.
       await listen(token, secret);
     } catch {
-      console.warn("Could not open CRM Slack socket");
+      console.warn("Could not open Comp AI Slack socket");
     }
 
     // oxlint-disable-next-line no-await-in-loop -- reconnect after the previous socket closes.

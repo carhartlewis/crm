@@ -1,22 +1,35 @@
-import { sheetStackParser, sheetUrl } from "@crm/ui/patterns/record-sheet/sheet-params";
-import { type SheetStack, useSheetStack } from "@crm/ui/patterns/record-sheet/use-sheet-stack";
+import { sheetStackParser, sheetUrl } from "@comp/ui/patterns/record-sheet/sheet-params";
+import { type SheetStack, useSheetStack } from "@comp/ui/patterns/record-sheet/use-sheet-stack";
 import { useState } from "react";
 
 /**
- * Every kind of CRM record that has a sheet. A sheet opens from anywhere through the sheet stack
- * in the URL (`?sheet=company:<id>`), so record sheets are mounted once in the shell. Adding a
- * kind here fails type checking until it has a sheet (`components/shell/record-sheets.tsx`) and
- * a ⌘K search source (`lib/record-search.ts`).
+ * Every kind of record that has a sheet (spec 4.10). A sheet opens from anywhere through the
+ * sheet stack in the URL (`?sheet=task:<id>`), so record sheets are mounted once in the shell.
+ * Adding a kind here fails type checking until it has a sheet
+ * (`components/shell/record-sheets.tsx`), a ⌘K search source (`lib/record-search.ts`) and a ⌘K
+ * section (`components/shell/command-palette.tsx`).
  */
-export const RECORD_KINDS = ["company", "contact", "deal"] as const;
+export const RECORD_KINDS = [
+  "task",
+  "person",
+  "policy",
+  "vendor",
+  "risk",
+  "framework",
+  "control",
+] as const;
 
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /** Each kind's sheet tabs; the first is the default, left out of the URL. */
 export const RECORD_TABS = {
-  company: ["overview", "contacts", "deals", "activity", "agent", "knowledge"],
-  contact: ["overview", "deals", "activity", "agent", "knowledge"],
-  deal: ["overview", "contacts", "activity", "agent", "knowledge"],
+  task: ["overview"],
+  person: ["overview", "checks", "tasks"],
+  policy: ["overview", "document", "controls", "signatures", "agent"],
+  vendor: ["overview", "documents", "findings", "requirements", "risks", "agent"],
+  risk: ["overview", "controls", "acceptances", "agent"],
+  framework: ["overview", "requirements", "controls"],
+  control: ["overview", "evidence", "findings", "frameworks", "tasks", "agent"],
 } as const satisfies { [K in RecordKind]: readonly [string, ...string[]] };
 
 export type RecordTab<K extends RecordKind> = (typeof RECORD_TABS)[K][number];

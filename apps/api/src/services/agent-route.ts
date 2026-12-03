@@ -1,11 +1,11 @@
-/** A workspace member's mount, such as `/eve/crm` (eve's `/eve/<name>/v1/*` routes). */
+/** A workspace member's mount, such as `/eve/comp` (eve's `/eve/<name>/v1/*` routes). */
 const NAMED_MOUNT = /^\/eve\/[a-z0-9][a-z0-9_-]*$/;
 
 /**
  * The URL of an eve route on an agent, joined as eve's own client joins it. `agentUrl` is where
  * the agent's routes are mounted: an origin for `eve dev`, which serves `/eve/v1/*`, or a
- * workspace member's mount when deployed, such as `https://agent.example.com/eve/crm`, which
- * serves `/eve/crm/v1/*`. `path` is the route as eve names it (`/eve/v1/session`), with any query.
+ * workspace member's mount when deployed, such as `https://agent.example.com/eve/comp`, which
+ * serves `/eve/comp/v1/*`. `path` is the route as eve names it (`/eve/v1/session`), with any query.
  */
 export function agentRoute(agentUrl: URL, path: string): URL {
   const base = agentUrl.pathname.replace(/\/+$/, "");

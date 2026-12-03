@@ -1,4 +1,4 @@
-import { NotFound } from "@crm/core/api";
+import { NotFound } from "@comp/core/api";
 import { Context, Effect, Layer } from "effect";
 import { MailBodies, type BodyStore, type MailBody } from "./mail-bodies.ts";
 import type { SqlQuery } from "./mail-db.ts";
@@ -61,7 +61,7 @@ export function mailMessages(db: SqlQuery, bodies: Pick<BodyStore, "read">) {
 }
 
 export class MailMessages extends Context.Service<MailMessages, ReturnType<typeof mailMessages>>()(
-  "@crm/api/MailMessages",
+  "@comp/api/MailMessages",
 ) {
   static readonly layer = Layer.effect(
     MailMessages,

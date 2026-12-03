@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "../lib/utils";
-import { BorderBeam } from "@crm/ui/components/border-beam";
+import { BorderBeam } from "@comp/ui/components/border-beam";
 
 /**
  * A card is plain by default. Set `beam` only on a card that holds the action the person should

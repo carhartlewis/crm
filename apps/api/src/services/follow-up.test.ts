@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { JevAnswer, JevClient } from "@crm/memory/jev";
+import type { JevAnswer, JevClient } from "@comp/memory/jev";
 import { jevFollowUpJudge } from "./follow-up.ts";
 
 const jevAnswering = (answer: JevAnswer | Error): JevClient => ({

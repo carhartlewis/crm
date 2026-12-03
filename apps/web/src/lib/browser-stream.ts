@@ -1,4 +1,4 @@
-import { relayTicket } from "@crm/core/browser-relay";
+import { relayTicket } from "@comp/core/browser-relay";
 import {
   STREAM_MAX_FPS,
   STREAM_SETTLE_MS,
@@ -9,7 +9,7 @@ import {
   type BrowserState,
   type ViewerInput,
   type ViewerMessage,
-} from "@crm/core/browser-stream";
+} from "@comp/core/browser-stream";
 import type { FramePainter } from "./browser-painter.ts";
 
 /** The part of a WebSocket the stream uses. */

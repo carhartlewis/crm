@@ -1,7 +1,7 @@
 import { ArtifactStatus } from "./artifact-status.tsx";
 import type { ArtifactPage } from "./artifact-pages.ts";
 import { useState, useRef, type ReactNode } from "react";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import download from "@carbon/icons/es/download/16.js";
 import previous from "@carbon/icons/es/chevron--left/16.js";
 import next from "@carbon/icons/es/chevron--right/16.js";
@@ -17,11 +17,11 @@ import {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
-} from "@crm/ui/components/dropdown-menu";
+} from "@comp/ui/components/dropdown-menu";
 import more from "@carbon/icons/es/overflow-menu--horizontal/16.js";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import workerUrl from "worker:./artifact.worker.ts";
 import type { Artifact } from "./artifact.ts";
 import { HtmlPreview } from "./artifact-html-preview.tsx";

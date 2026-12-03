@@ -1,6 +1,6 @@
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { join } from "node:path";
-import { parseBrowserCookies } from "@crm/core/browser";
+import { parseBrowserCookies } from "@comp/core/browser";
 import { Option, Schema } from "effect";
 
 /** A Chromium browser on macOS: its profile folder and the Keychain item its cookie key is in. */

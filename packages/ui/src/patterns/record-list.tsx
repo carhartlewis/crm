@@ -1,6 +1,6 @@
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Table, TableBody, TableCell, TableRow } from "@crm/ui/components/table";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Table, TableBody, TableCell, TableRow } from "@comp/ui/components/table";
 import type { ReactNode } from "react";
 
 const ChevronIcon = carbonIcon(chevronRight);

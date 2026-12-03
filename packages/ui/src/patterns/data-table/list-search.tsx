@@ -1,22 +1,22 @@
 import search16 from "@carbon/icons/es/search/16.js";
 import { debounce, useQueryStates } from "nuqs";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@crm/ui/components/empty";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/empty";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@crm/ui/components/input-group";
-import { CloseGlyph } from "@crm/ui/patterns/close-glyph";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+} from "@comp/ui/components/input-group";
+import { CloseGlyph } from "@comp/ui/patterns/close-glyph";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 
 import { listUrlKeys, searchParsers } from "./list-search-params";
 

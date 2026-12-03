@@ -1,5 +1,5 @@
-import { Button } from "@crm/ui/components/button";
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
+import { Button } from "@comp/ui/components/button";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {

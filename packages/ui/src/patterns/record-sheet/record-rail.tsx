@@ -1,8 +1,8 @@
 import { cn } from "../../lib/utils";
-import { useAdaptiveSheetMode } from "@crm/ui/patterns/adaptive-sheet";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { useAdaptiveSheetMode } from "@comp/ui/patterns/adaptive-sheet";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 import arrowUpRight16 from "@carbon/icons/es/arrow--up-right/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import type { ReactNode } from "react";
 import { orderFacts, type RailFactKind } from "./rail-fact-kinds";
 

@@ -1,5 +1,5 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { Kv as KvStore } from "@crm/core/kv";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { Kv as KvStore } from "@comp/core/kv";
 import {
   cleanEmail,
   cleanText,
@@ -12,9 +12,9 @@ import {
   type TregAnswer,
   type TregBody,
   TregError,
-} from "@crm/core/enrichment";
-import type { EmailStatus, PhoneStatus } from "@crm/core/records";
-import { type CallUsage, priceFor, type UsageOrigin } from "@crm/core/usage";
+} from "@comp/core/enrichment";
+import type { EmailStatus, PhoneStatus } from "@comp/core/records";
+import { type CallUsage, priceFor, type UsageOrigin } from "@comp/core/usage";
 import { Context, Effect, Layer, Option, Redacted } from "effect";
 import type { Pool } from "pg";
 import { AppConfig } from "../config.ts";
@@ -325,7 +325,7 @@ export { TregError };
 
 /** Enrichment, or null when the API has no treg token (the tools are then not listed). */
 export class Enrichment extends Context.Service<Enrichment, EnrichmentService | null>()(
-  "@crm/api/services/Enrichment",
+  "@comp/api/services/Enrichment",
 ) {
   static readonly layer = Layer.effect(
     Enrichment,

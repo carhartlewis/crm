@@ -1,7 +1,7 @@
 import index from "../index.html";
 import { devCert, serveHttp2Front } from "./dev-tls.ts";
 
-const API_ORIGIN = new URL(Bun.env["CRM_API_URL"] ?? "http://localhost:3001");
+const API_ORIGIN = new URL(Bun.env["COMP_API_URL"] ?? "http://localhost:3001");
 
 const API_START_TIMEOUT_MS = 15_000;
 

@@ -18,7 +18,7 @@ export interface SyncedRecordsOptions<R extends Row> {
    * The PATCH body for a row's changes. Unchanged fields are undefined, and JSON leaves them out:
    * a true patch.
    */
-  readonly patchBody: (changes: Partial<R>) => WriteBody;
+  readonly patchBody: (changes: Partial<R>, original: R) => WriteBody;
 }
 
 /** Calls a write endpoint and returns the Postgres txid to await in the Electric stream. */
@@ -57,7 +57,7 @@ export function syncedRecords<R extends Row>(options: SyncedRecordsOptions<R>) {
         onUpdate: async ({ transaction, collection }) => {
           const txids = await Promise.all(
             transaction.mutations.map(({ original, changes }) =>
-              write(path(original.id), "PATCH", options.patchBody(changes)),
+              write(path(original.id), "PATCH", options.patchBody(changes, original)),
             ),
           );
 

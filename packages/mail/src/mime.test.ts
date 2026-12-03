@@ -220,10 +220,10 @@ describe("buildMime", () => {
     const raw = buildMimeSync(
       {
         ...base,
-        html: '<img src="cid:logo@crm">',
+        html: '<img src="cid:logo@comp">',
         attachments: [
           { filename: "Angebot März.pdf", contentType: "application/pdf", content: pdf },
-          { filename: "logo.png", contentType: "image/png", content: png, contentId: "logo@crm" },
+          { filename: "logo.png", contentType: "image/png", content: png, contentId: "logo@comp" },
         ],
       },
       options(),
@@ -231,7 +231,7 @@ describe("buildMime", () => {
 
     expect(raw).toContain('Content-Type: multipart/mixed; boundary="=_b2"');
     expect(raw).toContain("filename*=UTF-8''Angebot%20M%C3%A4rz.pdf");
-    expect(raw).toContain("Content-ID: <logo@crm>");
+    expect(raw).toContain("Content-ID: <logo@comp>");
 
     for (const line of raw.split("\r\n")) expect(line.length).toBeLessThanOrEqual(78);
 
@@ -239,7 +239,7 @@ describe("buildMime", () => {
     const parsed = parseGmailMessage({ id: "m1", threadId: "t1", payload });
 
     expect(parsed.text).toBe("Hi Bob");
-    expect(parsed.html).toBe('<img src="cid:logo@crm">');
+    expect(parsed.html).toBe('<img src="cid:logo@comp">');
     expect(
       parsed.attachments.map(({ filename, mimeType, size, inline, contentId }) => ({
         filename,
@@ -256,7 +256,13 @@ describe("buildMime", () => {
         inline: false,
         contentId: null,
       },
-      { filename: "logo.png", mimeType: "image/png", size: 4, inline: true, contentId: "logo@crm" },
+      {
+        filename: "logo.png",
+        mimeType: "image/png",
+        size: 4,
+        inline: true,
+        contentId: "logo@comp",
+      },
     ]);
 
     const pdfPart = payload.parts?.[1];

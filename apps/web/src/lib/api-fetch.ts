@@ -1,6 +1,6 @@
 /** Same-origin calls to the JSON API, throwing its error `message` on failure. */
 
-/** The body of an API error (the `@crm/core/api` error schemas all carry a `message`). */
+/** The body of an API error (the `@comp/core/api` error schemas all carry a `message`). */
 interface ApiFailure {
   readonly message?: string;
 }
@@ -24,6 +24,6 @@ export async function send(path: string, init: RequestInit = {}) {
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await send(path, init);
 
-  // SAFETY: the endpoint's success schema in `@crm/core/api` is `T`; each caller names it.
+  // SAFETY: the endpoint's success schema in `@comp/core/api` is `T`; each caller names it.
   return (await response.json()) as T;
 }

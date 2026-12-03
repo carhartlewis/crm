@@ -1,4 +1,4 @@
-import type { NodeRunState } from "@crm/ui/patterns/workflow/types";
+import type { NodeRunState } from "@comp/ui/patterns/workflow/types";
 import {
   failuresByWorkflow,
   lastRun,

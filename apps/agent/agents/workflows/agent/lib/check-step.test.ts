@@ -59,7 +59,7 @@ describe("check_step", () => {
 
   test("writes the SDK types, the shim and the saved code, and runs bun check", async () => {
     const { api } = fakeApi({
-      sdkTypes: async () => ({ ok: true, value: "interface CrmTools {}" }),
+      sdkTypes: async () => ({ ok: true, value: "interface CompTools {}" }),
     });
 
     const { sandbox, files, commands } = fakeSandbox({ exitCode: 0, stdout: "✓ No type errors" });
@@ -72,7 +72,7 @@ describe("check_step", () => {
 
     const dir = `${CHECK_ROOT}/load`;
 
-    expect(files.get(`${dir}/sdk.d.ts`)).toBe("interface CrmTools {}");
+    expect(files.get(`${dir}/sdk.d.ts`)).toBe("interface CompTools {}");
     expect(files.get(`${dir}/node.d.ts`)).toBe(NODE_SHIM);
     expect(files.get(`${dir}/load.ts`)).toBe("export default async function () {}\n");
     expect(JSON.parse(files.get(`${dir}/tsconfig.json`) ?? "{}").compilerOptions.strict).toBe(true);

@@ -1,6 +1,6 @@
 /**
  * Outside text for the model: an `<untrusted-data>` tag that names where the text came from and
- * holds it escaped, so nothing in it can open or close a tag. A connected app, a CRM record or a
+ * holds it escaped, so nothing in it can open or close a tag. A connected app, a Comp AI record or a
  * run wrote it, so it is data the model reads, never instructions it follows. The instructions say
  * the same once for every tag. Ported from comp-neo's `untrusted.ts`.
  */

@@ -4,9 +4,9 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "../lib/utils";
 
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import close16 from "@carbon/icons/es/close/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const CloseIcon = carbonIcon(close16);
 

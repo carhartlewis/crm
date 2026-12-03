@@ -1,9 +1,8 @@
-import type { JsonValue } from "@crm/workflows/json";
-import type { TriggerConfig } from "@crm/workflows/presets";
-import type { StoredTrigger } from "@crm/workflows/presets";
+import type { JsonValue } from "@comp/workflows/json";
+import type { TriggerConfig } from "@comp/workflows/presets";
+import type { StoredTrigger } from "@comp/workflows/presets";
 import type {
   CreatedRun,
-  EventRow,
   ItemRow,
   RunRow,
   StepRow,
@@ -13,6 +12,11 @@ import type {
   WorkflowStore,
 } from "./workflow-store.ts";
 import { definitionJson } from "./workflow-store.ts";
+import {
+  createMemoryOutbox,
+  type MemoryOutbox,
+  type MemoryRunSink,
+} from "./hub/hub-store-memory.ts";
 
 /** A trigger config as stored JSON. */
 function configJson(config: TriggerConfig): JsonValue {
@@ -52,13 +56,15 @@ export function createMemoryWorkflowStore(options: {
   /** `workspaceId:userId` pairs; an owner is listed first. */
   readonly members?: Iterable<string>;
   readonly users?: Readonly<Record<string, { name: string; email: string }>>;
+  /** The outbox the memory hub store claims from; one of its own by default. */
+  readonly outbox?: MemoryOutbox;
 }) {
   const { now } = options;
   const members = new Set(options.members ?? []);
   const workflows = new Map<string, WorkflowRow>();
   const versions = new Map<string, VersionRow>();
   const triggers = new Map<string, TriggerRow>();
-  const events = new Map<string, EventRow & { processedAt: Date | null }>();
+  const outbox = options.outbox ?? createMemoryOutbox(now);
   const runs = new Map<string, RunRow>();
   const steps = new Map<string, StepRow>();
   const items = new Map<string, ItemRow>();
@@ -176,62 +182,16 @@ export function createMemoryWorkflowStore(options: {
 
   const store: WorkflowStore = {
     recordEvents: async (list) => {
-      for (const event of list) {
-        const row = { ...event, id: id("wfe"), occurredAt: new Date(now()), processedAt: null };
-
-        events.set(row.id, row);
-      }
-    },
-    claimEvents: async (limit, plan) => {
-      const claimed = [...events.values()]
-        .filter((event) => event.processedAt === null)
-        .toSorted((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
-        .slice(0, limit);
-
-      const made: CreatedRun[] = [];
-      const loaded = new Map<string, WorkflowRow>();
-
-      for (const event of claimed) {
-        const listening = [...triggers.values()]
-          .filter(
-            (trigger) => trigger.workspaceId === event.workspaceId && trigger.type === "event",
-          )
-          .flatMap((trigger) => {
-            const workflow = workflows.get(trigger.workflowId);
-
-            return workflow
-              ? [
-                  {
-                    trigger,
-                    workflow,
-                    version: workflow.activeVersionId
-                      ? (versions.get(workflow.activeVersionId) ?? null)
-                      : null,
-                  },
-                ]
-              : [];
-          });
-
-        for (const entry of listening) loaded.set(entry.workflow.id, entry.workflow);
-
-        for (const run of plan(event, listening)) {
-          const clash = [...runs.values()].some(
-            (existing) =>
-              (existing.eventId === run.eventId && existing.triggerId === run.triggerId) ||
-              // The live dedupe index: one live run per key.
-              (run.dedupeKey !== null &&
-                existing.workflowId === run.workflowId &&
-                existing.dedupeKey === run.dedupeKey &&
-                live(existing.status)),
-          );
-
-          if (!clash) made.push(created(insert(run)));
-        }
-
-        events.set(event.id, { ...event, processedAt: new Date(now()) });
-      }
-
-      return { events: claimed, runs: made, workflows: [...loaded.values()] };
+      outbox.insert(
+        list.map((event) => ({
+          ...event,
+          id: id("wfe"),
+          payload: {},
+          dedupeKey: null,
+          depth: 0,
+          causeEventId: null,
+        })),
+      );
     },
     claimSchedules: async (at, limit, plan) => {
       const due = [...triggers.values()]
@@ -271,17 +231,6 @@ export function createMemoryWorkflowStore(options: {
       }
 
       return made;
-    },
-    pruneEvents: async (before) => {
-      let count = 0;
-
-      for (const event of events.values())
-        if (event.processedAt !== null && event.occurredAt.getTime() < before.getTime()) {
-          events.delete(event.id);
-          count += 1;
-        }
-
-      return count;
     },
     insertRun: async (run) => {
       const same = [...runs.values()].find(
@@ -612,6 +561,25 @@ export function createMemoryWorkflowStore(options: {
       });
     },
     workspaces: async () => [...new Set([...members].map((pair) => pair.split(":")[0] ?? ""))],
+    archivePresetWorkflows: async (presetKeys, workspaceId) => {
+      let archived = 0;
+
+      for (const workflow of workflows.values()) {
+        if (
+          workflow.ownerKind !== "system" ||
+          workflow.presetKey === null ||
+          !presetKeys.includes(workflow.presetKey) ||
+          workflow.status === "archived" ||
+          (workspaceId !== null && workflow.workspaceId !== workspaceId)
+        )
+          continue;
+
+        workflows.set(workflow.id, { ...workflow, status: "archived" });
+        archived += 1;
+      }
+
+      return archived;
+    },
     materialize: async (plan) => {
       if (
         [...workflows.values()].some(
@@ -776,8 +744,45 @@ export function createMemoryWorkflowStore(options: {
         }),
   };
 
+  /** What a hub claim plans runs from and inserts them through (`createMemoryHubStore`). */
+  const runSink: MemoryRunSink = {
+    listening: (workspaceId) =>
+      [...triggers.values()]
+        .filter((trigger) => trigger.workspaceId === workspaceId && trigger.type === "event")
+        .flatMap((trigger) => {
+          const workflow = workflows.get(trigger.workflowId);
+
+          return workflow
+            ? [
+                {
+                  trigger,
+                  workflow,
+                  version: workflow.activeVersionId
+                    ? (versions.get(workflow.activeVersionId) ?? null)
+                    : null,
+                },
+              ]
+            : [];
+        }),
+    insert: (run) => {
+      const clash = [...runs.values()].some(
+        (existing) =>
+          (existing.eventId === run.eventId && existing.triggerId === run.triggerId) ||
+          // The live dedupe index: one live run per key.
+          (run.dedupeKey !== null &&
+            existing.workflowId === run.workflowId &&
+            existing.dedupeKey === run.dedupeKey &&
+            live(existing.status)),
+      );
+
+      return clash ? null : created(insert(run));
+    },
+  };
+
   return {
     store,
+    outbox,
+    runSink,
     /** Test setup and reads. */
     addWorkflow: (row: WorkflowRow) => workflows.set(row.id, row),
     addVersion: (row: VersionRow, createdAt = now()) => {
@@ -802,7 +807,7 @@ export function createMemoryWorkflowStore(options: {
     versions: () => [...versions.values()],
     triggerRows: () => [...triggers.values()],
     runs: () => [...runs.values()],
-    events: () => [...events.values()],
+    events: () => outbox.rows(),
     stepOf: (runId: string, nodeKey: string) => steps.get(stepKey(runId, nodeKey)) ?? null,
     itemsOf: (runId: string, nodeKey: string) =>
       [...items.values()].filter((item) => item.runId === runId && item.nodeKey === nodeKey),

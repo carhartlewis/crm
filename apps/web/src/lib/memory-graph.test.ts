@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MEMORY_CORE_ID } from "@crm/core/api";
-import { copiedSourceId } from "@crm/core/memory";
+import { MEMORY_CORE_ID } from "@comp/core/api";
+import { copiedSourceId } from "@comp/core/memory";
 import { createCollection, localOnlyCollectionOptions, queryOnce } from "@tanstack/react-db";
 import type { MemoryTarget } from "./memory.ts";
 import type { MemoryFactRow } from "./memory-facts.ts";

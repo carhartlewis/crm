@@ -3,7 +3,7 @@ import {
   type CompanyResearcher,
   createContextDev,
   type WebReader,
-} from "@crm/core/brand";
+} from "@comp/core/brand";
 import { Context, Effect, Layer, Option, Redacted } from "effect";
 import { AppConfig } from "../config.ts";
 import { Kv } from "./Kv.ts";
@@ -15,7 +15,9 @@ export type BrandClient = BrandLogos & CompanyResearcher & WebReader;
  * Redis without a workspace (ADR 0028), so a company or person another workspace already looked
  * up costs no second call. Null when the API has no context.dev key.
  */
-export class Brand extends Context.Service<Brand, BrandClient | null>()("@crm/api/services/Brand") {
+export class Brand extends Context.Service<Brand, BrandClient | null>()(
+  "@comp/api/services/Brand",
+) {
   static readonly layer = Layer.effect(
     Brand,
     Effect.gen(function* () {

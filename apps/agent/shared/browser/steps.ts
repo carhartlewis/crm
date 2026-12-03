@@ -1,1 +1,1 @@
-export * from "@crm/core/browser-steps";
+export * from "@comp/core/browser-steps";

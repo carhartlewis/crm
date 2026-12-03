@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ function SignIn() {
   });
 
   return (
-    <OnboardingShell title="The CRM built for Agents">
+    <OnboardingShell title="The compliance platform built for agents">
       <div className="flex w-full flex-col items-center gap-6">
         {/* Success means the page is leaving (for Google, or into the app): keep the spinner. */}
         <Button

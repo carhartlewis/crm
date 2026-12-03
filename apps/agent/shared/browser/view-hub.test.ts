@@ -5,7 +5,7 @@ import {
   type BrowserCommand,
   type BrowserState,
   type CommandResult,
-} from "@crm/core/browser-stream";
+} from "@comp/core/browser-stream";
 import {
   COMMAND_WAKE,
   commandResultChannel,

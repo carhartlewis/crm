@@ -1,7 +1,7 @@
 import type { ApprovalStatus } from "eve/tools/approval";
 
 /**
- * Runs an approval policy that reads the CRM. When the CRM cannot be reached, or the turn has no
+ * Runs an approval policy that reads Comp AI. When Comp AI cannot be reached, or the turn has no
  * workflow, the call is refused with the reason instead of opening a dialog with no summary.
  */
 export async function guardedApproval(
@@ -12,7 +12,7 @@ export async function guardedApproval(
   } catch (error) {
     return {
       type: "denied",
-      reason: error instanceof Error ? error.message : "The CRM could not be reached.",
+      reason: error instanceof Error ? error.message : "Comp AI could not be reached.",
     };
   }
 }

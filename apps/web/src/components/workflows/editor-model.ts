@@ -1,7 +1,7 @@
-import type { PublishSummaryData } from "@crm/ui/patterns/workflow/publish-dialog";
-import { runWord } from "@crm/ui/patterns/workflow/run-state";
-import { firstErrorLine } from "@crm/ui/patterns/workflow/step-error";
-import type { StepItemView } from "@crm/ui/patterns/workflow/step-detail";
+import type { PublishSummaryData } from "@comp/ui/patterns/workflow/publish-dialog";
+import { runWord } from "@comp/ui/patterns/workflow/run-state";
+import { firstErrorLine } from "@comp/ui/patterns/workflow/step-error";
+import type { StepItemView } from "@comp/ui/patterns/workflow/step-detail";
 import {
   type AppRef,
   type NodeRunState,
@@ -13,11 +13,11 @@ import {
   type WorkflowTimelineRow,
   type WorkflowStepView,
   type WorkflowView,
-} from "@crm/ui/patterns/workflow/types";
-import type { WorkflowVersionItem } from "@crm/ui/patterns/workflow/versions-sheet";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+} from "@comp/ui/patterns/workflow/types";
+import type { WorkflowVersionItem } from "@comp/ui/patterns/workflow/versions-sheet";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
-import type { WorkflowGraph } from "@crm/core/api";
+import type { WorkflowGraph } from "@comp/core/api";
 import type {
   WorkflowProblemRow,
   WorkflowRow,

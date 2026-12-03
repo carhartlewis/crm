@@ -1,6 +1,6 @@
 /**
  * Durations as people write them in workflows: a whole number and one unit, such as `45s`,
- * `30m`, `2h` or `3d`. Agent step timeouts and `crm.wait({ for })` use this form.
+ * `30m`, `2h` or `3d`. Agent step timeouts and `comp.wait({ for })` use this form.
  */
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;

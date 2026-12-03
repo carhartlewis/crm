@@ -1,25 +1,25 @@
 import add from "@carbon/icons/es/add/16.js";
-import type { SkillsShResult } from "@crm/core/api";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
+import type { SkillsShResult } from "@comp/core/api";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   DataTable,
   type DataTableColumn,
   StaticTable,
   type StaticTableColumn,
   useHiddenColumns,
-} from "@crm/ui/patterns/data-table/data-table";
-import { createListSearchParams } from "@crm/ui/patterns/data-table/list-search-params";
+} from "@comp/ui/patterns/data-table/data-table";
+import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
 import {
   CountCell,
   DayCell,
   StatusCell,
   TextCell,
   TitleCell,
-} from "@crm/ui/patterns/data-table/table-cells";
-import { useListTable } from "@crm/ui/patterns/data-table/use-list-table";
-import { RecordRowMenu } from "@crm/ui/patterns/record-sheet/record-sheet";
-import { preloadable } from "@crm/ui/lib/preloadable";
+} from "@comp/ui/patterns/data-table/table-cells";
+import { useListTable } from "@comp/ui/patterns/data-table/use-list-table";
+import { RecordRowMenu } from "@comp/ui/patterns/record-sheet/record-sheet";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { parseAsString, useQueryState } from "nuqs";

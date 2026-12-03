@@ -1,4 +1,4 @@
-import { type MemoryRows, storeSourceId, toMemoryGraph } from "@crm/core/memory";
+import { type MemoryRows, storeSourceId, toMemoryGraph } from "@comp/core/memory";
 import type { MemoryFactRow } from "./memory-facts.ts";
 import type { MemorySourceRow } from "./memory-sources.ts";
 import { type MemoryTarget, recordOf } from "./memory.ts";

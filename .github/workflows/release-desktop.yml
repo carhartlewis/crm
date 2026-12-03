@@ -59,7 +59,7 @@ jobs:
         with:
           bun-version: canary
       - name: Install locked dependencies
-        run: bun install --frozen-lockfile --filter @crm/desktop
+        run: bun install --frozen-lockfile --filter @comp/desktop
       - id: plan
         name: Decide what ships
         working-directory: apps/desktop
@@ -95,8 +95,8 @@ jobs:
           platform: ${{ matrix.platform }}
           version: ${{ needs.plan.outputs.version }}
           channel: ${{ needs.plan.outputs.channel }}
-          web-url: ${{ vars.CRM_WEB_URL }}
-          api-url: ${{ vars.CRM_API_URL }}
+          web-url: ${{ vars.COMP_WEB_URL }}
+          api-url: ${{ vars.COMP_API_URL }}
           csc-link: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
           csc-key-password: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
           apple-api-key-p8: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_P8 || '' }}

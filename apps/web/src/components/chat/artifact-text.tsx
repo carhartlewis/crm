@@ -1,5 +1,5 @@
 import type { ArtifactPage } from "./artifact-pages.ts";
-import { MessageResponse } from "@crm/ui/components/ai-elements/message";
+import { MessageResponse } from "@comp/ui/components/ai-elements/message";
 
 export function ArtifactText({ ext, text }: { ext: string; text: ArtifactPage }) {
   if (Array.isArray(text))

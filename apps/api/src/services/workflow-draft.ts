@@ -1,4 +1,4 @@
-import type { WorkflowGraph } from "@crm/core/api";
+import type { WorkflowGraph } from "@comp/core/api";
 import {
   decodeDefinition,
   type Problem,
@@ -6,8 +6,8 @@ import {
   TRIGGER_KEY,
   type WorkflowDefinition,
   type WorkflowNode,
-} from "@crm/workflows/definition";
-import { isJsonObject, type JsonObject, type JsonValue } from "@crm/workflows/json";
+} from "@comp/workflows/definition";
+import { isJsonObject, type JsonObject, type JsonValue } from "@comp/workflows/json";
 import { Result, Schema } from "effect";
 
 /**

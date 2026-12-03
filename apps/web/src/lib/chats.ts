@@ -1,12 +1,12 @@
-import { CHATS_SYNC_PATH, SIDEBAR_SYNC_PATH } from "@crm/core/api";
+import { CHATS_SYNC_PATH, SIDEBAR_SYNC_PATH } from "@comp/core/api";
 import {
   decodeStoredLayout,
   type Json,
   type PermissionMode,
   type SidebarLayout,
   titleFromMessage,
-} from "@crm/core/chat";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+} from "@comp/core/chat";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { mutationOptions } from "@tanstack/react-query";
 import { createCollection } from "@tanstack/react-db";

@@ -148,7 +148,7 @@ export function cdpConnection(
     url: tab.url(),
     attached: [...sessions.values()].some((session) => session.tab.id === tab.id),
     canAccessOpener: false,
-    browserContextId: "crm",
+    browserContextId: "comp",
   });
 
   const stopChanges = tabs.onChange((change, tab) => {

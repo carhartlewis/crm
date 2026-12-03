@@ -1,8 +1,8 @@
-import { NoActiveWorkspace, NotFound } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { Kv as KvStore } from "@crm/core/kv";
-import { isContactId } from "@crm/core/records";
-import { isCompanyId } from "@crm/core/company";
+import { NoActiveWorkspace, NotFound } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { Kv as KvStore } from "@comp/core/kv";
+import { isContactId } from "@comp/core/records";
+import { isCompanyId } from "@comp/core/company";
 import {
   createTrackingKey,
   type CollectPayload,
@@ -12,7 +12,7 @@ import {
   visitInput,
   type WebsiteActivity,
   websiteRollup,
-} from "@crm/core/tracking";
+} from "@comp/core/tracking";
 import { Context, Effect, Layer, Schema } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import { Database } from "./Database.ts";
@@ -211,7 +211,7 @@ export function makeTracking(
 }
 
 export class Tracking extends Context.Service<Tracking, TrackingService>()(
-  "@crm/api/services/Tracking",
+  "@comp/api/services/Tracking",
 ) {
   static readonly layer = Layer.effect(
     Tracking,

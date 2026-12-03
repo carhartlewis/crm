@@ -1,5 +1,5 @@
-import { Kbd } from "@crm/ui/components/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+import { Kbd } from "@comp/ui/components/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 import type { ReactElement } from "react";
 import { ariaKeyShortcuts, shortcutKeys, type Shortcut } from "../lib/shortcuts.ts";
 

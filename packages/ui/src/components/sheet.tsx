@@ -1,8 +1,8 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import close16 from "@carbon/icons/es/close/16.js";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 import { cn } from "../lib/utils";
 import type * as React from "react";
 import { createContext, useContext } from "react";

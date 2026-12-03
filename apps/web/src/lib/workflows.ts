@@ -3,11 +3,11 @@ import type {
   WorkflowComparison as ComparisonSchema,
   WorkflowDetail,
   WorkflowRunDetail as RunDetailSchema,
-} from "@crm/core/api";
+} from "@comp/core/api";
 import { queryOptions } from "@tanstack/react-query";
 import { request } from "./api-fetch.ts";
 
-/** The answers of the Workflows API (`WorkflowsApi` in `@crm/core/api`). */
+/** The answers of the Workflows API (`WorkflowsApi` in `@comp/core/api`). */
 export type WorkflowRunDetail = typeof RunDetailSchema.Type;
 
 export type WorkflowComparison = typeof ComparisonSchema.Type;

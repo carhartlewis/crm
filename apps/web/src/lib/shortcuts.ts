@@ -17,14 +17,15 @@ export const shortcuts = {
   sidebar: { code: "KeyB", mod: true },
   back: { code: "BracketLeft", mod: true },
   forward: { code: "BracketRight", mod: true },
-  // New chat, the workspace home (ADR 0018).
-  newChat: { code: "Digit0", alt: true },
+  // Overview, the workspace home and its chat (spec 4.2).
+  overview: { code: "Digit0", alt: true },
   // Create sheets, from any page (outside text fields): ⌥⇧ plus the kind's letter. ⌥ is the
   // app's own modifier (⌥0, ⌥1–⌥9), and browsers reserve no ⌥⇧ letters, unlike ⌘⇧C (inspect).
-  newCompany: { code: "KeyC", alt: true, shift: true },
-  newEmail: { code: "KeyE", alt: true, shift: true },
-  newContact: { code: "KeyP", alt: true, shift: true },
-  newDeal: { code: "KeyD", alt: true, shift: true },
+  newTask: { code: "KeyT", alt: true, shift: true },
+  newPerson: { code: "KeyP", alt: true, shift: true },
+  newPolicy: { code: "KeyO", alt: true, shift: true },
+  newVendor: { code: "KeyV", alt: true, shift: true },
+  newRisk: { code: "KeyR", alt: true, shift: true },
   // New workflow opens its composer page (`/workflows/new`), from any page.
   newWorkflow: { code: "KeyW", alt: true, shift: true },
   // The workflow canvas's camera (outside text fields). Never ⌘+ or ⌘−, which zoom the window.
@@ -33,9 +34,24 @@ export const shortcuts = {
   fitView: { code: "Digit1", shift: true },
 } as const satisfies Record<string, Shortcut>;
 
-/** ⌥1 to ⌥9 open the first nine pinned pages and chats, in the order the user arranged. */
+/**
+ * ⌥1 to ⌥9: the six tabs after Overview take `index` 0 to 5 (⌥1–⌥6), and the first three pinned
+ * chats take 6 to 8 (⌥7–⌥9).
+ */
 export function pinnedShortcut(index: number): Shortcut | undefined {
-  return index < 9 ? { code: `Digit${index + 1}`, alt: true } : undefined;
+  return index >= 0 && index < 9 ? { code: `Digit${index + 1}`, alt: true } : undefined;
+}
+
+/** The tab after Overview at `index` (⌥1–⌥6): `pinnedShortcut(index)`, never missing. */
+export function tabShortcut(index: 0 | 1 | 2 | 3 | 4 | 5): Shortcut {
+  return { code: `Digit${index + 1}`, alt: true };
+}
+
+/** The ⌥ number of the pinned chat at `index` (⌥7–⌥9 for the first three). */
+export const PINNED_CHATS_FROM = 6;
+
+export function pinnedChatShortcut(index: number): Shortcut | undefined {
+  return pinnedShortcut(PINNED_CHATS_FROM + index);
 }
 
 /**

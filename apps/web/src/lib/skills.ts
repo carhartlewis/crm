@@ -1,5 +1,5 @@
-import type { SkillDetail, SkillsShResult } from "@crm/core/api";
-import { SKILLS_SYNC_PATH } from "@crm/core/api";
+import type { SkillDetail, SkillsShResult } from "@comp/core/api";
+import { SKILLS_SYNC_PATH } from "@comp/core/api";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection } from "@tanstack/react-db";
 import { mutationOptions, queryOptions } from "@tanstack/react-query";

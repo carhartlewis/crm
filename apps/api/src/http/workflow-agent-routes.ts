@@ -1,10 +1,10 @@
-import { createGateway, type Gateway } from "@crm/integrations/gateway";
-import { isJsonObject, type JsonObject, type JsonValue } from "@crm/workflows/json";
+import { createGateway, type Gateway } from "@comp/integrations/gateway";
+import { isJsonObject, type JsonObject, type JsonValue } from "@comp/workflows/json";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpEffect, HttpRouter } from "effect/http";
 import { Auth, type McpPrincipal } from "../services/Auth.ts";
 import { Connections } from "../services/Connections.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { Kv } from "../services/Kv.ts";
 import { WorkflowEngine } from "../services/WorkflowEngine.ts";
 import {
@@ -16,9 +16,9 @@ import {
 
 /**
  * The workflow engine's raw agent routes (spec 5.1, 5.2):
- * - `POST /api/agent/workflows/settle`: the `crm` agent's `workflow-settle` hook, with a token
+ * - `POST /api/agent/workflows/settle`: the `comp` agent's `workflow-settle` hook, with a token
  *   the agent signed for an agent step's session (origin `workflow`).
- * - `POST /api/agent/workflows/step-tool`: step code's `crm` SDK, with a step token.
+ * - `POST /api/agent/workflows/step-tool`: step code's `comp` SDK, with a step token.
  */
 
 const noStore = { "cache-control": "no-store" };
@@ -160,11 +160,11 @@ export const WorkflowAgentRoutes = Layer.effectDiscard(
     const auth = yield* Auth;
     const engine = yield* WorkflowEngine;
     const kv = yield* Kv;
-    const crmTools = yield* CrmTools;
+    const compTools = yield* CompTools;
     const connections = yield* Connections;
 
     const gateway = createGateway<McpPrincipal>({
-      // Connected apps only: CRM tools go through `crmTools` with their own grants.
+      // Connected apps only: CRM tools go through `compTools` with their own grants.
       connections: connections.gatewayConnections,
       fetch: connections.oauth.fetch,
       onError: (error, integration) => {
@@ -204,8 +204,8 @@ export const WorkflowAgentRoutes = Layer.effectDiscard(
 
     const stepTool = makeStepTool({
       kv,
-      crmTools: (caller) =>
-        crmTools.forCaller({
+      compTools: (caller) =>
+        compTools.forCaller({
           userId: caller.userId,
           workspaceId: caller.workspaceId,
           origin: "workflow",

@@ -1,0 +1,76 @@
+{
+  "scfVersion": "2026.3",
+  "strmVersion": "2026.3",
+  "importerVersion": 1,
+  "manifestSha256": "65e0e7932556093e99501a50b09030016e1150a80c9418fdcd07e2621fa74694",
+  "aicpa": true,
+  "counts": {
+    "scf_domain": 34,
+    "scf_control": 1591,
+    "scf_control_alias": 1534,
+    "scf_assessment_objective": 6446,
+    "scf_evidence_request": 422,
+    "scf_evidence_request_control": 1184,
+    "scf_risk": 65,
+    "scf_control_risk": 21908,
+    "scf_threat": 45,
+    "scf_control_threat": 39334,
+    "scf_framework": 270,
+    "scf_requirement": 65025,
+    "scf_requirement_control": 75094
+  },
+  "files": [
+    {
+      "file": "domains.json",
+      "sha256": "3279513a585926161f0776f2fa14607e82c9d36d7a55210408c26c50a07d973f"
+    },
+    {
+      "file": "controls.json",
+      "sha256": "b814b7d8c82346d12f16a64f39215fd03a5cf7f8d318b2eab0566a9a2413774b"
+    },
+    {
+      "file": "control-aliases.json",
+      "sha256": "90b1b6994c6c6da3cfe92f123f2f4093e6c4b0707d2b0ce59a83c8fd9b8f63ed"
+    },
+    {
+      "file": "assessment-objectives.json",
+      "sha256": "16abe5cec7d7cbca5fd74059a5b5b1d655d9d611883573c577fb4b0cf36d3549"
+    },
+    {
+      "file": "evidence-requests.json",
+      "sha256": "f5f6368ad5aeb5730bcaeb45fa32ef76e463b8009ba95f41a491ff986d166fc1"
+    },
+    {
+      "file": "evidence-request-controls.json",
+      "sha256": "1dd1b70cb4b167cf5f74a8074fb64645181c415bd2594a3e05986f6cf68a178a"
+    },
+    {
+      "file": "risks.json",
+      "sha256": "124014c37d6b9a4e77842ab92a6dca6b0099ecadd8a0557c61603826c2578e78"
+    },
+    {
+      "file": "control-risks.json",
+      "sha256": "7a5ef82fb471bf97f748270aa60c677d10b44144bff962b0bcaf727c04cb3606"
+    },
+    {
+      "file": "threats.json",
+      "sha256": "10a89e29d067d5a4335d986f721be9debd07b790f11ff09184b5f02d6144101e"
+    },
+    {
+      "file": "control-threats.json",
+      "sha256": "8587c49ea640ba26db5965e5e2d3ff7e3af73ba9b141171a43ee14d87f8f36ba"
+    },
+    {
+      "file": "frameworks.json",
+      "sha256": "ce7bbab22ff37087607115c21463ef24b9a2090cca08ca17d60b00ba54ef4083"
+    },
+    {
+      "file": "requirements.json",
+      "sha256": "0df7b505397135a5e10de22b5c861d922eeb1225c506bc513185b23114a5921d"
+    },
+    {
+      "file": "requirement-controls.json",
+      "sha256": "9f0a4ea811784cb686edf6a0877d51f83a3f66b08a9e81ec8acfe7ab28c9a314"
+    }
+  ]
+}

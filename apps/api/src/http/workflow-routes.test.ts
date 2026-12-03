@@ -1,13 +1,13 @@
-import { SessionUser } from "@crm/core/api";
-import { createMemoryKv } from "@crm/core/kv";
-import type { LocalTool } from "@crm/integrations/gateway";
-import { presetByKey } from "@crm/workflows/presets";
+import { SessionUser } from "@comp/core/api";
+import { createMemoryKv } from "@comp/core/kv";
+import type { LocalTool } from "@comp/integrations/gateway";
+import { presetByKey } from "@comp/workflows/presets";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { Auth, type McpPrincipal, type SessionInfo } from "../services/Auth.ts";
 import { Connections, makeConnections } from "../services/Connections.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { makeWorkflows, Workflows } from "../services/Workflows.ts";
 import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
 import type { WorkflowEditorAgent } from "../services/workflow-editor-agent.ts";
@@ -111,9 +111,9 @@ const agent: WorkflowEditorAgent = {
 };
 
 /** Two CRM tools: a read and a write. */
-const crmTool = (name: string, readOnly: boolean): LocalTool => ({
+const compTool = (name: string, readOnly: boolean): LocalTool => ({
   tool: {
-    name: `crm__${name}`,
+    name: `comp__${name}`,
     description: `${name} tool`,
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
     annotations: { readOnlyHint: readOnly },
@@ -151,11 +151,11 @@ const app = HttpRouter.toWebHandler(
     Layer.provide([
       FakeAuth,
       FakeConnections,
-      Layer.succeed(CrmTools, {
+      Layer.succeed(CompTools, {
         forCaller: () => [
-          crmTool("get_company", true),
-          crmTool("update_company", false),
-          crmTool("start_workflow", false),
+          compTool("get_company", true),
+          compTool("update_company", false),
+          compTool("start_workflow", false),
         ],
         contextFor: async () => null,
       }),
@@ -366,8 +366,8 @@ describe("agent routes", () => {
 
     expect(await listed.json()).toEqual({
       tools: [
-        expect.objectContaining({ name: "get_company", readOnly: true, kind: "crm" }),
-        expect.objectContaining({ name: "update_company", readOnly: false, kind: "crm" }),
+        expect.objectContaining({ name: "get_company", readOnly: true, kind: "comp" }),
+        expect.objectContaining({ name: "update_company", readOnly: false, kind: "comp" }),
       ],
     });
 

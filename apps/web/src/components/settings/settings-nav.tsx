@@ -1,12 +1,12 @@
 import arrowLeft from "@carbon/icons/es/arrow--left/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@crm/ui/components/sidebar";
+} from "@comp/ui/components/sidebar";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { settingsGroups } from "../../lib/settings.ts";
 

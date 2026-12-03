@@ -1,6 +1,6 @@
-import type { WorkflowGraph } from "@crm/core/api";
-import { stepErrorCode } from "@crm/ui/patterns/workflow/step-error";
-import { SCHEDULE_COPY, scheduleLabel } from "@crm/ui/patterns/workflow/schedule-label";
+import type { WorkflowGraph } from "@comp/core/api";
+import { stepErrorCode } from "@comp/ui/patterns/workflow/step-error";
+import { SCHEDULE_COPY, scheduleLabel } from "@comp/ui/patterns/workflow/schedule-label";
 import {
   STEP_KINDS,
   type AppRef,
@@ -13,8 +13,8 @@ import {
   type TriggerView,
   type WorkflowStepView,
   type WorkflowView,
-} from "@crm/ui/patterns/workflow/types";
-import { EVENT_LABELS, isEventType } from "@crm/workflows/events";
+} from "@comp/ui/patterns/workflow/types";
+import { EVENT_LABELS, isEventType } from "@comp/workflows/events";
 import { Option, Schema } from "effect";
 import type {
   WorkflowRunRow,
@@ -26,7 +26,7 @@ import type {
 
 /**
  * The workflow view model (spec 8.1, 8.3, 8.8): pure functions from synced rows and API answers
- * to the `@crm/ui` workflow types and words. No TanStack DB here (the row types are type-only),
+ * to the `@comp/ui` workflow types and words. No TanStack DB here (the row types are type-only),
  * so list cells and the editor can import it freely.
  */
 
@@ -273,7 +273,7 @@ export function workflowStatus(workflow: {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Run states (the keys of `RUN_STATE` in `@crm/ui/patterns/workflow/run-state`)
+// Run states (the keys of `RUN_STATE` in `@comp/ui/patterns/workflow/run-state`)
 
 /** What a step is, for its run state: an agent step works, an `each` step counts batches. */
 export type StepTraits = Pick<GraphNode, "agent" | "each">;
@@ -321,7 +321,7 @@ export function stepRunState(
 
 /**
  * A run's state. A succeeded run with a skip reason is Skipped. A waiting run shows what it waits
- * on: an agent at work, batches, or a `crm.wait`.
+ * on: an agent at work, batches, or a `comp.wait`.
  */
 export function runState(
   run: Pick<WorkflowRunRow, "status" | "error" | "skipped_reason">,
@@ -381,14 +381,14 @@ export function queuePosition(
 // Views
 
 /** How a CRM tool grant reads when the caller has no tool list: by its name. */
-export function crmToolAccess(tool: string): "read" | "write" {
+export function compToolAccess(tool: string): "read" | "write" {
   return /^(get|list|search|find|read|count|lookup)_/.test(tool) ? "read" : "write";
 }
 
 export interface WorkflowViewOptions {
   /** A connected app by its connection id, for its name and logo. */
   readonly app?: (connectionId: string) => AppRef | undefined;
-  /** A CRM tool's access from the tool list; defaults to `crmToolAccess`. */
+  /** A CRM tool's access from the tool list; defaults to `compToolAccess`. */
   readonly toolAccess?: (tool: string) => "read" | "write";
   /** The synced trigger rows of this workflow, for the "Next" line. */
   readonly triggerRows?: readonly Pick<
@@ -406,8 +406,8 @@ const stepKind = (kind: string): StepKind =>
 
 function grantsOf(node: GraphNode, options: WorkflowViewOptions): StepGrant[] {
   return node.tools.flatMap((grant): StepGrant[] => {
-    if (grant.kind === "crm" && grant.tool) {
-      const access = (options.toolAccess ?? crmToolAccess)(grant.tool);
+    if (grant.kind === "comp" && grant.tool) {
+      const access = (options.toolAccess ?? compToolAccess)(grant.tool);
 
       return [{ name: grant.tool, access }];
     }

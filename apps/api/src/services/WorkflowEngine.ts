@@ -1,10 +1,9 @@
-import { readableScopes } from "./mail-sync.ts";
-import { mintAgentToken } from "@crm/core/auth/agent-token";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { mintAgentToken } from "@comp/core/auth/agent-token";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { RedisClient } from "bun";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
-import { CrmTools } from "./crm-tools.ts";
+import { CompTools } from "./comp-tools.ts";
 import { Kv } from "./Kv.ts";
 import { Postgres } from "./Postgres.ts";
 import { drainResearchQueue, startWorkflowWorker, upsertSchedulers } from "./workflow-bullmq.ts";
@@ -16,7 +15,8 @@ import {
   type SettleResult,
   type StartRunInput,
 } from "./workflow-engine.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
+import { WorkflowQueue } from "./WorkflowQueue.ts";
 import { eveAgentSessions } from "./workflow-sessions.ts";
 import { createRedisSlots } from "./workflow-slots.ts";
 import { httpRunStep } from "./workflow-step-client.ts";
@@ -24,11 +24,13 @@ import { pgWorkflowStore } from "./workflow-store-pg.ts";
 
 /**
  * The workflow engine as an Effect service (spec 5). It runs in the API process where the
- * research worker ran: one BullMQ queue (`workflows`, owned by `WorkflowEvents`), a worker with
- * the global limit, and minute schedulers for dispatch, the schedule tick and the reaper. At
- * startup it provisions system workflows (once per preset version) and runs the research
- * cut-over once. Without `AGENT_PROXY_SECRET` there is no agent to run steps, so the engine is
- * off: events still wait in the outbox, and starting a run is refused.
+ * research worker ran: one BullMQ queue (`workflows`, owned by `WorkflowQueue`), a worker with
+ * the global limit, and minute schedulers for the schedule tick and the reaper. The hub
+ * dispatches events and plans their runs (ADR 0054). At startup it provisions system workflows
+ * (once per preset version), archives retired presets, and runs the research cut-over once.
+ * Without `AGENT_PROXY_SECRET` there is no agent to run steps, so the engine is off: the hub still
+ * plans event runs, which wait `queued` until the reaper here queues them, and starting a run is
+ * refused.
  */
 
 export class WorkflowRunRefused extends Schema.TaggedError<WorkflowRunRefused>()(
@@ -98,7 +100,7 @@ const off: WorkflowEngineService = {
 };
 
 export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngineService>()(
-  "@crm/api/services/WorkflowEngine",
+  "@comp/api/services/WorkflowEngine",
 ) {
   static readonly layer = Layer.effect(
     WorkflowEngine,
@@ -106,8 +108,9 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
       const config = yield* AppConfig;
       const pool = yield* Postgres;
       const kv = yield* Kv;
-      const events = yield* WorkflowEvents;
-      const crmTools = yield* CrmTools;
+      const hub = yield* Hub;
+      const workflowQueue = yield* WorkflowQueue;
+      const compTools = yield* CompTools;
 
       if (Option.isNone(config.agentProxySecret)) return off;
 
@@ -121,10 +124,10 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
 
       // The gateway's read-only tools; a step's write grants are every other tool.
       const readOnly = new Set(
-        crmTools
+        compTools
           .forCaller({ userId: "", workspaceId: "" })
           .filter((entry) => entry.tool.annotations?.readOnlyHint === true)
-          .map((entry) => entry.tool.name.replace(/^crm__/, "")),
+          .map((entry) => entry.tool.name.replace(/^comp__/, "")),
       );
 
       const store = pgWorkflowStore(pool, () => createId(ID_PREFIXES.workflow_event));
@@ -133,7 +136,11 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         store,
         slots: createRedisSlots(redis),
         kv,
-        jobs: events.jobs,
+        jobs: {
+          run: workflowQueue.run,
+          provision: workflowQueue.provision,
+          wake: async () => hub.wake(),
+        },
         runStep: httpRunStep(config.workflowsAgentUrl, secret),
         sessions: eveAgentSessions(config.agentUrl, secret),
         mintToken: (claims, ttlMs) => mintAgentToken(secret, claims, Date.now(), ttlMs),
@@ -150,36 +157,11 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         Effect.promise(() =>
           startWorkflowWorker(
             redisUrl,
-            events.queue,
+            workflowQueue.queue,
             config.workflowsConcurrency,
             {
-              dispatch: async () => {
-                await engine.dispatch();
-              },
               scheduleTick: async () => {
                 await engine.scheduleTick();
-
-                const { rows } = await pool.query<{ workspaceId: string; owner: string }>(
-                  `SELECT w.workspace_id AS "workspaceId", b.user_id AS owner
-                  FROM workflow w JOIN workflow_trigger t ON t.workflow_id=w.id AND t.type='event' AND t.enabled AND t.config->>'event'='mailbox.sync_due'
-                  JOIN member m ON m."organizationId"=w.workspace_id JOIN mailbox b ON b.user_id=m."userId"
-                  LEFT JOIN mailbox_cursor c ON c.mailbox_id=b.id AND c.workspace_id=w.workspace_id
-                  WHERE w.preset_key='sync-google-mail' AND w.status='active' AND w.suspended_reason IS NULL
-                    AND b.status='active' AND b.granted_scopes && $1 AND (c.synced_at IS NULL OR c.synced_at<now()-interval '60 seconds')
-                    AND NOT EXISTS(SELECT 1 FROM workflow_event e WHERE e.workspace_id=w.workspace_id AND e.type='mailbox.sync_due' AND e.subject_id=b.user_id AND e.processed_at IS NULL)
-                    AND NOT EXISTS(SELECT 1 FROM workflow_run r WHERE r.workflow_id=w.id AND r.subject_id=b.user_id AND r.status IN ('queued','running','waiting'))
-                  GROUP BY w.workspace_id,b.user_id ORDER BY min(c.synced_at) NULLS FIRST,w.workspace_id,b.user_id LIMIT 200`,
-                  [readableScopes],
-                );
-
-                await events.recordNow(
-                  rows.map(({ workspaceId, owner }) => ({
-                    workspaceId,
-                    type: "mailbox.sync_due",
-                    subjectId: owner,
-                    actorUserId: owner,
-                  })),
-                );
               },
               reap: async () => {
                 await engine.reap();
@@ -195,7 +177,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         (worker) => Effect.promise(() => worker.close()),
       );
 
-      yield* Effect.promise(() => upsertSchedulers(events.queue));
+      yield* Effect.promise(() => upsertSchedulers(workflowQueue.queue));
 
       // System workflows for every workspace, then the one-off research cut-over.
       // Each part on its own: a failed preset update must not skip the cut-over.
@@ -250,7 +232,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
           }),
         cancelRun: (runId, workspaceId) =>
           Effect.promise(() => engine.cancelRun(runId, workspaceId)),
-        wake: () => Effect.sync(() => events.wake()),
+        wake: () => Effect.sync(() => hub.wake()),
         provisionWorkspace: (workspaceId) =>
           Effect.promise(() => engine.provisionWorkspace(workspaceId)).pipe(Effect.asVoid),
         settle: engine.settle,
@@ -261,5 +243,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         },
       });
     }),
-  ).pipe(Layer.provide([Postgres.layer, Kv.layer, WorkflowEvents.layer, CrmTools.layer]));
+  ).pipe(
+    Layer.provide([Postgres.layer, Kv.layer, Hub.layer, WorkflowQueue.layer, CompTools.layer]),
+  );
 }

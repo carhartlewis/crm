@@ -244,7 +244,7 @@
 /*
  * Narrow switches: below 42rem of its container (a table, a toolbar), an element hides or shows.
  * What leaves goes at once, so the layout changes exactly once; what arrives fades in, and only
- * while the page is reflowing from a width change (`data-reflowing`, `@crm/ui/lib/reflow`), never
+ * while the page is reflowing from a width change (`data-reflowing`, `@comp/ui/lib/reflow`), never
  * when it first mounts. Opacity only, so it holds under reduced motion. `wide-only` hides when
  * narrow, `narrow-only` hides when wide, `wide-slot` hides a wrapper without fading (so its child
  * fades once, not twice). They set `display` only while hidden: never pair them with a display
@@ -410,7 +410,7 @@
   }
 }
 
-/* Markdown (`@crm/ui/components/markdown`, rendered by @pierre/words) at the app's type scale:
+/* Markdown (`@comp/ui/components/markdown`, rendered by @pierre/words) at the app's type scale:
    a readable measure, a reading line height, body text a step softer than headings, and quiet
    links and list markers. Only what static documents use; the streaming chat adds the caret
    rules when it ships. */
@@ -567,7 +567,7 @@
     white-space: pre;
   }
 
-  /* Tables look like the app's own tables (`@crm/ui/components/table`): a hairline frame with
+  /* Tables look like the app's own tables (`@comp/ui/components/table`): a hairline frame with
      rounded corners, a quiet header band, hairlines between rows, and the row hover. Every cell
      keeps to one line: the table fills the reply's width, the other columns take their content's
      width, and the last column takes what is left and ends in "…" when its text is longer. */
@@ -739,7 +739,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 }
 
 /*
- * Motion system. Keyframes are `crm-` prefixed: tw-animate-css also defines `enter`/`exit`,
+ * Motion system. Keyframes are `comp-` prefixed: tw-animate-css also defines `enter`/`exit`,
  * and the later definition silently wins. Every animation uses these tokens; see the Motion rules in AGENTS.md.
  * Curves and durations follow the `animate` skill (.agents/skills/animate).
  */
@@ -755,27 +755,27 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   --default-transition-duration: 150ms;
   --default-transition-timing-function: var(--ease-out);
 
-  --animate-enter: crm-enter 300ms var(--ease-out) both;
-  --animate-fade: crm-fade 200ms var(--ease-out) both;
+  --animate-enter: comp-enter 300ms var(--ease-out) both;
+  --animate-fade: comp-fade 200ms var(--ease-out) both;
   /* Launch moments (once per session), the documented exceptions to the 300ms rule. */
-  --animate-pop: crm-pop 300ms var(--ease-out) both; /* hero mark settles in */
-  --animate-backdrop: crm-fade 800ms var(--ease-out) both; /* ambient backdrop */
+  --animate-pop: comp-pop 300ms var(--ease-out) both; /* hero mark settles in */
+  --animate-backdrop: comp-fade 800ms var(--ease-out) both; /* ambient backdrop */
 }
 
-@keyframes crm-enter {
+@keyframes comp-enter {
   from {
     opacity: 0;
     transform: translateY(8px);
   }
 }
 
-@keyframes crm-fade {
+@keyframes comp-fade {
   from {
     opacity: 0;
   }
 }
 
-@keyframes crm-pop {
+@keyframes comp-pop {
   from {
     opacity: 0;
     transform: scale(0.96);
@@ -785,7 +785,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 /* Stagger a screen's entrance in at most four groups. Non-uniform steps read as natural. */
 /* Text the agent is working on (a running step, "Thinking"), as in T3 Code: a light band sweeps
    across the label. Reduced motion keeps the plain muted label. */
-@keyframes crm-shimmer {
+@keyframes comp-shimmer {
   from {
     background-position: 100% 0;
   }
@@ -807,7 +807,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   background-size: 200% 100%;
   background-clip: text;
   color: transparent;
-  animation: crm-shimmer 1.6s linear infinite;
+  animation: comp-shimmer 1.6s linear infinite;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
@@ -841,9 +841,10 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 
 /*
  * A key opened or closed it, so it snaps: shortcuts run many times a day, and motion makes them
- * feel delayed. `data-modality` comes from `@crm/ui/lib/input-modality`. ⌘B and the sidebar
+ * feel delayed. `data-modality` comes from `@comp/ui/lib/input-modality`. ⌘B and the sidebar
  * rail's arrow keys resize the sidebar at once; overlays and sheets open and close at once. The
- * workflow canvas, its step detail panel, the logs dock's chevron and each log line's chevron snap too (spec 8.5, 8.6).
+ * workflow canvas, its step detail panel, the logs dock's chevron and each log line's chevron snap too (spec 8.5, 8.6),
+ * and so do Overview's "Show more frameworks" and its chevron (spec 4.3).
  */
 :root[data-modality="keyboard"]
   :is(
@@ -862,7 +863,9 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     [data-slot="workflow-canvas"],
     [data-slot="workflow-step-detail"],
     [data-slot="workflow-logs-chevron"],
-    [data-slot="workflow-log-chevron"]
+    [data-slot="workflow-log-chevron"],
+    [data-slot="framework-scores-more"],
+    [data-slot="framework-scores-chevron"]
   ) {
   transition-duration: 0ms !important;
 }
@@ -871,7 +874,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 @media (prefers-reduced-motion: reduce) {
   .animate-enter,
   .animate-pop {
-    animation-name: crm-fade;
+    animation-name: comp-fade;
   }
 
   :is(
@@ -892,14 +895,14 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   }
 }
 
-/* AgentCursor (@crm/ui/components/agent-cursor): a click's ripple bursts out and fades; the
+/* AgentCursor (@comp/ui/components/agent-cursor): a click's ripple bursts out and fades; the
    pointer dims 700 ms after the agent last pointed. Reduced motion keeps the fades only. */
 @theme {
-  --animate-cursor-ripple: crm-cursor-ripple 450ms var(--ease-out) both;
-  --animate-cursor-rest: crm-cursor-rest 200ms var(--ease-out) 700ms both;
+  --animate-cursor-ripple: comp-cursor-ripple 450ms var(--ease-out) both;
+  --animate-cursor-rest: comp-cursor-rest 200ms var(--ease-out) 700ms both;
 }
 
-@keyframes crm-cursor-ripple {
+@keyframes comp-cursor-ripple {
   from {
     transform: scale(0.4);
     opacity: 1;
@@ -911,7 +914,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   }
 }
 
-@keyframes crm-cursor-rest {
+@keyframes comp-cursor-rest {
   to {
     opacity: 0.35;
   }
@@ -919,12 +922,12 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-cursor-ripple {
-    animation-name: crm-fade;
+    animation-name: comp-fade;
     animation-direction: reverse;
   }
 }
 
-/* DotMatrix (@crm/ui/patterns/dot-matrix): dots brighten in rings from the center out (the
+/* DotMatrix (@comp/ui/patterns/dot-matrix): dots brighten in rings from the center out (the
    rings' delays are inline). Still at half strength under reduced motion. */
 @theme {
   --animate-dot-matrix: dot-matrix 1.4s ease-in-out infinite;

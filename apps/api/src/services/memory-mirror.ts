@@ -1,5 +1,5 @@
-import type { Db } from "@crm/core/db";
-import type { MemoryFactRow, MemoryRows, MemorySourceRow } from "@crm/core/memory";
+import type { Db } from "@comp/core/db";
+import type { MemoryFactRow, MemoryRows, MemorySourceRow } from "@comp/core/memory";
 import type { Pool } from "pg";
 import { transactWithTxid } from "./txid.ts";
 

@@ -1,20 +1,25 @@
 {
-  "name": "@crm/api",
+  "name": "@comp/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
+    "hub:reconcile": "bun scripts/hub-reconcile.ts",
+    "hub:redrive": "bun scripts/hub-redrive.ts",
+    "rename:redis": "bun scripts/rename-redis.ts",
+    "rename:storage": "bun scripts/rename-storage.ts",
     "check-types": "bun check --no-script --project tsconfig.json"
   },
   "dependencies": {
     "@better-auth/mcp": "1.7.28",
-    "@crm/core": "workspace:*",
-    "@crm/integrations": "workspace:*",
-    "@crm/mail": "workspace:*",
-    "@crm/memory": "workspace:*",
-    "@crm/workflows": "workspace:*",
+    "@comp/compliance": "workspace:*",
+    "@comp/core": "workspace:*",
+    "@comp/integrations": "workspace:*",
+    "@comp/mail": "workspace:*",
+    "@comp/memory": "workspace:*",
+    "@comp/workflows": "workspace:*",
     "@effect/platform-bun": "4.1.6",
     "better-auth": "1.7.28",
     "bullmq": "6.7.6",
@@ -23,7 +28,7 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1"

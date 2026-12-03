@@ -1,5 +1,5 @@
-import { MEMORY_SOURCES_SYNC_PATH } from "@crm/core/api";
-import { copiedSourceId, newNoteSourceId, storeSourceId } from "@crm/core/memory";
+import { MEMORY_SOURCES_SYNC_PATH } from "@comp/core/api";
+import { copiedSourceId, newNoteSourceId, storeSourceId } from "@comp/core/memory";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection } from "@tanstack/react-db";
 import { Option, Schema } from "effect";

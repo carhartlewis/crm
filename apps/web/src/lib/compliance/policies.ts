@@ -1,0 +1,175 @@
+import {
+  POLICIES_SYNC_PATH,
+  POLICY_CONTROLS_SYNC_PATH,
+  POLICY_VERSIONS_SYNC_PATH,
+  type PolicyVersionDetail,
+} from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import { request } from "../api-fetch.ts";
+import { readOnly, readOnlyBy } from "../read-only-collection.ts";
+import { syncedRecords } from "../synced-records.ts";
+import type { Policy, PolicyControl, PolicyVersion } from "./rows.ts";
+import { patchOf, writeAndAwait } from "./write.ts";
+
+const EDITABLE = [
+  "name",
+  "description",
+  "owner_user_id",
+  "approver_user_id",
+  "review_frequency",
+  "next_review_at",
+] as const;
+
+export const policiesCollection = syncedRecords<Policy>({
+  name: "policies",
+  syncPath: POLICIES_SYNC_PATH,
+  writePath: "/api/policies",
+  createBody: (row) => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    owner_user_id: row.owner_user_id,
+    approver_user_id: row.approver_user_id,
+    review_frequency: row.review_frequency,
+  }),
+  // Status changes through its own calls; archiving is the one a member makes here.
+  patchBody: (changes) =>
+    changes.status === "archived"
+      ? { ...patchOf(changes, EDITABLE), archived: true }
+      : patchOf(changes, EDITABLE),
+});
+
+export type PoliciesCollection = ReturnType<typeof policiesCollection>;
+
+export const policyVersionsCollection = readOnly<PolicyVersion>(
+  "policy-versions",
+  POLICY_VERSIONS_SYNC_PATH,
+);
+
+export const policyControlsCollection = readOnlyBy<PolicyControl>(
+  "policy-controls",
+  POLICY_CONTROLS_SYNC_PATH,
+  (row) => `${row.policy_id}:${row.control_id}`,
+);
+
+/** A version's Markdown, which its shape leaves out. Versions never change once written. */
+export const policyVersionQuery = (policyId: string, versionId: string) =>
+  queryOptions({
+    queryKey: ["policies", policyId, "versions", versionId],
+    queryFn: () =>
+      request<typeof PolicyVersionDetail.Type>(
+        `/api/policies/${encodeURIComponent(policyId)}/versions/${encodeURIComponent(versionId)}`,
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export interface PolicyInput {
+  readonly name: string;
+  readonly owner_user_id: string | null;
+  readonly approver_user_id: string | null;
+  readonly review_frequency: string;
+}
+
+export function newPolicy(workspaceId: string, input: PolicyInput): Policy {
+  const now = new Date().toISOString();
+
+  return {
+    id: createId(ID_PREFIXES.policy),
+    workspace_id: workspaceId,
+    name: input.name,
+    description: null,
+    status: "draft",
+    owner_user_id: input.owner_user_id,
+    approver_user_id: input.approver_user_id,
+    review_frequency: input.review_frequency,
+    next_review_at: null,
+    published_version_id: null,
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+/** Creates a policy, then links its controls once it exists. */
+export const createPolicyMutation = mutationOptions({
+  mutationKey: ["policies", "create"],
+  mutationFn: async (args: {
+    collection: PoliciesCollection;
+    workspaceId: string;
+    input: PolicyInput;
+    controlIds: readonly string[];
+  }) => {
+    const row = newPolicy(args.workspaceId, args.input);
+
+    await args.collection.insert(row).when("settled");
+
+    if (args.controlIds.length > 0) {
+      await setPolicyControls(args.workspaceId, row.id, args.controlIds);
+    }
+
+    return row.id;
+  },
+});
+
+/** Replaces the controls a policy proves. */
+export function setPolicyControls(
+  workspaceId: string,
+  policyId: string,
+  controlIds: readonly string[],
+) {
+  return writeAndAwait(
+    policyControlsCollection(workspaceId),
+    `/api/policies/${encodeURIComponent(policyId)}`,
+    "PATCH",
+    { controls: controlIds.map((control_id) => ({ control_id })) },
+  );
+}
+
+export const policyControlsMutation = mutationOptions({
+  mutationKey: ["policies", "controls"],
+  mutationFn: (args: { workspaceId: string; policyId: string; controlIds: readonly string[] }) =>
+    setPolicyControls(args.workspaceId, args.policyId, args.controlIds),
+});
+
+/** Submits a draft version of a policy's text for review by its approver. */
+export const draftVersionMutation = mutationOptions({
+  mutationKey: ["policies", "draft"],
+  mutationFn: (args: { workspaceId: string; policyId: string; body: string }) =>
+    writeAndAwait(
+      policyVersionsCollection(args.workspaceId),
+      `/api/policies/${encodeURIComponent(args.policyId)}/versions`,
+      "POST",
+      { id: createId(ID_PREFIXES.policy_version), body: args.body },
+    ),
+});
+
+/** Publishes or declines one draft (its approver, owners and admins). */
+export const decideVersionMutation = mutationOptions({
+  mutationKey: ["policies", "decide"],
+  mutationFn: (args: {
+    workspaceId: string;
+    policyId: string;
+    versionId: string;
+    decision: "publish" | "decline";
+  }) =>
+    writeAndAwait(
+      policiesCollection(args.workspaceId),
+      `/api/policies/${encodeURIComponent(args.policyId)}/${args.decision}`,
+      "POST",
+      { version_id: args.versionId },
+    ),
+});
+
+/** The viewer acknowledges the published version, as a check on their person. */
+export const acknowledgePolicyMutation = mutationOptions({
+  mutationKey: ["policies", "acknowledge"],
+  mutationFn: async (args: { workspaceId: string; policyId: string }) => {
+    const { personChecksCollection } = await import("./people.ts");
+
+    return writeAndAwait(
+      personChecksCollection(args.workspaceId),
+      `/api/policies/${encodeURIComponent(args.policyId)}/acknowledge`,
+      "POST",
+    );
+  },
+});

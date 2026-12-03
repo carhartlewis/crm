@@ -64,7 +64,7 @@ const server = Bun.serve<{ upstream?: Socket }>({
     if (path.startsWith("/json/version"))
       return Response.json({
         Browser: "Chrome",
-        webSocketDebuggerUrl: `ws://127.0.0.1:${server.port}/devtools/browser/crm`,
+        webSocketDebuggerUrl: `ws://127.0.0.1:${server.port}/devtools/browser/comp`,
       });
 
     if (path.startsWith("/json")) return Response.json([]);
@@ -135,7 +135,7 @@ async function step(name: string, ...args: string[]) {
 
 try {
   await ab("close");
-  await step("connect", "connect", `ws://127.0.0.1:${server.port}/devtools/browser/crm`);
+  await step("connect", "connect", `ws://127.0.0.1:${server.port}/devtools/browser/comp`);
   await step("open example.com", "open", "https://example.com/");
   await step("eval", "eval", "location.href");
   // example.com's link goes to iana.org: another site, so another renderer process.

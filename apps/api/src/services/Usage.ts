@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   isUsageMonth,
   isUsageOrigin,
@@ -7,7 +7,7 @@ import {
   usageJobLabel,
   usageMonthOf,
   usageMonthRange,
-} from "@crm/core/usage";
+} from "@comp/core/usage";
 import { Context, Effect, Layer } from "effect";
 import type { Pool } from "pg";
 import { Postgres } from "./Postgres.ts";
@@ -319,7 +319,7 @@ export function pgUsageReports(pool: Pool): UsageStore {
   };
 }
 
-export class Usage extends Context.Service<Usage, UsageService>()("@crm/api/services/Usage") {
+export class Usage extends Context.Service<Usage, UsageService>()("@comp/api/services/Usage") {
   static readonly layer = Layer.effect(
     Usage,
     Effect.gen(function* () {

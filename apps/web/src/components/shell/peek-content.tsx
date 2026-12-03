@@ -1,7 +1,7 @@
 import { useWorkspaces, useWorkspaceMembers } from "../../lib/workspace-directory.ts";
-import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@crm/ui/components/avatar";
-import { Kbd, KbdGroup } from "@crm/ui/components/kbd";
-import { Separator } from "@crm/ui/components/separator";
+import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@comp/ui/components/avatar";
+import { Kbd, KbdGroup } from "@comp/ui/components/kbd";
+import { Separator } from "@comp/ui/components/separator";
 import { initials } from "../../lib/initials.ts";
 import type { Page } from "../../lib/pages.ts";
 import { shortcutKeys, type Shortcut } from "../../lib/shortcuts.ts";

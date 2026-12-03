@@ -39,7 +39,7 @@ export function startLoopback(
       respond(
         response,
         400,
-        page("Invalid sign-in link", "Start signing in again from the CRM app."),
+        page("Invalid sign-in link", "Start signing in again from the Comp AI app."),
       );
 
       return;
@@ -52,8 +52,8 @@ export function startLoopback(
         response,
         200,
         page(
-          purpose === "Google sign-in" ? "You're signed in" : "Return to CRM",
-          "You can close this tab and return to the CRM app.",
+          purpose === "Google sign-in" ? "You're signed in" : "Return to Comp AI",
+          "You can close this tab and return to the Comp AI app.",
         ),
       );
       resolve(value);
@@ -61,7 +61,7 @@ export function startLoopback(
       respond(
         response,
         401,
-        page("Sign-in didn't complete", "Return to the CRM app and try again."),
+        page("Sign-in didn't complete", "Return to the Comp AI app and try again."),
       );
       reject(new Error(purpose + " did not complete"));
     }

@@ -15,13 +15,13 @@ import {
   phoneVerdict,
   type TregBody,
   TregError,
-} from "@crm/core/enrichment";
-import type { WebReader } from "@crm/core/brand";
-import { contactPhotoSource } from "@crm/core/storage";
-import type { CallUsage, UsageOrigin } from "@crm/core/usage";
-import type { LocalTool } from "@crm/integrations/gateway";
+} from "@comp/core/enrichment";
+import type { WebReader } from "@comp/core/brand";
+import { contactPhotoSource } from "@comp/core/storage";
+import type { CallUsage, UsageOrigin } from "@comp/core/usage";
+import type { LocalTool } from "@comp/integrations/gateway";
 import { Option, Schema } from "effect";
-import { answer, refuse, type ToolResult, tool } from "./crm-tools.ts";
+import { answer, refuse, type ToolResult, tool } from "./comp-tools.ts";
 import {
   type EnrichmentCaller,
   type EnrichmentRequest,
@@ -44,7 +44,7 @@ export type EnrichmentToolCaller = AgentCaller & {
   readonly record?: { readonly kind: string; readonly id: string } | null;
 };
 
-export interface CrmMatch {
+export interface CompMatch {
   readonly contactId: string;
   readonly email: string | null;
   readonly linkedinUrl: string | null;
@@ -59,7 +59,7 @@ export interface EnrichmentToolDeps {
     workspaceId: string,
     emails: readonly string[],
     linkedinUrls: readonly string[],
-  ) => Promise<readonly CrmMatch[]>;
+  ) => Promise<readonly CompMatch[]>;
 }
 
 /** The most rows one search may ask for: search is billed per row. */
@@ -142,7 +142,7 @@ export function enrichmentTools(
   };
 
   /** Marks rows already in the CRM, so the agent and the chat don't add them twice. */
-  const withCrm = async (rows: readonly PersonRow[]) => {
+  const withComp = async (rows: readonly PersonRow[]) => {
     const emails = rows.flatMap((row) => (row.email ? [row.email] : []));
     const linkedinUrls = rows.flatMap((row) => (row.linkedinUrl ? [row.linkedinUrl] : []));
 
@@ -200,7 +200,7 @@ export function enrichmentTools(
         }
 
         return relay({ contract: "people.search", body }, async ({ answer: found, usage }) => {
-          const people = await withCrm(peopleRows(found.output));
+          const people = await withComp(peopleRows(found.output));
 
           return {
             count: people.length,

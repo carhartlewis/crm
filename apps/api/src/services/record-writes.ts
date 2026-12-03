@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import { Effect, Schema } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import type { RecordRow, RecordStore, RecordTx } from "./record-store.ts";

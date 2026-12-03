@@ -3,12 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import arrowRight from "@carbon/icons/es/arrow--right/16.js";
 import checkmarkOutline from "@carbon/icons/es/checkmark--outline/16.js";
 import search from "@carbon/icons/es/search/16.js";
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@crm/ui/components/dialog";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@crm/ui/components/input-group";
-import { desktopBridge } from "@crm/core/desktop";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@comp/ui/components/dialog";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@comp/ui/components/input-group";
+import { desktopBridge } from "@comp/core/desktop";
 import { signInSitesOptions } from "../../lib/browser.ts";
 import { AppIcon } from "../brand.tsx";
 

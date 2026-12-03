@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 
 describe("Button loading state", () => {
   test("is busy, disabled, and shows a labelled spinner while keeping its label in layout", () => {

@@ -1,6 +1,6 @@
-import { decodeStoredLayout, type Folder, type PinKey, type SidebarLayout } from "@crm/core/chat";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { decodeStoredLayout, type Folder, type PinKey, type SidebarLayout } from "@comp/core/chat";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useState } from "react";
 import { toast } from "sonner";

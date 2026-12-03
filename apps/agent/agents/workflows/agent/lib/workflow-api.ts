@@ -1,10 +1,10 @@
-import { ManualConfig, TriggerSpec, WorkflowEdge, WorkflowNode } from "@crm/workflows/definition";
-import type { JsonObject } from "@crm/workflows/json";
+import { ManualConfig, TriggerSpec, WorkflowEdge, WorkflowNode } from "@comp/workflows/definition";
+import type { JsonObject } from "@comp/workflows/json";
 import { Option, Result, Schema } from "effect";
 
 /**
  * The client for the API's agent routes of one workflow (`/api/agent/workflows/:id/*`, the
- * agent-facing contract of spec 6). Each call sends a fresh `crm1.` token for the chat's member
+ * agent-facing contract of spec 6). Each call sends a fresh `comp1.` token for the chat's member
  * and workspace; the API checks the signature, the membership and the member's rights on the
  * workflow every time. The workflow ID comes from the chat's caller, never from the model.
  *
@@ -90,7 +90,7 @@ export const ToolInfoSchema = Schema.Struct({
   description: Schema.String,
   inputSchema: Schema.Unknown,
   readOnly: Schema.Boolean,
-  kind: Schema.Literals(["crm", "app"]),
+  kind: Schema.Literals(["comp", "app"]),
   connectionId: Schema.optionalKey(Schema.String),
   app: Schema.optionalKey(Schema.String),
 });
@@ -200,10 +200,10 @@ export interface WorkflowApi {
 }
 
 export interface WorkflowApiOptions {
-  /** The CRM API origin, such as `http://localhost:3001`. */
+  /** The Comp AI API origin, such as `http://localhost:3001`. */
   readonly baseUrl: string;
   readonly workflowId: string;
-  /** A fresh `crm1.` token for the chat's member and workspace. */
+  /** A fresh `comp1.` token for the chat's member and workspace. */
   readonly token: () => Promise<string>;
   readonly fetch?: Fetch | undefined;
   /** How long a call may take before it fails; a waiting run read adds its wait. */
@@ -232,7 +232,7 @@ const isRefusalCode = (code: string | undefined): code is RefusalCode =>
 const FALLBACK_MESSAGES = {
   forbidden: "You may not do this to this workflow.",
   not_found: "That is not part of this workflow.",
-  invalid: "The CRM refused this change.",
+  invalid: "Comp AI refused this change.",
   conflict: "The workflow changed at the same time. Read it again and retry.",
 } as const satisfies Record<RefusalCode, string>;
 
@@ -303,8 +303,8 @@ export function createWorkflowApi(options: WorkflowApiOptions): WorkflowApi {
     } catch {
       throw new WorkflowApiError(
         timeout.aborted
-          ? `The CRM did not answer ${spec.operation} in time.`
-          : `The CRM could not be reached for ${spec.operation}.`,
+          ? `Comp AI did not answer ${spec.operation} in time.`
+          : `Comp AI could not be reached for ${spec.operation}.`,
       );
     }
 
@@ -314,14 +314,14 @@ export function createWorkflowApi(options: WorkflowApiOptions): WorkflowApi {
     if (refused !== undefined) return refusalOf(refused, text);
 
     if (!response.ok) {
-      throw new WorkflowApiError(`The CRM failed ${spec.operation} (status ${response.status}).`);
+      throw new WorkflowApiError(`Comp AI failed ${spec.operation} (status ${response.status}).`);
     }
 
     const decoded = Schema.decodeUnknownResult(Schema.fromJsonString(spec.schema))(text);
 
     if (Result.isFailure(decoded)) {
       throw new WorkflowApiError(
-        `The CRM answered ${spec.operation} in a shape the agent cannot read.`,
+        `Comp AI answered ${spec.operation} in a shape the agent cannot read.`,
       );
     }
 

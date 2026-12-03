@@ -1,4 +1,4 @@
-import type { JevClient } from "@crm/memory/jev";
+import type { JevClient } from "@comp/memory/jev";
 
 /**
  * What to do with a message sent while the agent is still working: `steer` redirects the running

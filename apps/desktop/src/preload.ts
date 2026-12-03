@@ -8,7 +8,7 @@ import {
   type DesktopUpdateState,
   type NativeBrowserBridge,
   type NativeChat,
-} from "@crm/core/desktop";
+} from "@comp/core/desktop";
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 const platform = (): DesktopBridge["platform"] =>

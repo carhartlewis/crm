@@ -1,4 +1,4 @@
-import { RELAY_QUEUE_BATCHES, RelayCongested, type RelayFrame } from "@crm/core/browser-relay";
+import { RELAY_QUEUE_BATCHES, RelayCongested, type RelayFrame } from "@comp/core/browser-relay";
 import { sharedSubscriptions, wakeChannel, type RelaySide, type RelayStore } from "./relay.ts";
 
 /** The Redis relay store's rules in memory, for tests. */

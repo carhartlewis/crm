@@ -1,5 +1,5 @@
-import { preloadable } from "@crm/ui/lib/preloadable";
-import type { WorkflowCanvasProps } from "@crm/ui/patterns/workflow/workflow-canvas";
+import { preloadable } from "@comp/ui/lib/preloadable";
+import type { WorkflowCanvasProps } from "@comp/ui/patterns/workflow/workflow-canvas";
 
 /**
  * The editor's heavy parts, each its own chunk (spec 8.3, 8.5, 8.10): the canvas (with
@@ -9,7 +9,7 @@ import type { WorkflowCanvasProps } from "@crm/ui/patterns/workflow/workflow-can
  */
 
 export const WorkflowCanvasLazy = preloadable<WorkflowCanvasProps>(() =>
-  import("@crm/ui/patterns/workflow/workflow-canvas").then((module) => ({
+  import("@comp/ui/patterns/workflow/workflow-canvas").then((module) => ({
     default: module.WorkflowCanvas,
   })),
 );

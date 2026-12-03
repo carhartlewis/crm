@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { encodeFrame, type BrowserState } from "@crm/core/browser-stream";
+import { encodeFrame, type BrowserState } from "@comp/core/browser-stream";
 import type { FramePainter } from "./browser-painter.ts";
 import {
   createBrowserStream,

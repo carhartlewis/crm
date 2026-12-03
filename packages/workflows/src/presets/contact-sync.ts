@@ -11,7 +11,7 @@ function contactSync(kind: "calendar" | "mail"): WorkflowPreset {
     : "Log conversations with a contact from the member's connected mail apps.";
 
   const task = calendar
-    ? "Read the primary Google Calendar with crm__list_calendar_events. Use other connected calendar or meeting apps when needed. Find events with the exact attendee address and log each matching meeting by its provider event ID. Do not read email or change calendar events."
+    ? "Read the primary Google Calendar with comp__list_calendar_events. Use other connected calendar or meeting apps when needed. Find events with the exact attendee address and log each matching meeting by its provider event ID. Do not read email or change calendar events."
     : "Use only connected third-party mail apps. Find conversations with the exact contact address. Log each thread by its provider thread ID. Leave first-party Google Mail to mailbox sync. Never send mail or change the mailbox.";
 
   const fields = [
@@ -21,7 +21,7 @@ function contactSync(kind: "calendar" | "mail"): WorkflowPreset {
 
   return {
     key: calendar ? "sync-calendar" : "sync-connected-mail",
-    version: calendar ? 2 : 1,
+    version: calendar ? 3 : 2,
     name: calendar ? "Sync calendar meetings" : "Sync connected mail",
     description,
     concurrency: 2,
@@ -34,12 +34,12 @@ function contactSync(kind: "calendar" | "mail"): WorkflowPreset {
           kind: "read",
           inputs: [],
           outputs: fields,
-          tools: [{ kind: "crm", tool: "get_contact" }],
-          code: `export default async function ({ inputs, crm }: Step) {
+          tools: [{ kind: "comp", tool: "get_contact" }],
+          code: `export default async function ({ inputs, comp }: Step) {
   const id = inputs.event?.subjectId ?? inputs.manual?.contact_id;
-  if (!id) return crm.skip("No contact selected.");
-  const contact = await crm.tools.get_contact({ id });
-  if (contact.archivedAt || !contact.email) return crm.skip("No active contact with an email address.");
+  if (!id) return comp.skip("No contact selected.");
+  const contact = await comp.tools.get_contact({ id });
+  if (contact.archivedAt || !contact.email) return comp.skip("No active contact with an email address.");
   return { contact_id: contact.id, email: contact.email };
 }`,
           agent: null,
@@ -85,7 +85,7 @@ export const syncConnectedMail = contactSync("mail");
 
 export const syncGoogleMail: WorkflowPreset = {
   key: "sync-google-mail",
-  version: 1,
+  version: 2,
   name: "Sync Google Mail",
   description:
     "Log messages with known contacts and replies to logged conversations from each connected mailbox.",
@@ -99,11 +99,11 @@ export const syncGoogleMail: WorkflowPreset = {
         kind: "write",
         inputs: [],
         outputs: [{ name: "logged", description: "Messages processed." }],
-        tools: [{ kind: "crm", tool: "sync_google_mail" }],
+        tools: [{ kind: "comp", tool: "sync_google_mail" }],
         agent: null,
         each: null,
-        code: `export default async function ({ inputs, crm }: Step) {
-  return crm.tools.sync_google_mail({ owner: inputs.event?.subjectId });
+        code: `export default async function ({ inputs, comp }: Step) {
+  return comp.tools.sync_google_mail({ owner: inputs.event?.subjectId });
 }`,
       },
     ],

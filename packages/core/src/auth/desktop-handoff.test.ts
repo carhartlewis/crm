@@ -1,8 +1,8 @@
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, test } from "bun:test";
-import { createAuth } from "@crm/core/auth";
-import { codeKey, sha256, verifyPkce } from "@crm/core/auth/desktop-handoff";
-import { createMemoryKv } from "@crm/core/kv";
+import { createAuth } from "@comp/core/auth";
+import { codeKey, sha256, verifyPkce } from "@comp/core/auth/desktop-handoff";
+import { createMemoryKv } from "@comp/core/kv";
 
 const verifier = "v".repeat(43);
 
@@ -66,7 +66,7 @@ async function setup() {
         headers: {
           "content-type": "application/json",
           origin: "http://localhost:3000",
-          "x-crm-client-ip": "203.0.113.9",
+          "x-comp-client-ip": "203.0.113.9",
         },
         body: JSON.stringify(body),
       }),

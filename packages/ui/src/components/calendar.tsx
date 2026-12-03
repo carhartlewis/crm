@@ -7,11 +7,11 @@ import {
   type DayButton,
 } from "react-day-picker";
 
-import { type Button, buttonVariants } from "@crm/ui/components/button";
+import { type Button, buttonVariants } from "@comp/ui/components/button";
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
 import chevronLeft16 from "@carbon/icons/es/chevron--left/16.js";
 import chevronRight16 from "@carbon/icons/es/chevron--right/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const ChevronLeftIcon = carbonIcon(chevronLeft16);
 const ChevronRightIcon = carbonIcon(chevronRight16);

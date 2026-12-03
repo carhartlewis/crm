@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RELAY_QUEUE_BATCHES, RelayCongested, type RelayFrame } from "@crm/core/browser-relay";
+import { RELAY_QUEUE_BATCHES, RelayCongested, type RelayFrame } from "@comp/core/browser-relay";
 import { createMemoryRelayStore } from "./relay-memory.ts";
 import { sharedSubscriptions, waitForDown, wakeChannel } from "./relay.ts";
 

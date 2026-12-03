@@ -3,8 +3,8 @@ import {
   type NativeBrowserBridge,
   type NativeChat,
   type NativeTab,
-} from "@crm/core/desktop";
-import type { BrowserPointer } from "@crm/core/browser-stream";
+} from "@comp/core/desktop";
+import type { BrowserPointer } from "@comp/core/browser-stream";
 
 /*
  * A chat's native browser in the desktop app (ADR 0049), as T3 Code hosts its preview: one

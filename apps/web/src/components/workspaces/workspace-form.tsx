@@ -1,6 +1,6 @@
-import { websiteError, workspaceNameError, type WorkspaceInput } from "@crm/core/workspace";
-import { Button } from "@crm/ui/components/button";
-import { FieldGroup } from "@crm/ui/components/field";
+import { websiteError, workspaceNameError, type WorkspaceInput } from "@comp/core/workspace";
+import { Button } from "@comp/ui/components/button";
+import { FieldGroup } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import type { ReactNode } from "react";
 import { TextField } from "../text-field.tsx";
@@ -12,7 +12,7 @@ export interface WorkspaceFormProps {
   readonly footer?: ReactNode;
 }
 
-/** Workspace name and website (shared rules from @crm/core/workspace), for the onboarding shell. */
+/** Workspace name and website (shared rules from @comp/core/workspace), for the onboarding shell. */
 export function WorkspaceForm({ onSubmit, footer }: WorkspaceFormProps) {
   const form = useForm({
     defaultValues: { name: "", website: "" },

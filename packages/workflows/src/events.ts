@@ -1,60 +1,29 @@
 import { Schema } from "effect";
+import { EventTypeSchema, type EventType } from "@comp/core/events";
 
 /**
- * The v1 event catalog (spec 4.5). An event holds IDs only: steps read the details by ID through
- * `crm.tools`. The API writes each event to the `workflow_event` outbox in the transaction that
+ * The workflow side of the event catalog. The catalog itself lives in `@comp/core/events` (ADR
+ * 0054): an event holds ids and fixed codes only, and steps read the details by id through
+ * `comp.tools`. The API writes each event to the `workflow_event` outbox in the transaction that
  * caused it.
  */
-export const EVENT_TYPES = [
-  "company.created",
-  "contact.created",
-  "deal.created",
-  "deal.stage_changed",
-  "company.researched",
-  "contact.researched",
-  "deal.researched",
-  "mailbox.sync_due",
-  "member.joined",
-  "field.filled",
-] as const;
-
-export type EventType = (typeof EVENT_TYPES)[number];
-
-export const EventTypeSchema = Schema.Literals(EVENT_TYPES);
-
-/** What an event is about. */
-export type SubjectKind = "company" | "contact" | "deal" | "user" | "field";
-
-export const EVENT_SUBJECTS: Readonly<Record<EventType, SubjectKind>> = {
-  "company.created": "company",
-  "contact.created": "contact",
-  "deal.created": "deal",
-  "deal.stage_changed": "deal",
-  "company.researched": "company",
-  "contact.researched": "contact",
-  "deal.researched": "deal",
-  "mailbox.sync_due": "user",
-  "member.joined": "user",
-  "field.filled": "field",
-};
-
-/** The trigger line on the canvas and in the list: "When a company is created". */
-export const EVENT_LABELS: Readonly<Record<EventType, string>> = {
-  "company.created": "When a company is created",
-  "contact.created": "When a contact is created",
-  "deal.created": "When a deal is created",
-  "deal.stage_changed": "When a deal changes stage",
-  "company.researched": "When a company is researched",
-  "contact.researched": "When a contact is researched",
-  "deal.researched": "When a deal is researched",
-  "mailbox.sync_due": "When a mailbox is due to sync",
-  "member.joined": "When someone joins the workspace",
-  "field.filled": "When a field is filled",
-};
+export {
+  CUSTOMER_EVENTS,
+  EVENT_LABELS,
+  EVENT_SUBJECTS,
+  EVENT_TYPES,
+  EventTypeSchema,
+  emittersOf,
+  type EventPayload,
+  type EventType,
+  isEventType,
+  STEP_EVENTS,
+  type SubjectKind,
+} from "@comp/core/events";
 
 /**
- * The events step code may emit with `crm.emit(type, subjectId)`. The other events come from the
- * API's own writes, so a step cannot fake them.
+ * The events step code may emit with `comp.emit(type, subjectId)`: the catalog's events with
+ * `emitters`. The other events come from the API's own writes, so a step cannot fake them.
  */
 export const EMITTABLE_EVENTS = [
   "company.researched",
@@ -64,10 +33,6 @@ export const EMITTABLE_EVENTS = [
 ] as const satisfies readonly EventType[];
 
 export type EmittableEvent = (typeof EMITTABLE_EVENTS)[number];
-
-export function isEventType(value: string): value is EventType {
-  return EVENT_TYPES.some((type) => type === value);
-}
 
 export function isEmittableEvent(value: string): value is EmittableEvent {
   return EMITTABLE_EVENTS.some((type) => type === value);

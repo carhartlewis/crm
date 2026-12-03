@@ -10,11 +10,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
-import { InputGroup, InputGroupAddon } from "@crm/ui/components/input-group";
+} from "@comp/ui/components/dialog";
+import { InputGroup, InputGroupAddon } from "@comp/ui/components/input-group";
 import checkmark16 from "@carbon/icons/es/checkmark/16.js";
 import search16 from "@carbon/icons/es/search/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const CheckmarkIcon = carbonIcon(checkmark16);
 const SearchIcon = carbonIcon(search16);

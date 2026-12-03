@@ -1,4 +1,4 @@
-import type { NativeChat, NativeTab } from "@crm/core/desktop";
+import type { NativeChat, NativeTab } from "@comp/core/desktop";
 import type { BrowserTab, BrowserTabs, CdpParams } from "./cdp.ts";
 import { noTrace, type Trace } from "./trace.ts";
 

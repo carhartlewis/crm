@@ -1,4 +1,4 @@
-import { preloadable } from "@crm/ui/lib/preloadable";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { type RunSubjectKind, useRecordRuns } from "../../lib/record-runs.ts";

@@ -2,7 +2,7 @@ import type { RedisClient } from "bun";
 
 /**
  * Workspace slots for workflows (spec 5.1 step 2). Each workflow of a workspace has its own set:
- * `crm:workflow:slots:<workspace>:<workflow>`, a sorted set of executions scored by when their
+ * `comp:workflow:slots:<workspace>:<workflow>`, a sorted set of executions scored by when their
  * lease ends. An execution is a run (`<runId>`) or one item of an `each` step
  * (`<runId>:<nodeKey>:<index>`). The limit is `workflow.concurrency`, so a big fill never starves
  * research, which has its own sets. Moved from the research queue's slots (ADR 0030, 0031).
@@ -44,7 +44,7 @@ if redis.call('ZSCORE', KEYS[1], ARGV[1]) or redis.call('ZCARD', KEYS[1]) < tonu
 end
 return 0`;
 
-export function createRedisSlots(redis: Redis, prefix = "crm"): WorkflowSlots {
+export function createRedisSlots(redis: Redis, prefix = "comp"): WorkflowSlots {
   const key = (workspaceId: string, workflowId: string) =>
     `${prefix}:workflow:slots:${workspaceId}:${workflowId}`;
 

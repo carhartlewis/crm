@@ -1,4 +1,4 @@
-import { CodeBlock } from "@crm/ui/components/code-block";
+import { CodeBlock } from "@comp/ui/components/code-block";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { stepCodeQuery } from "../../lib/workflows.ts";

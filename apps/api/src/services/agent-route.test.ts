@@ -9,28 +9,28 @@ describe("agentRoute", () => {
   });
 
   test("a workspace member's mount serves them at /eve/<name>/v1", () => {
-    const crm = new URL("https://agent.crm.test/eve/crm");
+    const comp = new URL("https://agent.comp.test/eve/comp");
 
-    expect(agentRoute(crm, "/eve/v1/session/ses_1/stream?startIndex=4").href).toBe(
-      "https://agent.crm.test/eve/crm/v1/session/ses_1/stream?startIndex=4",
+    expect(agentRoute(comp, "/eve/v1/session/ses_1/stream?startIndex=4").href).toBe(
+      "https://agent.comp.test/eve/comp/v1/session/ses_1/stream?startIndex=4",
     );
     expect(
-      agentRoute(new URL("https://agent.crm.test/eve/workflows/"), "/eve/v1/steps/run").href,
-    ).toBe("https://agent.crm.test/eve/workflows/v1/steps/run");
+      agentRoute(new URL("https://agent.comp.test/eve/workflows/"), "/eve/v1/steps/run").href,
+    ).toBe("https://agent.comp.test/eve/workflows/v1/steps/run");
   });
 
   test("the sign-in callback prefix follows the mount", () => {
     expect(
       agentRoute(
-        new URL("https://agent.crm.test/eve/crm"),
+        new URL("https://agent.comp.test/eve/comp"),
         "/eve/v1/connections/connections/callback/",
       ).href,
-    ).toBe("https://agent.crm.test/eve/crm/v1/connections/connections/callback/");
+    ).toBe("https://agent.comp.test/eve/comp/v1/connections/connections/callback/");
   });
 
   test("other paths join under the base unchanged", () => {
-    expect(agentRoute(new URL("https://proxy.crm.test/agent"), "/eve/v1/session").href).toBe(
-      "https://proxy.crm.test/agent/eve/v1/session",
+    expect(agentRoute(new URL("https://proxy.comp.test/agent"), "/eve/v1/session").href).toBe(
+      "https://proxy.comp.test/agent/eve/v1/session",
     );
   });
 });

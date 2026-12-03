@@ -1,5 +1,5 @@
-import { AgentUnavailable, Invalid } from "@crm/core/api";
-import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import { AgentUnavailable, Invalid } from "@comp/core/api";
+import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 import { Effect } from "effect";
 import type { WorkflowAdminStore } from "./workflow-admin-store.ts";
 import { definitionJson } from "./workflow-store.ts";
@@ -13,7 +13,7 @@ import type { EditorCaller, WorkflowEditorAgent } from "./workflow-editor-agent.
 
 /**
  * Creating a workflow draft, shared by the `Workflows` service (New workflow) and
- * `crm__start_workflow`, which cannot depend on the engine. It holds no rights checks: any member
+ * `comp__start_workflow`, which cannot depend on the engine. It holds no rights checks: any member
  * creates a workspace workflow.
  */
 
@@ -36,7 +36,7 @@ export interface CreateDraftInput {
 
 /**
  * Creates an empty workspace draft and, with a message, starts the member's editor chat with it.
- * Used by the browser's New workflow and by `crm__start_workflow`. A retry with the same id by the
+ * Used by the browser's New workflow and by `comp__start_workflow`. A retry with the same id by the
  * same member finds the draft and finishes starting its chat.
  */
 export function createWorkflowDraft(

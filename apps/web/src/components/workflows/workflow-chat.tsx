@@ -7,10 +7,10 @@ import {
   ConversationContent,
   ConversationEmptyState,
   ConversationScrollButton,
-} from "@crm/ui/components/ai-elements/conversation";
-import { ApprovalCard, type ApprovalItem } from "@crm/ui/patterns/approval-card";
-import { ThinkingIndicator } from "@crm/ui/patterns/dot-matrix";
-import { type ChatHistory, workflowAgentBase } from "@crm/core/api";
+} from "@comp/ui/components/ai-elements/conversation";
+import { ApprovalCard, type ApprovalItem } from "@comp/ui/patterns/approval-card";
+import { ThinkingIndicator } from "@comp/ui/patterns/dot-matrix";
+import { type ChatHistory, workflowAgentBase } from "@comp/core/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SessionStreamEvent } from "eve/client";
 import { useEveAgent } from "eve/react";

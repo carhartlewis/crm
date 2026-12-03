@@ -1,10 +1,10 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   PageShell,
   PageShellActions,
   PageShellHeading,
   PageShellTitle,
-} from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/patterns/page-shell";
 import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -28,7 +28,7 @@ import {
 } from "../../../../lib/chat-api.ts";
 import { startChatMutation, updateChatMutation } from "../../../../lib/chats.ts";
 import { rememberPermissionMode } from "../../../../lib/permission-mode.ts";
-import { chatTitleError, folderNameError, isPermissionMode } from "@crm/core/chat";
+import { chatTitleError, folderNameError, isPermissionMode } from "@comp/core/chat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 export const Route = createLazyFileRoute("/_authed/_workspace/chats/$chatId")({

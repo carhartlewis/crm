@@ -1,11 +1,11 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   PageShell,
   PageShellActions,
   PageShellContent,
   PageShellHeading,
   PageShellTitle,
-} from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/patterns/page-shell";
 import { useRouter } from "@tanstack/react-router";
 import { pageById } from "../../lib/pages.ts";
 import { shortcuts } from "../../lib/shortcuts.ts";

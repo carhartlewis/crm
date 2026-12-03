@@ -586,7 +586,7 @@ export function personProfile(
   };
 }
 
-/** A mailbox verdict in the CRM's words (`EMAIL_STATUSES` in `@crm/core/records`). */
+/** A mailbox verdict in the CRM's words (`EMAIL_STATUSES` in `@comp/core/records`). */
 export function emailVerdict(word: LooseValue) {
   const verdict = cleanText(word, 40)?.toLowerCase().replaceAll(/[\s-]/g, "_") ?? "";
 

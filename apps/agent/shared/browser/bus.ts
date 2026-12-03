@@ -5,7 +5,7 @@ import type {
   ViewerMessage,
   ViewerUpdate,
   WorkerUpdate,
-} from "@crm/core/browser-stream";
+} from "@comp/core/browser-stream";
 import { browserRedis } from "./broker.ts";
 
 /*
@@ -21,12 +21,12 @@ export interface BrowserBus {
   subscribe(channel: string, listener: (message: Uint8Array) => void): Promise<() => void>;
 }
 
-export const toWorker = (session: string) => `crm:browser:${session}:to-worker`;
+export const toWorker = (session: string) => `comp:browser:${session}:to-worker`;
 
-export const toViewers = (session: string) => `crm:browser:${session}:to-viewers`;
+export const toViewers = (session: string) => `comp:browser:${session}:to-viewers`;
 
 export const commandResultChannel = (session: string, id: string) =>
-  `crm:browser:${session}:result:${id}`;
+  `comp:browser:${session}:result:${id}`;
 
 /** The bus message that tells a worker socket a command was queued. */
 export const COMMAND_WAKE = { t: "wake" } as const;

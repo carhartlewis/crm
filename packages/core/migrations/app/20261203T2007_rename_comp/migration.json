@@ -1,0 +1,9 @@
+{
+  "from": "f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1",
+  "to": "f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1",
+  "providedInvariants": [
+    "rename-comp"
+  ],
+  "createdAt": "2026-12-03T20:00:03.094Z",
+  "migrationHash": "8b616b62436c87d0312a37b235f5f773957656a7ece13239675e66d525b9a02f"
+}

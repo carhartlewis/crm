@@ -3,7 +3,12 @@
   "extends": ["//"],
   "tasks": {
     "dev": {
-      "dependsOn": ["//#infra:up", "//#setup:env", "@crm/core#db:migrate"],
+      "dependsOn": [
+        "//#infra:up",
+        "//#setup:env",
+        "@comp/core#db:migrate",
+        "@comp/compliance#catalog:load"
+      ],
       "passThroughEnv": [
         "PORT",
         "DATABASE_URL",

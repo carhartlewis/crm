@@ -1,10 +1,10 @@
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
 import { Client } from "eve/client";
 import { type AgentCaller, callerHeaders, startAgentSession } from "./chat-agent.ts";
 
 /**
- * Agent steps (spec 4.3): the engine starts a `crm` agent session for the step and returns at
+ * Agent steps (spec 4.3): the engine starts a `comp` agent session for the step and returns at
  * once. When the turn ends, the agent's `workflow-settle` hook tells the API, and the API reads
  * the turn's typed result here. The reaper reads it too when the hook was lost (spec 5.3).
  */
@@ -80,7 +80,7 @@ export function sessionOutcome(events: readonly SessionEvent[]): SessionOutcome 
   return state;
 }
 
-/** The `crm` agent at `agentUrl`, called with the shared proxy secret. */
+/** The `comp` agent at `agentUrl`, called with the shared proxy secret. */
 export function eveAgentSessions(agentUrl: URL, secret: string): AgentSessions {
   return {
     start: (caller, message, operationId, outputSchema) =>

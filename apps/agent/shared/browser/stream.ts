@@ -1,1 +1,1 @@
-export * from "@crm/core/browser-stream";
+export * from "@comp/core/browser-stream";

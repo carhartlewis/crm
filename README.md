@@ -1,6 +1,6 @@
-# CRM
+# Comp AI
 
-A desktop-first CRM: Electron + React on Bun, an Effect API with better-auth, Prisma 8 on Postgres, and Redis.
+A desktop-first compliance platform: Electron + React on Bun, an Effect API with better-auth, Prisma 8 on Postgres, and Redis.
 
 ## First run
 
@@ -9,7 +9,7 @@ Needs the Bun **canary** channel (1.4.5 or newer; older Bun can't read `bun.lock
 ```sh
 bun upgrade --canary
 bun install --frozen-lockfile
-turbo dev --filter=@crm/desktop   # env setup, Postgres + Redis, migrations, API, web, Electron
+turbo dev --filter=@comp/desktop   # env setup, Postgres + Redis, migrations, API, web, Electron
 ```
 
 `turbo dev` creates any missing `.env` from its `.env.example` and generates the auth secret. The first time, it stops and asks for two values only you can provide: a Google OAuth client ID and secret in `apps/api/.env` (Web application client, redirect URI `http://localhost:3001/api/auth/callback/google`). Add them and run it again.
@@ -17,7 +17,7 @@ turbo dev --filter=@crm/desktop   # env setup, Postgres + Redis, migrations, API
 ## Development
 
 ```sh
-turbo dev --filter=@crm/desktop   # the whole desktop stack
+turbo dev --filter=@comp/desktop   # the whole desktop stack
 bun run check                     # what CI runs
 bun run infra:down                # stop Postgres and Redis
 ```

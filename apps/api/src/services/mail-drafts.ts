@@ -1,8 +1,8 @@
 import { Context, Effect, Layer } from "effect";
 import { Postgres } from "./Postgres.ts";
-import { Invalid, type MailDraftSave, NotFound } from "@crm/core/api";
-import { normaliseAddress } from "@crm/core/email";
-import { createId, ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import { Invalid, type MailDraftSave, NotFound } from "@comp/core/api";
+import { normaliseAddress } from "@comp/core/email";
+import { createId, ID_PREFIXES, isRecordId } from "@comp/core/ids";
 import type { SqlQuery } from "./mail-db.ts";
 import type { AgentCaller } from "./Memory.ts";
 
@@ -118,7 +118,7 @@ export function mailDrafts(db: SqlQuery) {
 }
 
 export class MailDrafts extends Context.Service<MailDrafts, ReturnType<typeof mailDrafts>>()(
-  "@crm/api/MailDrafts",
+  "@comp/api/MailDrafts",
 ) {
   static readonly layer = Layer.effect(MailDrafts, Effect.map(Postgres, mailDrafts)).pipe(
     Layer.provide(Postgres.layer),

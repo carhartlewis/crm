@@ -1,5 +1,5 @@
 {
-  "name": "crm",
+  "name": "comp",
   "private": true,
   "scripts": {
     "build": "turbo run build",
@@ -20,6 +20,10 @@
     "ci": "bun run --parallel --no-exit-on-error lint fmt:check check-types test:ci build",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
+    "infra:rename": "bun tools/infra-rename/infra-rename.ts",
+    "rename:data": "bun run --cwd packages/core db:migrate --to rename-comp",
+    "rename:redis": "bun run --cwd apps/api rename:redis",
+    "rename:storage": "bun run --cwd apps/api rename:storage",
     "setup:env": "bun tools/setup-env/setup-env.ts",
     "postinstall": "lefthook install"
   },

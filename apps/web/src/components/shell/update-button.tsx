@@ -1,6 +1,6 @@
 import restart from "@carbon/icons/es/restart/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@crm/ui/components/sidebar";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@comp/ui/components/sidebar";
 import { installDesktopUpdate, useDesktopUpdate } from "../../lib/desktop-updates.ts";
 
 const RestartIcon = carbonIcon(restart);

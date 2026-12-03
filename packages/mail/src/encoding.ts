@@ -1,4 +1,4 @@
-/** Byte and text encodings that Google's APIs and MIME use. Internal to `@crm/mail`. */
+/** Byte and text encodings that Google's APIs and MIME use. Internal to `@comp/mail`. */
 
 import { TextDecoder } from "node:util";
 

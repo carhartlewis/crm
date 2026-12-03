@@ -5,8 +5,8 @@ import { stepKeyFields, stepSessionKey } from "./run-step.ts";
 /** The tool that runs a code step; `invokeTool` calls it with no model and no turn. */
 export const RUN_STEP_TOOL = "run_step";
 
-/** The principal `crmProxy` gives the API itself (a request with no user headers). */
-export const CRM_API_PRINCIPAL = "crm-api";
+/** The principal `compProxy` gives the API itself (a request with no user headers). */
+export const COMP_API_PRINCIPAL = "comp-api";
 
 export interface StepsRouteDeps {
   readonly auth: AuthFn<Request>;
@@ -17,7 +17,7 @@ export interface StepsRouteDeps {
 }
 
 /**
- * `POST /eve/v1/steps/run` (spec 5.2). Only the CRM API calls it, with `AGENT_PROXY_SECRET` and
+ * `POST /eve/v1/steps/run` (spec 5.2). Only the Comp AI API calls it, with `AGENT_PROXY_SECRET` and
  * no user: step code runs with the run's token, never as a member. Each run and step (and each
  * item of an `each` step) runs in isolation. Deployed retries reuse the keyed sandbox. Local
  * Docker calls get a fresh sandbox on every invocation.
@@ -30,7 +30,7 @@ export async function handleRunStep(request: Request, deps: StepsRouteDeps): Pro
 
   if (!auth) return Response.json({ error: "unauthorized" }, { status: 401 });
 
-  if (auth.principalType !== "service" || auth.principalId !== CRM_API_PRINCIPAL) {
+  if (auth.principalType !== "service" || auth.principalId !== COMP_API_PRINCIPAL) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 

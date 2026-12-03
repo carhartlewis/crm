@@ -4,7 +4,7 @@ import {
   createImageCache,
   createStorage,
   type ImageCache,
-} from "@crm/core/storage";
+} from "@comp/core/storage";
 import { Context, Effect, Layer, Option, Redacted } from "effect";
 import { AppConfig } from "../config.ts";
 import { Brand } from "./Brand.ts";
@@ -32,7 +32,7 @@ const appStorage = Effect.gen(function* () {
  * token, or through the API in development; the bytes are checked either way.
  */
 export class ChatFiles extends Context.Service<ChatFiles, ChatFilesStore>()(
-  "@crm/api/services/ChatFiles",
+  "@comp/api/services/ChatFiles",
 ) {
   static readonly layer = Layer.effect(
     ChatFiles,
@@ -41,10 +41,10 @@ export class ChatFiles extends Context.Service<ChatFiles, ChatFilesStore>()(
 }
 
 /**
- * Copies profile pictures and logos into object storage (see `@crm/core/storage`). Logos come
+ * Copies profile pictures and logos into object storage (see `@comp/core/storage`). Logos come
  * from context.dev when its key is set, otherwise from the favicon.
  */
-export class Images extends Context.Service<Images, ImageCache>()("@crm/api/services/Images") {
+export class Images extends Context.Service<Images, ImageCache>()("@comp/api/services/Images") {
   static readonly layer = Layer.effect(
     Images,
     Effect.gen(function* () {

@@ -1,11 +1,11 @@
-import { useTheme } from "@crm/ui/components/theme-provider";
+import { useTheme } from "@comp/ui/components/theme-provider";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import checkmarkOutline16 from "@carbon/icons/es/checkmark--outline/16.js";
 import inProgress16 from "@carbon/icons/es/in-progress/16.js";
 import information16 from "@carbon/icons/es/information/16.js";
 import misuse16 from "@carbon/icons/es/misuse/16.js";
 import warningAlt16 from "@carbon/icons/es/warning--alt/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const CheckmarkOutlineIcon = carbonIcon(checkmarkOutline16);
 const InProgressIcon = carbonIcon(inProgress16);

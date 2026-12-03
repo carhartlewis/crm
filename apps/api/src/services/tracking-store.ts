@@ -1,6 +1,6 @@
 import { transactWithTxid } from "./txid.ts";
-import type { Db } from "@crm/core/db";
-import { MAX_ROLLUP_VISITS, type VisitRow } from "@crm/core/tracking";
+import type { Db } from "@comp/core/db";
+import { MAX_ROLLUP_VISITS, type VisitRow } from "@comp/core/tracking";
 
 /** A visit to store: the visit's columns plus the record it was matched to, if any. */
 export interface NewVisit {

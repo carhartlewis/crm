@@ -6,7 +6,7 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-} from "@crm/ui/components/drawer";
+} from "@comp/ui/components/drawer";
 import {
   Sheet,
   SheetContent,
@@ -14,7 +14,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@crm/ui/components/sheet";
+} from "@comp/ui/components/sheet";
 import {
   type ComponentProps,
   type CSSProperties,

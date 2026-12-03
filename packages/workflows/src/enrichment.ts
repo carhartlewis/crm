@@ -5,7 +5,7 @@
  * (ADR 0030).
  */
 
-/** The same IDs as `ENRICHMENT_STATUSES` in `@crm/core/records`. */
+/** The same IDs as `ENRICHMENT_STATUSES` in `@comp/core/records`. */
 export type EnrichmentStatus = "pending" | "running" | "complete" | "failed" | "skipped";
 
 export type RunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "canceled";
@@ -24,7 +24,7 @@ export interface EnrichmentMirror {
 }
 
 /**
- * The record's research status for a run's status. A succeeded run that ended with `crm.skip`
+ * The record's research status for a run's status. A succeeded run that ended with `comp.skip`
  * gives `skipped`. A canceled run gives `skipped` too, so the record never stays `running`.
  */
 export function enrichmentStatusOf(run: {

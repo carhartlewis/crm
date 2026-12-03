@@ -4,7 +4,7 @@ import { firstErrorLine, stepErrorCode, stepErrorText } from "./step-error";
 
 describe("stepErrorCode", () => {
   it("reads the marker a run wrote, and nothing from a plain error", () => {
-    expect(stepErrorCode("[outcome_unknown] The CRM may or may not")).toBe("outcome_unknown");
+    expect(stepErrorCode("[outcome_unknown] Comp AI may or may not")).toBe("outcome_unknown");
     expect(stepErrorCode("page.items is undefined")).toBeUndefined();
     expect(stepErrorCode("[Threw] boom")).toBeUndefined();
   });

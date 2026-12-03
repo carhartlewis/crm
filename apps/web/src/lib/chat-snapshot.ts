@@ -1,4 +1,4 @@
-import { FolderInput, parseSidebarLayout, type Folder } from "@crm/core/chat";
+import { FolderInput, parseSidebarLayout, type Folder } from "@comp/core/chat";
 import { Option, Schema } from "effect";
 import type { Chat } from "./chats.ts";
 
@@ -42,7 +42,7 @@ const EMPTY: ChatSnapshot = { chats: [], folders: [], recent: [] };
 const MAX_CHATS = 200;
 
 const storageKey = (userId: string, workspaceId: string) =>
-  `crm:chat-snapshot:${userId}:${workspaceId}`;
+  `comp:chat-snapshot:${userId}:${workspaceId}`;
 
 export function readChatSnapshot(userId: string, workspaceId: string): ChatSnapshot {
   try {

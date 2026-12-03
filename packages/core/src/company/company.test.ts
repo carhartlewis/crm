@@ -6,7 +6,7 @@ import {
   isCompanyId,
   normalizeCompanyDomain,
   normalizeCompanyName,
-} from "@crm/core/company";
+} from "@comp/core/company";
 
 describe("normalizeCompanyName", () => {
   test("trims and collapses whitespace", () => {

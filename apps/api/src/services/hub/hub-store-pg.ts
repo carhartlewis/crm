@@ -1,0 +1,570 @@
+import type { Db as Prisma } from "@comp/core/db";
+import type { StoredEvent } from "@comp/core/events";
+import type { Pool, QueryResultRow } from "pg";
+import type { DbTx } from "../txid.ts";
+import {
+  createdFrom,
+  type Db,
+  insertRunRows,
+  listeningFrom,
+  many,
+  type Param,
+  transaction,
+  triggerOf,
+  workflowsWithVersions,
+} from "../workflow-store-pg.ts";
+import type { ClaimedDelivery, ClockRow, DeliveryKey, HubStore, OutboxRow } from "./hub-store.ts";
+
+/**
+ * The hub store on Postgres (ADR 0054, spec 8): raw SQL over the shared pool for the claims
+ * (`FOR UPDATE SKIP LOCKED`, advisory locks, ON CONFLICT on partial indexes), and Prisma
+ * transactions for `apply` and `reconcile`, which listeners write through.
+ */
+
+/** Rows one prune statement deletes, so its locks stay short. */
+const PRUNE_BATCH = 5000;
+
+interface EventDbRow extends QueryResultRow {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly type: string;
+  readonly subject_id: string | null;
+  readonly actor_user_id: string | null;
+  readonly occurred_at: Date;
+  readonly payload: unknown;
+  readonly depth: number;
+}
+
+const storedOf = (row: EventDbRow): StoredEvent => ({
+  id: row.id,
+  workspaceId: row.workspace_id,
+  type: row.type,
+  subjectId: row.subject_id,
+  actorUserId: row.actor_user_id,
+  occurredAt: row.occurred_at,
+  payload: row.payload,
+  depth: row.depth,
+});
+
+interface OpenDeliveryDbRow extends QueryResultRow {
+  readonly id: string;
+  readonly status: string;
+  readonly attempts: number;
+  readonly next_attempt_at: Date;
+  readonly leased_until: Date | null;
+  readonly event_id: string;
+  readonly workspace_id: string;
+  readonly type: string | null;
+  readonly subject_id: string | null;
+  readonly actor_user_id: string | null;
+  readonly occurred_at: Date | null;
+  readonly payload: unknown;
+  readonly depth: number | null;
+}
+
+interface KeyDbRow extends QueryResultRow {
+  readonly listener: string;
+  readonly workspace_id: string;
+  readonly subject_key: string;
+}
+
+const keyOf = (row: KeyDbRow): DeliveryKey => ({
+  listener: row.listener,
+  workspaceId: row.workspace_id,
+  subjectKey: row.subject_key,
+});
+
+/** The advisory lock of one key (spec 8.1). */
+const lockKey = (key: DeliveryKey) => `${key.listener}:${key.workspaceId}:${key.subjectKey}`;
+
+/** An outbox row as `json_to_record` reads it. */
+const outboxJson = (row: OutboxRow) => ({
+  id: row.id,
+  workspace_id: row.workspaceId,
+  type: row.type,
+  subject_id: row.subjectId,
+  actor_user_id: row.actorUserId,
+  payload: row.payload,
+  dedupe_key: row.dedupeKey,
+  depth: row.depth,
+  cause_event_id: row.causeEventId,
+});
+
+/**
+ * Inserts outbox rows; a known dedupe key is skipped. `clock_timestamp()`, not the transaction's
+ * `now()`: events of one write keep their order.
+ */
+const INSERT_EVENTS = `INSERT INTO workflow_event (id, workspace_id, type, subject_id, actor_user_id,
+    payload, dedupe_key, depth, cause_event_id, occurred_at)
+  SELECT r.id, r.workspace_id, r.type, r.subject_id, r.actor_user_id, coalesce(r.payload, '{}'),
+         r.dedupe_key, r.depth, r.cause_event_id, clock_timestamp()
+    FROM ROWS FROM (json_to_recordset($1::json) AS (id text, workspace_id text, type text,
+         subject_id text, actor_user_id text, payload jsonb, dedupe_key text, depth int2,
+         cause_event_id text))
+         WITH ORDINALITY AS r(id, workspace_id, type, subject_id, actor_user_id, payload,
+         dedupe_key, depth, cause_event_id, position)
+   ORDER BY r.position
+  ON CONFLICT (workspace_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;
+
+/** Inserts one event in a Prisma transaction (an API write's, or `ctx.emit`'s). */
+export async function insertEventIn(tx: DbTx, row: OutboxRow) {
+  await tx.execute(
+    tx.raw.sql`INSERT INTO workflow_event (id, workspace_id, type, subject_id, actor_user_id,
+        payload, dedupe_key, depth, cause_event_id, occurred_at)
+      SELECT r.id, r.workspace_id, r.type, r.subject_id, r.actor_user_id,
+             coalesce(r.payload, '{}'), r.dedupe_key, r.depth, r.cause_event_id, clock_timestamp()
+        FROM json_to_record(${JSON.stringify(outboxJson(row))}::json) AS r(id text,
+             workspace_id text, type text, subject_id text, actor_user_id text, payload jsonb,
+             dedupe_key text, depth int2, cause_event_id text)
+      ON CONFLICT (workspace_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/** A row lost its lease while `apply` ran: the transaction rolls back. */
+class LeaseLost extends Error {}
+
+/** The time columns of spec 8.9 with a moment in `($1, $2]` (offsets of `clock.ts`). */
+const CLOCK_ROWS = `
+  SELECT 'signal_fix_by' AS kind, id, workspace_id, fix_by AS at, severity AS extra
+    FROM control_signal
+   WHERE outcome = 'fail' AND fix_by IS NOT NULL AND fix_by > $1 AND fix_by <= $2
+  UNION ALL
+  SELECT 'evidence_valid_until', id, workspace_id, valid_until, frequency
+    FROM evidence
+   WHERE valid_until IS NOT NULL AND not_applicable_reason IS NULL
+     AND valid_until > $1 AND valid_until <= $2::timestamptz + interval '30 days'
+     AND (valid_until <= $2 OR valid_until - make_interval(days => CASE frequency
+            WHEN 'monthly' THEN 7 WHEN 'quarterly' THEN 14 WHEN 'semi_annual' THEN 21
+            WHEN 'yearly' THEN 30 ELSE 0 END) BETWEEN $1::timestamptz + interval '1 microsecond' AND $2)
+  UNION ALL
+  SELECT 'person_check_valid_until', id, workspace_id, valid_until, kind
+    FROM person_check
+   WHERE valid_until IS NOT NULL AND status IN ('passed', 'exempt')
+     AND valid_until > $1 AND valid_until <= $2
+  UNION ALL
+  SELECT 'policy_next_review', id, workspace_id, next_review_at, NULL
+    FROM policy
+   WHERE next_review_at IS NOT NULL AND status = 'published'
+     AND next_review_at > $1 AND next_review_at <= $2::timestamptz + interval '14 days'
+     AND (next_review_at <= $2 OR next_review_at - interval '14 days' > $1)
+  UNION ALL
+  SELECT 'vendor_review_due', id, workspace_id, review_due_at, NULL
+    FROM vendor
+   WHERE review_due_at IS NOT NULL AND status <> 'archived'
+     AND review_due_at > $1 AND review_due_at <= $2
+  UNION ALL
+  SELECT 'risk_acceptance_expires', id, workspace_id, expires_at, risk_id
+    FROM risk_acceptance
+   WHERE revoked_at IS NULL
+     AND expires_at > $1 AND expires_at <= $2::timestamptz + interval '14 days'
+     AND (expires_at <= $2 OR expires_at - interval '14 days' > $1)`;
+
+interface ClockDbRow extends QueryResultRow {
+  readonly kind: string;
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly at: Date;
+  readonly extra: string | null;
+}
+
+function clockRowOf(row: ClockDbRow): ClockRow[] {
+  const base = { id: row.id, workspaceId: row.workspace_id, at: row.at };
+
+  switch (row.kind) {
+    case "signal_fix_by":
+      return [{ ...base, kind: "signal_fix_by", severity: row.extra }];
+    case "evidence_valid_until":
+      return [{ ...base, kind: "evidence_valid_until", frequency: row.extra ?? "" }];
+    case "person_check_valid_until":
+      return [{ ...base, kind: "person_check_valid_until", checkKind: row.extra ?? "" }];
+    case "policy_next_review":
+      return [{ ...base, kind: "policy_next_review" }];
+    case "vendor_review_due":
+      return [{ ...base, kind: "vendor_review_due" }];
+    case "risk_acceptance_expires":
+      return row.extra ? [{ ...base, kind: "risk_acceptance_expires", riskId: row.extra }] : [];
+    default:
+      return [];
+  }
+}
+
+const count = async (db: Db, query: string, params: readonly Param[]) =>
+  (await db.query(query, [...params])).rowCount ?? 0;
+
+/**
+ * `newId` makes delivery ids (`createId(ID_PREFIXES.hub_delivery)`); `prisma` runs the listener
+ * transactions over the same pool.
+ */
+export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): HubStore<DbTx> {
+  return {
+    insertEvents: async (rows) =>
+      rows.length === 0 ? 0 : count(pool, INSERT_EVENTS, [JSON.stringify(rows.map(outboxJson))]),
+
+    insertEventIn,
+
+    causeChain: (eventId, limit) =>
+      many(
+        pool,
+        `WITH RECURSIVE chain (id, type, cause_event_id, step) AS (
+           SELECT id, type, cause_event_id, 1 FROM workflow_event WHERE id = $1
+           UNION ALL
+           SELECT e.id, e.type, e.cause_event_id, chain.step + 1
+             FROM workflow_event e JOIN chain ON e.id = chain.cause_event_id
+            WHERE chain.step < $2)
+         SELECT id, type FROM chain ORDER BY step`,
+        [eventId, limit],
+        (row: { id: string; type: string }) => ({ id: row.id, type: row.type }),
+      ),
+
+    claimEvents: (limit, plan, route) =>
+      transaction(pool, async (client) => {
+        const events = await many(
+          client,
+          `SELECT id, workspace_id, type, subject_id, actor_user_id, occurred_at, payload, depth
+             FROM workflow_event
+            WHERE processed_at IS NULL
+            ORDER BY occurred_at
+            LIMIT $1
+            FOR UPDATE SKIP LOCKED`,
+          [limit],
+          storedOf,
+        );
+
+        if (events.length === 0) return { events, runs: [], deliveries: [] };
+
+        const triggers = await many(
+          client,
+          `SELECT * FROM workflow_trigger
+            WHERE type = 'event' AND enabled
+              AND workspace_id = ANY($1::text[]) AND config->>'event' = ANY($2::text[])`,
+          [
+            [...new Set(events.map((event) => event.workspaceId))],
+            [...new Set(events.map((event) => event.type))],
+          ],
+          triggerOf,
+        );
+
+        const { workflows, versions } = await workflowsWithVersions(
+          client,
+          triggers.map((trigger) => trigger.workflowId),
+        );
+
+        const listening = listeningFrom(triggers, workflows, versions);
+
+        // Every run the page starts, in event order, in one insert.
+        const planned = events.flatMap((event) =>
+          plan(
+            event,
+            listening.filter((entry) => entry.trigger.workspaceId === event.workspaceId),
+          ),
+        );
+
+        const runs = (await insertRunRows(client, planned)).map(createdFrom);
+
+        const routed = events.flatMap((event) =>
+          route(event).map((entry) => ({
+            listener: entry.listener,
+            subjectKey: entry.subjectKey,
+            event,
+          })),
+        );
+
+        const inserted =
+          routed.length === 0
+            ? []
+            : await many(
+                client,
+                `INSERT INTO hub_delivery (id, workspace_id, event_id, listener, subject_key)
+                 SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+                 ON CONFLICT (event_id, listener) DO NOTHING
+                 RETURNING listener, workspace_id, subject_key`,
+                [
+                  routed.map(() => newId()),
+                  routed.map((entry) => entry.event.workspaceId),
+                  routed.map((entry) => entry.event.id),
+                  routed.map((entry) => entry.listener),
+                  routed.map((entry) => entry.subjectKey),
+                ],
+                keyOf,
+              );
+
+        await client.query(
+          "UPDATE workflow_event SET processed_at = now() WHERE id = ANY($1::text[])",
+          [events.map((event) => event.id)],
+        );
+
+        const keys = new Map(inserted.map((key) => [lockKey(key), key]));
+
+        return { events, runs, deliveries: [...keys.values()] };
+      }),
+
+    claimDeliveries: (key, limit, at, lease) =>
+      transaction(pool, async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey(key)]);
+
+        const params = [key.listener, key.workspaceId, key.subjectKey] as const;
+
+        const busy = await client.query(
+          `SELECT 1 FROM hub_delivery
+            WHERE listener = $1 AND workspace_id = $2 AND subject_key = $3
+              AND status = 'running' AND leased_until > $4
+            LIMIT 1`,
+          [...params, at],
+        );
+
+        if ((busy.rowCount ?? 0) > 0) return { kind: "busy" };
+
+        const open = await many(
+          client,
+          `SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.leased_until, d.event_id,
+                  d.workspace_id, e.type, e.subject_id, e.actor_user_id, e.occurred_at,
+                  e.payload, e.depth
+             FROM hub_delivery d LEFT JOIN workflow_event e ON e.id = d.event_id
+            WHERE d.listener = $1 AND d.workspace_id = $2 AND d.subject_key = $3
+              AND d.status IN ('pending', 'running')
+            ORDER BY d.created_at, e.occurred_at, d.id
+            LIMIT $4`,
+          [...params, limit],
+          (row: OpenDeliveryDbRow) => row,
+        );
+
+        const taken: OpenDeliveryDbRow[] = [];
+
+        for (const row of open) {
+          // A row in backoff blocks every later row of its key.
+          if (row.status === "pending" && row.next_attempt_at.getTime() > at.getTime()) {
+            if (taken.length === 0) return { kind: "idle", nextAt: row.next_attempt_at };
+
+            break;
+          }
+
+          taken.push(row);
+        }
+
+        if (taken.length === 0) return { kind: "idle", nextAt: null };
+
+        // Only rows still as the select saw them: a worker whose lease ran out may have marked
+        // one done since (`completeDeliveries` takes no key lock), and it must not run twice.
+        const updated = await client.query<{ id: string }>(
+          `UPDATE hub_delivery SET status = 'running', leased_until = $2, attempts = attempts + 1
+            WHERE id = ANY($1::text[])
+              AND (status = 'pending' OR (status = 'running' AND leased_until <= $3))
+            RETURNING id`,
+          [taken.map((row) => row.id), lease, at],
+        );
+
+        const claimed = new Set(updated.rows.map((row) => row.id));
+        const handed = taken.filter((row) => claimed.has(row.id));
+
+        if (handed.length === 0) return { kind: "idle", nextAt: null };
+
+        const rows: ClaimedDelivery[] = handed.map((row) => ({
+          id: row.id,
+          attempts: row.attempts + 1,
+          event: {
+            id: row.event_id,
+            workspaceId: row.workspace_id,
+            // A pruned event decodes as an unknown type, and its delivery fails with `invalid`.
+            type: row.type ?? "",
+            subjectId: row.subject_id,
+            actorUserId: row.actor_user_id,
+            occurredAt: row.occurred_at ?? at,
+            payload: row.payload,
+            depth: row.depth ?? 0,
+          },
+        }));
+
+        return { kind: "claimed", lease, rows };
+      }),
+
+    completeDeliveries: async (ids, lease, apply) => {
+      try {
+        await prisma.transaction(async (tx) => {
+          await apply(tx);
+
+          const marked = await tx.query(
+            tx.raw.sql`UPDATE hub_delivery
+                 SET status = 'done', finished_at = now(), leased_until = NULL,
+                     error_code = NULL, error = NULL
+               WHERE id IN (SELECT json_array_elements_text(${JSON.stringify(ids)}::json))
+                 AND status = 'running' AND leased_until = ${lease.toISOString()}::timestamptz
+               RETURNING id`
+              .returnsRow({ id: "pg/text@1" })
+              .build(),
+          );
+
+          if ([...marked].length !== ids.length) throw new LeaseLost();
+        });
+
+        return "done";
+      } catch (cause) {
+        if (cause instanceof LeaseLost) return "lost";
+
+        throw cause;
+      }
+    },
+
+    releaseDeliveries: async (lease, releases) => {
+      if (releases.length === 0) return;
+
+      await pool.query(
+        `UPDATE hub_delivery AS d
+            SET status = r.status, attempts = r.attempts, next_attempt_at = r.next_attempt_at,
+                leased_until = NULL, error_code = r.error_code, error = r.error,
+                finished_at = CASE WHEN r.status = 'failed' THEN now() END
+           FROM unnest($1::text[], $2::text[], $3::int[], $4::timestamptz[], $5::text[], $6::text[])
+                AS r(id, status, attempts, next_attempt_at, error_code, error)
+          WHERE d.id = r.id AND d.status = 'running' AND d.leased_until = $7`,
+        [
+          releases.map((release) => release.id),
+          releases.map((release) => release.status),
+          releases.map((release) => release.attempts),
+          releases.map((release) => release.nextAttemptAt.toISOString()),
+          releases.map((release) => release.errorCode),
+          releases.map((release) => release.error),
+          lease,
+        ],
+      );
+    },
+
+    nextAttempt: async (key) => {
+      const [row] = await many(
+        pool,
+        `SELECT min(next_attempt_at) AS at FROM hub_delivery
+          WHERE listener = $1 AND workspace_id = $2 AND subject_key = $3 AND status = 'pending'`,
+        [key.listener, key.workspaceId, key.subjectKey],
+        (found: { at: Date | null }) => found.at,
+      );
+
+      return row ?? null;
+    },
+
+    expireLeases: (at) =>
+      count(
+        pool,
+        `UPDATE hub_delivery SET status = 'pending', leased_until = NULL, next_attempt_at = $1
+          WHERE status = 'running' AND leased_until <= $1`,
+        [at],
+      ),
+
+    failUnknownListeners: (known, at) =>
+      count(
+        pool,
+        `UPDATE hub_delivery
+            SET status = 'failed', leased_until = NULL, error_code = 'unknown_listener',
+                error = left('No listener ' || listener, 300), finished_at = $2
+          WHERE status IN ('pending', 'running') AND NOT (listener = ANY($1::text[]))`,
+        [[...known], at],
+      ),
+
+    dueKeys: (at, limit) =>
+      many(
+        pool,
+        `SELECT listener, workspace_id, subject_key FROM hub_delivery
+          WHERE status = 'pending' AND next_attempt_at <= $1
+          GROUP BY listener, workspace_id, subject_key
+          ORDER BY min(next_attempt_at)
+          LIMIT $2`,
+        [at, limit],
+        keyOf,
+      ),
+
+    prune: async (doneBefore, failedBefore, eventsBefore) => {
+      const deliveries = await count(
+        pool,
+        `DELETE FROM hub_delivery WHERE id IN (
+           SELECT id FROM hub_delivery
+            WHERE (status = 'done' AND finished_at < $1) OR (status = 'failed' AND finished_at < $2)
+            LIMIT $3)`,
+        [doneBefore, failedBefore, PRUNE_BATCH],
+      );
+
+      // Events with a pending or running delivery stay: `deliver` reads them.
+      const events = await count(
+        pool,
+        `DELETE FROM workflow_event WHERE id IN (
+           SELECT e.id FROM workflow_event e
+            WHERE e.processed_at IS NOT NULL AND e.occurred_at < $1 AND e.processed_at < $1
+              AND NOT EXISTS (
+                SELECT 1 FROM hub_delivery d
+                 WHERE d.event_id = e.id AND d.status IN ('pending', 'running'))
+            LIMIT $2)`,
+        [eventsBefore, PRUNE_BATCH],
+      );
+
+      return { deliveries, events };
+    },
+
+    redrive: (filter, at) =>
+      count(
+        pool,
+        `UPDATE hub_delivery
+            SET status = 'pending', attempts = 0, next_attempt_at = $4, finished_at = NULL
+          WHERE status = 'failed' AND listener = $1
+            AND ($2::text IS NULL OR workspace_id = $2)
+            AND ($3::timestamptz IS NULL OR finished_at >= $3)`,
+        [filter.listener, filter.workspaceId ?? null, filter.since ?? null, at],
+      ),
+
+    staleListenerStates: async (listeners, limit) =>
+      listeners.length === 0
+        ? []
+        : many(
+            pool,
+            `SELECT l.listener, w.id AS workspace_id, l.version
+               FROM unnest($1::text[], $2::int[]) AS l(listener, version)
+               CROSS JOIN workspace w
+               LEFT JOIN hub_listener_state s ON s.workspace_id = w.id AND s.listener = l.listener
+              WHERE s.version IS NULL OR s.version < l.version
+              ORDER BY l.listener, w.id
+              LIMIT $3`,
+            [
+              listeners.map((entry) => entry.listener),
+              listeners.map((entry) => String(entry.version)),
+              limit,
+            ],
+            (row: { listener: string; workspace_id: string; version: number }) => ({
+              listener: row.listener,
+              workspaceId: row.workspace_id,
+              version: row.version,
+            }),
+          ),
+
+    reconcileIn: async (state, daily, at, rebuild) => {
+      await prisma.transaction(async (tx) => {
+        await rebuild(tx);
+
+        const stamp = at.toISOString();
+
+        await tx.execute(
+          tx.raw.sql`INSERT INTO hub_listener_state AS s
+              (workspace_id, listener, version, reconciled_at, daily_at)
+            VALUES (${state.workspaceId}, ${state.listener}, ${state.version}::int,
+                    ${stamp}::timestamptz, CASE WHEN ${daily} THEN ${stamp}::timestamptz END)
+            ON CONFLICT (workspace_id, listener) DO UPDATE
+              SET version = greatest(s.version, excluded.version),
+                  reconciled_at = excluded.reconciled_at,
+                  daily_at = coalesce(excluded.daily_at, s.daily_at)`
+            .affectedCount()
+            .build(),
+        );
+      });
+    },
+
+    workspaces: () =>
+      many(pool, "SELECT id FROM workspace ORDER BY id", [], (row: { id: string }) => row.id),
+
+    clockRows: async (from, to) =>
+      (await many(pool, CLOCK_ROWS, [from, to], (row: ClockDbRow) => row)).flatMap(clockRowOf),
+
+    dayWorkspaces: () =>
+      many(
+        pool,
+        "SELECT DISTINCT workspace_id FROM framework WHERE status = 'active' ORDER BY workspace_id",
+        [],
+        (row: { workspace_id: string }) => row.workspace_id,
+      ),
+  };
+}

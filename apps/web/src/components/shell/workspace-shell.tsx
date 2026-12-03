@@ -1,8 +1,8 @@
-import { SidebarInset, SidebarProvider } from "@crm/ui/components/sidebar";
-import { TooltipProvider } from "@crm/ui/components/tooltip";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
-import { whenIdle } from "@crm/ui/lib/when-idle";
-import { preloadable } from "@crm/ui/lib/preloadable";
+import { SidebarInset, SidebarProvider } from "@comp/ui/components/sidebar";
+import { TooltipProvider } from "@comp/ui/components/tooltip";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
+import { whenIdle } from "@comp/ui/lib/when-idle";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router";
 import { useMutation } from "@tanstack/react-query";

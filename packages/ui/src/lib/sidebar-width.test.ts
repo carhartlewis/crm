@@ -6,7 +6,7 @@ import {
   resolveSidebarWidth,
   settledWidth,
   SIDEBAR_WIDTH,
-} from "@crm/ui/lib/sidebar-width";
+} from "@comp/ui/lib/sidebar-width";
 
 describe("resolveSidebarWidth", () => {
   test("follows the pointer between the limits", () => {

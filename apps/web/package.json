@@ -1,5 +1,5 @@
 {
-  "name": "@crm/web",
+  "name": "@comp/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,11 @@
   },
   "dependencies": {
     "@carbon/icons": "11.92.0",
-    "@crm/core": "workspace:*",
-    "@crm/integrations": "workspace:*",
-    "@crm/ui": "workspace:*",
-    "@crm/workflows": "workspace:*",
+    "@comp/compliance": "workspace:*",
+    "@comp/core": "workspace:*",
+    "@comp/integrations": "workspace:*",
+    "@comp/ui": "workspace:*",
+    "@comp/workflows": "workspace:*",
     "@electric-sql/client": "1.5.28",
     "@foresightjs/react": "1.0.0",
     "@tanstack/electric-db-collection": "1.0.0-rc.1.5",
@@ -44,7 +45,7 @@
   "devDependencies": {
     "@babel/core": "8.1.3",
     "@babel/preset-typescript": "8.0.7",
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@tanstack/router-cli": "1.168.0",
     "@types/bun": "1.4.5",
     "@types/react": "19.3.3",

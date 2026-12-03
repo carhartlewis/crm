@@ -1,15 +1,15 @@
 import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import add from "@carbon/icons/es/add/16.js";
 import book from "@carbon/icons/es/book/16.js";
+import certificate from "@carbon/icons/es/certificate/16.js";
 import chat from "@carbon/icons/es/chat/16.js";
-import edit from "@carbon/icons/es/edit/16.js";
+import checkboxChecked from "@carbon/icons/es/checkbox--checked/16.js";
 import link from "@carbon/icons/es/link/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import logout from "@carbon/icons/es/logout/16.js";
 import screen from "@carbon/icons/es/screen/16.js";
 import arrowsHorizontal from "@carbon/icons/es/arrows--horizontal/16.js";
 import sidePanelOpen from "@carbon/icons/es/side-panel--open/16.js";
-import userMultiple from "@carbon/icons/es/user--multiple/16.js";
 import {
   Command,
   CommandDialog,
@@ -21,41 +21,37 @@ import {
   CommandList,
   CommandMatch,
   CommandShortcut,
-} from "@crm/ui/components/command";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { useSidebar } from "@crm/ui/components/sidebar";
-import { useTheme } from "@crm/ui/components/theme-provider";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+} from "@comp/ui/components/command";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { useSidebar } from "@comp/ui/components/sidebar";
+import { useTheme } from "@comp/ui/components/theme-provider";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
-import { rankSearch, type Searchable } from "@crm/ui/lib/search-rank";
+import { rankSearch, type Searchable } from "@comp/ui/lib/search-rank";
 import { useLiveQuery } from "@tanstack/react-db";
-import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
-import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
-import { lastPermissionMode } from "../../lib/permission-mode.ts";
 import { accessLabels, connectMutation, useConnectionHits } from "../../lib/connections.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
-import { parsePinKey } from "@crm/core/chat";
-import { isPageId, pageById, pageForPath, type Page } from "../../lib/pages.ts";
-import { CompanyLogo, ContactAvatar } from "../records/record-visuals.tsx";
-import { type RecordMark, useRecordHits } from "../../lib/record-search.ts";
+import { pageById, pageForPath, pages, type Page } from "../../lib/pages.ts";
+import { VendorLogo } from "../compliance/visuals.tsx";
+import { controlByScfId, type RecordMark, useRecordHits } from "../../lib/record-search.ts";
 import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
-import { usePinnedOrder } from "../../lib/pinned-order.ts";
+import type { Control } from "../../lib/compliance/rows.ts";
 import { useVisibleChats } from "../../lib/visible-chats.ts";
 import { workflowsCollection } from "../../lib/synced-workflows.ts";
 import { sessionQuery, signOutMutation } from "../../lib/session.ts";
 import { settingsGroups, type SettingsPath } from "../../lib/settings.ts";
-import { pinnedShortcut, shortcutKeys, shortcuts, type Shortcut } from "../../lib/shortcuts.ts";
+import { shortcutKeys, shortcuts, type Shortcut } from "../../lib/shortcuts.ts";
 import { switchWorkspaceMutation } from "../../lib/workspaces.ts";
 import type { FileRoutesByTo } from "../../routeTree.gen.ts";
 
 const AddIcon = carbonIcon(add);
-const FindPeopleIcon = carbonIcon(userMultiple);
 const ChatIcon = carbonIcon(chat);
 const KnowledgeIcon = carbonIcon(book);
-const NewChatIcon = carbonIcon(edit);
+const FrameworkIcon = carbonIcon(certificate);
+const ControlIcon = carbonIcon(checkboxChecked);
 const LinkIcon = carbonIcon(link);
 const LogoutIcon = carbonIcon(logout);
 const ConnectionIcon = carbonIcon(plug);
@@ -63,7 +59,7 @@ const ThemeIcon = carbonIcon(screen);
 const SwitchIcon = carbonIcon(arrowsHorizontal);
 const SidebarIcon = carbonIcon(sidePanelOpen);
 
-/** Every page ⌘K can go to: New chat, the pinned pages, settings, and a new workspace. */
+/** Every page ⌘K can go to: the tabs, settings, and a new workspace. */
 type Listed = "/" | Page["to"] | SettingsPath | "/new-workspace";
 
 /**
@@ -74,6 +70,10 @@ type Unlisted =
   | "/sign-in"
   | "/setup-workspace"
   | "/connections"
+  | "/companies"
+  | "/contacts"
+  | "/deals"
+  | "/settings/fields"
   | "/spaces"
   | "/spaces/$spaceId"
   | "/chats/$chatId"
@@ -85,7 +85,7 @@ type Fails<Missing extends never> = Missing;
 
 /**
  * Fails type checking, naming the route, when a page is added that ⌘K neither lists nor
- * leaves out on purpose. List it (a pinned page or a settings group does that) or add it above.
+ * leaves out on purpose. List it (a tab or a settings group does that) or add it above.
  */
 export type EveryRouteInPalette = Fails<Exclude<keyof FileRoutesByTo, Listed | Unlisted>>;
 
@@ -96,22 +96,22 @@ export interface CommandPaletteProps {
   readonly workspaceId: string;
 }
 
-/** Each record kind's results show under, and with the icon of, its page. */
+/** Each record kind's results show under, and with the icon of, its tab. */
 const recordPages = {
-  company: pageById("companies"),
-  contact: pageById("contacts"),
-  deal: pageById("deals"),
-} satisfies { readonly [K in RecordKind]: Page };
+  task: pageById("tasks"),
+  person: pageById("people"),
+  policy: pageById("policies"),
+  vendor: pageById("vendors"),
+  risk: pageById("risks"),
+  framework: { label: "Frameworks", icon: FrameworkIcon },
+  control: { label: "Controls", icon: ControlIcon },
+} satisfies {
+  readonly [K in RecordKind]: { readonly label: string; readonly icon: ComponentType };
+};
 
 /** A record's picture at icon size, as its table row shows it. */
 function markFor(mark: RecordMark | null) {
-  if (!mark) return undefined;
-
-  return mark.kind === "company" ? (
-    <CompanyLogo company={mark.company} size="xs" />
-  ) : (
-    <ContactAvatar contact={mark.contact} size="xs" />
-  );
+  return mark ? <VendorLogo size="xs" vendor={mark.vendor} /> : undefined;
 }
 
 /** At most this many results render while typing; the rest are a narrower query away. */
@@ -160,18 +160,11 @@ function bySection(commands: readonly PaletteCommand[]) {
  * ⌘K. Its chunk is preloaded when the shell is idle, so the keyboard opens it at once (and,
  * being keyboard-initiated, without animation). Workspaces come from the synced directory. The current page's commands come first.
  */
-export default function CommandPalette({
-  open,
-  onOpenChange,
-  userId,
-  workspaceId,
-}: CommandPaletteProps) {
+export default function CommandPalette({ open, onOpenChange, workspaceId }: CommandPaletteProps) {
   const navigate = useNavigate();
   const { toggleSidebar } = useSidebar();
   const { setTheme } = useTheme();
   const [, setCreate] = useCreateSheet();
-  // The same numbering as ⌥1–⌥9: Pinned's pages and chats.
-  const order = usePinnedOrder(userId);
   const current = useRouterState({ select: (state) => pageForPath(state.location.pathname) });
   const { data: session } = useQuery(sessionQuery);
 
@@ -189,11 +182,8 @@ export default function CommandPalette({
 
   const activeId = session?.session.activeOrganizationId;
   const openRecord = useOpenRecord();
-  const queryClient = useQueryClient();
 
-  const hits = useRecordHits(workspaceId);
-
-  const recordNames = new Map(hits.map((hit) => [`${hit.kind}:${hit.id}`, hit.label]));
+  const { hits, controls } = useRecordHits(workspaceId);
 
   // Records are searched, never listed: a workspace can hold thousands.
   const records: PaletteCommand[] = hits.map((hit) => ({
@@ -206,32 +196,18 @@ export default function CommandPalette({
     run: () => void openRecord(hit.kind, hit.id),
   }));
 
-  // Copied memory facts (ADR 0017, 0037), current ones only: forgotten and replaced facts stay
-  // in the copy for the graph. A company's, contact's or deal's fact opens that record on its
-  // Knowledge tab; the workspace's own facts open Workspace Memory.
+  // The workspace's copied memory facts (ADR 0017, 0037), current ones only: forgotten and
+  // replaced facts stay in the copy for the graph. Facts about CRM records left with them
+  // (spec 4.10). A fact opens Workspace Memory.
   const facts: PaletteCommand[] = useMemoryFacts(workspaceId)
-    .filter(isCurrentFact)
-    .map((fact) => {
-      const record = factRecord(fact);
-      const name = record ? recordNames.get(`${record.kind}:${record.id}`) : undefined;
-
-      return {
-        id: `fact:${fact.id}`,
-        label: fact.text,
-        section: `Knowledge · ${name ?? "Workspace"}`,
-        keywords: name ? [name] : [],
-        icon: KnowledgeIcon,
-        run: record
-          ? () => {
-              // It opens on the Knowledge tab: start the graph before the sheet asks for it.
-              void import("../memory/memory-view.tsx").then(({ warmMemory }) =>
-                warmMemory(queryClient, userId, workspaceId, record.target),
-              );
-              void openRecord(record.kind, record.id, "knowledge");
-            }
-          : () => void navigate({ to: "/settings/memory" }),
-      };
-    });
+    .filter((fact) => isCurrentFact(fact) && factRecord(fact) === null)
+    .map((fact) => ({
+      id: `fact:${fact.id}`,
+      label: fact.text,
+      section: "Knowledge · Workspace",
+      icon: KnowledgeIcon,
+      run: () => void navigate({ to: "/settings/memory" }),
+    }));
 
   // Chats you can see, searched by title while typing, newest first on a tie. Enter opens the
   // chat.
@@ -308,40 +284,49 @@ export default function CommandPalette({
         ]
       : []),
     {
-      id: "go:/",
-      label: "New chat",
+      id: "create:task",
+      label: "New task",
       section: "Go to",
-      keywords: ["home", "assistant", "ask"],
-      icon: NewChatIcon,
-      shortcut: shortcuts.newChat,
-      run: () => void navigate({ to: "/" }),
+      keywords: ["create", "add", "todo"],
+      icon: AddIcon,
+      shortcut: shortcuts.newTask,
+      run: () => void setCreate("task"),
     },
     {
-      id: "create:company",
-      label: "New company",
+      id: "create:person",
+      label: "New person",
       section: "Go to",
-      keywords: ["create", "add", "account", "organisation"],
+      keywords: ["create", "add", "employee", "people"],
       icon: AddIcon,
-      shortcut: shortcuts.newCompany,
-      run: () => void setCreate("company"),
+      shortcut: shortcuts.newPerson,
+      run: () => void setCreate("person"),
     },
     {
-      id: "create:contact",
-      label: "New contact",
+      id: "create:policy",
+      label: "New policy",
       section: "Go to",
-      keywords: ["create", "add", "person", "people"],
+      keywords: ["create", "add", "document"],
       icon: AddIcon,
-      shortcut: shortcuts.newContact,
-      run: () => void setCreate("contact"),
+      shortcut: shortcuts.newPolicy,
+      run: () => void setCreate("policy"),
     },
     {
-      id: "create:deal",
-      label: "New deal",
+      id: "create:vendor",
+      label: "New vendor",
       section: "Go to",
-      keywords: ["create", "add", "opportunity", "pipeline"],
+      keywords: ["create", "add", "supplier", "subprocessor"],
       icon: AddIcon,
-      shortcut: shortcuts.newDeal,
-      run: () => void setCreate("deal"),
+      shortcut: shortcuts.newVendor,
+      run: () => void setCreate("vendor"),
+    },
+    {
+      id: "create:risk",
+      label: "New risk",
+      section: "Go to",
+      keywords: ["create", "add", "register"],
+      icon: AddIcon,
+      shortcut: shortcuts.newRisk,
+      run: () => void setCreate("risk"),
     },
     {
       id: "create:workflow",
@@ -352,24 +337,25 @@ export default function CommandPalette({
       shortcut: shortcuts.newWorkflow,
       run: () => void navigate({ to: "/workflows/new" }),
     },
-    // Pinned chats are in the sidebar; ⌘K lists the pages, with their pinned shortcut.
-    ...order.flatMap((key, index) => {
-      const pin = parsePinKey(key);
-
-      if (pin?.kind !== "page" || !isPageId(pin.id)) return [];
-
-      const page = pageById(pin.id);
-
-      return {
-        id: `go:${page.to}`,
-        label: page.label,
-        section: "Go to",
-        keywords: [page.description],
-        icon: page.icon,
-        shortcut: pinnedShortcut(index),
-        run: () => void navigate({ to: page.to }),
-      };
-    }),
+    // The tabs, with their shortcuts. Pinned chats are in the sidebar.
+    ...pages.map((page) => ({
+      id: `go:${page.to}`,
+      label: page.label,
+      section: "Go to",
+      keywords:
+        page.id === "overview" ? ["home", "new chat", "ask", page.description] : [page.description],
+      icon: page.icon,
+      shortcut: page.shortcut,
+      run: () => void navigate({ to: page.to }),
+    })),
+    {
+      id: "go:/settings/frameworks#add",
+      label: "Add a framework",
+      section: "Go to",
+      keywords: ["adopt", "soc 2", "iso 27001", "hipaa", "gdpr"],
+      icon: FrameworkIcon,
+      run: () => void navigate({ to: "/settings/frameworks" }),
+    },
     ...settingsGroups.flatMap((group) =>
       group.pages.map((page) => ({
         id: `go:${page.to}`,
@@ -429,27 +415,6 @@ export default function CommandPalette({
     command.run();
   };
 
-  // "Find people: …" starts a chat that searches for them (ADR 0027).
-  const findPeople = useMutation({
-    ...startChatMutation,
-    onSuccess: ({ id, sessionId }, { text }) => {
-      seedNewChat(queryClient, userId, id, sessionId);
-      queueFirstMessage(id, { text, files: [] });
-      void navigate({ to: "/chats/$chatId", params: { chatId: id } });
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
-  const askFindPeople = (query: string) => () => {
-    onOpenChange(false);
-    findPeople.mutate({
-      workspaceId,
-      userId,
-      text: `Find people: ${query}`,
-      permissionMode: lastPermissionMode(userId, chatsCollection(workspaceId).toArray),
-    });
-  };
-
   return (
     <CommandDialog
       open={open}
@@ -460,8 +425,12 @@ export default function CommandPalette({
       <PaletteSearch
         commands={commands}
         records={[...records, ...chats, ...workflows, ...connections, ...facts]}
+        controls={controls}
+        openControl={(id) => {
+          onOpenChange(false);
+          void openRecord("control", id);
+        }}
         select={select}
-        findPeople={askFindPeople}
         placeholder={
           current ? `Search ${current.label.toLowerCase()} and commands…` : "Search or jump to…"
         }
@@ -478,18 +447,21 @@ export default function CommandPalette({
 function PaletteSearch({
   commands,
   records,
+  controls,
+  openControl,
   select,
-  findPeople,
   placeholder,
 }: {
   commands: readonly PaletteCommand[];
   records: readonly PaletteCommand[];
+  /** The workspace's controls: an exact SCF id, such as `IAC-02`, opens its control first. */
+  controls: readonly Control[];
+  openControl: (id: string) => void;
   select: (command: PaletteCommand) => () => void;
-  /** Starts a chat that finds people matching the query. */
-  findPeople: (query: string) => () => void;
   placeholder: string;
 }) {
   const [query, setQuery] = useState("");
+  const exact = controlByScfId(controls, query);
   const ranked = rankSearch([...commands, ...records], query);
   const isFact = (command: PaletteCommand) => command.id.startsWith("fact:");
 
@@ -536,13 +508,16 @@ function PaletteSearch({
           ))
         ) : (
           <CommandGroup>
-            {results.map(({ item, ranges }) => row(item, ranges, true))}
-            {/* After the matches: the query as a people search, so typing a brief finds people. */}
-            <CommandItem value="find-people" onSelect={findPeople(query.trim())}>
-              <FindPeopleIcon />
-              <span className="min-w-0 truncate">Find people: “{query.trim()}”</span>
-              <CommandItemHint>Chat</CommandItemHint>
-            </CommandItem>
+            {exact ? (
+              <CommandItem value={`scf:${exact.id}`} onSelect={() => openControl(exact.id)}>
+                <ControlIcon />
+                <span className="min-w-0 truncate">{`${exact.scf_id} ${exact.name}`}</span>
+                <CommandItemHint>Control</CommandItemHint>
+              </CommandItem>
+            ) : null}
+            {results
+              .filter(({ item }) => item.id !== `control:${exact?.id ?? ""}`)
+              .map(({ item, ranges }) => row(item, ranges, true))}
           </CommandGroup>
         )}
       </CommandList>

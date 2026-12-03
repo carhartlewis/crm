@@ -27,7 +27,7 @@ export interface GatewayConnection {
 }
 
 /**
- * A tool the host itself serves, such as the CRM's own records (`crm__list_companies`). It runs
+ * A tool the host itself serves, such as the CRM's own records (`comp__list_companies`). It runs
  * in the host with the verified principal; no upstream is involved.
  */
 export interface LocalTool {
@@ -79,7 +79,7 @@ async function withUpstream<T>(
   fetchFn: FetchLike | undefined,
   run: (client: Client) => Promise<T>,
 ) {
-  const client = new Client({ name: "crm-connections", version: "1.0.0" });
+  const client = new Client({ name: "comp-connections", version: "1.0.0" });
 
   const transportOptions: StreamableHTTPClientTransportOptions = { authProvider: connection.auth };
 
@@ -128,11 +128,11 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
     const local = options.local?.(principal) ?? [];
 
     const server = new Server(
-      { name: "crm-connections", version: "1.0.0" },
+      { name: "comp-connections", version: "1.0.0" },
       {
         capabilities: { tools: {} },
         instructions:
-          "The CRM's own tools (crm__…: companies, members, memory) and tools from the apps this user connected to the CRM, named <app>__<tool>. Each app is read-only or read-write, as the user chose.",
+          "Comp AI's own tools (comp__…: frameworks, controls, tasks, people, policies, vendors, risks and memory) and tools from the apps this user connected to Comp AI, named <app>__<tool>. Each app is read-only or read-write, as the user chose.",
       },
     );
 
@@ -218,7 +218,7 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
   return {
     fetch: (request, principal) =>
       handler.fetch(request, {
-        authInfo: { token: "", clientId: "crm", scopes: [], extra: { principal } },
+        authInfo: { token: "", clientId: "comp", scopes: [], extra: { principal } },
       }),
     close: () => handler.close(),
   };

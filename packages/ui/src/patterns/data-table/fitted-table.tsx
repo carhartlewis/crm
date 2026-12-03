@@ -1,7 +1,7 @@
-import { rankSearch } from "@crm/ui/lib/search-rank";
+import { rankSearch } from "@comp/ui/lib/search-rank";
 import { ListSearch } from "./list-search";
 import { useFitRows } from "./use-fit-rows";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 import type { ReactNode } from "react";
 
 import { type SortableColumn, SortableTable } from "./sortable-table";

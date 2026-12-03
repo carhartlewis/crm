@@ -1,4 +1,4 @@
-import type { LayoutRun } from "@crm/ui/patterns/memory-graph-layout";
+import type { LayoutRun } from "@comp/ui/patterns/memory-graph-layout";
 import {
   decodePositions,
   type GraphPosition,
@@ -6,7 +6,7 @@ import {
   type LayoutDocument,
   type LayoutRequest,
   type LayoutResponse,
-} from "@crm/ui/patterns/memory-graph-layout-protocol";
+} from "@comp/ui/patterns/memory-graph-layout-protocol";
 import { Option, Schema } from "effect";
 
 /**
@@ -69,7 +69,7 @@ export interface LayoutStorage {
   readonly removeItem: (key: string) => void;
 }
 
-const STORAGE_PREFIX = "crm:memory-layout:v1:";
+const STORAGE_PREFIX = "comp:memory-layout:v1:";
 const STORAGE_INDEX = `${STORAGE_PREFIX}index`;
 
 /** A stored layout: the signature, the ids, and their positions as one flat x, y list. */

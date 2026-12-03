@@ -5,7 +5,7 @@ import { fakeIntegration, fakeUpstream } from "./fake-upstream.ts";
 import { createGateway } from "./gateway.ts";
 import { connectionAuth, type Credentials } from "./oauth.ts";
 
-const config = { redirectUrl: "https://crm.example/api/connections/callback", clientName: "CRM" };
+const config = { redirectUrl: "https://comp.example/api/connections/callback", clientName: "CRM" };
 
 const issuer = "https://auth.notes.example";
 
@@ -26,7 +26,7 @@ function setup(access: Access, credentials: Credentials = signedIn, withLocal = 
         ? [
             {
               tool: {
-                name: "crm__whoami",
+                name: "comp__whoami",
                 description: "The caller.",
                 inputSchema: { type: "object" },
                 annotations: { readOnlyHint: true },
@@ -59,7 +59,7 @@ function setup(access: Access, credentials: Credentials = signedIn, withLocal = 
     const client = new Client({ name: "agent", version: "1.0.0" });
 
     await client.connect(
-      new StreamableHTTPClientTransport(new URL("https://crm.example/api/mcp"), {
+      new StreamableHTTPClientTransport(new URL("https://comp.example/api/mcp"), {
         fetch: (input, init) => gateway.fetch(new Request(input, init), { userId }),
       }),
     );
@@ -177,8 +177,8 @@ describe("gateway", () => {
     const client = await setup("read", signedIn, true).connect("user-2");
     const { tools } = await client.listTools();
 
-    expect(tools.map((tool) => tool.name)).toEqual(["crm__whoami"]);
-    expect(await client.callTool({ name: "crm__whoami" })).toMatchObject({
+    expect(tools.map((tool) => tool.name)).toEqual(["comp__whoami"]);
+    expect(await client.callTool({ name: "comp__whoami" })).toMatchObject({
       content: [{ type: "text", text: "user-2" }],
     });
   });

@@ -1,4 +1,4 @@
-import { MEMORY_FACTS_SYNC_PATH } from "@crm/core/api";
+import { MEMORY_FACTS_SYNC_PATH } from "@comp/core/api";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
 import { isoTimestamp, perWorkspace } from "./sync-collections.ts";

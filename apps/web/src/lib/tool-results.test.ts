@@ -24,7 +24,7 @@ describe("listResult", () => {
   test("reads a CRM list call's rows from the MCP text it answered", () => {
     expect(
       listResult({
-        name: "connections__crm__list_deals",
+        name: "connections__comp__list_deals",
         state: "completed",
         output: mcp({ deals: [deal] }),
       }),
@@ -36,19 +36,19 @@ describe("listResult", () => {
 
   test("other tools, running calls, refusals and empty lists show no table", () => {
     expect(
-      listResult({ name: "connections__crm__get_deal", state: "completed", output: deal }),
+      listResult({ name: "connections__comp__get_deal", state: "completed", output: deal }),
     ).toBeNull();
-    expect(listResult({ name: "connections__crm__list_deals", state: "running" })).toBeNull();
+    expect(listResult({ name: "connections__comp__list_deals", state: "running" })).toBeNull();
     expect(
       listResult({
-        name: "connections__crm__list_companies",
+        name: "connections__comp__list_companies",
         state: "completed",
         output: { isError: true, content: [{ type: "text", text: "Invalid input" }] },
       }),
     ).toBeNull();
     expect(
       listResult({
-        name: "connections__crm__list_contacts",
+        name: "connections__comp__list_contacts",
         state: "completed",
         output: mcp({ contacts: [] }),
       }),
@@ -56,7 +56,7 @@ describe("listResult", () => {
   });
 
   test("structured content and plain JSON strings are read too", () => {
-    const name = "connections__crm__list_deals";
+    const name = "connections__comp__list_deals";
 
     expect(
       listResult({ name, state: "completed", output: { structuredContent: { deals: [deal] } } })
@@ -107,7 +107,7 @@ describe("people results and call costs", () => {
 
   test("reads the people a search found, and what it cost", () => {
     const call = {
-      name: "connections__crm__find_people",
+      name: "connections__comp__find_people",
       state: "completed",
       output: answer(
         JSON.stringify({
@@ -125,7 +125,7 @@ describe("people results and call costs", () => {
 
   test("free calls and other tools carry no cost; an empty search shows no table", () => {
     const empty = {
-      name: "connections__crm__find_people",
+      name: "connections__comp__find_people",
       state: "completed",
       output: answer(
         JSON.stringify({
@@ -139,7 +139,7 @@ describe("people results and call costs", () => {
     expect(peopleResult(empty)).toBeNull();
     expect(
       callUsage({
-        name: "connections__crm__list_deals",
+        name: "connections__comp__list_deals",
         state: "completed",
         output: answer(JSON.stringify({ deals: [] })),
       }),

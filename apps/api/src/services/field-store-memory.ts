@@ -1,4 +1,4 @@
-import type { FieldEntity } from "@crm/core/fields";
+import type { FieldEntity } from "@comp/core/fields";
 import type {
   FieldDefinitionRow,
   FieldOptionRow,
@@ -37,7 +37,7 @@ export function createMemoryFieldStore(options: {
   const archived = new Set<string>();
   let tables: Tables = { definitions: new Map(), options: new Map(), values: new Map() };
   let txid = 2000;
-  /** Calls of the reads `crm__list_fields` makes, by name: each is one query in Postgres. */
+  /** Calls of the reads `comp__list_fields` makes, by name: each is one query in Postgres. */
   const calls = new Map<string, number>();
   const seen = (read: string) => calls.set(read, (calls.get(read) ?? 0) + 1);
 

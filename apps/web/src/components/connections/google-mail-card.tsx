@@ -3,15 +3,15 @@ import { connectionLogosQuery } from "../../lib/connection-logos.ts";
 import { ConnectorLogo } from "./connector-logo.tsx";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import { ConnectorMenuTrigger, ConnectorStatus } from "./connector-controls.tsx";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuContent,
-} from "@crm/ui/components/dropdown-menu";
-import { desktopBridge } from "@crm/core/desktop";
-import { Card, CardContent, CardTitle, CardDescription } from "@crm/ui/components/card";
+} from "@comp/ui/components/dropdown-menu";
+import { desktopBridge } from "@comp/core/desktop";
+import { Card, CardContent, CardTitle, CardDescription } from "@comp/ui/components/card";
 import { connectMailMutation, disconnectMailMutation } from "../../lib/session.ts";
 
 export function GoogleMailCard({

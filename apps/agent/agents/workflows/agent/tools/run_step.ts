@@ -1,7 +1,7 @@
-import { RUNNER_SOURCE } from "@crm/workflows/runner";
+import { RUNNER_SOURCE } from "@comp/workflows/runner";
 import { defineTool } from "eve/tools";
 import { runStep, runStepInput } from "../lib/run-step.ts";
-import { CRM_API_PRINCIPAL } from "../lib/steps-route.ts";
+import { COMP_API_PRINCIPAL } from "../lib/steps-route.ts";
 import { environment, localWorkflows } from "../sandbox.ts";
 
 /**
@@ -17,7 +17,7 @@ export default defineTool({
   async execute(input, ctx) {
     const caller = ctx.session.auth.current;
 
-    if (caller?.principalType !== "service" || caller.principalId !== CRM_API_PRINCIPAL) {
+    if (caller?.principalType !== "service" || caller.principalId !== COMP_API_PRINCIPAL) {
       throw new Error("Only the workflow engine runs steps.");
     }
 

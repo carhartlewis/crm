@@ -1,6 +1,6 @@
-import { Skeleton } from "@crm/ui/components/skeleton";
-import { StepDetail, type StepDetailTab } from "@crm/ui/patterns/workflow/step-detail";
-import type { StepRunView, WorkflowStepView } from "@crm/ui/patterns/workflow/types";
+import { Skeleton } from "@comp/ui/components/skeleton";
+import { StepDetail, type StepDetailTab } from "@comp/ui/patterns/workflow/step-detail";
+import type { StepRunView, WorkflowStepView } from "@comp/ui/patterns/workflow/types";
 import { Suspense } from "react";
 import type { WorkflowRunItemRow } from "../../lib/synced-workflows.ts";
 import { stepItems } from "./editor-model.ts";
@@ -24,7 +24,7 @@ export interface EditorDetailProps {
 }
 
 /**
- * The step detail panel (spec 8.5): the `@crm/ui` pattern with this workflow's data. It loads in
+ * The step detail panel (spec 8.5): the `@comp/ui` pattern with this workflow's data. It loads in
  * its own chunk, warmed when a pointer enters a step; the Code tab's block loads on the tab's
  * hover or focus.
  */

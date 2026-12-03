@@ -1,9 +1,9 @@
 import { useMailState } from "../../../../lib/mail-status.ts";
 import add from "@carbon/icons/es/add/16.js";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
-import { ListSearch } from "@crm/ui/patterns/data-table/list-search";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
+import { ListSearch } from "@comp/ui/patterns/data-table/list-search";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { createLazyFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";

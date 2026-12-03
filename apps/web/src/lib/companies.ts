@@ -1,5 +1,5 @@
-import { COMPANIES_SYNC_PATH } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { COMPANIES_SYNC_PATH } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { mutationOptions } from "@tanstack/react-query";
 import { archivedFlag, pickColumns, syncedRecords } from "./synced-records.ts";
 
@@ -53,7 +53,7 @@ export interface CompanyInput {
   readonly domain: string | null;
 }
 
-/** The columns members edit (`UpdateCompany` in `@crm/core/api`). */
+/** The columns members edit (`UpdateCompany` in `@comp/core/api`). */
 const EDITABLE = [
   "name",
   "domain",

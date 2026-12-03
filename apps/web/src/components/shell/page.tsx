@@ -4,14 +4,14 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@crm/ui/components/empty";
+} from "@comp/ui/components/empty";
 import {
   PageShell,
   PageShellActions,
   PageShellContent,
   PageShellHeading,
   PageShellTitle,
-} from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/patterns/page-shell";
 import { WorkspacePageHeader } from "./page-header.tsx";
 import type { ReactNode } from "react";
 import type { Page } from "../../lib/pages.ts";

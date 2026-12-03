@@ -1,14 +1,14 @@
 {
-  "name": "@crm/agent",
+  "name": "@comp/agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "dependencies": {
     "@agent-browser/eve": "0.45.0",
-    "@crm/core": "workspace:*",
-    "@crm/integrations": "workspace:*",
-    "@crm/memory": "workspace:*",
-    "@crm/workflows": "workspace:*",
+    "@comp/core": "workspace:*",
+    "@comp/integrations": "workspace:*",
+    "@comp/memory": "workspace:*",
+    "@comp/workflows": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@slack/web-api": "8.5.0",
     "agent-browser": "0.45.0",
@@ -19,14 +19,14 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@types/bun": "1.4.5",
     "better-auth": "1.7.28",
     "just-bash": "^3.6.1"
   },
   "scripts": {
-    "dev": "bun run --parallel dev:crm dev:workflows dev:slack",
-    "dev:crm": "eve dev --agent crm --no-ui --resume --port 2000",
+    "dev": "bun run --parallel dev:comp dev:workflows dev:slack",
+    "dev:comp": "eve dev --agent comp --no-ui --resume --port 2000",
     "dev:slack": "bun slack/socket.ts",
     "dev:workflows": "eve dev --agent workflows --no-ui --resume --port 2011",
     "build": "eve build",

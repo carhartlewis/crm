@@ -49,8 +49,8 @@ jobs:
           platform: mac
           version: ${{ steps.version.outputs.version }}
           channel: preview
-          web-url: ${{ vars.CRM_WEB_URL }}
-          api-url: ${{ vars.CRM_API_URL }}
+          web-url: ${{ vars.COMP_WEB_URL }}
+          api-url: ${{ vars.COMP_API_URL }}
           csc-link: ${{ secrets.CSC_LINK }}
           csc-key-password: ${{ secrets.CSC_KEY_PASSWORD }}
           apple-api-key-p8: ${{ secrets.APPLE_API_KEY_P8 }}

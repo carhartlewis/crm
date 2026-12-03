@@ -1,12 +1,12 @@
-import { createDb } from "@crm/core/db";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createDb } from "@comp/core/db";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import { prismaFieldStore } from "./field-store.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { backfillDraftColumns, derivedDraft } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
-import { presetByKey } from "@crm/workflows/presets";
+import { presetByKey } from "@comp/workflows/presets";
 
 /**
  * The admin store's SQL and "Fill the rest"'s count on a real Postgres. It never touches the app
@@ -16,7 +16,7 @@ import { presetByKey } from "@crm/workflows/presets";
 
 const DATABASE_URL =
   process.env["WORKFLOW_TEST_DATABASE_URL"] ??
-  "postgresql://postgres:postgres@localhost:55432/crm_workflows_engine_test";
+  "postgresql://postgres:postgres@localhost:55432/comp_workflows_engine_test";
 
 async function connect() {
   const pool = new Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 1000 });

@@ -53,7 +53,7 @@ export function contentSecurityPolicy(dev: boolean) {
 }
 
 /** The format of a chat browser's partition (ADR 0049): one per member and workspace. */
-const BROWSER_PARTITION = /^persist:crm-browser-[a-f0-9]{16}$/;
+const BROWSER_PARTITION = /^persist:comp-browser-[a-f0-9]{16}$/;
 
 /** What a chat browser's webview may show: web pages, and the blank page tabs start on. */
 export function isBrowsable(url: string) {

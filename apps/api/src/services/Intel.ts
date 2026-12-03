@@ -1,7 +1,7 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
-import type { Db } from "@crm/core/db";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { isPersonPhotoSource } from "@crm/core/storage";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
+import type { Db } from "@comp/core/db";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { isPersonPhotoSource } from "@comp/core/storage";
 import {
   type EmailStatus,
   emailFactScore,
@@ -29,9 +29,9 @@ import {
   optionalProse,
   optionalText,
   optionalUrl,
-} from "@crm/core/records";
-import { isCompanyId } from "@crm/core/company";
-import { gatewayJev } from "@crm/memory/jev-gateway";
+} from "@comp/core/records";
+import { isCompanyId } from "@comp/core/company";
+import { gatewayJev } from "@comp/memory/jev-gateway";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import { AppConfig } from "../config.ts";
@@ -43,7 +43,7 @@ import type { JsonValue } from "./record-store.ts";
 import { type DbTx, transactWithTxid } from "./txid.ts";
 
 /**
- * What the agent learns about records (ADR 0024), stored as it writes it through `crm__` tools:
+ * What the agent learns about records (ADR 0024), stored as it writes it through `comp__` tools:
  * enrichment state, contact facts, contact briefs, and email and meeting activity from the
  * member's connected apps. It checks membership, references and shapes, and keeps every write in
  * one transaction with its txid. The agent judges what is true; the shared fact rules
@@ -539,7 +539,7 @@ export function makeIntel(store: IntelStore, deps: IntelDependencies = {}): Inte
 
       if (field === "image_url" && !isPersonPhotoSource(factValue)) {
         return reject(
-          "A photo must be the photoUrl crm__find_photo or crm__linkedin_profile returned",
+          "A photo must be the photoUrl comp__find_photo or comp__linkedin_profile returned",
         );
       }
 
@@ -1001,7 +1001,7 @@ export function prismaIntelStore(db: Db): IntelStore {
   return { transact: (fn) => transactWithTxid(db, (tx) => fn(intelTx(tx))) };
 }
 
-export class Intel extends Context.Service<Intel, IntelService>()("@crm/api/services/Intel") {
+export class Intel extends Context.Service<Intel, IntelService>()("@comp/api/services/Intel") {
   static readonly layer = Layer.effect(
     Intel,
     Effect.gen(function* () {

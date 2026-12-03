@@ -8,7 +8,7 @@ import {
   type RelayDownAnswer,
   type RelayUp,
   type RelayUpAnswer,
-} from "@crm/core/browser-relay";
+} from "@comp/core/browser-relay";
 import { browserRedis } from "./broker.ts";
 import { encryptBrowserValue, decryptBrowserValue } from "./cipher.ts";
 
@@ -24,7 +24,7 @@ const desktop = z.object({
 export type DesktopRelay = z.infer<typeof desktop>;
 
 const secret = () => process.env["AGENT_PROXY_SECRET"] ?? "";
-const key = (session: string) => `crm:browser:${session}:desktop`;
+const key = (session: string) => `comp:browser:${session}:desktop`;
 
 export async function desktopRelay(session: string) {
   const value = await (await browserRedis()).get(key(session));
@@ -59,7 +59,7 @@ const opposite = (side: RelaySide): RelaySide => (side === "desktop" ? "sandbox"
 
 /** The channel a side's uplink publishes on, so the other side's waiting downlink answers. */
 export const wakeChannel = (session: string, lease: string, side: RelaySide) =>
-  `crm:browser:${session}:relay:${lease}:wake:${side}`;
+  `comp:browser:${session}:relay:${lease}:wake:${side}`;
 
 /** Stored batches per side, shared by every agent replica. */
 export interface RelayStore {
@@ -234,12 +234,12 @@ const queuedBatch = z.tuple([z.number(), z.string()]);
 const frames = z.array(relayFrame);
 
 const relayKeys = (session: string, lease: string, side: RelaySide) => {
-  const prefix = `crm:browser:${session}:relay:${lease}`;
+  const prefix = `comp:browser:${session}:relay:${lease}`;
 
   return [`${prefix}:sequences`, `${prefix}:${side}`, `${prefix}:${opposite(side)}`];
 };
 
-const rotateKey = (session: string) => `crm:browser:${session}:relay-rotate`;
+const rotateKey = (session: string) => `comp:browser:${session}:relay-rotate`;
 
 let subscriptions: ReturnType<typeof sharedSubscriptions> | undefined;
 

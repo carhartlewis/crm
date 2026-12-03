@@ -49,22 +49,22 @@ export const AppConfig = Config.all({
     ),
   ),
   s3: Config.all({
-    bucket: Config.String("S3_BUCKET").pipe(Config.withDefault("crm")),
+    bucket: Config.String("S3_BUCKET").pipe(Config.withDefault("comp")),
     endpoint: Config.String("S3_ENDPOINT").pipe(Config.withDefault("http://127.0.0.1:59000")),
     region: Config.String("S3_REGION").pipe(Config.withDefault("us-east-1")),
-    accessKeyId: Config.String("S3_ACCESS_KEY_ID").pipe(Config.withDefault("crm-local")),
+    accessKeyId: Config.String("S3_ACCESS_KEY_ID").pipe(Config.withDefault("comp-local")),
     secretAccessKey: Config.Redacted("S3_SECRET_ACCESS_KEY").pipe(
-      Config.withDefault(Redacted.make("crm-local-secret")),
+      Config.withDefault(Redacted.make("comp-local-secret")),
     ),
     // The URL browsers load objects from: the bucket's base URL.
     publicUrl: Config.String("S3_PUBLIC_URL").pipe(
-      Config.withDefault("http://127.0.0.1:59000/crm"),
+      Config.withDefault("http://127.0.0.1:59000/comp"),
     ),
   }),
-  // Where the `crm` eve agent's routes are mounted: its origin under `eve dev`
-  // (http://localhost:2000), or its workspace mount when deployed (https://<agent host>/eve/crm).
+  // Where the `comp` eve agent's routes are mounted: its origin under `eve dev`
+  // (http://localhost:2000), or its workspace mount when deployed (https://<agent host>/eve/comp).
   // Its sign-in callback is the only redirect the MCP authorization server accepts for the agent
-  // client (see @crm/core/auth/mcp).
+  // client (see @comp/core/auth/mcp).
   agentUrl: Config.URL("AGENT_URL").pipe(Config.withDefault(new URL("http://localhost:2000"))),
   // Where the `workflows` eve agent's routes are mounted: its origin under `eve dev`
   // (http://localhost:2011), or its workspace mount when deployed (https://<agent host>/eve/workflows).
@@ -75,6 +75,9 @@ export const AppConfig = Config.all({
   // Workflow jobs that run at once across every API instance (BullMQ's global concurrency). Each
   // workflow also has its own limit per workspace (`workflow.concurrency`).
   workflowsConcurrency: Config.Int("WORKFLOWS_CONCURRENCY").pipe(Config.withDefault(1000)),
+  // Hub jobs (deliveries, repair, the clock, reconciles) that run at once across every API
+  // instance (ADR 0054).
+  hubConcurrency: Config.Int("HUB_CONCURRENCY").pipe(Config.withDefault(16)),
   // Shared with the agent: it accepts chat requests only with this secret (ADR 0018). Optional;
   // without it, chats are off.
   agentProxySecret: Config.option(

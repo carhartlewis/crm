@@ -7,11 +7,11 @@ index 38f59133fd9109b4a112bc9a6b4089ec3a5afd1b..41d09b2f5a5716c0f357eff84d922a9c
      private sim;
      private holdingHeat;
 -    init(nodes: GraphNode[], edges: GraphEdge[]): void;
-+    /** crm patch: called with the nodes each time the simulation comes to rest. */
++    /** comp patch: called with the nodes each time the simulation comes to rest. */
 +    onRest: ((nodes: GraphNode[]) => void) | null;
-+    /** crm patch: sets up the forces without ticking. */
++    /** comp patch: sets up the forces without ticking. */
 +    prepare(nodes: GraphNode[], edges: GraphEdge[]): void;
-+    /** crm patch: advances the layout by hand. */
++    /** comp patch: advances the layout by hand. */
 +    tick(count?: number): void;
 +    init(nodes: GraphNode[], edges: GraphEdge[], mode?: "presettle" | "still" | "settle"): void;
      update(nodes: GraphNode[], edges: GraphEdge[]): void;
@@ -21,7 +21,7 @@ index 38f59133fd9109b4a112bc9a6b4089ec3a5afd1b..41d09b2f5a5716c0f357eff84d922a9c
      isActive(): boolean;
      destroy(): void;
  }
-+/** crm patch: ticks before the first paint of a graph laid out from scratch. */
++/** comp patch: ticks before the first paint of a graph laid out from scratch. */
 +export declare function preSettleTickCount(nodeCount: number): number;
 diff --git a/dist/hooks/use-graph-data.d.ts b/dist/hooks/use-graph-data.d.ts
 index 80d18a6e3a920a1e74f9efdb0fad4ba0890711d9..a0c6ca5cd8a340e99e88a07329e0ea398576731f 100644
@@ -38,9 +38,9 @@ index 80d18a6e3a920a1e74f9efdb0fad4ba0890711d9..a0c6ca5cd8a340e99e88a07329e0ea39
   */
  export declare function computeEdges(documents: GraphApiDocument[]): GraphEdge[];
 -export declare function useGraphData(documents: GraphApiDocument[], draggingNodeId: string | null, canvasWidth: number, canvasHeight: number, colors: GraphThemeColors, colorMode?: "theme" | "cluster"): {
-+/** crm patch: where each node is, by id. */
++/** comp patch: where each node is, by id. */
 +export declare function positionsOf(nodes: readonly GraphNode[]): Map<string, GraphPosition>;
-+/** crm patch: useGraphData's node construction as a pure function. */
++/** comp patch: useGraphData's node construction as a pure function. */
 +export declare function buildGraphNodes(documents: GraphApiDocument[], previousCache: ReadonlyMap<string, GraphNode>, draggingNodeId: string | null, canvasWidth: number, canvasHeight: number, colors: GraphThemeColors, colorMode?: "theme" | "cluster", seeds?: GraphPositions): {
 +    nodes: GraphNode[];
 +    cache: Map<string, GraphNode>;
@@ -71,7 +71,7 @@ index 0000000000000000000000000000000000000000..caa5ae6cbccb27d2c15a1bc1a5f8f876
 --- /dev/null
 +++ b/dist/layout.d.ts
 @@ -0,0 +1,5 @@
-+/** crm patch: the graph's layout without React, for a worker. */
++/** comp patch: the graph's layout without React, for a worker. */
 +export { DEFAULT_COLORS, FORCE_CONFIG } from "./constants";
 +export { DENSE_GRAPH_STATIC_THRESHOLD, ForceSimulation, preSettleTickCount } from "./canvas/simulation";
 +export { buildGraphNodes, computeEdges, positionsOf } from "./hooks/use-graph-data";
@@ -82,7 +82,7 @@ index 0000000000000000000000000000000000000000..4a012e220a5e841de731e21a206edd1a
 --- /dev/null
 +++ b/dist/layout.js
 @@ -0,0 +1,1626 @@
-+// crm patch: the graph's layout (d3-force and node construction) without React, so a
++// comp patch: the graph's layout (d3-force and node construction) without React, so a
 +// worker can run the same code as the canvas.
 +function tree_add(d) {
 +  const x2 = +this._x.call(null, d), y2 = +this._y.call(null, d);
@@ -995,10 +995,10 @@ index 0000000000000000000000000000000000000000..4a012e220a5e841de731e21a206edd1a
 +  constructor() {
 +    this.sim = null;
 +    this.holdingHeat = false;
-+    // crm patch: called with the nodes each time the simulation comes to rest.
++    // comp patch: called with the nodes each time the simulation comes to rest.
 +    this.onRest = null;
 +  }
-+  // crm patch: the forces without any ticks, so init and an off-thread layout share them.
++  // comp patch: the forces without any ticks, so init and an off-thread layout share them.
 +  prepare(nodes, edges) {
 +    this.destroy();
 +    const structuralEdges = edges.filter((e) => e.edgeType !== "extends");
@@ -1031,11 +1031,11 @@ index 0000000000000000000000000000000000000000..4a012e220a5e841de731e21a206edd1a
 +    this.sim.alpha(1);
 +    this.sim.on("end.rest", () => this.onRest?.(this.sim?.nodes() ?? []));
 +  }
-+  // crm patch: manual ticks, for the pre-layout here and off the main thread.
++  // comp patch: manual ticks, for the pre-layout here and off the main thread.
 +  tick(count = 1) {
 +    for (let i = 0; i < count; i++) this.sim?.tick();
 +  }
-+  // crm patch: "presettle" lays out from scratch before the first paint, then rests (re-heating
++  // comp patch: "presettle" lays out from scratch before the first paint, then rests (re-heating
 +  // it drifted the graph and its camera for seconds on every open); "still" paints placed nodes
 +  // as they are; "settle" lets the rest settle in around them, as an append does.
 +  init(nodes, edges, mode = "presettle") {
@@ -1520,17 +1520,17 @@ index 0000000000000000000000000000000000000000..4a012e220a5e841de731e21a206edd1a
 +  }
 +  return result;
 +}
-+// crm patch: ticks before the first paint of a graph laid out from scratch.
++// comp patch: ticks before the first paint of a graph laid out from scratch.
 +function preSettleTickCount(nodeCount) {
 +  return nodeCount > DENSE_GRAPH_STATIC_THRESHOLD ? FORCE_CONFIG.densePreSettleTicks : FORCE_CONFIG.preSettleTicks;
 +}
-+// crm patch: where each node is, by id.
++// comp patch: where each node is, by id.
 +function positionsOf(nodes) {
 +  const positions = /* @__PURE__ */ new Map();
 +  for (const node of nodes) positions.set(node.id, { x: node.x, y: node.y });
 +  return positions;
 +}
-+// crm patch: useGraphData's node construction as a pure function, so an off-thread layout builds
++// comp patch: useGraphData's node construction as a pure function, so an off-thread layout builds
 +// the same nodes. `seeds` places nodes the cache doesn't know; newcomers then go around them as
 +// appends do. With seeds, a fresh layout starts at the forces' centre (the origin), not the
 +// canvas's, so positions don't depend on the canvas size. `fresh` counts nodes placed neither
@@ -1716,11 +1716,11 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
    constructor() {
      this.sim = null;
      this.holdingHeat = false;
-+    // crm patch: called with the nodes each time the simulation comes to rest.
++    // comp patch: called with the nodes each time the simulation comes to rest.
 +    this.onRest = null;
    }
 -  init(nodes, edges) {
-+  // crm patch: the forces without any ticks, so init and an off-thread layout share them.
++  // comp patch: the forces without any ticks, so init and an off-thread layout share them.
 +  prepare(nodes, edges) {
      this.destroy();
 +    const structuralEdges = edges.filter((e) => e.edgeType !== "extends");
@@ -1753,11 +1753,11 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
 +    this.sim.alpha(1);
 +    this.sim.on("end.rest", () => this.onRest?.(this.sim?.nodes() ?? []));
 +  }
-+  // crm patch: manual ticks, for the pre-layout here and off the main thread.
++  // comp patch: manual ticks, for the pre-layout here and off the main thread.
 +  tick(count = 1) {
 +    for (let i = 0; i < count; i++) this.sim?.tick();
 +  }
-+  // crm patch: "presettle" lays out from scratch before the first paint, then rests (re-heating
++  // comp patch: "presettle" lays out from scratch before the first paint, then rests (re-heating
 +  // it drifted the graph and its camera for seconds on every open); "still" paints placed nodes
 +  // as they are; "settle" lets the rest settle in around them, as an append does.
 +  init(nodes, edges, mode = "presettle") {
@@ -1818,17 +1818,17 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
 -      return { nodes: [], cache: /* @__PURE__ */ new Map() };
 -    }
 -    const currentIds = /* @__PURE__ */ new Set();
-+// crm patch: ticks before the first paint of a graph laid out from scratch.
++// comp patch: ticks before the first paint of a graph laid out from scratch.
 +function preSettleTickCount(nodeCount) {
 +  return nodeCount > DENSE_GRAPH_STATIC_THRESHOLD ? FORCE_CONFIG.densePreSettleTicks : FORCE_CONFIG.preSettleTicks;
 +}
-+// crm patch: where each node is, by id.
++// comp patch: where each node is, by id.
 +function positionsOf(nodes) {
 +  const positions = /* @__PURE__ */ new Map();
 +  for (const node of nodes) positions.set(node.id, { x: node.x, y: node.y });
 +  return positions;
 +}
-+// crm patch: useGraphData's node construction as a pure function, so an off-thread layout builds
++// comp patch: useGraphData's node construction as a pure function, so an off-thread layout builds
 +// the same nodes. `seeds` places nodes the cache doesn't know; newcomers then go around them as
 +// appends do. With seeds, a fresh layout starts at the forces' centre (the origin), not the
 +// canvas's, so positions don't depend on the canvas size. `fresh` counts nodes placed neither
@@ -2095,7 +2095,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
 +}
 +function useGraphData(documents, draggingNodeId, canvasWidth, canvasHeight, colors, colorMode = "cluster", seeds) {
 +  const nodeCache = react.useRef(/* @__PURE__ */ new Map());
-+  // crm patch: seeds only place nodes the cache doesn't know, which only a new document list
++  // comp patch: seeds only place nodes the cache doesn't know, which only a new document list
 +  // brings, so a new seeds object needn't rebuild the nodes.
 +  const seedsRef = react.useRef(seeds);
 +  seedsRef.current = seeds;
@@ -2116,7 +2116,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
    );
    return merged;
  }
-+// crm patch: the camera snaps instead of gliding when motion is reduced.
++// comp patch: the camera snaps instead of gliding when motion is reduced.
 +function prefersReducedMotion() {
 +  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 +}
@@ -2128,12 +2128,12 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
        current.fitted = false;
      }
 -    if ((width !== current.width || height !== current.height) && !current.userMoved) {
-+    // crm patch: sources that arrive while the camera is untouched come into view as they settle.
++    // comp patch: sources that arrive while the camera is untouched come into view as they settle.
 +    const appended = current.fitted && !replaced && [...documentIds].some((id) => !current.documentIds.has(id));
 +    if (appended && !current.userMoved) {
 +      current.following = true;
 +    }
-+    // crm patch: a frame that changes size before anyone moves the camera snaps to the new fit;
++    // comp patch: a frame that changes size before anyone moves the camera snaps to the new fit;
 +    // gliding there read as the graph animating in while the sheet's layout settled.
 +    const resized = (width !== current.width || height !== current.height) && !current.userMoved;
 +    if (resized) {
@@ -2161,7 +2161,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
        cfg.initialPanY,
        cfg.initialZoom
      );
-+    // crm patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
++    // comp patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
 +    // instead of starting over at the default zoom after the fit has run.
 +    const previous = externalViewportRef?.current ?? viewportRef.current;
 +    if (previous) {
@@ -2180,7 +2180,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
    return ids.size === 1 && ids.has(sourceId) ? sourceId : null;
  }
  const NO_DOCUMENTS = [];
-+// crm patch: one empty list, so GraphCanvas's memo holds while highlights are hidden.
++// comp patch: one empty list, so GraphCanvas's memo holds while highlights are hidden.
 +const NO_HIGHLIGHTS = [];
  function MemoryGraph({
    documents: documentsProp,
@@ -2225,7 +2225,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
      const isAppendOnly = hasPreviousIds && [...previousIds].every((id) => currentIds.has(id));
      if (!simulationRef.current) {
        const sim = new ForceSimulation();
-+      // crm patch: report where the nodes came to rest, to seed the next open.
++      // comp patch: report where the nodes came to rest, to seed the next open.
 +      sim.onRest = (simNodes) => onLayoutSettledRef.current?.(positionsOf(simNodes));
        simulationRef.current = sim;
        setSimulation(sim);
@@ -2233,7 +2233,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
      if (!hasPreviousIds || idsChanged && !isAppendOnly) {
        prevSimIdsRef.current = currentIds;
 -      simulationRef.current.init(nodes, edges);
-+      // crm patch: seeded nodes paint where they were left; only unplaced ones need a layout.
++      // comp patch: seeded nodes paint where they were left; only unplaced ones need a layout.
 +      const mode = initialPositions === void 0 || fresh === nodes.length ? "presettle" : fresh === 0 && cached === 0 ? "still" : "settle";
 +      simulationRef.current.init(nodes, edges, mode);
      } else if (idsChanged && isAppendOnly) {
@@ -2244,7 +2244,7 @@ index 358b6fe17a176213ca1daa19ea9c74aba0ced84f..49e3e615758c4dec455f31f230e7528a
      hasMore
    });
 -  react.useEffect(() => {
-+  // crm patch: measure before paint, so the first frame has the canvas, not a loading box.
++  // comp patch: measure before paint, so the first frame has the canvas, not a loading box.
 +  react.useLayoutEffect(() => {
      const el = containerRef.current;
      if (!el) return;
@@ -3844,7 +3844,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
 -    }
 -    return { nodes: result, cache: nextCache };
 -  }, [documents, canvasWidth, canvasHeight, draggingNodeId, colors, colorMode]);
-+  // crm patch: seeds only place nodes the cache doesn't know, which only a new document list
++  // comp patch: seeds only place nodes the cache doesn't know, which only a new document list
 +  // brings, so a new seeds object needn't rebuild the nodes.
 +  const seedsRef = useRef(seeds);
 +  seedsRef.current = seeds;
@@ -3865,7 +3865,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
    );
    return merged;
  }
-+// crm patch: the camera snaps instead of gliding when motion is reduced.
++// comp patch: the camera snaps instead of gliding when motion is reduced.
 +function prefersReducedMotion() {
 +  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 +}
@@ -3877,12 +3877,12 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
        current.fitted = false;
      }
 -    if ((width !== current.width || height !== current.height) && !current.userMoved) {
-+    // crm patch: sources that arrive while the camera is untouched come into view as they settle.
++    // comp patch: sources that arrive while the camera is untouched come into view as they settle.
 +    const appended = current.fitted && !replaced && [...documentIds].some((id) => !current.documentIds.has(id));
 +    if (appended && !current.userMoved) {
 +      current.following = true;
 +    }
-+    // crm patch: a frame that changes size before anyone moves the camera snaps to the new fit;
++    // comp patch: a frame that changes size before anyone moves the camera snaps to the new fit;
 +    // gliding there read as the graph animating in while the sheet's layout settled.
 +    const resized = (width !== current.width || height !== current.height) && !current.userMoved;
 +    if (resized) {
@@ -3910,7 +3910,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
        cfg.initialPanY,
        cfg.initialZoom
      );
-+    // crm patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
++    // comp patch: a remount (StrictMode runs this twice) keeps the camera where the fit put it,
 +    // instead of starting over at the default zoom after the fit has run.
 +    const previous = externalViewportRef?.current ?? viewportRef.current;
 +    if (previous) {
@@ -3929,7 +3929,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
    return ids.size === 1 && ids.has(sourceId) ? sourceId : null;
  }
  const NO_DOCUMENTS = [];
-+// crm patch: one empty list, so GraphCanvas's memo holds while highlights are hidden.
++// comp patch: one empty list, so GraphCanvas's memo holds while highlights are hidden.
 +const NO_HIGHLIGHTS = [];
  function MemoryGraph({
    documents: documentsProp,
@@ -3974,7 +3974,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
      const isAppendOnly = hasPreviousIds && [...previousIds].every((id) => currentIds.has(id));
      if (!simulationRef.current) {
        const sim = new ForceSimulation();
-+      // crm patch: report where the nodes came to rest, to seed the next open.
++      // comp patch: report where the nodes came to rest, to seed the next open.
 +      sim.onRest = (simNodes) => onLayoutSettledRef.current?.(positionsOf(simNodes));
        simulationRef.current = sim;
        setSimulation(sim);
@@ -3982,7 +3982,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
      if (!hasPreviousIds || idsChanged && !isAppendOnly) {
        prevSimIdsRef.current = currentIds;
 -      simulationRef.current.init(nodes, edges);
-+      // crm patch: seeded nodes paint where they were left; only unplaced ones need a layout.
++      // comp patch: seeded nodes paint where they were left; only unplaced ones need a layout.
 +      const mode = initialPositions === void 0 || fresh === nodes.length ? "presettle" : fresh === 0 && cached === 0 ? "still" : "settle";
 +      simulationRef.current.init(nodes, edges, mode);
      } else if (idsChanged && isAppendOnly) {
@@ -3993,7 +3993,7 @@ index 9052ec314013fa47a2c767b3f2c51d23211e5563..50c2e47093a1138d6b0a74e336e69bf8
      hasMore
    });
 -  useEffect(() => {
-+  // crm patch: measure before paint, so the first frame has the canvas, not a loading box.
++  // comp patch: measure before paint, so the first frame has the canvas, not a loading box.
 +  useLayoutEffect(() => {
      const el = containerRef.current;
      if (!el) return;
@@ -4021,16 +4021,16 @@ index 90e7c9c922c6f5865daabcdb4507a7527701f8f4..952e00f992ccec1394ce6fb07cc5a502
      appearance?: GraphAppearance;
      openDocumentOnEnter?: boolean;
 +    /**
-+     * crm patch: where nodes start, by id, in the forces' frame (centred on the origin). Read when
++     * comp patch: where nodes start, by id, in the forces' frame (centred on the origin). Read when
 +     * a node first appears: with every node placed the first frame paints with no layout work;
 +     * nodes without a position settle in around the rest. Passing it, even empty, also starts a
 +     * fresh layout at the origin, so positions don't depend on the canvas size.
 +     */
 +    initialPositions?: GraphPositions;
-+    /** crm patch: where the nodes came to rest, after a layout, an append or a drag. */
++    /** comp patch: where the nodes came to rest, after a layout, an append or a drag. */
 +    onLayoutSettled?: (positions: Map<string, GraphPosition>) => void;
  }
-+/** crm patch: a node's position in the forces' frame. */
++/** comp patch: a node's position in the forces' frame. */
 +export interface GraphPosition {
 +    x: number;
 +    y: number;

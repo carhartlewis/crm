@@ -1,7 +1,7 @@
-import { memoryNoteError } from "@crm/core/memory";
-import { Button } from "@crm/ui/components/button";
-import { Field, FieldDescription, FieldError } from "@crm/ui/components/field";
-import { Textarea } from "@crm/ui/components/textarea";
+import { memoryNoteError } from "@comp/core/memory";
+import { Button } from "@comp/ui/components/button";
+import { Field, FieldDescription, FieldError } from "@comp/ui/components/field";
+import { Textarea } from "@comp/ui/components/textarea";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -9,7 +9,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";

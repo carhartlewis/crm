@@ -1,10 +1,10 @@
-import type { LocalTool } from "@crm/integrations/gateway";
-import { isJsonObject, type JsonObject, type JsonValue } from "@crm/workflows/json";
-import { type JsonSchema, sdkTypes } from "@crm/workflows/sdk";
+import type { LocalTool } from "@comp/integrations/gateway";
+import { isJsonObject, type JsonObject, type JsonValue } from "@comp/workflows/json";
+import { type JsonSchema, sdkTypes } from "@comp/workflows/sdk";
 
 /**
  * The tools a workflow step can be granted, as the `workflows` agent sees them (spec 6:
- * `list_tools`, `try_tool`, `check_step`): the CRM's own `crm__*` tools and the tools of the
+ * `list_tools`, `try_tool`, `check_step`): the CRM's own `comp__*` tools and the tools of the
  * member's connected apps. `try_tool` runs only read-only tools, as the member; a write answers
  * `approval_required`, so the agent never changes data while it writes code.
  */
@@ -27,8 +27,8 @@ export interface AppTool {
 }
 
 export interface WorkflowToolsDeps {
-  /** The CRM's tools for the caller (`CrmTools.forCaller`). */
-  readonly crm: (caller: ToolCaller) => readonly LocalTool[];
+  /** The CRM's tools for the caller (`CompTools.forCaller`). */
+  readonly comp: (caller: ToolCaller) => readonly LocalTool[];
   readonly apps: {
     readonly list: (caller: ToolCaller) => Promise<readonly AppTool[]>;
     readonly call: (
@@ -46,7 +46,7 @@ export interface ListedTool {
   readonly description: string;
   readonly inputSchema: JsonValue;
   readonly readOnly: boolean;
-  readonly kind: "crm" | "app";
+  readonly kind: "comp" | "app";
   readonly connectionId?: string;
   readonly app?: string;
 }
@@ -60,13 +60,13 @@ export type TryResult =
     };
 
 /**
- * CRM tools that nothing inside a workflow may use (the tools `CrmTools` hides for origin
+ * CRM tools that nothing inside a workflow may use (the tools `CompTools` hides for origin
  * `workflow`): starting another workflow from a step is not a step's job. The editor never lists
  * them, the engine never grants them and the step gateway never serves them.
  */
 const NOT_FOR_STEPS: ReadonlySet<string> = new Set(["start_workflow"]);
 
-const bare = (name: string) => name.replace(/^crm__/, "");
+const bare = (name: string) => name.replace(/^comp__/, "");
 
 /**
  * Read-only CRM tools that send what the caller passes to a third party: a web page fetch and the
@@ -88,10 +88,10 @@ const SENDS_OUT: ReadonlySet<string> = new Set([
   "similar_companies",
 ]);
 
-/** Whether a CRM tool (with or without its `crm__` prefix) sends its input off the CRM. */
+/** Whether a CRM tool (with or without its `comp__` prefix) sends its input off the CRM. */
 export const sendsOut = (tool: string) => SENDS_OUT.has(bare(tool));
 
-/** Whether a CRM tool (with or without its `crm__` prefix) is closed to workflows. */
+/** Whether a CRM tool (with or without its `comp__` prefix) is closed to workflows. */
 export const hiddenFromWorkflows = (tool: string) => NOT_FOR_STEPS.has(bare(tool));
 
 /** A step's grants without the CRM tools that are closed to workflows. */
@@ -99,7 +99,8 @@ export function stepGrants<G extends { readonly kind: string; readonly tool?: st
   grants: readonly G[],
 ): G[] {
   return grants.filter(
-    (grant) => grant.kind !== "crm" || grant.tool === undefined || !hiddenFromWorkflows(grant.tool),
+    (grant) =>
+      grant.kind !== "comp" || grant.tool === undefined || !hiddenFromWorkflows(grant.tool),
   );
 }
 
@@ -130,20 +131,20 @@ const thrownMessage = (tool: string, cause: unknown) =>
   `${tool} failed: ${cause instanceof Error ? cause.message : String(cause)}`.slice(0, 500);
 
 export function makeWorkflowTools(deps: WorkflowToolsDeps) {
-  const crmTools = (caller: ToolCaller) =>
-    deps.crm(caller).filter((entry) => !hiddenFromWorkflows(entry.tool.name));
+  const compTools = (caller: ToolCaller) =>
+    deps.comp(caller).filter((entry) => !hiddenFromWorkflows(entry.tool.name));
 
   /** The member's app tools; none when the gateway fails, so the CRM tools still list. */
   const appTools = (caller: ToolCaller) => deps.apps.list(caller).catch(() => []);
 
   return {
     list: async (caller: ToolCaller): Promise<ListedTool[]> => {
-      const crm: ListedTool[] = crmTools(caller).map((entry) => ({
+      const comp: ListedTool[] = compTools(caller).map((entry) => ({
         name: bare(entry.tool.name),
         description: entry.tool.description ?? "",
         inputSchema: jsonOf(entry.tool.inputSchema),
         readOnly: entry.tool.annotations?.readOnlyHint === true,
-        kind: "crm",
+        kind: "comp",
       }));
 
       const apps: ListedTool[] = (await appTools(caller)).map((tool) => ({
@@ -156,13 +157,13 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
         app: tool.connectionId,
       }));
 
-      return [...crm, ...apps];
+      return [...comp, ...apps];
     },
 
-    /** Step code's `crm` declarations over the CRM tools (`check_step` typechecks against them). */
+    /** Step code's `comp` declarations over the CRM tools (`check_step` typechecks against them). */
     sdkTypes: (caller: ToolCaller) =>
       sdkTypes(
-        crmTools(caller).map((entry) => {
+        compTools(caller).map((entry) => {
           const schema: JsonSchema = JSON.parse(JSON.stringify(entry.tool.inputSchema));
 
           return {
@@ -185,7 +186,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
       const input = isJsonObject(request.input) ? request.input : {};
 
       if (request.connectionId === undefined) {
-        const entry = crmTools(caller).find(
+        const entry = compTools(caller).find(
           (candidate) => bare(candidate.tool.name) === bare(request.tool),
         );
 
@@ -193,7 +194,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
           return {
             ok: false,
             code: "unknown_tool",
-            message: `There is no CRM tool ${request.tool}.`,
+            message: `There is no Comp AI tool ${request.tool}.`,
           };
 
         if (entry.tool.annotations?.readOnlyHint !== true)
@@ -207,7 +208,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
           return {
             ok: false,
             code: "approval_required",
-            message: `${bare(request.tool)} sends its input outside the CRM, so it is not tried. Use it in a step: a preview records it as "would do", and published runs call it.`,
+            message: `${bare(request.tool)} sends its input outside Comp AI, so it is not tried. Use it in a step: a preview records it as "would do", and published runs call it.`,
           };
 
         const called = await entry.call(input).then(

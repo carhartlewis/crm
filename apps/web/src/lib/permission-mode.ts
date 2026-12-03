@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSION_MODE, isPermissionMode, type PermissionMode } from "@crm/core/chat";
+import { DEFAULT_PERMISSION_MODE, isPermissionMode, type PermissionMode } from "@comp/core/chat";
 
 /** What each mode means, as the mode menu shows it (ADR 0019). */
 export const PERMISSION_MODE_OPTIONS: readonly {
@@ -21,7 +21,7 @@ export function permissionModeLabel(mode: string) {
 }
 
 /** The mode a new chat starts in, before any chat has synced: the last pick on this device. */
-const storageKey = (userId: string) => `crm:permission-mode:${userId}`;
+const storageKey = (userId: string) => `comp:permission-mode:${userId}`;
 
 /** A synced chat row, as far as its mode goes. */
 interface ModeRow {

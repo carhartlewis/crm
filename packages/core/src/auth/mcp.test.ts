@@ -1,14 +1,14 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, test } from "bun:test";
-import { createAuth } from "@crm/core/auth";
+import { createAuth } from "@comp/core/auth";
 import {
   AGENT_CLIENT_ID,
   matchesRedirect,
   registerAgentClient,
   WORKSPACE_CLAIM,
-} from "@crm/core/auth/mcp";
-import { createMemoryKv } from "@crm/core/kv";
+} from "@comp/core/auth/mcp";
+import { createMemoryKv } from "@comp/core/kv";
 import { Schema } from "effect";
 
 const origin = "http://localhost:3000";

@@ -9,14 +9,14 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-} from "@crm/ui/components/dropdown-menu";
-import { Button } from "@crm/ui/components/button";
-import { preloadable } from "@crm/ui/lib/preloadable";
-import { whenIdle } from "@crm/ui/lib/when-idle";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+} from "@comp/ui/components/dropdown-menu";
+import { Button } from "@comp/ui/components/button";
+import { preloadable } from "@comp/ui/lib/preloadable";
+import { whenIdle } from "@comp/ui/lib/when-idle";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { ArtifactDivider, savedChatWidth } from "./artifact-divider.tsx";
 import { ArtifactContext, type ArtifactReference } from "./artifact-context.ts";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import earth from "@carbon/icons/es/earth/16.js";
 import close from "@carbon/icons/es/close/16.js";
 import expand from "@carbon/icons/es/maximize/16.js";

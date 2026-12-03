@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -6,7 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { TextField } from "../text-field.tsx";
 
@@ -16,7 +16,7 @@ export interface NameDialogProps {
   readonly label: string;
   readonly action: string;
   readonly initial?: string;
-  /** The shared rule from `@crm/core/chat`: the error message, or undefined when valid. */
+  /** The shared rule from `@comp/core/chat`: the error message, or undefined when valid. */
   readonly validate: (value: string) => string | undefined;
   /** Runs the save (a mutation's `mutateAsync`); the dialog closes when it resolves. */
   readonly onSave: (name: string) => Promise<void>;

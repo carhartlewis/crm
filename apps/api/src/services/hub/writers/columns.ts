@@ -1,0 +1,774 @@
+import type { DbTx } from "../../txid.ts";
+
+/**
+ * Every SQL statement that writes a hub column (spec 5.6), as `workflow-draft-columns.ts` is for
+ * ADR 0042: derived control and evidence columns, signals, source links, signal proofs, hub
+ * tasks, hub risks and their control links, trust claims and score days. The hub writers in this
+ * folder are the only callers; an API service that must write these rows calls a writer as a
+ * library function in its own transaction. `columns.test.ts` fails when other code writes them.
+ *
+ * Nullable values and times travel as one JSON parameter (`jsonb_to_record`): the raw SQL lane
+ * binds text and numbers only. Statements that recompute rows lock them first, in id order.
+ */
+
+const json = <T>(value: T) => JSON.stringify(value);
+
+const iso = (date: Date | null) => (date ? date.toISOString() : null);
+
+const TEXT = "pg/text@1";
+const TIME = "pg/timestamptz-date@1";
+const INT = "pg/int4@1";
+const BOOL = "pg/bool@1";
+const JSONB = "pg/jsonb@1";
+
+// ─── Locks ───────────────────────────────────────────────────────────────────────────────────
+
+/** Holds `key` until the transaction ends: one source's signals refresh one at a time. */
+export async function advisoryLock(tx: DbTx, key: string) {
+  await tx.execute(
+    tx.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`.affectedCount().build(),
+  );
+}
+
+/** Holds `key` in shared mode until the transaction ends: many holders, but no `advisoryLock`. */
+export async function sharedAdvisoryLock(tx: DbTx, key: string) {
+  await tx.execute(
+    tx.raw.sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`
+      .affectedCount()
+      .build(),
+  );
+}
+
+// ─── Controls and evidence (ControlStateWriter) ──────────────────────────────────────────────
+
+export interface LockedControl {
+  readonly id: string;
+  readonly scfId: string;
+  readonly status: string;
+  readonly cadence: string | null;
+  readonly weight: number;
+  readonly ownerUserId: string | null;
+  readonly inScope: boolean;
+  readonly state: string;
+  readonly evidenceStatus: string;
+  readonly evidenceDueAt: Date | null;
+  readonly openSignals: number;
+  readonly blockingSignals: number;
+  readonly acceptedUntil: Date | null;
+  readonly stateChangedAt: Date | null;
+}
+
+/** Locks a workspace's controls in id order and reads them (spec 8.3). */
+export async function lockControls(
+  tx: DbTx,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<LockedControl[]> {
+  if (ids.length === 0) return [];
+
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, scf_id, status, cadence, weight, owner_user_id, in_scope, state,
+        evidence_status, evidence_due_at, open_signals, blocking_signals, accepted_until,
+        state_changed_at
+       FROM control
+      WHERE workspace_id = ${workspaceId}
+        AND id IN (SELECT jsonb_array_elements_text(${json(ids)}::jsonb))
+      ORDER BY id FOR UPDATE`
+      .returnsRow({
+        id: TEXT,
+        scf_id: TEXT,
+        status: TEXT,
+        cadence: TEXT,
+        weight: INT,
+        owner_user_id: TEXT,
+        in_scope: BOOL,
+        state: TEXT,
+        evidence_status: TEXT,
+        evidence_due_at: TIME,
+        open_signals: INT,
+        blocking_signals: INT,
+        accepted_until: TIME,
+        state_changed_at: TIME,
+      })
+      .build(),
+  );
+
+  return [...rows].map((row) => ({
+    id: row.id,
+    scfId: row.scf_id,
+    status: row.status,
+    cadence: row.cadence,
+    weight: row.weight,
+    ownerUserId: row.owner_user_id,
+    inScope: row.in_scope,
+    state: row.state,
+    evidenceStatus: row.evidence_status,
+    evidenceDueAt: row.evidence_due_at,
+    openSignals: row.open_signals,
+    blockingSignals: row.blocking_signals,
+    acceptedUntil: row.accepted_until,
+    stateChangedAt: row.state_changed_at,
+  }));
+}
+
+export interface ControlColumns {
+  readonly inScope: boolean;
+  readonly state: string;
+  readonly evidenceStatus: string;
+  readonly evidenceDueAt: Date | null;
+  readonly openSignals: number;
+  readonly blockingSignals: number;
+  readonly acceptedUntil: Date | null;
+  readonly stateChangedAt: Date | null;
+}
+
+/** Writes a locked control's hub columns. */
+export async function writeControlColumns(tx: DbTx, id: string, columns: ControlColumns) {
+  const record = json({
+    in_scope: columns.inScope,
+    state: columns.state,
+    evidence_status: columns.evidenceStatus,
+    evidence_due_at: iso(columns.evidenceDueAt),
+    open_signals: columns.openSignals,
+    blocking_signals: columns.blockingSignals,
+    accepted_until: iso(columns.acceptedUntil),
+    state_changed_at: iso(columns.stateChangedAt),
+  });
+
+  await tx.execute(
+    tx.raw.sql`UPDATE control c SET in_scope = r.in_scope, state = r.state,
+        evidence_status = r.evidence_status, evidence_due_at = r.evidence_due_at,
+        open_signals = r.open_signals, blocking_signals = r.blocking_signals,
+        accepted_until = r.accepted_until, state_changed_at = r.state_changed_at,
+        updated_at = now()
+       FROM jsonb_to_record(${record}::jsonb) AS r(in_scope boolean, state text,
+        evidence_status text, evidence_due_at timestamptz, open_signals int,
+        blocking_signals int, accepted_until timestamptz, state_changed_at timestamptz)
+      WHERE c.id = ${id}`
+      .affectedCount()
+      .build(),
+  );
+}
+
+export interface LockedEvidence {
+  readonly id: string;
+  readonly frequency: string;
+  readonly applicable: boolean;
+  readonly status: string;
+  readonly validUntil: Date | null;
+}
+
+/** Locks evidence items in id order, after their controls (spec 8.3). */
+export async function lockEvidence(
+  tx: DbTx,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<LockedEvidence[]> {
+  if (ids.length === 0) return [];
+
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, frequency, not_applicable_reason IS NULL AS applicable, status,
+        valid_until
+       FROM evidence
+      WHERE workspace_id = ${workspaceId}
+        AND id IN (SELECT jsonb_array_elements_text(${json(ids)}::jsonb))
+      ORDER BY id FOR UPDATE`
+      .returnsRow({
+        id: TEXT,
+        frequency: TEXT,
+        applicable: BOOL,
+        status: TEXT,
+        valid_until: TIME,
+      })
+      .build(),
+  );
+
+  return [...rows].map((row) => ({
+    id: row.id,
+    frequency: row.frequency,
+    applicable: row.applicable,
+    status: row.status,
+    validUntil: row.valid_until,
+  }));
+}
+
+/** Writes a locked evidence item's `status` and `valid_until` (spec 7.0). */
+export async function writeEvidenceColumns(
+  tx: DbTx,
+  id: string,
+  columns: { readonly status: string; readonly validUntil: Date | null },
+) {
+  const record = json({ status: columns.status, valid_until: iso(columns.validUntil) });
+
+  await tx.execute(
+    tx.raw.sql`UPDATE evidence e SET status = r.status, valid_until = r.valid_until,
+        updated_at = now()
+       FROM jsonb_to_record(${record}::jsonb) AS r(status text, valid_until timestamptz)
+      WHERE e.id = ${id}`
+      .affectedCount()
+      .build(),
+  );
+}
+
+// ─── Signals (SignalWriter) ──────────────────────────────────────────────────────────────────
+
+export interface SignalRow {
+  readonly id: string;
+  readonly scfControlId: string;
+  readonly linkedBy: string;
+  readonly outcome: string;
+  readonly severity: string | null;
+  readonly fixBy: Date | null;
+  readonly riskAcceptanceId: string | null;
+  readonly proofSummary: string | null;
+  readonly proofDetails: unknown;
+  readonly sourceVersion: string;
+}
+
+/** Locks one source's signals in id order. Take the source's advisory lock first. */
+export async function lockSourceSignals(
+  tx: DbTx,
+  workspaceId: string,
+  sourceKind: string,
+  sourceId: string,
+): Promise<SignalRow[]> {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, scf_control_id, linked_by, outcome, severity, fix_by,
+        risk_acceptance_id, proof_summary, proof_details, source_version
+       FROM control_signal
+      WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind}
+        AND source_id = ${sourceId}
+      ORDER BY id FOR UPDATE`
+      .returnsRow({
+        id: TEXT,
+        scf_control_id: TEXT,
+        linked_by: TEXT,
+        outcome: TEXT,
+        severity: TEXT,
+        fix_by: TIME,
+        risk_acceptance_id: TEXT,
+        proof_summary: TEXT,
+        proof_details: JSONB,
+        source_version: TEXT,
+      })
+      .build(),
+  );
+
+  return [...rows].map((row) => ({
+    id: row.id,
+    scfControlId: row.scf_control_id,
+    linkedBy: row.linked_by,
+    outcome: row.outcome,
+    severity: row.severity,
+    fixBy: row.fix_by,
+    riskAcceptanceId: row.risk_acceptance_id,
+    proofSummary: row.proof_summary,
+    proofDetails: row.proof_details,
+    sourceVersion: row.source_version,
+  }));
+}
+
+/** The source ids of a kind that still have signals that are not void. */
+export async function liveSignalSources(tx: DbTx, workspaceId: string, sourceKind: string) {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT DISTINCT source_id FROM control_signal
+      WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind} AND outcome <> 'void'`
+      .returnsRow({ source_id: TEXT })
+      .build(),
+  );
+
+  return [...rows].map((row) => row.source_id);
+}
+
+export interface SignalValues {
+  readonly linkedBy: string;
+  readonly linkConfidence: number | null;
+  readonly outcome: string;
+  readonly severity: string | null;
+  readonly fixBy: Date | null;
+  readonly riskAcceptanceId: string | null;
+  readonly proofSummary: string | null;
+  readonly proofDetails: unknown;
+  readonly sourceVersion: string;
+}
+
+const signalRecord = (values: SignalValues) => ({
+  linked_by: values.linkedBy,
+  link_confidence: values.linkConfidence,
+  outcome: values.outcome,
+  severity: values.severity,
+  fix_by: iso(values.fixBy),
+  risk_acceptance_id: values.riskAcceptanceId,
+  proof_summary: values.proofSummary,
+  proof_details: values.proofDetails ?? null,
+  source_version: values.sourceVersion,
+});
+
+export async function insertSignal(
+  tx: DbTx,
+  row: SignalValues & {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly scfControlId: string;
+    readonly sourceKind: string;
+    readonly sourceId: string;
+    readonly observedAt: Date;
+  },
+) {
+  const record = json({
+    ...signalRecord(row),
+    id: row.id,
+    workspace_id: row.workspaceId,
+    scf_control_id: row.scfControlId,
+    source_kind: row.sourceKind,
+    source_id: row.sourceId,
+    observed_at: iso(row.observedAt),
+  });
+
+  await tx.execute(
+    tx.raw.sql`INSERT INTO control_signal (id, workspace_id, scf_control_id, source_kind,
+        source_id, linked_by, link_confidence, outcome, severity, fix_by, risk_acceptance_id,
+        proof_summary, proof_details, source_version, observed_at, updated_at)
+      SELECT r.id, r.workspace_id, r.scf_control_id, r.source_kind, r.source_id, r.linked_by,
+             r.link_confidence, r.outcome, r.severity, r.fix_by, r.risk_acceptance_id,
+             r.proof_summary, r.proof_details, r.source_version, r.observed_at, now()
+        FROM jsonb_to_record(${record}::jsonb) AS r(id text, workspace_id text,
+             scf_control_id text, source_kind text, source_id text, linked_by text,
+             link_confidence real, outcome text, severity text, fix_by timestamptz,
+             risk_acceptance_id text, proof_summary text, proof_details jsonb,
+             source_version text, observed_at timestamptz)
+      ON CONFLICT (workspace_id, source_kind, source_id, scf_control_id) DO NOTHING`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/** Rewrites a locked signal. `observedAt` moves when its outcome or proof changed. */
+export async function updateSignal(
+  tx: DbTx,
+  id: string,
+  values: SignalValues,
+  observedAt: Date | null,
+) {
+  const record = json({ ...signalRecord(values), observed_at: iso(observedAt) });
+
+  await tx.execute(
+    tx.raw.sql`UPDATE control_signal s SET linked_by = r.linked_by,
+        link_confidence = r.link_confidence, outcome = r.outcome, severity = r.severity,
+        fix_by = r.fix_by, risk_acceptance_id = r.risk_acceptance_id,
+        proof_summary = r.proof_summary, proof_details = r.proof_details,
+        source_version = r.source_version,
+        observed_at = coalesce(r.observed_at, s.observed_at), updated_at = now()
+       FROM jsonb_to_record(${record}::jsonb) AS r(linked_by text, link_confidence real,
+        outcome text, severity text, fix_by timestamptz, risk_acceptance_id text,
+        proof_summary text, proof_details jsonb, source_version text, observed_at timestamptz)
+      WHERE s.id = ${id}`
+      .affectedCount()
+      .build(),
+  );
+}
+
+// ─── Signal proofs (EvidenceWriter) ──────────────────────────────────────────────────────────
+
+/** The origin key prefix of one signal's proofs: `signal:<signalId>:`. */
+export const signalOriginPrefix = (signalId: string) => `signal:${signalId}:`;
+
+/** Inserts a signal proof; null when the item has it already. */
+export async function insertSignalProof(
+  tx: DbTx,
+  row: {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly evidenceId: string;
+    readonly originKey: string;
+    readonly sourceKind: string;
+    readonly sourceId: string;
+    readonly summary: string;
+    readonly details: unknown;
+    readonly collectedAt: Date;
+    readonly validUntil: Date | null;
+  },
+) {
+  const record = json({
+    id: row.id,
+    workspace_id: row.workspaceId,
+    evidence_id: row.evidenceId,
+    origin_key: row.originKey,
+    source_kind: row.sourceKind,
+    source_id: row.sourceId,
+    summary: row.summary,
+    details: row.details ?? null,
+    collected_at: iso(row.collectedAt),
+    valid_until: iso(row.validUntil),
+  });
+
+  const rows = await tx.query(
+    tx.raw.sql`INSERT INTO evidence_proof (id, workspace_id, evidence_id, origin_kind,
+        origin_key, source_kind, source_id, summary, details, collected_at, valid_until)
+      SELECT r.id, r.workspace_id, r.evidence_id, 'signal', r.origin_key, r.source_kind,
+             r.source_id, r.summary, r.details, r.collected_at, r.valid_until
+        FROM jsonb_to_record(${record}::jsonb) AS r(id text, workspace_id text,
+             evidence_id text, origin_key text, source_kind text, source_id text, summary text,
+             details jsonb, collected_at timestamptz, valid_until timestamptz)
+      ON CONFLICT (evidence_id, origin_key) DO NOTHING
+      RETURNING id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows][0]?.id ?? null;
+}
+
+/**
+ * Revokes a signal's live proofs, except the proof `keep` on the items `keepItems` (the current
+ * source version's). Returns what it revoked.
+ */
+export async function revokeSignalProofs(
+  tx: DbTx,
+  input: {
+    readonly workspaceId: string;
+    readonly signalId: string;
+    readonly keep: string | null;
+    readonly keepItems: readonly string[];
+    readonly reason: string;
+    readonly at: Date;
+  },
+) {
+  const rows = await tx.query(
+    tx.raw.sql`UPDATE evidence_proof SET revoked_at = ${input.at.toISOString()}::timestamptz,
+        revoked_reason = ${input.reason}
+      WHERE workspace_id = ${input.workspaceId} AND origin_kind = 'signal'
+        AND revoked_at IS NULL
+        AND starts_with(origin_key, ${signalOriginPrefix(input.signalId)})
+        AND NOT (origin_key = ${input.keep ?? ""}
+          AND evidence_id IN (SELECT jsonb_array_elements_text(${json(input.keepItems)}::jsonb)))
+      RETURNING id, evidence_id`
+      .returnsRow({ id: TEXT, evidence_id: TEXT })
+      .build(),
+  );
+
+  return [...rows].map((row) => ({ id: row.id, evidenceId: row.evidence_id }));
+}
+
+// ─── Hub tasks (TaskWriter) ──────────────────────────────────────────────────────────────────
+
+export interface HubTaskValues {
+  readonly title: string;
+  readonly priority: string;
+  readonly assigneeUserId: string | null;
+  readonly dueAt: Date | null;
+  readonly closesWhen: string;
+  readonly controlId: string | null;
+  readonly evidenceId: string | null;
+  readonly riskId: string | null;
+  readonly personId: string | null;
+  readonly vendorId: string | null;
+  readonly policyId: string | null;
+}
+
+const taskRecord = (values: HubTaskValues) => ({
+  title: values.title,
+  priority: values.priority,
+  assignee_user_id: values.assigneeUserId,
+  due_at: iso(values.dueAt),
+  closes_when: values.closesWhen,
+  control_id: values.controlId,
+  evidence_id: values.evidenceId,
+  risk_id: values.riskId,
+  person_id: values.personId,
+  vendor_id: values.vendorId,
+  policy_id: values.policyId,
+});
+
+/** Opens a hub task for a rule and subject; null when one exists already. */
+export async function insertHubTask(
+  tx: DbTx,
+  row: HubTaskValues & {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly producer: `hub:${string}`;
+    readonly subjectRef: string;
+  },
+) {
+  const record = json({
+    ...taskRecord(row),
+    id: row.id,
+    workspace_id: row.workspaceId,
+    producer: row.producer,
+    subject_ref: row.subjectRef,
+  });
+
+  const rows = await tx.query(
+    tx.raw.sql`INSERT INTO task (id, workspace_id, title, status, priority, assignee_user_id,
+        due_at, producer, subject_ref, closes_when, control_id, evidence_id, risk_id, person_id,
+        vendor_id, policy_id, created_at, updated_at)
+      SELECT r.id, r.workspace_id, r.title, 'open', r.priority, r.assignee_user_id, r.due_at,
+             r.producer, r.subject_ref, r.closes_when, r.control_id, r.evidence_id, r.risk_id,
+             r.person_id, r.vendor_id, r.policy_id, now(), now()
+        FROM jsonb_to_record(${record}::jsonb) AS r(id text, workspace_id text, title text,
+             priority text, assignee_user_id text, due_at timestamptz, producer text,
+             subject_ref text, closes_when text, control_id text, evidence_id text,
+             risk_id text, person_id text, vendor_id text, policy_id text)
+      ON CONFLICT (workspace_id, producer, subject_ref) WHERE subject_ref IS NOT NULL DO NOTHING
+      RETURNING id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows][0]?.id ?? null;
+}
+
+export interface LockedTask {
+  readonly id: string;
+  readonly status: string;
+  readonly priority: string;
+  readonly title: string;
+  readonly dueAt: Date | null;
+  readonly closesWhen: string | null;
+}
+
+/** Locks the hub task of a rule and subject (spec 8.3). */
+export async function lockHubTask(
+  tx: DbTx,
+  workspaceId: string,
+  producer: `hub:${string}`,
+  subjectRef: string,
+): Promise<LockedTask | null> {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when FROM task
+      WHERE workspace_id = ${workspaceId} AND producer = ${producer}
+        AND subject_ref = ${subjectRef}
+      ORDER BY id FOR UPDATE`
+      .returnsRow({
+        id: TEXT,
+        status: TEXT,
+        priority: TEXT,
+        title: TEXT,
+        due_at: TIME,
+        closes_when: TEXT,
+      })
+      .build(),
+  );
+
+  const row = [...rows][0];
+
+  return row
+    ? {
+        id: row.id,
+        status: row.status,
+        priority: row.priority,
+        title: row.title,
+        dueAt: row.due_at,
+        closesWhen: row.closes_when,
+      }
+    : null;
+}
+
+/**
+ * Refreshes a locked hub task from its rule. A closed one opens again, for the rule's assignee;
+ * an open one keeps the assignee a member may have chosen.
+ */
+export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues, reopen: boolean) {
+  const record = json({ ...taskRecord(values), reopen });
+
+  await tx.execute(
+    tx.raw.sql`UPDATE task t SET title = r.title, priority = r.priority, due_at = r.due_at,
+        closes_when = r.closes_when,
+        control_id = coalesce(r.control_id, t.control_id),
+        evidence_id = coalesce(r.evidence_id, t.evidence_id),
+        risk_id = coalesce(r.risk_id, t.risk_id),
+        person_id = coalesce(r.person_id, t.person_id),
+        vendor_id = coalesce(r.vendor_id, t.vendor_id),
+        policy_id = coalesce(r.policy_id, t.policy_id),
+        status = CASE WHEN r.reopen THEN 'open' ELSE t.status END,
+        assignee_user_id = CASE WHEN r.reopen THEN r.assignee_user_id ELSE t.assignee_user_id END,
+        completed_at = CASE WHEN r.reopen THEN NULL ELSE t.completed_at END,
+        completed_by_id = CASE WHEN r.reopen THEN NULL ELSE t.completed_by_id END,
+        archived_at = CASE WHEN r.reopen THEN NULL ELSE t.archived_at END,
+        updated_at = now()
+       FROM jsonb_to_record(${record}::jsonb) AS r(title text, priority text,
+        assignee_user_id text, due_at timestamptz, closes_when text, control_id text,
+        evidence_id text, risk_id text, person_id text, vendor_id text, policy_id text,
+        reopen boolean)
+      WHERE t.id = ${id}`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/** Completes a locked hub task; false when it was not open. */
+export async function completeHubTask(tx: DbTx, id: string, at: Date) {
+  const rows = await tx.query(
+    tx.raw.sql`UPDATE task SET status = 'done', completed_at = ${at.toISOString()}::timestamptz,
+        completed_by_id = NULL, updated_at = now()
+      WHERE id = ${id} AND status IN ('open', 'in_progress')
+      RETURNING id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows].length > 0;
+}
+
+/** Moves the open hub tasks of a control to its new owner (8.4.1, Owner change). */
+export async function reassignHubTasks(
+  tx: DbTx,
+  workspaceId: string,
+  controlId: string,
+  assigneeUserId: string | null,
+) {
+  const record = json({ assignee_user_id: assigneeUserId });
+
+  const rows = await tx.query(
+    tx.raw.sql`UPDATE task t SET assignee_user_id = r.assignee_user_id, updated_at = now()
+       FROM jsonb_to_record(${record}::jsonb) AS r(assignee_user_id text)
+      WHERE t.workspace_id = ${workspaceId} AND t.control_id = ${controlId}
+        AND starts_with(t.producer, 'hub:') AND t.status IN ('open', 'in_progress')
+        AND t.assignee_user_id IS DISTINCT FROM r.assignee_user_id
+      RETURNING t.id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows].length;
+}
+
+// ─── Hub risks (RiskWriter) ──────────────────────────────────────────────────────────────────
+
+/** Adds the risk of a hub source; null when it exists already. */
+export async function insertHubRisk(
+  tx: DbTx,
+  row: {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly sourceKind: string;
+    readonly sourceId: string;
+    readonly title: string;
+    readonly description: string | null;
+    readonly scfRiskId: string | null;
+    readonly category: string | null;
+    readonly ownerUserId: string | null;
+  },
+) {
+  if (row.sourceKind === "member") throw new Error("A hub risk needs a hub source kind.");
+
+  const record = json({
+    id: row.id,
+    workspace_id: row.workspaceId,
+    source_kind: row.sourceKind,
+    source_id: row.sourceId,
+    title: row.title,
+    description: row.description,
+    scf_risk_id: row.scfRiskId,
+    category: row.category,
+    owner_user_id: row.ownerUserId,
+  });
+
+  const rows = await tx.query(
+    tx.raw.sql`INSERT INTO risk (id, workspace_id, title, description, scf_risk_id, category,
+        source_kind, source_id, owner_user_id, treatment, status, created_at, updated_at)
+      SELECT r.id, r.workspace_id, r.title, r.description, r.scf_risk_id, r.category,
+             r.source_kind, r.source_id, r.owner_user_id, 'undecided', 'open', now(), now()
+        FROM jsonb_to_record(${record}::jsonb) AS r(id text, workspace_id text,
+             source_kind text, source_id text, title text, description text, scf_risk_id text,
+             category text, owner_user_id text)
+      ON CONFLICT (workspace_id, source_kind, source_id) WHERE source_kind <> 'member'
+      DO NOTHING
+      RETURNING id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows][0]?.id ?? null;
+}
+
+/** Locks the risk of a hub source. */
+export async function lockHubRisk(
+  tx: DbTx,
+  workspaceId: string,
+  sourceKind: string,
+  sourceId: string,
+) {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, status FROM risk
+      WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind}
+        AND source_id = ${sourceId} AND source_kind <> 'member'
+      ORDER BY id FOR UPDATE`
+      .returnsRow({ id: TEXT, status: TEXT })
+      .build(),
+  );
+
+  return [...rows][0] ?? null;
+}
+
+/** Opens a closed hub risk again; false when it was open. */
+export async function reopenHubRisk(tx: DbTx, id: string) {
+  const rows = await tx.query(
+    tx.raw.sql`UPDATE risk SET status = 'open', archived_at = NULL, updated_at = now()
+      WHERE id = ${id} AND source_kind <> 'member' AND status <> 'open'
+      RETURNING id`
+      .returnsRow({ id: TEXT })
+      .build(),
+  );
+
+  return [...rows].length > 0;
+}
+
+/** Links a hub risk to controls (`risk_control.source = 'hub'`); returns the new links. */
+export async function linkHubRiskControls(
+  tx: DbTx,
+  workspaceId: string,
+  riskId: string,
+  controlIds: readonly string[],
+) {
+  if (controlIds.length === 0) return 0;
+
+  const rows = await tx.query(
+    tx.raw.sql`INSERT INTO risk_control (workspace_id, risk_id, control_id, source)
+      SELECT ${workspaceId}, ${riskId}, c.id, 'hub' FROM control c
+       WHERE c.workspace_id = ${workspaceId}
+         AND c.id IN (SELECT jsonb_array_elements_text(${json(controlIds)}::jsonb))
+      ON CONFLICT (risk_id, control_id) DO NOTHING
+      RETURNING control_id`
+      .returnsRow({ control_id: TEXT })
+      .build(),
+  );
+
+  return [...rows].length;
+}
+
+// ─── Score history (ScoreWriter) ─────────────────────────────────────────────────────────────
+
+/** One framework's score for one UTC day; a second write that day replaces it. */
+export async function upsertScoreDay(
+  tx: DbTx,
+  row: {
+    readonly workspaceId: string;
+    readonly frameworkId: string;
+    readonly day: string;
+    readonly percent: number | null;
+    readonly met: number;
+    readonly scored: number;
+  },
+) {
+  const record = json({
+    workspace_id: row.workspaceId,
+    framework_id: row.frameworkId,
+    day: row.day,
+    percent: row.percent,
+    met: row.met,
+    scored: row.scored,
+  });
+
+  await tx.execute(
+    tx.raw.sql`INSERT INTO framework_score_day (workspace_id, framework_id, day, percent, met,
+        scored)
+      SELECT r.workspace_id, r.framework_id, r.day, r.percent, r.met, r.scored
+        FROM jsonb_to_record(${record}::jsonb) AS r(workspace_id text, framework_id text,
+             day date, percent int2, met int, scored int)
+      ON CONFLICT (framework_id, day) DO UPDATE SET percent = EXCLUDED.percent,
+        met = EXCLUDED.met, scored = EXCLUDED.scored`
+      .affectedCount()
+      .build(),
+  );
+}

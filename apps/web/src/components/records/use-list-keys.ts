@@ -1,4 +1,4 @@
-import type { TableSelection } from "@crm/ui/patterns/data-table/use-table-selection";
+import type { TableSelection } from "@comp/ui/patterns/data-table/use-table-selection";
 import { useHotkeys } from "react-hotkeys-hook";
 import {
   extend,

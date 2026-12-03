@@ -1,6 +1,6 @@
 # Agent browser
 
-The CRM agent's `browser` tool runs agent-browser 0.45.0 and Chromium inside its
+The Comp AI agent's `browser` tool runs agent-browser 0.45.0 and Chromium inside its
 Eve sandbox. Open **Browser** above the conversation to watch it. The pane shares
 the artifact viewer's frame, divider, expand behavior and URL state (`?browser=true`).
 Its tab strip, address bar and takeover control follow T3 Code's browser interaction.
@@ -36,7 +36,7 @@ page, its answer ends with the page as it is now (`snapshot -c`, after the netwo
 up to 1.5 s), so the agent acts on fresh refs without another call; a failure gives
 agent-browser's own reason and the page. The tool's description is the whole browser guide.
 `eve traces <conversation id>` shows how long each model step and browser call took, and
-`apps/agent/agents/crm/evals/browser-sign-up.eval.ts` measures a sign-up form end to end.
+`apps/agent/agents/comp/evals/browser-sign-up.eval.ts` measures a sign-up form end to end.
 
 ## Cookie import
 

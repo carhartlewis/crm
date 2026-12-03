@@ -1,5 +1,5 @@
 import { request } from "./api-fetch.ts";
-import { desktopBridge } from "@crm/core/desktop";
+import { desktopBridge } from "@comp/core/desktop";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { authClient } from "./auth.ts";
 
@@ -48,7 +48,7 @@ export const workspacesQuery = (userId: string) =>
     },
   });
 
-export const WORKSPACE_CHANGED_KEY = "crm:workspace-change";
+export const WORKSPACE_CHANGED_KEY = "comp:workspace-change";
 
 export function resetAuth(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: authKeys.all });

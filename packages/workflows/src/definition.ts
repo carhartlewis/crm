@@ -65,9 +65,9 @@ export const Port = Schema.Struct({
 
 export type Port = typeof Port.Type;
 
-/** A `crm__<tool>` gateway tool, named without the `crm__` prefix (`get_company`). */
-export const CrmToolGrant = Schema.Struct({
-  kind: Schema.Literal("crm"),
+/** A `comp__<tool>` gateway tool, named without the `comp__` prefix (`get_company`). */
+export const CompToolGrant = Schema.Struct({
+  kind: Schema.Literal("comp"),
   tool: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,63}$/)),
 });
 
@@ -79,7 +79,7 @@ export const AppToolGrant = Schema.Struct({
 });
 
 /** What a step's code may call. The gateway refuses every tool outside the grants. */
-export const ToolGrant = Schema.Union([CrmToolGrant, AppToolGrant]);
+export const ToolGrant = Schema.Union([CompToolGrant, AppToolGrant]);
 
 export type ToolGrant = typeof ToolGrant.Type;
 
@@ -109,7 +109,7 @@ export const AgentReturn = Schema.Struct({
 
 export type AgentReturn = typeof AgentReturn.Type;
 
-/** The `crm` agent session that an agent step starts (spec 4.3). */
+/** The `comp` agent session that an agent step starts (spec 4.3). */
 export const AgentStepConfig = Schema.Struct({
   /** research-company, research-contact, … or a workspace skill. */
   skill: NonEmptyText(100),

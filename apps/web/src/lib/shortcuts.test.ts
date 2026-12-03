@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { pages, TABS_AFTER_OVERVIEW } from "./pages.ts";
 import {
   ariaKeyShortcuts,
+  pinnedChatShortcut,
   pinnedShortcut,
   shortcutKeys,
   shortcuts,
@@ -22,24 +24,77 @@ describe("shortcutKeys", () => {
     expect(shortcutKeys(pinnedShortcut(2)!, false)).toEqual(["Alt", "3"]);
   });
 
-  test("only the first nine pinned pages get a shortcut", () => {
+  test("only nine ⌥ numbers exist after ⌥0", () => {
     expect(pinnedShortcut(8)?.code).toBe("Digit9");
     expect(pinnedShortcut(9)).toBeUndefined();
+    expect(pinnedShortcut(-1)).toBeUndefined();
+  });
+});
+
+describe("tab and chat shortcuts", () => {
+  test("Overview is ⌥0 and the six tabs after it are ⌥1 to ⌥6", () => {
+    expect(pages[0].id).toBe("overview");
+    expect(toHotkey(pages[0].shortcut)).toBe("alt+0");
+    expect(TABS_AFTER_OVERVIEW).toBe(6);
+    expect(
+      pages.slice(1).map((page, index) => page.shortcut.code === pinnedShortcut(index)?.code),
+    ).toEqual(Array.from({ length: 6 }, () => true));
+    expect(pages.slice(1).map((page) => toHotkey(page.shortcut))).toEqual([
+      "alt+1",
+      "alt+2",
+      "alt+3",
+      "alt+4",
+      "alt+5",
+      "alt+6",
+    ]);
+    expect(pages.map((page) => page.id)).toEqual([
+      "overview",
+      "tasks",
+      "people",
+      "policies",
+      "vendors",
+      "risks",
+      "workflows",
+    ]);
+  });
+
+  test("the first three pinned chats are ⌥7 to ⌥9, and no more", () => {
+    expect([0, 1, 2].map((index) => toHotkey(pinnedChatShortcut(index)!))).toEqual([
+      "alt+7",
+      "alt+8",
+      "alt+9",
+    ]);
+    expect(pinnedChatShortcut(3)).toBeUndefined();
   });
 });
 
 describe("create shortcuts", () => {
   test("each record kind has its own, all distinct and free of ⌘", () => {
-    const keys = [shortcuts.newCompany, shortcuts.newContact, shortcuts.newDeal].map(toHotkey);
+    const keys = [
+      shortcuts.newTask,
+      shortcuts.newPerson,
+      shortcuts.newPolicy,
+      shortcuts.newVendor,
+      shortcuts.newRisk,
+      shortcuts.newWorkflow,
+    ].map(toHotkey);
 
-    expect(keys).toEqual(["alt+shift+c", "alt+shift+p", "alt+shift+d"]);
-    expect(shortcutKeys(shortcuts.newDeal, true)).toEqual(["⌥", "⇧", "D"]);
+    expect(keys).toEqual([
+      "alt+shift+t",
+      "alt+shift+p",
+      "alt+shift+o",
+      "alt+shift+v",
+      "alt+shift+r",
+      "alt+shift+w",
+    ]);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(shortcutKeys(shortcuts.newRisk, true)).toEqual(["⌥", "⇧", "R"]);
   });
 });
 
 describe("ariaKeyShortcuts", () => {
   test("names keys the way aria-keyshortcuts expects", () => {
-    expect(ariaKeyShortcuts(shortcuts.newCompany, true)).toBe("Alt+Shift+C");
+    expect(ariaKeyShortcuts(shortcuts.newTask, true)).toBe("Alt+Shift+T");
     expect(ariaKeyShortcuts(shortcuts.back, false)).toBe("Control+[");
     expect(ariaKeyShortcuts(pinnedShortcut(0)!, true)).toBe("Alt+1");
   });

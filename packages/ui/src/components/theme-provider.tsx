@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 
 type Theme = "dark" | "light" | "system";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RELAY_CLOSE } from "@crm/core/browser-relay";
+import { RELAY_CLOSE } from "@comp/core/browser-relay";
 import { Effect } from "effect";
 import { Socket } from "effect/socket";
 import { pipeRelaySocket } from "./relay-socket.ts";

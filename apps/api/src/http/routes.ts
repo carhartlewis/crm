@@ -9,7 +9,7 @@ import {
   COMPANIES_SYNC_PATH,
   CONNECTIONS_SYNC_PATH,
   CONTACTS_SYNC_PATH,
-  CrmApi,
+  CompApi,
   CUSTOM_CONNECTORS_SYNC_PATH,
   CurrentSession,
   CurrentUser,
@@ -51,9 +51,9 @@ import {
   WORKFLOW_VERSIONS_SYNC_PATH,
   WORKFLOW_STEP_RUNS_SYNC_PATH,
   WORKFLOW_TRIGGERS_SYNC_PATH,
-} from "@crm/core/api";
-import { createGateway } from "@crm/integrations/gateway";
-import { clientMetadata } from "@crm/integrations/oauth";
+} from "@comp/core/api";
+import { createGateway } from "@comp/integrations/gateway";
+import { clientMetadata } from "@comp/integrations/oauth";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import {
   HttpEffect,
@@ -67,7 +67,7 @@ import { Auth, type McpPrincipal } from "../services/Auth.ts";
 import { type ChatActor, Chats, isRelayPath, isRelaySocketPath } from "../services/Chats.ts";
 import { pipeRelaySocket } from "./relay-socket.ts";
 import { Companies } from "../services/Companies.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { type Actor, Connections } from "../services/Connections.ts";
 import { Electric } from "../services/Electric.ts";
 import { Fields } from "../services/Fields.ts";
@@ -84,6 +84,7 @@ import { Workflows } from "../services/Workflows.ts";
 import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
 import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
+import { ComplianceHandlers } from "./compliance-routes.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
 import { callbackFromUrl, startFromUrl } from "./desktop.ts";
@@ -91,6 +92,8 @@ import {
   activitiesSync,
   chatsSync,
   companiesSync,
+  COMPLIANCE_SYNCED,
+  complianceSync,
   connectionsSync,
   contactsSync,
   customConnectorsSync,
@@ -123,11 +126,11 @@ import {
   type SyncSpec,
 } from "./sync-proxy.ts";
 
-const SystemHandlers = HttpApiBuilder.group(CrmApi, "system", (handlers) =>
+const SystemHandlers = HttpApiBuilder.group(CompApi, "system", (handlers) =>
   handlers.handle("health", () => Effect.void),
 );
 
-const AccountHandlers = HttpApiBuilder.group(CrmApi, "account", (handlers) =>
+const AccountHandlers = HttpApiBuilder.group(CompApi, "account", (handlers) =>
   Effect.gen(function* () {
     const images = yield* Images;
 
@@ -185,7 +188,7 @@ function mailRequest<A>(call: () => Promise<A>) {
 }
 
 const MailHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "mail",
   Effect.fn(function* (handlers) {
     const auth = yield* Auth;
@@ -239,7 +242,7 @@ const MailHandlers = HttpApiBuilder.group(
 );
 
 const CompaniesHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "companies",
   Effect.fn(function* (handlers) {
     const companies = yield* Companies;
@@ -261,7 +264,7 @@ const CompaniesHandlers = HttpApiBuilder.group(
 );
 
 const ContactsHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "contacts",
   Effect.fn(function* (handlers) {
     const { contacts } = yield* Records;
@@ -282,7 +285,7 @@ const ContactsHandlers = HttpApiBuilder.group(
 );
 
 const DealsHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "deals",
   Effect.fn(function* (handlers) {
     const { deals } = yield* Records;
@@ -307,7 +310,7 @@ const DealsHandlers = HttpApiBuilder.group(
 );
 
 const ActivitiesHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "activities",
   Effect.fn(function* (handlers) {
     const { activities } = yield* Records;
@@ -326,7 +329,7 @@ const ActivitiesHandlers = HttpApiBuilder.group(
 );
 
 const FieldsHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "fields",
   Effect.fn(function* (handlers) {
     const fields = yield* Fields;
@@ -422,7 +425,7 @@ const chatActor = Effect.gen(function* () {
   } satisfies ChatActor;
 });
 
-const ChatsHandlers = HttpApiBuilder.group(CrmApi, "chats", (handlers) =>
+const ChatsHandlers = HttpApiBuilder.group(CompApi, "chats", (handlers) =>
   Effect.gen(function* () {
     const chats = yield* Chats;
     const files = yield* ChatFiles;
@@ -489,7 +492,7 @@ const ChatsHandlers = HttpApiBuilder.group(CrmApi, "chats", (handlers) =>
   }),
 );
 
-const SidebarHandlers = HttpApiBuilder.group(CrmApi, "sidebar", (handlers) =>
+const SidebarHandlers = HttpApiBuilder.group(CompApi, "sidebar", (handlers) =>
   Effect.gen(function* () {
     const chats = yield* Chats;
 
@@ -499,7 +502,7 @@ const SidebarHandlers = HttpApiBuilder.group(CrmApi, "sidebar", (handlers) =>
   }),
 );
 
-const WorkspaceSettingsHandlers = HttpApiBuilder.group(CrmApi, "workspaceSettings", (handlers) =>
+const WorkspaceSettingsHandlers = HttpApiBuilder.group(CompApi, "workspaceSettings", (handlers) =>
   Effect.gen(function* () {
     const money = yield* Money;
     const companies = yield* Companies;
@@ -515,7 +518,7 @@ const WorkspaceSettingsHandlers = HttpApiBuilder.group(CrmApi, "workspaceSetting
   }),
 );
 
-const UsageHandlers = HttpApiBuilder.group(CrmApi, "usage", (handlers) =>
+const UsageHandlers = HttpApiBuilder.group(CompApi, "usage", (handlers) =>
   Effect.gen(function* () {
     const usage = yield* Usage;
 
@@ -529,7 +532,7 @@ const UsageHandlers = HttpApiBuilder.group(CrmApi, "usage", (handlers) =>
   }),
 );
 
-const ExchangeRatesHandlers = HttpApiBuilder.group(CrmApi, "exchangeRates", (handlers) =>
+const ExchangeRatesHandlers = HttpApiBuilder.group(CompApi, "exchangeRates", (handlers) =>
   Effect.gen(function* () {
     const money = yield* Money;
 
@@ -543,7 +546,7 @@ const ExchangeRatesHandlers = HttpApiBuilder.group(CrmApi, "exchangeRates", (han
   }),
 );
 
-const SavedViewsHandlers = HttpApiBuilder.group(CrmApi, "savedViews", (handlers) =>
+const SavedViewsHandlers = HttpApiBuilder.group(CompApi, "savedViews", (handlers) =>
   Effect.gen(function* () {
     const views = yield* SavedViews;
 
@@ -558,7 +561,7 @@ const SavedViewsHandlers = HttpApiBuilder.group(CrmApi, "savedViews", (handlers)
   }),
 );
 
-const ConnectionsHandlers = HttpApiBuilder.group(CrmApi, "connections", (handlers) =>
+const ConnectionsHandlers = HttpApiBuilder.group(CompApi, "connections", (handlers) =>
   Effect.gen(function* () {
     const connections = yield* Connections;
 
@@ -586,7 +589,7 @@ const ConnectionsHandlers = HttpApiBuilder.group(CrmApi, "connections", (handler
   }),
 );
 
-const SkillsHandlers = HttpApiBuilder.group(CrmApi, "skills", (handlers) =>
+const SkillsHandlers = HttpApiBuilder.group(CompApi, "skills", (handlers) =>
   Effect.gen(function* () {
     const skills = yield* Skills;
 
@@ -611,7 +614,7 @@ const SkillsHandlers = HttpApiBuilder.group(CrmApi, "skills", (handlers) =>
   }),
 );
 
-const MemoryHandlers = HttpApiBuilder.group(CrmApi, "memory", (handlers) =>
+const MemoryHandlers = HttpApiBuilder.group(CompApi, "memory", (handlers) =>
   Effect.gen(function* () {
     const memory = yield* Memory;
 
@@ -648,7 +651,7 @@ const MemoryHandlers = HttpApiBuilder.group(CrmApi, "memory", (handlers) =>
 
 /** A member applies or dismisses a fact the agent proposed (ADR 0024). */
 const IntelHandlers = HttpApiBuilder.group(
-  CrmApi,
+  CompApi,
   "intel",
   Effect.fn(function* (handlers) {
     const intel = yield* Intel;
@@ -659,7 +662,7 @@ const IntelHandlers = HttpApiBuilder.group(
   }),
 );
 
-const ApiRoutes = HttpApiBuilder.layer(CrmApi).pipe(
+const ApiRoutes = HttpApiBuilder.layer(CompApi).pipe(
   Layer.provide([
     UsageHandlers,
     IntelHandlers,
@@ -681,6 +684,7 @@ const ApiRoutes = HttpApiBuilder.layer(CrmApi).pipe(
     SavedViewsHandlers,
     TrackingHandlers,
     WorkflowsHandlers,
+    ComplianceHandlers,
   ]),
   Layer.provide(AuthenticationLive),
 );
@@ -846,6 +850,9 @@ const synced: ReadonlyArray<
       return runId ? workflowRunItemsSync(workspaceId, runId) : null;
     },
   ],
+  ...COMPLIANCE_SYNCED.map(
+    (entry) => [entry.path, (workspaceId: string) => complianceSync(entry, workspaceId)] as const,
+  ),
 ];
 
 /**
@@ -919,10 +926,10 @@ function finishedPage(target: URL) {
   const connected = target.searchParams.get("connected");
 
   const message = connected
-    ? "The app is connected. You can close this tab and go back to the CRM."
-    : "The app could not be connected. Go back to the CRM and try again.";
+    ? "The app is connected. You can close this tab and go back to Comp AI."
+    : "The app could not be connected. Go back to Comp AI and try again.";
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CRM</title></head><body style="font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0"><p>${message}</p></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comp AI</title></head><body style="font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0"><p>${message}</p></body></html>`;
 }
 
 /**
@@ -936,12 +943,12 @@ const ConnectionRoutes = Layer.effectDiscard(
     const auth = yield* Auth;
     const connections = yield* Connections;
     const skills = yield* Skills;
-    const crmTools = yield* CrmTools;
+    const compTools = yield* CompTools;
 
     const gateway = createGateway<McpPrincipal>({
       connections: connections.gatewayConnections,
-      // The CRM's own records and memory, as `crm__<tool>` (ADR 0018).
-      local: crmTools.forCaller,
+      // The CRM's own records and memory, as `comp__<tool>` (ADR 0018).
+      local: compTools.forCaller,
       fetch: connections.oauth.fetch,
       onError: (error, integration) => {
         Effect.runFork(Effect.logWarning(`gateway: ${integration} failed`, error));
@@ -969,7 +976,7 @@ const ConnectionRoutes = Layer.effectDiscard(
 
     // Who the agent works for: the member and their workspace's name and website.
     const agentContext = auth.protectMcp(async (_request, principal) => {
-      const context = await crmTools.contextFor(principal);
+      const context = await compTools.contextFor(principal);
 
       return context
         ? Response.json(context, { headers: { "cache-control": "no-store" } })

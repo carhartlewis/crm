@@ -1,5 +1,5 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import type { MailDraftSave } from "@crm/core/api";
+import type { MailDraftSave } from "@comp/core/api";
 import { activitiesCollection } from "./activities.ts";
 import { request } from "./api-fetch.ts";
 

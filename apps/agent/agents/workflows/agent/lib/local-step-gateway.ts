@@ -13,7 +13,7 @@ export async function runWithLocalGateway(
 ) {
   const child = await sandbox.spawn({
     ...command,
-    env: { CRM_STEP_STDIO: "1" },
+    env: { COMP_STEP_STDIO: "1" },
     stdin: true,
   });
 
@@ -35,7 +35,7 @@ export async function runWithLocalGateway(
         headers: {
           authorization: `Bearer ${input.token}`,
           "content-type": "application/json",
-          ...(input.preview && { "x-crm-preview": "1" }),
+          ...(input.preview && { "x-comp-preview": "1" }),
         },
         body,
         signal: AbortSignal.timeout(30_000),
@@ -45,7 +45,11 @@ export async function runWithLocalGateway(
     } catch {
       return [
         503,
-        JSON.stringify({ ok: false, code: "unavailable", error: "The local CRM did not answer." }),
+        JSON.stringify({
+          ok: false,
+          code: "unavailable",
+          error: "The local Comp AI did not answer.",
+        }),
       ];
     }
   };

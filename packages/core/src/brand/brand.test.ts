@@ -5,8 +5,8 @@ import {
   brandDomain,
   createContextDev,
   PAGE_TTL_SECONDS,
-} from "@crm/core/brand";
-import { createMemoryKv } from "@crm/core/kv";
+} from "@comp/core/brand";
+import { createMemoryKv } from "@comp/core/kv";
 
 const logos = [
   { url: "https://media.test/wide.svg", type: "logo", mode: "light", resolution: { width: 900 } },

@@ -3,8 +3,8 @@ import type { ToolGrant } from "./definition.ts";
 import { grantFor, grantsCanWrite, runnerGrants } from "./grants.ts";
 
 const grants: ToolGrant[] = [
-  { kind: "crm", tool: "get_company" },
-  { kind: "crm", tool: "update_company" },
+  { kind: "comp", tool: "get_company" },
+  { kind: "comp", tool: "update_company" },
   { kind: "app", connectionId: "con_read", access: "read" },
   { kind: "app", connectionId: "con_write", access: "write" },
 ];
@@ -12,7 +12,7 @@ const grants: ToolGrant[] = [
 const readOnly = (tool: string) => tool.startsWith("get_");
 
 describe("grantFor", () => {
-  test("a crm tool needs a grant with its name", () => {
+  test("a comp tool needs a grant with its name", () => {
     expect(grantFor(grants, { tool: "get_company", readOnly: true })).toBe("allowed");
     expect(grantFor(grants, { tool: "get_deal", readOnly: true })).toBe("not_granted");
   });
@@ -35,8 +35,8 @@ describe("grantFor", () => {
 
 test("runnerGrants marks writes from the tool annotations", () => {
   expect(runnerGrants(grants, readOnly)).toEqual([
-    { kind: "crm", tool: "get_company", write: false },
-    { kind: "crm", tool: "update_company", write: true },
+    { kind: "comp", tool: "get_company", write: false },
+    { kind: "comp", tool: "update_company", write: true },
     { kind: "app", connectionId: "con_read", access: "read" },
     { kind: "app", connectionId: "con_write", access: "write" },
   ]);

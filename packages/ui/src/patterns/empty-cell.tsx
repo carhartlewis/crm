@@ -1,5 +1,5 @@
 import { cn } from "../lib/utils";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 
 export function EmptyCellValue({ className }: { className?: string }) {
   return <span className={cn("sr-only", className)}>{UI_COPY.none}</span>;

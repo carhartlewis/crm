@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { SYSTEM_PRESETS } from "./presets.ts";
+import { STEP_EVENTS } from "./events.ts";
+import { RETIRED_PRESETS } from "./presets.ts";
 import { type JsonSchema, type SdkTool, schemaToType, sdkTypes, SDK_TYPES } from "./sdk.ts";
 
 /** A JSON Schema the way the gateway makes one, from an Effect Schema. */
@@ -14,7 +15,7 @@ const jsonSchemaOf = (schema: Schema.Top): JsonSchema => {
 
 const Entity = Schema.String.annotate({ description: "company, contact, deal" });
 
-/** The tools the presets call, with input schemas copied from crm-tools.ts and field-tools.ts. */
+/** The tools the presets call, with input schemas copied from comp-tools.ts and field-tools.ts. */
 const TOOLS: SdkTool[] = [
   {
     name: "sync_google_mail",
@@ -118,13 +119,24 @@ describe("schemaToType", () => {
   });
 });
 
+describe("SDK_TYPES", () => {
+  test("CompEventType is the catalog's customer and retired events", () => {
+    const declared = SDK_TYPES.match(/type CompEventType =([^;]*);/)?.[1] ?? "";
+    const named = [...declared.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+
+    expect(named).toEqual([...STEP_EVENTS]);
+    expect(named).toContain("control.state_changed");
+    expect(named).not.toContain("control_signal.changed");
+  });
+});
+
 describe("sdkTypes", () => {
   test("adds one method per tool, sorted, with its description and kind", () => {
     const text = sdkTypes(TOOLS);
 
     expect(text).toContain(SDK_TYPES);
     expect(text).toContain(
-      "  get_company(input: {\n    id: string;\n  }): Promise<CrmToolOutput>;",
+      "  get_company(input: {\n    id: string;\n  }): Promise<CompToolOutput>;",
     );
     expect(text).toContain("Writes. In a preview it returns a stub and is recorded as would-do.");
     expect(text.indexOf("get_company(")).toBeLessThan(text.indexOf("list_fields("));
@@ -135,7 +147,7 @@ describe("sdkTypes", () => {
     let root = "";
 
     beforeAll(async () => {
-      root = await mkdtemp(join(tmpdir(), "crm-sdk-check-"));
+      root = await mkdtemp(join(tmpdir(), "comp-sdk-check-"));
       await writeFile(join(root, "sdk.d.ts"), sdkTypes(TOOLS));
       await writeFile(
         join(root, "tsconfig.json"),
@@ -180,7 +192,7 @@ describe("sdkTypes", () => {
     test("every preset step's code typechecks against the generated SDK", async () => {
       const files: Record<string, string> = {};
 
-      for (const preset of SYSTEM_PRESETS)
+      for (const preset of RETIRED_PRESETS)
         for (const node of preset.definition.nodes)
           if (node.code !== null) files[`${preset.key}-${node.key}.ts`] = node.code;
 
@@ -192,11 +204,11 @@ describe("sdkTypes", () => {
 
     test("a wrong tool input, a bad emit and a misspelt field fail", async () => {
       const result = await check({
-        "bad.ts": `export default async function ({ inputs, crm }: Step) {
-  await crm.tools.get_company({ id: 42 });
-  await crm.tools.list_fields({ entity: "company", recordId: "x" });
-  crm.emit("company.created", "com_1");
-  return crm.wait({ for: "3d", state: { seen: inputs.items?.length ?? 0 } });
+        "bad.ts": `export default async function ({ inputs, comp }: Step) {
+  await comp.tools.get_company({ id: 42 });
+  await comp.tools.list_fields({ entity: "company", recordId: "x" });
+  comp.emit("company.created", "com_1");
+  return comp.wait({ for: "3d", state: { seen: inputs.items?.length ?? 0 } });
 }
 `,
       });

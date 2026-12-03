@@ -1,7 +1,7 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import { desktopBridge } from "@crm/core/desktop";
+import { desktopBridge } from "@comp/core/desktop";
 import { Option, Schema } from "effect";
-import { browserActionError, type BrowserAction } from "@crm/core/browser";
+import { browserActionError, type BrowserAction } from "@comp/core/browser";
 
 export function browserBase(chatId: string, sessionId: string) {
   return `/api/chats/${encodeURIComponent(chatId)}/agent/eve/v1/browser/${encodeURIComponent(sessionId)}`;
@@ -101,7 +101,7 @@ function localChoice<A>(key: string, schema: Schema.Codec<A, string>, fallback: 
 
 /** How every chat's browser pane sizes its page. */
 export const browserDisplayStore = localChoice(
-  "crm:browser-display",
+  "comp:browser-display",
   Schema.fromJsonString(BrowserDisplay),
   { fit: "pane", zoom: 1 } satisfies BrowserDisplay,
 );
@@ -121,7 +121,7 @@ const ASK_FIRST: SignInImport = { mode: "ask", sites: null };
  * which sites: asked once, then done for every chat (or never) until they change it.
  */
 export const signInImportStore = localChoice(
-  "crm:browser-cookie-import",
+  "comp:browser-cookie-import",
   Schema.fromJsonString(SignInImport),
   ASK_FIRST,
 );

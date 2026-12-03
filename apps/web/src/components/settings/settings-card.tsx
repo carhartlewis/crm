@@ -6,7 +6,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@crm/ui/components/card";
+} from "@comp/ui/components/card";
 import type { ReactNode } from "react";
 
 /** One setting: its title and description, the control, then a hint beside its own action. */
