@@ -3,7 +3,11 @@ import {
   RISK_CONTROLS_SYNC_PATH,
   RISKS_SYNC_PATH,
 } from "@comp/core/api";
-import { ACCEPTANCE_MAX_DAYS } from "@comp/core/compliance";
+import {
+  ACCEPTANCE_MAX_DAYS,
+  acceptanceDayProblem,
+  acceptanceExpiresAt,
+} from "@comp/core/compliance";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { mutationOptions } from "@tanstack/react-query";
 import { readOnly, readOnlyBy } from "../read-only-collection.ts";
@@ -79,14 +83,25 @@ export function activeAcceptance(
     .toSorted((left, right) => right.expires_at.localeCompare(left.expires_at))[0];
 }
 
-/** The latest expiry an acceptance may have, as a calendar day (spec 4.8). */
-export function latestAcceptanceDay(now: Date) {
-  const latest = new Date(now);
+/**
+ * An acceptance form's expiry day, checked by the API's own rule (spec 4.8): after today, and no
+ * later than the API takes.
+ */
+export function acceptanceDayError(day: string, now: Date) {
+  if (!day) return "Pick when it expires";
 
-  latest.setDate(latest.getDate() + ACCEPTANCE_MAX_DAYS);
-
-  return latest.toISOString().slice(0, 10);
+  switch (acceptanceDayProblem(day, now)) {
+    case "past":
+      return "Pick a day after today";
+    case "too_late":
+      return `An acceptance lasts at most ${ACCEPTANCE_MAX_DAYS} days`;
+    case null:
+      return undefined;
+  }
 }
+
+/** The expiry sent for a chosen day, as the API's rule allows it at the moment of sending. */
+export const acceptanceExpiry = (day: string) => acceptanceExpiresAt(day, new Date()).toISOString();
 
 export interface RiskInput {
   readonly title: string;
@@ -186,7 +201,7 @@ export const acceptRiskMutation = mutationOptions({
         note: args.input.note,
         residual_likelihood: args.input.residual_likelihood,
         residual_impact: args.input.residual_impact,
-        expires_at: new Date(`${args.input.expires_on}T23:59:59`).toISOString(),
+        expires_at: acceptanceExpiry(args.input.expires_on),
       },
     ),
 });

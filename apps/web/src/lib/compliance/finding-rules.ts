@@ -86,36 +86,25 @@ export const DIRECT_FINDING_STATUSES = [
 /** The findings tab shows when the vendor can scan or already has findings (spec 4.7). */
 export const showFindingsTab = (scans: boolean, findingCount: number) => scans || findingCount > 0;
 
-/** The filters of the findings tab; null shows every value. */
-export interface FindingFilters {
-  readonly severity: string | null;
-  readonly status: string | null;
-  /** An SCF control id. */
-  readonly control: string | null;
-}
+/** The findings tab's facets (spec 4.7). */
+export type FindingFacet = "severity" | "status" | "control";
 
-/** A vendor's findings, filtered, worst first, then newest. */
-export function vendorFindings(
-  findings: readonly VendorFinding[],
-  vendorId: string,
-  filters: FindingFilters,
+/**
+ * A finding's place in the findings tab, sorted ascending: open before closed, then worst
+ * first. The table breaks ties newest first.
+ */
+export const findingRank = (finding: VendorFinding) =>
+  `${isOpenFinding(finding) ? 0 : 1}:${severityRank(finding.severity)}`;
+
+/** A finding's values for each facet: its severity, its status and its linked SCF controls. */
+export function findingFacets(
   linksOf: (findingId: string) => readonly LinkEntry[],
-) {
-  return findings
-    .filter(
-      (finding) =>
-        finding.vendor_id === vendorId &&
-        (filters.severity === null || finding.severity === filters.severity) &&
-        (filters.status === null || finding.status === filters.status) &&
-        (filters.control === null ||
-          linksOf(finding.id).some((link) => link.scf_control_id === filters.control)),
-    )
-    .toSorted(
-      (left, right) =>
-        Number(isOpenFinding(right)) - Number(isOpenFinding(left)) ||
-        severityRank(left.severity) - severityRank(right.severity) ||
-        right.first_found_at.localeCompare(left.first_found_at),
-    );
+): Record<FindingFacet, (finding: VendorFinding) => string | string[]> {
+  return {
+    severity: (finding) => finding.severity,
+    status: (finding) => finding.status,
+    control: (finding) => linksOf(finding.id).map((link) => link.scf_control_id),
+  };
 }
 
 /** One moment in a finding's history. */

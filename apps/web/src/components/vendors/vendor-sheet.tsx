@@ -99,7 +99,7 @@ import {
 } from "../records/detail-fields.tsx";
 import { dataCodes } from "./create-vendor-sheet.tsx";
 import { AddAccountAction, ConnectAction, ConnectionSection } from "./vendor-connection.tsx";
-import { FindingsTab } from "./vendor-findings.tsx";
+import { FindingsTab, useOpenFinding } from "./vendor-findings.tsx";
 
 /** Data codes as people read them: "customer_data" is "Customer data". */
 const dataLabel = (code: string) =>
@@ -119,6 +119,7 @@ export default function VendorSheet({
   workspaceId: string;
 }) {
   const record = useRecordSheet("vendor");
+  const [, setOpenFinding] = useOpenFinding();
   const { rows: vendors, loading } = useVendors(workspaceId);
   const { rows: documents } = useVendorDocuments(workspaceId);
   const { rows: requirements } = useVendorRequirements(workspaceId);
@@ -229,7 +230,10 @@ export default function VendorSheet({
         }
         label="Vendor"
         loading={record.isOpen && !current && loading}
-        onClose={() => void record.close()}
+        onClose={() => {
+          void setOpenFinding(null);
+          void record.close();
+        }}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
         stats={

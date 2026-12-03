@@ -24,6 +24,10 @@ string, and `name` stays outside `input`.
 - When a call fails, read the error. It names the parameters the tool takes. Fix the input once;
   never send the same input again. If it fails twice, go on without that tool.
 - "Only owners and admins can …" is an answer, not an error: tell the member who can do it.
+- A vendor finding closes for good only when a full scan no longer finds it: setting it
+  `resolved` is not proof. `scan_vendor` takes a connection id (`cnx_…`) from `get_vendor`.
+- `wont_fix` on a high or critical finding needs `acceptance`: `{ expires_at, residual_likelihood,
+  residual_impact, note? }`, with `expires_at` at most 365 days away. Only owners and admins send it.
 
 ## Signatures
 
@@ -70,6 +74,9 @@ W connections__comp__revoke_evidence_proof(id, reason)
 W connections__comp__archive_record(kind, id)
 W connections__comp__publish_policy(policy_id, version_id)
 W connections__comp__accept_risk(risk_id, expires_at, residual_likelihood, residual_impact, note?)
+R connections__comp__list_vendor_findings(vendor_id?, severity?, status?, control?)
+W connections__comp__scan_vendor(connection_id)
+W connections__comp__set_vendor_finding_status(finding_id, status, acceptance?)
 W connections__comp__start_workflow(name, request)
 ```
 

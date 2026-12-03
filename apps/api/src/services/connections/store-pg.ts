@@ -4,6 +4,7 @@ import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { customIntegrationId, type IntegrationAudience, isAccess } from "@comp/integrations";
 import { roleIn } from "../compliance/context.ts";
 import type { HubRecorder } from "../compliance/context.ts";
+import { SEALED_PREFIX } from "../credentials.ts";
 import { type DbTx, transactWithTxid } from "../txid.ts";
 import type { ConnectionRow, ConnectionStore, ConnectionTx } from "./store.ts";
 
@@ -91,6 +92,17 @@ function pgTx(tx: DbTx, hub: HubRecorder, recorded: () => void): ConnectionTx {
     },
     connections: async (workspaceId) =>
       (await orm.Connection.where({ workspaceId }).all()).map(toRow),
+    unsealedIds: async (after, limit) => {
+      const rows = await tx.query(
+        tx.raw.sql`SELECT id FROM connection
+          WHERE credentials NOT LIKE ${`${SEALED_PREFIX}%`} AND id > ${after}
+          ORDER BY id LIMIT ${limit}`
+          .returnsRow({ id: "pg/text@1" })
+          .build(),
+      );
+
+      return [...rows].map((row) => row.id);
+    },
     insert: async (row) => {
       await orm.Connection.create({ ...row });
     },

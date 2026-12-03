@@ -1,4 +1,9 @@
-import { ACCEPTANCE_MAX_DAYS, type RiskStatus, type RiskTreatment } from "@comp/core/compliance";
+import {
+  ACCEPTANCE_MAX_DAYS,
+  acceptanceExpiryProblem,
+  type RiskStatus,
+  type RiskTreatment,
+} from "@comp/core/compliance";
 import { DEDUPE_KEYS } from "@comp/core/events";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { RISK_FIELDS } from "@comp/core/records";
@@ -79,8 +84,6 @@ export interface RisksService {
   readonly accept: (actor: Actor, riskId: string, input: AcceptRiskInput) => Written;
   readonly revokeAcceptance: (actor: Actor, id: string) => Written;
 }
-
-const DAY_MS = 86_400_000;
 
 const level = (value: number | null | undefined, field: string) => {
   if (value === undefined || value === null) return value;
@@ -274,13 +277,14 @@ export function makeRisks(deps: ComplianceDeps): RisksService {
 
         const expiresAt = parseTime(input.expires_at, "The expiry");
 
-        if (!expiresAt || expiresAt <= now)
-          throw invalid("An acceptance needs an expiry after today.");
+        if (!expiresAt) throw invalid("An acceptance needs an expiry after today.");
 
-        // The database counts from the transaction's start; leave a minute for it.
-        if (expiresAt.getTime() > now.getTime() + ACCEPTANCE_MAX_DAYS * DAY_MS - 60_000) {
+        const problem = acceptanceExpiryProblem(expiresAt, now);
+
+        if (problem === "past") throw invalid("An acceptance needs an expiry after today.");
+
+        if (problem === "too_late")
           throw invalid(`An acceptance expires within ${ACCEPTANCE_MAX_DAYS} days.`);
-        }
 
         const residualLikelihood = level(input.residual_likelihood, "The residual likelihood") ?? 1;
         const residualImpact = level(input.residual_impact, "The residual impact") ?? 1;

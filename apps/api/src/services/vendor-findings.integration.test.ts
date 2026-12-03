@@ -114,7 +114,10 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
   const files = createMemoryComplianceFiles();
   const jevAsked: JevRequest[] = [];
 
-  /** Jev links the bucket check to DCH-01 with its first item; other checks to nothing. */
+  /**
+   * Jev links the bucket check, and the requirement about a customer's tenant, to DCH-01 with its
+   * first item; other checks and requirements to nothing.
+   */
   const jev: JevClient = {
     decide: async (request) => {
       jevAsked.push(request);
@@ -124,7 +127,9 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
 
       const answers = Object.fromEntries(
         Object.entries(state.controls).flatMap(([key, control]) => {
-          const linked = control.id === "DCH-01" && state.source.includes("bucket");
+          const linked =
+            control.id === "DCH-01" &&
+            (state.source.includes("bucket") || state.source.includes("tenant"));
 
           return [
             [`link_${key}`, { type: "boolean" as const, probability: linked ? 0.9 : 0.2 }],
@@ -687,6 +692,101 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     expect(await hubTasks(`signal:vendor_finding:${logsFinding}`)).toHaveLength(1);
   });
 
+  test("removing every link of an open critical finding puts it on VPM-06; it never stops counting", async () => {
+    // A control that no framework of the workspace puts in scope takes no new link.
+    await pool.query(
+      `INSERT INTO scf_control (release_id, id, domain_code, name, description, weight, cadence,
+         scrm_tiers, compensating_ids, maturity, baselines, legacy_ids)
+       VALUES ($1, 'VPM-99', 'VPM', 'Out of scope', 'Not in any framework.', 10, 'annual',
+         '{}', '{}', '{}', '{}', '{}')
+       ON CONFLICT DO NOTHING`,
+      [releaseId],
+    );
+
+    expect(
+      await fails(
+        findings.updateLinks(asMember, {
+          source_kind: "vendor_finding",
+          source_id: logsFinding,
+          links: [{ scf_control_id: "VPM-99" }],
+        }),
+      ),
+    ).toMatchObject({ _tag: "Invalid" });
+
+    await ok(
+      findings.updateLinks(asMember, {
+        source_kind: "vendor_finding",
+        source_id: logsFinding,
+        links: [],
+      }),
+    );
+
+    expect(
+      (await links(logsFinding)).map((link) => [
+        link.scf_control_id,
+        link.linked_by,
+        link.evidence_code,
+        link.removed_at !== null,
+      ]),
+    ).toEqual([
+      ["DCH-01", "jev", "E-DCH-01", true],
+      ["VPM-06", "rule", "E-VPM-09", false],
+    ]);
+
+    await drain();
+
+    // Still a critical fail, now on VPM-06, and its fix task stays open.
+    expect(
+      (await findingSignals(logsFinding)).map((row) => [row.scf_control_id, row.outcome]),
+    ).toEqual([
+      ["DCH-01", "void"],
+      ["VPM-06", "fail"],
+    ]);
+    expect(await control("VPM-06")).toMatchObject({ open_signals: 1, blocking_signals: 1 });
+    expect((await hubTasks(`signal:vendor_finding:${logsFinding}`))[0]?.status).toBe("open");
+
+    // The same empty edit again changes nothing, and Jev adds the fallback back after it too.
+    await ok(
+      findings.updateLinks(asMember, {
+        source_kind: "vendor_finding",
+        source_id: logsFinding,
+        links: [],
+      }),
+    );
+    await db.transaction((tx) =>
+      writeJevLinks(
+        tx,
+        { workspaceId, now: new Date(), emit: async () => {} },
+        "vendor_finding",
+        logsFinding,
+        [],
+        { scfControlId: "VPM-06", evidenceCode: "E-VPM-09" },
+      ),
+    );
+
+    expect((await links(logsFinding)).filter((link) => link.removed_at === null)).toEqual([
+      expect.objectContaining({ scf_control_id: "VPM-06", linked_by: "rule" }),
+    ]);
+
+    // The member links DCH-01 again, with its item: the fallback goes.
+    await ok(
+      findings.updateLinks(asMember, {
+        source_kind: "vendor_finding",
+        source_id: logsFinding,
+        links: [{ scf_control_id: "DCH-01", evidence_code: "E-DCH-01" }],
+      }),
+    );
+    await drain();
+
+    expect(
+      (await findingSignals(logsFinding)).map((row) => [row.scf_control_id, row.outcome]),
+    ).toEqual([
+      ["DCH-01", "fail"],
+      ["VPM-06", "void"],
+    ]);
+    expect(await control("VPM-06")).toMatchObject({ open_signals: 0, blocking_signals: 0 });
+  });
+
   test("a member's link wins over Jev, and a removed link is never added again", async () => {
     await ok(
       findings.updateLinks(asMember, {
@@ -704,9 +804,7 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
       ["DCH-01", "jev", true],
       ["VPM-06", "member", false],
     ]);
-    expect((await events("control_link.changed")).map((event) => event.subject_id)).toEqual([
-      bucketFinding,
-    ]);
+    expect((await events("control_link.changed")).at(-1)?.subject_id).toBe(bucketFinding);
 
     await db.transaction((tx) =>
       writeJevLinks(
@@ -819,7 +917,10 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     await clockAt(expiresAt - 14 * DAY_MS + 60_000);
 
     expect(await hubTasks(`risk_acceptance:${finding?.risk_id}`)).toEqual([
-      expect.objectContaining({ status: "open", title: expect.stringMatching(/^Renew or fix: /) }),
+      expect.objectContaining({
+        status: "open",
+        title: "Renew or fix: S3 bucket public access block on arn:aws:s3:::invoices",
+      }),
     ]);
     expect(await control("VPM-06")).toMatchObject({ blocking_signals: 0 });
 
@@ -962,6 +1063,55 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     expect(await proofs("E-DCH-01")).toHaveLength(1);
   });
 
+  test("the fix proof lasts a cadence from the verification; a scan that finds it again revokes it", async () => {
+    const [finding] = await rows<{ verified_at: Date }>(
+      "SELECT verified_at FROM vendor_finding WHERE workspace_id = $1 AND id = $2",
+      [logsFinding],
+    );
+
+    const [proof] = await rows<{ collected_at: Date; valid_until: Date }>(
+      `SELECT p.collected_at, p.valid_until FROM evidence_proof p
+         JOIN evidence e ON e.id = p.evidence_id
+        WHERE p.workspace_id = $1 AND e.code = 'E-DCH-01'`,
+    );
+
+    const verifiedAt = finding?.verified_at ?? new Date(0);
+    const year = new Date(verifiedAt);
+
+    // DCH-01's cadence is annual.
+    year.setUTCMonth(year.getUTCMonth() + 12);
+
+    expect(proof?.collected_at.getTime()).toBe(verifiedAt.getTime());
+    expect(proof?.valid_until.getTime()).toBe(year.getTime());
+
+    const { scanId } = await scanWith(
+      fixtureOutput({
+        full: true,
+        findings: [
+          {
+            checkId: BUCKET_CHECK,
+            resourceUid: "arn:aws:s3:::logs",
+            severity: "critical",
+            region: "us-east-1",
+          },
+        ],
+      }),
+    );
+
+    await drain();
+
+    expect(await proofs("E-DCH-01")).toEqual([
+      expect.objectContaining({ revoked_at: expect.any(Date) }),
+    ]);
+
+    const [revoked] = await rows<{ revoked_reason: string }>(
+      `SELECT p.revoked_reason FROM evidence_proof p JOIN evidence e ON e.id = p.evidence_id
+        WHERE p.workspace_id = $1 AND e.code = 'E-DCH-01'`,
+    );
+
+    expect(revoked?.revoked_reason).toBe(`Found again by scan ${scanId}`);
+  });
+
   test("a failed role assume sets Needs reconnect and opens one Reconnect task; a reconnect closes it", async () => {
     // The customer deleted the role: AWS refuses it.
     roles.length = 0;
@@ -1099,13 +1249,44 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
 
     expect(risk?.source_kind).toBe("vendor_document");
 
-    // Each open requirement asks a member to decide it.
-    for (const requirement of requirements) {
+    // Each open requirement asks a member to decide it: the owner of its linked control, else
+    // the vendor owner.
+    const texts = await rows<{ id: string; text: string }>(
+      "SELECT id, text FROM vendor_requirement WHERE workspace_id = $1 AND vendor_document_id = $2",
+      [documentId],
+    );
+
+    for (const requirement of texts) {
+      const tenant = requirement.text.includes("tenant");
+
       // oxlint-disable-next-line no-await-in-loop -- one requirement after another.
+      expect(await links(requirement.id)).toEqual(
+        tenant ? [expect.objectContaining({ scf_control_id: "DCH-01", linked_by: "jev" })] : [],
+      );
+      // oxlint-disable-next-line no-await-in-loop -- as above.
       expect(await hubTasks(`vendor_requirement:${requirement.id}`)).toEqual([
-        expect.objectContaining({ status: "open" }),
+        expect.objectContaining({
+          status: "open",
+          assignee_user_id: tenant ? member.userId : owner.userId,
+        }),
       ]);
     }
+
+    // A member links the other requirement to DCH-01 too: its task moves to the control's owner.
+    const other = texts.find((requirement) => !requirement.text.includes("tenant"))?.id ?? "";
+
+    await ok(
+      findings.updateLinks(asOwner, {
+        source_kind: "vendor_requirement",
+        source_id: other,
+        links: [{ scf_control_id: "DCH-01" }],
+      }),
+    );
+    await drain();
+
+    expect((await hubTasks(`vendor_requirement:${other}`))[0]?.assignee_user_id).toBe(
+      member.userId,
+    );
 
     // The vendor passes its review controls with a current, clean report.
     const reviewSignals = await rows<{ scf_control_id: string; outcome: string }>(

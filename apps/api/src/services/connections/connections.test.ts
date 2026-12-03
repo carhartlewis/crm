@@ -496,6 +496,23 @@ describe("update, pause and scan", () => {
     expect(memory.state.connections[0]?.status).toBe("active");
   });
 
+  test("a lost connection is neither paused nor resumed: only a reconnect brings it back", async () => {
+    const { service, memory } = await connectAws();
+    const id = memory.state.connections[0]?.id ?? "";
+
+    await service.lost(id, "assume_failed", "AWS refused the role.");
+
+    for (const paused of [true, false]) {
+      // oxlint-disable-next-line no-await-in-loop -- a pause, then a resume.
+      expect((await failure(service.update(as("u_owner"), id, { paused }))).message).toContain(
+        "Reconnect",
+      );
+    }
+
+    expect(memory.state.connections[0]?.status).toBe("needs_reconnect");
+    expect(await service.scanSession(id)).toBeNull();
+  });
+
   test("any member presses Scan now; the scan queue gets the connection id only", async () => {
     const { service, memory, enqueued } = await connectAws();
     const id = memory.state.connections[0]?.id ?? "";
@@ -715,6 +732,18 @@ describe("oauth entries and the gateway (spec 9.1.4)", () => {
     });
 
     expect(await service.stepConnection(WS, "cnx_personal")).toBeNull();
+
+    // An agent step's session reaches no app through the gateway: it carries no grant.
+    expect(
+      (await service.gatewayConnections({ userId: "u_member", workspaceId: WS })).length,
+    ).toBeGreaterThan(0);
+    expect(
+      await service.gatewayConnections({
+        userId: "u_member",
+        workspaceId: WS,
+        agentOrigin: "workflow",
+      }),
+    ).toEqual([]);
   });
 });
 
@@ -760,6 +789,66 @@ describe("phase 1 rows", () => {
     expect(isSealed(memory.state.connections[0]?.credentials ?? "")).toBe(true);
     // Read again: now from the new format.
     expect(await service.slack.botToken("T1")).toBe("xoxb-migrated");
+  });
+
+  test("at start every phase 1 credential is sealed again, read or not", async () => {
+    const now = new Date("2026-11-01T00:00:00Z");
+
+    const row = (id: string, userId: string | null, credentials: string) => ({
+      id,
+      workspaceId: WS,
+      vendorId: "vnd_granola",
+      integration: "granola",
+      userId,
+      key: "granola",
+      accountKey: "",
+      access: "read" as const,
+      status: "paused" as const,
+      lastError: null,
+      credentials,
+      scanIntervalMinutes: null,
+      nextScanAt: null,
+      lastScanAt: null,
+      connectedById: userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const json = JSON.stringify({ tokens: { access_token: "t", token_type: "Bearer" } });
+
+    const { service, memory } = memoryConnections(
+      {
+        ...seed(),
+        connections: [
+          row("cnx_a", "u_member", "legacy-a"),
+          row("cnx_b", "u_other", "legacy-b"),
+          row("cnx_plain", "u_owner", json),
+        ],
+      },
+      {
+        legacy: {
+          open: async (value) => {
+            if (!value.startsWith("legacy-")) throw new Error("not a legacy value");
+
+            return json;
+          },
+        },
+      },
+    );
+
+    expect(await service.resealLegacy()).toEqual({ resealed: 2, unreadable: 1 });
+    expect(
+      memory.state.connections.map((connection) => [
+        connection.id,
+        isSealed(connection.credentials),
+      ]),
+    ).toEqual([
+      ["cnx_a", true],
+      ["cnx_b", true],
+      ["cnx_plain", false],
+    ]);
+    // Nothing is left to seal: a second run changes nothing.
+    expect(await service.resealLegacy()).toEqual({ resealed: 0, unreadable: 1 });
   });
 });
 

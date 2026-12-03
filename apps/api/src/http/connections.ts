@@ -1,4 +1,4 @@
-import { CompApi, CurrentSession, CurrentUser } from "@comp/core/api";
+import { CompApi, CurrentSession, CurrentUser, NoActiveWorkspace } from "@comp/core/api";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { type Actor, Connections } from "../services/Connections.ts";
@@ -39,6 +39,20 @@ export const ConnectionsHandlers = HttpApiBuilder.group(
         as((who) => connections.update(who, params.id, payload)),
       )
       .handle("disconnect", ({ params }) => as((who) => connections.disconnect(who, params.id)))
-      .handle("scan", ({ params }) => as((who) => connections.scan(who, params.id)));
+      .handle("scan", ({ params }) => as((who) => connections.scan(who, params.id)))
+      .handle("slackLink", () =>
+        Effect.gen(function* () {
+          const { userId, activeWorkspaceId: workspaceId } = yield* actor;
+
+          if (!workspaceId)
+            return yield* new NoActiveWorkspace({ message: "Choose a workspace first." });
+
+          const linked = yield* Effect.promise(() =>
+            connections.slack.linked({ userId, workspaceId }),
+          );
+
+          return { linked };
+        }),
+      );
   }),
 );

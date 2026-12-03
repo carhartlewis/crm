@@ -71,8 +71,11 @@ const FORMAT = "v1";
 const IV_BYTES = 12;
 const encoder = new TextEncoder();
 
+/** How every value in this format starts. */
+export const SEALED_PREFIX = `${FORMAT}.`;
+
 /** Whether a stored value is in this format (`v1.<iv>.<ciphertext and tag>`). */
-export const isSealed = (value: string) => value.startsWith(`${FORMAT}.`);
+export const isSealed = (value: string) => value.startsWith(SEALED_PREFIX);
 
 const base64url = (bytes: ArrayBuffer | Uint8Array) =>
   Buffer.from(new Uint8Array(bytes)).toString("base64url");
@@ -189,9 +192,10 @@ export interface OpenedCredential {
 }
 
 /**
- * Opens a connection's stored credential. A phase 1 value (better-auth's cipher, or plaintext) is
- * opened with the old cipher, wrapped as the union and sealed again: the caller writes `resealed`
- * back, so no old value stays after its first read. Throws when it opens as nothing we know.
+ * Opens a connection's stored credential. A phase 1 value (better-auth's cipher) is opened with
+ * the old cipher, wrapped as the union and sealed again: the caller writes `resealed` back, and
+ * `Connections.resealLegacy` does it for every row when the API starts. Text the old cipher does
+ * not open is refused, never read as plaintext. Throws when it opens as nothing we know.
  */
 export async function openCredential(
   sealer: CredentialSealer,
@@ -210,7 +214,7 @@ export async function openCredential(
     return { credential, resealed: null };
   }
 
-  const plain = await legacy.open(stored).catch(() => stored);
+  const plain = await legacy.open(stored);
   const credential = upgradeLegacyCredential(plain);
 
   if (!credential) throw new Error("The connection's credential is not readable");

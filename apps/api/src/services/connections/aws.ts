@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isAwsRoleArn } from "@comp/integrations";
 
 /**
  * The `aws-role` connect method (spec 9.1.3), ported from comp-neo (`packages/vendor/src/
@@ -23,9 +24,6 @@ export const ROLE_MAX_SESSION_SECONDS = 3600;
 const EXTERNAL_ID = /^[A-Za-z0-9_-]{32,128}$/;
 
 const PRINCIPAL_ARN = /^arn:aws:iam::\d{12}:(?:role|user)\/[A-Za-z0-9_+=,.@/-]+$/;
-
-export const AWS_ROLE_ARN =
-  /^arn:aws:iam::\d{12}:role\/(?:[A-Za-z0-9+=,.@_-]+\/)*[A-Za-z0-9+=,.@_-]+$/;
 
 /** A new external id: 32 random bytes, base64url (43 characters). */
 export function newExternalId() {
@@ -379,7 +377,7 @@ async function requiresExternalId(sts: AwsSts, roleArn: string) {
 export function isCustomerRoleArn(arn: string, platformAccountIds: readonly string[]) {
   const account = accountIdOfRoleArn(arn);
 
-  return AWS_ROLE_ARN.test(arn) && account !== null && !platformAccountIds.includes(account);
+  return isAwsRoleArn(arn) && account !== null && !platformAccountIds.includes(account);
 }
 
 export type RoleCheck =
@@ -412,7 +410,7 @@ export async function verifyRole(
 ): Promise<RoleCheck> {
   const arn = roleArn.trim();
 
-  if (!AWS_ROLE_ARN.test(arn) || arn.length > 2048) return { ok: false, reason: "invalid_arn" };
+  if (!isAwsRoleArn(arn)) return { ok: false, reason: "invalid_arn" };
 
   if (!isCustomerRoleArn(arn, sts.platformAccountIds))
     return { ok: false, reason: "platform_account" };

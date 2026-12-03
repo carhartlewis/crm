@@ -36,6 +36,28 @@ async function emitRevoked(
   }
 }
 
+/**
+ * Why a failing signal's proofs go: a finding that a scan saw after its fix was verified was
+ * found again by that scan (spec 9.1.6); anything else now fails its check.
+ */
+async function failReason(
+  tx: DbTx,
+  workspaceId: string,
+  signal: { readonly sourceKind: string; readonly sourceId: string },
+) {
+  if (signal.sourceKind === "vendor_finding") {
+    const finding = await tx.orm.public.VendorFinding.where({ workspaceId, id: signal.sourceId })
+      .select("lastScanId", "lastSeenAt", "verifiedAt")
+      .first();
+
+    if (finding?.lastScanId && finding.verifiedAt && finding.lastSeenAt > finding.verifiedAt) {
+      return `Found again by scan ${finding.lastScanId}`;
+    }
+  }
+
+  return "The check now fails.";
+}
+
 /** Brings one signal's proofs in line with its current outcome and source version. */
 export async function syncSignalProofs(
   tx: DbTx,
@@ -71,7 +93,9 @@ export async function syncSignalProofs(
     return {
       kind: "revoked",
       revoked: await revokeAll(
-        signal.outcome === "fail" ? "The check now fails." : "The check no longer applies.",
+        signal.outcome === "fail"
+          ? await failReason(tx, workspaceId, signal)
+          : "The check no longer applies.",
       ),
     };
   }
@@ -109,7 +133,7 @@ export async function syncSignalProofs(
   const originKey = signalOriginKey(signal.id, signal.sourceVersion);
   let added = 0;
 
-  const collectedAt = now;
+  const collectedAt = proof.collectedAt ? new Date(proof.collectedAt) : now;
 
   const validUntil = signalProofValidUntil(
     proof.validUntil ? new Date(proof.validUntil) : null,

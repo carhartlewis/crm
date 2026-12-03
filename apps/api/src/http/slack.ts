@@ -167,21 +167,6 @@ export const SlackRoutes = Layer.effectDiscard(
       }),
     );
 
-    /** Whether the member linked their own Slack user in the active workspace. */
-    const linkStatus = async (req: Request) => {
-      const who = await session(req);
-
-      if (!who?.activeWorkspaceId) return fail("Choose a workspace first.", 401);
-
-      const isLinked = await connections.slack.linked({
-        userId: who.user.id,
-        workspaceId: who.activeWorkspaceId,
-      });
-
-      return Response.json({ linked: isLinked }, { headers: { "cache-control": "no-store" } });
-    };
-
-    yield* router.add("GET", "/api/slack/link", () => HttpEffect.fromWebHandler(linkStatus));
     yield* router.add("POST", "/api/slack/connect", () => HttpEffect.fromWebHandler(connect));
     yield* router.add("DELETE", "/api/slack/connect", () => HttpEffect.fromWebHandler(connect));
     yield* router.add("GET", "/api/slack/callback", () =>

@@ -392,6 +392,54 @@ export const TASK_DESCRIPTION_MAX_BYTES = 4096;
 /** An acceptance expires at most this many days after it is made. */
 export const ACCEPTANCE_MAX_DAYS = 365;
 
+const DAY_MS = 86_400_000;
+
+/** The database counts from the transaction's start, a little before the check: leave a minute. */
+const ACCEPTANCE_CLOCK_MS = 60_000;
+
+/** The latest moment an acceptance made at `now` may expire (spec 4.8, 9.1.6). */
+export function latestAcceptanceExpiry(now: Date) {
+  return new Date(now.getTime() + ACCEPTANCE_MAX_DAYS * DAY_MS - ACCEPTANCE_CLOCK_MS);
+}
+
+/** Why an acceptance's expiry is refused: not after now, or later than the latest; else null. */
+export function acceptanceExpiryProblem(expiresAt: Date, now: Date): "past" | "too_late" | null {
+  if (expiresAt.getTime() <= now.getTime()) return "past";
+
+  return expiresAt.getTime() > latestAcceptanceExpiry(now).getTime() ? "too_late" : null;
+}
+
+const localDay = (date: Date) =>
+  [
+    String(date.getFullYear()).padStart(4, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+
+/** The last local calendar day an acceptance made at `now` may end on. */
+export const latestAcceptanceDay = (now: Date) => localDay(latestAcceptanceExpiry(now));
+
+/**
+ * The expiry a form sends for a local calendar day: the day's last second, or on the last
+ * allowed day the latest moment, so every day the form offers is one the API accepts.
+ */
+export function acceptanceExpiresAt(day: string, now: Date) {
+  const close = new Date(`${day}T23:59:59`);
+  const latest = latestAcceptanceExpiry(now);
+
+  return day === localDay(latest) && close > latest ? latest : close;
+}
+
+/**
+ * Why a form's expiry day is refused: today or earlier (`past`), or later than the API takes
+ * (`too_late`); else null.
+ */
+export function acceptanceDayProblem(day: string, now: Date): "past" | "too_late" | null {
+  if (day <= localDay(now)) return "past";
+
+  return acceptanceExpiryProblem(acceptanceExpiresAt(day, now), now);
+}
+
 /** Whether a value is one of a fixed set, for code that reads `text` columns. */
 export function isOneOf<const L extends readonly string[]>(
   values: L,

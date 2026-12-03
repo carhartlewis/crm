@@ -92,6 +92,11 @@ export interface ConnectionTx {
   /** By id alone: the gateway, the scans and the step tool name a connection by its id. */
   connectionById(id: string): Promise<ConnectionRow | null>;
   connections(workspaceId: string): Promise<readonly ConnectionRow[]>;
+  /**
+   * Ids of rows, in any workspace, whose credentials are not yet sealed in this format (phase 1
+   * values), after `after` in id order.
+   */
+  unsealedIds(after: string, limit: number): Promise<readonly string[]>;
   insert(row: ConnectionRow): Promise<void>;
   update(id: string, patch: ConnectionPatch): Promise<ConnectionRow | null>;
   remove(id: string): Promise<boolean>;

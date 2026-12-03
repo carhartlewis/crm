@@ -84,7 +84,7 @@ describe("credential sealing (spec 9.1.3)", () => {
     expect(again).toEqual({ credential: opened.credential, resealed: null });
   });
 
-  test("a phase 1 MCP row becomes an mcp-oauth credential; plaintext JSON too", async () => {
+  test("a phase 1 MCP row becomes an mcp-oauth credential; plaintext is refused", async () => {
     const json = JSON.stringify({
       tokens: { access_token: "a", token_type: "Bearer" },
       client: { client_id: "c" },
@@ -92,16 +92,27 @@ describe("credential sealing (spec 9.1.3)", () => {
 
     const sealer = createCredentialSealer(SECRET);
     const legacy = await symmetricEncrypt({ key: SECRET, data: json });
+    const opened = await openCredential(sealer, legacyCipher(SECRET), "ws", "cnx", legacy);
 
-    for (const stored of [legacy, json]) {
+    expect(opened.credential).toMatchObject({
+      kind: "mcp-oauth",
+      tokens: { access_token: "a" },
+      client: { client_id: "c" },
+    });
+
+    // Plain JSON in the column opens for no connection, even a credential's own shape.
+    for (const plain of [
+      json,
+      JSON.stringify({
+        kind: "aws-role",
+        roleArn: "arn:aws:iam::123456789012:role/r",
+        externalId: "an-external-id-someone-chose-0000000",
+      }),
+    ]) {
       // oxlint-disable-next-line no-await-in-loop -- two stored forms, in turn.
-      const opened = await openCredential(sealer, legacyCipher(SECRET), "ws", "cnx", stored);
-
-      expect(opened.credential).toMatchObject({
-        kind: "mcp-oauth",
-        tokens: { access_token: "a" },
-        client: { client_id: "c" },
-      });
+      await expect(
+        openCredential(sealer, legacyCipher(SECRET), "ws", "cnx", plain),
+      ).rejects.toThrow();
     }
   });
 

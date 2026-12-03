@@ -99,7 +99,8 @@ export const TASK_RULES = {
   customer_requirement: {
     id: "customer_requirement",
     prefix: "vendor_requirement",
-    events: ["vendor_document.analyzed", "vendor_requirement.decided"],
+    // Its assignee is the owner of the linked control: links come after the report's read.
+    events: ["vendor_document.analyzed", "vendor_requirement.decided", "control_link.changed"],
     owner: "vendor_requirement",
   },
 } as const satisfies Readonly<Record<TaskRuleId, TaskRuleInfo>>;

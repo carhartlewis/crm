@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type FindingFacet,
+  findingFacets,
+  findingRank,
   activeLinks,
   findingFixBy,
   findingHistory,
@@ -7,7 +10,6 @@ import {
   linksBySource,
   openFindingCounts,
   showFindingsTab,
-  vendorFindings,
   withEvidence,
   withLink,
   withoutLink,
@@ -143,24 +145,30 @@ describe("the findings tab", () => {
 
   const linksOf = (id: string) => links.get(id) ?? [];
 
-  const by = (filters: Parameters<typeof vendorFindings>[2]) =>
-    vendorFindings(rows, "vnd_aws", filters, linksOf).map((row) => row.id);
+  const mine = rows.filter((row) => row.vendor_id === "vnd_aws");
 
   test("open findings first, worst first", () => {
-    const shown = vendorFindings(
-      rows,
-      "vnd_aws",
-      { severity: null, status: null, control: null },
-      linksOf,
+    const shown = mine.toSorted((left, right) =>
+      findingRank(left).localeCompare(findingRank(right)),
     );
 
     expect(shown.map((row) => row.id)).toEqual(["vfd_crit", "vfd_low", "vfd_closed"]);
   });
 
-  test("filters by severity, status and linked control", () => {
-    expect(by({ severity: "low", status: null, control: null })).toEqual(["vfd_low"]);
-    expect(by({ severity: null, status: "resolved", control: null })).toEqual(["vfd_closed"]);
-    expect(by({ severity: null, status: null, control: "VPM-06" })).toEqual(["vfd_low"]);
+  test("facets: severity, status and linked control", () => {
+    const facets = findingFacets(linksOf);
+
+    const by = (facet: FindingFacet, value: string) =>
+      mine.flatMap((row) => {
+        const values = facets[facet](row);
+        const has = Array.isArray(values) ? values.includes(value) : values === value;
+
+        return has ? [row.id] : [];
+      });
+
+    expect(by("severity", "low")).toEqual(["vfd_low"]);
+    expect(by("status", "resolved")).toEqual(["vfd_closed"]);
+    expect(by("control", "VPM-06")).toEqual(["vfd_low"]);
   });
 
   test("history: found, last seen, fix applied, then the full scan that confirmed it", () => {

@@ -85,6 +85,7 @@ import {
   type CredentialSealer,
   createCredentialSealer,
   type LegacyCipher,
+  isSealed,
   openCredential,
   sealCredential,
   type StoredCredential,
@@ -116,6 +117,8 @@ export interface Actor {
 export interface GatewayPrincipal {
   readonly userId: string;
   readonly workspaceId: string;
+  /** An agent token's own origin: `workflow` for an agent step's session. */
+  readonly agentOrigin?: string | undefined;
 }
 
 export interface CallbackParams {
@@ -214,7 +217,7 @@ export interface ConnectionsService {
   readonly oauth: OAuthClientConfig;
   /**
    * The gateway's view (spec 9.1.4): the workspace's active connections with tools, plus the
-   * caller's own personal ones. Empty for a non-member.
+   * caller's own personal ones. Empty for a non-member and for a workflow's agent step.
    */
   readonly gatewayConnections: (
     principal: GatewayPrincipal,
@@ -231,6 +234,11 @@ export interface ConnectionsService {
    * and one `vendor.connection_lost`. Tools and scans stop until a reconnect.
    */
   readonly lost: (connectionId: string, code: ConnectionLostCode, error: string) => Promise<void>;
+  /**
+   * Seals every phase 1 credential again in this format (spec 9.1.3), so no old value stays at
+   * rest. The API runs it once at start; a row the old cipher cannot open is left and counted.
+   */
+  readonly resealLegacy: () => Promise<{ readonly resealed: number; readonly unreadable: number }>;
   /** For a scan job: null unless the connection is active and its entry scans. */
   readonly scanSession: (connectionId: string) => Promise<ScanSession | null>;
   readonly slack: SlackLookups;
@@ -316,6 +324,9 @@ export const PENDING_ROLE_SECONDS = 60 * 60;
 export const TOOLS_CACHE_SECONDS = 10 * 60;
 
 // A stored logo is kept for a month; a miss is retried after a day.
+/** Rows `resealLegacy` reads per page. */
+const RESEAL_PAGE = 100;
+
 const LOGO_TTL_SECONDS = 30 * 24 * 60 * 60;
 const LOGO_MISS_TTL_SECONDS = 24 * 60 * 60;
 const logoKey = (domain: string) => `connections:logo:${domain}`;
@@ -1314,6 +1325,11 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
         )
           throw invalid("Nothing to change.");
 
+        // Only a reconnect brings a lost connection back (spec 9.1.3): a pause and a resume
+        // would start its tools and scans again on the same dead credentials.
+        if (input.paused !== undefined && row.status === "needs_reconnect")
+          throw invalid("Reconnect the connection first.");
+
         const patch: Mutable<ConnectionPatch> = { updatedAt: now };
         let interval = row.scanIntervalMinutes;
 
@@ -1449,6 +1465,11 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
     }),
 
     gatewayConnections: async (principal) => {
+      // A workflow reaches apps only through a step's app grant on a workspace connection
+      // (`stepConnection`, spec 9.1.4 and 10). An agent step's session carries no grant, so it
+      // reaches no app: not the workspace's, and never the acting member's personal ones.
+      if (principal.agentOrigin === "workflow") return [];
+
       const { result: rows } = await store.transact(async (tx) => {
         if (!(await tx.role(principal.workspaceId, principal.userId))) return [];
 
@@ -1483,6 +1504,45 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
     },
 
     lost: markLost,
+
+    resealLegacy: async () => {
+      const counts = { resealed: 0, unreadable: 0 };
+      let after = "";
+
+      for (;;) {
+        // oxlint-disable-next-line no-await-in-loop -- one page after another.
+        const { result: ids } = await store.transact((tx) => tx.unsealedIds(after, RESEAL_PAGE));
+
+        if (ids.length === 0) return counts;
+
+        for (const id of ids) {
+          after = id;
+
+          // oxlint-disable-next-line no-await-in-loop -- one row at a time, each in its own transaction.
+          const { result } = await store.transact(async (tx) => {
+            const row = await tx.connectionById(id);
+
+            if (!row || isSealed(row.credentials)) return null;
+
+            const upgraded = await openCredential(
+              sealer,
+              deps.legacy,
+              row.workspaceId,
+              row.id,
+              row.credentials,
+            ).catch(() => null);
+
+            if (!upgraded?.resealed) return "unreadable";
+
+            await tx.update(row.id, { credentials: upgraded.resealed });
+
+            return "resealed";
+          });
+
+          if (result) counts[result] += 1;
+        }
+      }
+    },
 
     scanSession: async (connectionId) => {
       const { result } = await store.transact(async (tx) => {
@@ -1712,8 +1772,26 @@ export class Connections extends Context.Service<Connections, ConnectionsService
     Effect.gen(function* () {
       const dependencies = yield* connectionsDependencies;
       const scans = yield* ScanQueuePort;
+      const connections = makeConnections({ ...dependencies, scans });
 
-      return makeConnections({ ...dependencies, scans });
+      // Phase 1 credentials are sealed again once, at start (spec 9.1.3): the migration has no
+      // secret to do it with.
+      yield* Effect.forkScoped(
+        Effect.tryPromise(() => connections.resealLegacy()).pipe(
+          Effect.tap(({ resealed, unreadable }) =>
+            resealed + unreadable > 0
+              ? Effect.logInfo(
+                  `connections: sealed ${resealed} credentials again; ${unreadable} unreadable`,
+                )
+              : Effect.void,
+          ),
+          Effect.catch((cause) =>
+            Effect.logWarning("connections: sealing credentials again failed", cause),
+          ),
+        ),
+      );
+
+      return connections;
     }),
   ).pipe(Layer.provide([Database.layer, Hub.layer, Kv.layer, Images.layer]));
 

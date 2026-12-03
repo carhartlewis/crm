@@ -2,6 +2,8 @@
 // `./gateway` and `./skills-sh`.
 export * from "./access.ts";
 
+export * from "./aws.ts";
+
 export * from "./catalog.ts";
 
 export * from "./skills.ts";

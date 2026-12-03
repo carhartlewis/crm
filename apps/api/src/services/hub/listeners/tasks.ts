@@ -229,11 +229,18 @@ async function acceptanceOps(
         ? "accepted"
         : trigger;
 
+  // A finding's risk is renewed or fixed on its check and resource (spec 9.1.6), whatever the
+  // risk's own title says.
+  const title =
+    risk.sourceKind === "vendor_finding" && risk.sourceId
+      ? (await findingSourceFacts(tx, workspaceId, risk.sourceId)).title
+      : risk.title;
+
   return planAcceptanceExpiry({
     trigger: effective,
     risk: {
       id: risk.id,
-      title: risk.title,
+      title,
       ownerUserId: risk.ownerUserId,
       open,
       sourceKind: risk.sourceKind,
@@ -361,6 +368,28 @@ async function lockSubject(ctx: ListenerCtx, subject: string) {
   await advisoryLock(ctx.tx, `${ctx.workspaceId}:tasks:${subject}`);
 }
 
+/** The Customer requirement rule for one requirement, under its report's lock. */
+async function requirementOps(ctx: ListenerCtx, requirementId: string) {
+  const { tx, workspaceId } = ctx;
+
+  // A requirement's report never changes, so it is read before the report's lock.
+  const requirement = await tx.orm.public.VendorRequirement.where({
+    workspaceId,
+    id: requirementId,
+  })
+    .select("vendorDocumentId")
+    .first();
+
+  await lockSubject(
+    ctx,
+    requirement?.vendorDocumentId
+      ? `vendor_document:${requirement.vendorDocumentId}`
+      : `vendor_requirement:${requirementId}`,
+  );
+
+  return requirementTaskOps(tx, workspaceId, requirementId);
+}
+
 // ─── Events to rules ─────────────────────────────────────────────────────────────────────────
 
 /** The task operations of one event, over every rule that lists its type. */
@@ -377,10 +406,21 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
 
       if (!signal) return [];
 
+      // A requirement's signal follows its links: its Customer requirement task goes to the
+      // owner of the linked control, which Jev may link after the report's read.
+      if (signal.sourceKind === "vendor_requirement") {
+        return requirementOps(ctx, signal.sourceId);
+      }
+
       await lockSubject(ctx, `signal:${signal.sourceKind}:${signal.sourceId}`);
 
       return failSignalOps(ctx, signal.sourceKind, signal.sourceId);
     }
+
+    case "control_link.changed":
+      return event.payload.sourceKind === "vendor_requirement"
+        ? requirementOps(ctx, event.subjectId)
+        : [];
 
     case "evidence.due":
       await lockSubject(ctx, `evidence:${event.subjectId}`);
@@ -487,24 +527,8 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
       return [...ops, ...(await documentRequirementTaskOps(tx, workspaceId, event.subjectId))];
     }
 
-    case "vendor_requirement.decided": {
-      // A requirement's report never changes, so it is read before the report's lock.
-      const requirement = await tx.orm.public.VendorRequirement.where({
-        workspaceId,
-        id: event.subjectId,
-      })
-        .select("vendorDocumentId")
-        .first();
-
-      await lockSubject(
-        ctx,
-        requirement?.vendorDocumentId
-          ? `vendor_document:${requirement.vendorDocumentId}`
-          : `vendor_requirement:${event.subjectId}`,
-      );
-
-      return requirementTaskOps(tx, workspaceId, event.subjectId);
-    }
+    case "vendor_requirement.decided":
+      return requirementOps(ctx, event.subjectId);
 
     case "vendor.connection_lost":
     case "vendor.connected":
@@ -645,7 +669,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 2,
+  version: 3,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed"],
   daily: true,

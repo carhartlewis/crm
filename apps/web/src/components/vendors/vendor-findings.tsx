@@ -1,21 +1,32 @@
-import { FINDING_STATUSES, SEVERITIES } from "@comp/core/compliance";
 import { Button } from "@comp/ui/components/button";
 import { preloadable } from "@comp/ui/lib/preloadable";
-import { EntitySection, type EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
+import { DataTable, type DataTableColumn } from "@comp/ui/patterns/data-table/data-table";
+import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
+import { DateCell } from "@comp/ui/patterns/data-table/table-cells";
+import { useListTable } from "@comp/ui/patterns/data-table/use-list-table";
+import { EntitySection } from "@comp/ui/patterns/entity-sheet";
 import { useMutation } from "@tanstack/react-query";
+import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
   activeLinks,
   DIRECT_FINDING_STATUSES,
+  type FindingFacet,
+  findingFacets,
   findingFixBy,
   findingHistory,
+  findingRank,
   isOpenFinding,
   linksBySource,
-  vendorFindings,
   wontFixNeedsAcceptance,
 } from "../../lib/compliance/finding-rules.ts";
-import { FINDING_STATUS_LABELS, labelOf, SEVERITY_LABELS } from "../../lib/compliance/labels.ts";
+import {
+  FINDING_STATUS_LABELS,
+  labelOf,
+  optionsOf,
+  SEVERITY_LABELS,
+} from "../../lib/compliance/labels.ts";
 import type {
   Control,
   Evidence,
@@ -29,7 +40,7 @@ import { setFindingStatusMutation } from "../../lib/compliance/vendor-connection
 import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { useOpenRecord } from "../../lib/records.ts";
 import { LinkEditor } from "../compliance/link-editor.tsx";
-import { counted, shortDate, SheetList } from "../compliance/sheet-parts.tsx";
+import { shortDate } from "../compliance/sheet-parts.tsx";
 import { DueDate, RecordLink, Word } from "../compliance/visuals.tsx";
 import { ChoiceDetail, DetailList, DetailRow, StaticDetail } from "../records/detail-fields.tsx";
 
@@ -58,10 +69,25 @@ function FindingStatus({ finding }: { finding: VendorFinding }) {
   );
 }
 
+/** The findings table's search, sort, facets and page, scoped so they never meet the page's. */
+const FINDING_PARAMS = createListSearchParams<never, FindingFacet>({
+  scope: "finding",
+  defaultSort: "severity",
+  defaultDir: "asc",
+  facetIds: ["severity", "status", "control"],
+});
+
+/** The open finding's panel, in the URL so it can be linked and Back closes it. */
+const openFindingParser = parseAsString.withOptions({ history: "push" });
+
+/** The finding whose panel is open on the vendor sheet; null closes it. */
+export const useOpenFinding = () => useQueryState("finding", openFindingParser);
+
 /**
- * A vendor's findings tab (spec 4.7): the synced findings of its scans with Severity, Check,
- * Resource, Status, First found, Fix by and Control, filtered by severity, status and control. A
- * row opens its panel: the check, the resource, its history, its control links and Will not fix.
+ * A vendor's findings tab (spec 4.7): a table of the synced findings of its scans with Severity,
+ * Check, Resource, Status, First found, Fix by and Control, and the facets Severity, Status and
+ * Control. A row opens its panel: the check, the resource, its history, its control links and
+ * Will not fix.
  */
 export function FindingsTab({
   vendorId,
@@ -87,17 +113,12 @@ export function FindingsTab({
   acceptances: readonly RiskAcceptance[];
 }) {
   const now = new Date(useMinuteClock());
-  const [severity, setSeverity] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [control, setControl] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useOpenFinding();
 
   const bySource = linksBySource(links, "vendor_finding");
   const linksOf = (id: string) => bySource.get(id) ?? [];
   const mine = findings.filter((finding) => finding.vendor_id === vendorId);
-  const rows = vendorFindings(findings, vendorId, { severity, status, control }, linksOf);
   const chosen = mine.find((finding) => finding.id === selected);
-  const open = mine.filter(isOpenFinding).length;
 
   const linkedControls = [
     ...new Set(mine.flatMap((finding) => linksOf(finding.id).map((link) => link.scf_control_id))),
@@ -106,8 +127,36 @@ export function FindingsTab({
   const fixBy = (finding: VendorFinding) =>
     findingFixBy(finding, acceptanceEnd(acceptances, finding.risk_id), now);
 
+  const list = useListTable({
+    tableId: "vendor-findings",
+    searchParams: FINDING_PARAMS,
+    rows: mine,
+    loading: false,
+    getRowId: (finding) => finding.id,
+    haystack: (finding) =>
+      [finding.check_title, finding.check_id, finding.resource_id, finding.region].join(" "),
+    sortValues: {
+      severity: findingRank,
+      check: (finding) => finding.check_title.toLowerCase(),
+      resource: (finding) => finding.resource_id,
+      status: (finding) => finding.status,
+      found: (finding) => finding.first_found_at,
+      "fix-by": (finding) => fixBy(finding) ?? "9999",
+      control: (finding) => linksOf(finding.id)[0]?.scf_control_id ?? "~",
+    },
+    facetOf: findingFacets(linksOf),
+    tieBreak: (left, right) => right.first_found_at.localeCompare(left.first_found_at),
+    noun: "findings",
+    searchPlaceholder: "Search findings",
+    blank: {
+      title: "No findings yet",
+      description: "They show here after the first scan.",
+    },
+    filtered: "No finding matches these filters.",
+  });
+
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       {chosen ? (
         <FindingPanel
           acceptanceEnd={acceptanceEnd(acceptances, chosen.risk_id)}
@@ -117,58 +166,27 @@ export function FindingsTab({
           finding={chosen}
           links={activeLinks(links, "vendor_finding", chosen.id)}
           manager={manager}
-          onClose={() => setSelected(null)}
+          onClose={() => void setSelected(null)}
           scans={scans}
           workspaceId={workspaceId}
         />
       ) : null}
-      <SheetList
-        actions={
-          <div className="flex min-w-0 items-center gap-2">
-            <ChoiceDetail
-              label="Severity"
-              none="Any severity"
-              onSave={setSeverity}
-              options={SEVERITIES.map((value) => ({
-                value,
-                label: labelOf(SEVERITY_LABELS, value),
-              }))}
-              value={severity}
-            />
-            <ChoiceDetail
-              label="Status"
-              none="Any status"
-              onSave={setStatus}
-              options={FINDING_STATUSES.map((value) => ({
-                value,
-                label: labelOf(FINDING_STATUS_LABELS, value),
-              }))}
-              value={status}
-            />
-            {linkedControls.length > 0 ? (
-              <ChoiceDetail
-                label="Control"
-                none="Any control"
-                onSave={setControl}
-                options={linkedControls.map((value) => ({ value, label: value }))}
-                value={control}
-              />
-            ) : null}
-          </div>
-        }
+      <DataTable
+        {...list.tableProps}
+        activeRowId={chosen?.id ?? null}
         columns={findingColumns({ fixBy, linksOf })}
-        empty={
-          mine.length === 0
-            ? "No findings yet. They show here after the first scan."
-            : "No finding matches these filters."
-        }
-        getRowId={(row) => row.id}
-        label="Findings"
-        onRowClick={(row) => setSelected(row.id)}
-        rows={rows}
-        summary={`${open} open · ${counted(mine.length, "finding")}`}
+        facets={[
+          { id: "severity", label: "Severity", options: optionsOf(SEVERITY_LABELS) },
+          { id: "status", label: "Status", options: optionsOf(FINDING_STATUS_LABELS) },
+          {
+            id: "control",
+            label: "Control",
+            options: linkedControls.map((value) => ({ value, label: value })),
+          },
+        ]}
+        onRowClick={(row) => void setSelected(row.id)}
       />
-    </>
+    </div>
   );
 }
 
@@ -331,6 +349,8 @@ function FindingPanel({
   );
 }
 
+type FindingColumn = "severity" | "check" | "resource" | "status" | "found" | "fix-by" | "control";
+
 /** The findings table: Severity, Check, Resource, Status, First found, Fix by, Control. */
 function findingColumns({
   fixBy,
@@ -338,58 +358,74 @@ function findingColumns({
 }: {
   readonly fixBy: (finding: VendorFinding) => string | null;
   readonly linksOf: (id: string) => readonly SourceControlLink[];
-}): readonly EntityTableColumn<VendorFinding>[] {
+}): DataTableColumn<VendorFinding, FindingColumn>[] {
   return [
     {
       id: "severity",
+      kind: "status",
       header: "Severity",
+      sortable: true,
       cell: (row) => (
         <Word muted={!isOpenFinding(row)}>{labelOf(SEVERITY_LABELS, row.severity)}</Word>
       ),
     },
     {
       id: "check",
+      kind: "title",
       header: "Check",
-      width: "28%",
+      sortable: true,
+      hideable: false,
       cell: (row) => (
-        <span className="truncate select-text" title={row.check_id}>
+        <span className="block min-w-0 truncate select-text" title={row.check_id}>
           {row.check_title}
         </span>
       ),
     },
     {
       id: "resource",
+      kind: "text",
       header: "Resource",
-      width: "20%",
+      sortable: true,
       cell: (row) => (
-        <span className="truncate font-mono text-xs select-text" title={row.resource_id}>
+        <span
+          className="block min-w-0 truncate font-mono text-xs select-text"
+          title={row.resource_id}
+        >
           {row.resource_id}
         </span>
       ),
     },
-    { id: "status", header: "Status", cell: (row) => <FindingStatus finding={row} /> },
+    {
+      id: "status",
+      kind: "status",
+      header: "Status",
+      sortable: true,
+      cell: (row) => <FindingStatus finding={row} />,
+    },
     {
       id: "found",
+      kind: "date",
       header: "First found",
-      cell: (row) => (
-        <span className="truncate text-muted-foreground tabular-nums">
-          {shortDate(row.first_found_at)}
-        </span>
-      ),
+      sortable: true,
+      cell: (row) => <DateCell value={row.first_found_at} />,
     },
     {
       id: "fix-by",
+      kind: "date",
       header: "Fix by",
+      sortable: true,
       cell: (row) => <DueDate value={fixBy(row)} />,
     },
     {
       id: "control",
+      kind: "short",
       header: "Control",
+      sortable: true,
       cell: (row) => {
         const ids = linksOf(row.id).map((link) => link.scf_control_id);
 
         return (
-          <span className="truncate font-mono text-xs tabular-nums">
+          <span className="block min-w-0 truncate font-mono text-xs tabular-nums">
             {ids.length === 0 ? "—" : ids.length === 1 ? ids[0] : `${ids[0]} +${ids.length - 1}`}
           </span>
         );

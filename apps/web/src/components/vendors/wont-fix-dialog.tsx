@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { latestAcceptanceDay } from "../../lib/compliance/risks.ts";
+import { acceptanceDayError } from "../../lib/compliance/risks.ts";
 import type { VendorFinding } from "../../lib/compliance/rows.ts";
 import { setFindingStatusMutation } from "../../lib/compliance/vendor-connections.ts";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
@@ -28,8 +28,6 @@ export default function WontFixDialog({
   onClose: () => void;
 }) {
   const now = new Date(useMinuteClock());
-  const latest = latestAcceptanceDay(now);
-  const today = now.toISOString().slice(0, 10);
 
   const accept = useMutation({
     ...setFindingStatusMutation,
@@ -132,14 +130,7 @@ export default function WontFixDialog({
             <form.Field
               name="expires_on"
               validators={{
-                onDynamic: ({ value }) =>
-                  !value
-                    ? "Pick when it expires"
-                    : value > latest
-                      ? "An acceptance lasts at most 365 days"
-                      : value <= today
-                        ? "Pick a day after today"
-                        : undefined,
+                onDynamic: ({ value }) => acceptanceDayError(value, now),
               }}
             >
               {(field) => (

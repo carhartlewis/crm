@@ -285,10 +285,14 @@ describe("connection writes", () => {
     });
   });
 
-  test("the role ARN must be an IAM role ARN", () => {
+  test("the role ARN must be an IAM role ARN the API takes", () => {
     expect(roleArnError("")).toBe("Paste the role's ARN");
     expect(roleArnError("arn:aws:iam::123456789012:role/CompAI-VendorAccess-ab12")).toBeUndefined();
-    expect(roleArnError("  arn:aws-us-gov:iam::123456789012:role/Audit  ")).toBeUndefined();
+    expect(roleArnError("  arn:aws:iam::123456789012:role/audit/Comp  ")).toBeUndefined();
+    // The API refuses these, so the form does too.
+    expect(roleArnError("arn:aws-us-gov:iam::123456789012:role/Audit")).toBeDefined();
+    expect(roleArnError("arn:aws:iam::123456789012:role/Comp/")).toBeDefined();
+    expect(roleArnError("arn:aws:iam::123456789012:role/a//b")).toBeDefined();
     expect(roleArnError("arn:aws:iam::1234:role/Short")).toBeDefined();
     expect(roleArnError("arn:aws:iam::123456789012:user/alice")).toBeDefined();
   });

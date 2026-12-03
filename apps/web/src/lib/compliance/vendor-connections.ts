@@ -18,7 +18,7 @@ import {
 import { readOnly, readOnlyBy } from "../read-only-collection.ts";
 import { syncedWrite } from "../sync-collections.ts";
 import type { LinkEntry } from "./finding-rules.ts";
-import type { AcceptanceInput } from "./risks.ts";
+import { type AcceptanceInput, acceptanceExpiry } from "./risks.ts";
 import type { SourceControlLink, VendorFinding, VendorScan } from "./rows.ts";
 import { vendorDocumentsCollection } from "./vendors.ts";
 import { writeAndAwait } from "./write.ts";
@@ -169,7 +169,7 @@ export const setFindingStatusMutation = mutationOptions({
               note: args.acceptance.note ?? undefined,
               residual_likelihood: args.acceptance.residual_likelihood,
               residual_impact: args.acceptance.residual_impact,
-              expires_at: new Date(`${args.acceptance.expires_on}T23:59:59`).toISOString(),
+              expires_at: acceptanceExpiry(args.acceptance.expires_on),
             }
           : undefined,
       },

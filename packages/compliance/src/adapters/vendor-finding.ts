@@ -171,8 +171,10 @@ export function vendorFindingSignals(state: VendorFindingState, now: Date): read
             before: "FAIL",
             after: "PASS",
           },
-          // The control's cadence from the proof's collection decides (7.0).
+          // The control's cadence from the verification decides (7.0), not from when the hub
+          // got to it.
           validUntil: null,
+          collectedAt: verifiedAt,
         },
         // A fix that a later scan undoes, and a new fix, give two proofs.
         sourceVersion: `verified:${iso(verifiedAt)}`,

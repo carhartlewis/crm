@@ -2470,6 +2470,11 @@ export const ScanStarted = Schema.Struct({
 });
 
 /** Connections of vendors (spec 9.1.3). */
+/** Whether a member linked their Slack user (spec 9.1.1); `slack_member` never syncs. */
+export const SlackLinkStatus = Schema.Struct({ linked: Schema.Boolean });
+
+export type SlackLinkStatus = typeof SlackLinkStatus.Type;
+
 export class ConnectionsApi extends HttpApiGroup.make("connections")
   .add(
     /** The workspace's connections and the caller's own personal ones. */
@@ -2542,6 +2547,11 @@ export class ConnectionsApi extends HttpApiGroup.make("connections")
     HttpApiEndpoint.post("scan", "/connections/:id/scan", {
       params: { id: Schema.String },
       success: ScanStarted,
+      error: ComplianceErrors,
+    }),
+    /** Whether the caller linked their own Slack user in the active workspace (`slack_member`). */
+    HttpApiEndpoint.get("slackLink", "/slack/link", {
+      success: SlackLinkStatus,
       error: ComplianceErrors,
     }),
   )

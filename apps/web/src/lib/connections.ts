@@ -1,6 +1,6 @@
 import { desktopBridge } from "@comp/core/desktop";
 import { connectionKeys } from "./connection-logos.ts";
-import type { CatalogEntry, ConnectionStart } from "@comp/core/api";
+import type { CatalogEntry, ConnectionStart, SlackLinkStatus } from "@comp/core/api";
 import { CONNECTIONS_SYNC_PATH, CUSTOM_CONNECTORS_SYNC_PATH } from "@comp/core/api";
 import {
   type Access,
@@ -377,7 +377,7 @@ export function outcomeMessage(search: { connected?: string; error?: string }, n
 export const slackLinkQuery = (userId: string, workspaceId: string) =>
   queryOptions({
     queryKey: [...connectionKeys.list(userId, workspaceId), "slack-link"] as const,
-    queryFn: () => request<{ linked: boolean }>("/api/slack/link"),
+    queryFn: () => request<SlackLinkStatus>("/api/slack/link"),
   });
 
 /**

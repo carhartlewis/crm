@@ -34,12 +34,15 @@ export interface StoredProof {
   readonly evidenceCodes: readonly string[];
   /** The draft's `validUntil`, ISO; null means the control cadence decides. */
   readonly validUntil: string | null;
+  /** The draft's `collectedAt`, ISO; absent or null means the write time. */
+  readonly collectedAt?: string | null;
 }
 
 const StoredProofSchema = Schema.Struct({
   details: Schema.Unknown,
   evidenceCodes: Schema.Array(Schema.String),
   validUntil: Schema.NullOr(Schema.String),
+  collectedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 /** The stored proof of a signal row (`proof_details`), or none when it holds no proof. */
@@ -62,13 +65,20 @@ function valuesOf(
   linkedBy: string,
   linkConfidence: number | null,
 ): SignalValues {
-  const proof: StoredProof | null = draft.proof
-    ? {
-        details: draft.proof.details,
-        evidenceCodes: draft.evidenceCodes ?? [],
-        validUntil: draft.proof.validUntil ? draft.proof.validUntil.toISOString() : null,
-      }
-    : null;
+  let proof: StoredProof | null = null;
+
+  if (draft.proof) {
+    proof = {
+      details: draft.proof.details,
+      evidenceCodes: draft.evidenceCodes ?? [],
+      validUntil: draft.proof.validUntil ? draft.proof.validUntil.toISOString() : null,
+    };
+
+    // Kept only when the draft names it, so the proofs of other sources keep their stored form.
+    if (draft.proof.collectedAt) {
+      proof = { ...proof, collectedAt: draft.proof.collectedAt.toISOString() };
+    }
+  }
 
   return {
     linkedBy,

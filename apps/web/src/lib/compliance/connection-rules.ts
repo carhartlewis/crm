@@ -4,6 +4,7 @@ import {
   customIntegration,
   type Integration,
   integrationById,
+  isAwsRoleArn,
   SCAN_INTERVAL_CHOICES,
   scanCapability,
 } from "@comp/integrations";
@@ -309,15 +310,15 @@ export function connectionStat(connections: readonly ConnectionFacts[], now: num
 }
 
 /**
- * An IAM role ARN as `complete` takes it, or why not. The account id is the 12 digits; the API
- * checks the role itself.
+ * An IAM role ARN as `complete` takes it, by the API's own rule, or why not. The account id is
+ * the 12 digits; the API then assumes the role itself.
  */
 export function roleArnError(value: string) {
   const arn = value.trim();
 
   if (arn === "") return "Paste the role's ARN";
 
-  if (!/^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/.test(arn)) {
+  if (!isAwsRoleArn(arn)) {
     return "Use the role ARN, such as arn:aws:iam::123456789012:role/CompAI-VendorAccess-…";
   }
 

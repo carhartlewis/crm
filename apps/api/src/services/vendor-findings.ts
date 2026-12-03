@@ -1,6 +1,8 @@
+import { LINK_ADAPTERS } from "@comp/compliance/adapters";
 import { AcceptanceRequired } from "@comp/core/api";
 import {
   ACCEPTANCE_MAX_DAYS,
+  acceptanceExpiryProblem,
   FINDING_RESOLVED_BY,
   FINDING_STATUSES,
   type FindingStatus,
@@ -135,8 +137,6 @@ export interface VendorFindingsService {
   readonly updateLinks: (actor: Actor, input: ControlLinksInput) => Written;
 }
 
-const DAY_MS = 86_400_000;
-
 /** Most findings one list returns. */
 export const FINDING_LIST_LIMIT = 500;
 
@@ -216,8 +216,18 @@ const level = (value: number, field: string) => {
   return value;
 };
 
-/** Whether an SCF control exists in the workspace's release, and its ERL items. */
-async function checkLinkTargets(tx: DbTx, workspaceId: string, links: ControlLinksInput["links"]) {
+/**
+ * Whether each SCF control exists in the workspace's release, with its ERL items. A control the
+ * source is not linked to yet must be in scope in the workspace: a member never moves a source
+ * onto a control that counts toward no framework.
+ */
+async function checkLinkTargets(
+  tx: DbTx,
+  workspaceId: string,
+  input: Pick<ControlLinksInput, "source_kind" | "source_id" | "links">,
+) {
+  const { links } = input;
+
   if (links.length === 0) return;
 
   const releaseId = await workspaceRelease(tx, workspaceId);
@@ -235,6 +245,28 @@ async function checkLinkTargets(tx: DbTx, workspaceId: string, links: ControlLin
   const unknown = ids.filter((id) => !known.has(id));
 
   if (unknown.length > 0) throw invalid(`No SCF control ${unknown.join(", ")}.`);
+
+  const linked = new Set(
+    (await activeLinks(tx, workspaceId, input.source_kind, input.source_id)).map(
+      (link) => link.scfControlId,
+    ),
+  );
+
+  const added = ids.filter((id) => !linked.has(id));
+
+  if (added.length > 0) {
+    const inScope = await tx.orm.public.Control.where({ workspaceId, inScope: true })
+      .where((row) => row.scfId.in(added))
+      .select("scfId")
+      .all();
+
+    const scoped = new Set(inScope.map((control) => control.scfId));
+    const outside = added.filter((id) => !scoped.has(id));
+
+    if (outside.length > 0) {
+      throw invalid(`${outside.join(", ")} is not in scope in this workspace's frameworks.`);
+    }
+  }
 
   const items = links.flatMap((link) =>
     link.evidence_code ? [{ control: link.scf_control_id, code: link.evidence_code }] : [],
@@ -401,14 +433,14 @@ export function makeVendorFindings(deps: ComplianceDeps): VendorFindingsService 
 
         const expiresAt = parseTime(acceptance.expires_at, "The expiry");
 
-        if (!expiresAt || expiresAt <= now) {
-          throw invalid("An acceptance needs an expiry after today.");
-        }
+        if (!expiresAt) throw invalid("An acceptance needs an expiry after today.");
 
-        // The database counts from the transaction's start; leave a minute for it.
-        if (expiresAt.getTime() > now.getTime() + ACCEPTANCE_MAX_DAYS * DAY_MS - 60_000) {
+        const problem = acceptanceExpiryProblem(expiresAt, now);
+
+        if (problem === "past") throw invalid("An acceptance needs an expiry after today.");
+
+        if (problem === "too_late")
           throw invalid(`An acceptance expires within ${ACCEPTANCE_MAX_DAYS} days.`);
-        }
 
         const residualLikelihood = level(acceptance.residual_likelihood, "The residual likelihood");
         const residualImpact = level(acceptance.residual_impact, "The residual impact");
@@ -498,7 +530,14 @@ export function makeVendorFindings(deps: ComplianceDeps): VendorFindingsService 
         throw notFound(input.source_kind === "vendor_finding" ? "finding" : "requirement");
       }
 
-      await checkLinkTargets(tx, workspaceId, input.links);
+      await checkLinkTargets(tx, workspaceId, input);
+
+      const { links } = LINK_ADAPTERS[input.source_kind];
+
+      const fallback =
+        links.by === "jev" && links.fallback
+          ? { scfControlId: links.fallback, evidenceCode: links.fallbackEvidenceCode }
+          : null;
 
       const changed = await writeMemberLinks(
         tx,
@@ -509,6 +548,7 @@ export function makeVendorFindings(deps: ComplianceDeps): VendorFindingsService 
           scfControlId: link.scf_control_id,
           evidenceCode: link.evidence_code,
         })),
+        fallback,
       );
 
       if (changed) {

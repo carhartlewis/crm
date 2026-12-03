@@ -529,6 +529,7 @@ export interface LockedTask {
   readonly title: string;
   readonly dueAt: Date | null;
   readonly closesWhen: string | null;
+  readonly controlId: string | null;
 }
 
 /** Locks the hub task of a rule and subject (spec 8.3). */
@@ -539,7 +540,7 @@ export async function lockHubTask(
   subjectRef: string,
 ): Promise<LockedTask | null> {
   const rows = await tx.query(
-    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when FROM task
+    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when, control_id FROM task
       WHERE workspace_id = ${workspaceId} AND producer = ${producer}
         AND subject_ref = ${subjectRef}
       ORDER BY id FOR UPDATE`
@@ -550,6 +551,7 @@ export async function lockHubTask(
         title: TEXT,
         due_at: TIME,
         closes_when: TEXT,
+        control_id: TEXT,
       })
       .build(),
   );
@@ -564,16 +566,24 @@ export async function lockHubTask(
         title: row.title,
         dueAt: row.due_at,
         closesWhen: row.closes_when,
+        controlId: row.control_id,
       }
     : null;
 }
 
 /**
  * Refreshes a locked hub task from its rule. A closed one opens again, for the rule's assignee;
- * an open one keeps the assignee a member may have chosen.
+ * an open one keeps the assignee a member may have chosen, unless the task moves to another
+ * control (`reassign`): then it goes to that control's owner, as an owner change does.
  */
-export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues, reopen: boolean) {
-  const record = json({ ...taskRecord(values), reopen });
+export async function refreshHubTask(
+  tx: DbTx,
+  id: string,
+  values: HubTaskValues,
+  reopen: boolean,
+  reassign = false,
+) {
+  const record = json({ ...taskRecord(values), reopen, reassign });
 
   await tx.execute(
     tx.raw.sql`UPDATE task t SET title = r.title, priority = r.priority, due_at = r.due_at,
@@ -585,7 +595,8 @@ export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues
         vendor_id = coalesce(r.vendor_id, t.vendor_id),
         policy_id = coalesce(r.policy_id, t.policy_id),
         status = CASE WHEN r.reopen THEN 'open' ELSE t.status END,
-        assignee_user_id = CASE WHEN r.reopen THEN r.assignee_user_id ELSE t.assignee_user_id END,
+        assignee_user_id = CASE WHEN r.reopen OR r.reassign THEN r.assignee_user_id
+          ELSE t.assignee_user_id END,
         completed_at = CASE WHEN r.reopen THEN NULL ELSE t.completed_at END,
         completed_by_id = CASE WHEN r.reopen THEN NULL ELSE t.completed_by_id END,
         archived_at = CASE WHEN r.reopen THEN NULL ELSE t.archived_at END,
@@ -593,7 +604,7 @@ export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues
        FROM jsonb_to_record(${record}::jsonb) AS r(title text, priority text,
         assignee_user_id text, due_at timestamptz, closes_when text, control_id text,
         evidence_id text, risk_id text, person_id text, vendor_id text, policy_id text,
-        reopen boolean)
+        reopen boolean, reassign boolean)
       WHERE t.id = ${id}`
       .affectedCount()
       .build(),

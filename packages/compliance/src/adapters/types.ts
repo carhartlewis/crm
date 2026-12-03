@@ -29,6 +29,11 @@ export interface SignalProof {
   readonly details: JsonObject;
   /** Null: the writer uses the collection time plus the control cadence (7.0). */
   readonly validUntil: Date | null;
+  /**
+   * When the source showed what the proof says, such as a scan's verification; the cadence
+   * counts from it. Absent or null: the moment the proof is written.
+   */
+  readonly collectedAt?: Date | null;
 }
 
 export interface SignalDraft {

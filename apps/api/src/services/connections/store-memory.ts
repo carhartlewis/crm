@@ -1,4 +1,5 @@
 import type { HubEventInput } from "@comp/core/events";
+import { isSealed } from "../credentials.ts";
 import type {
   ConnectionRow,
   ConnectionStore,
@@ -81,6 +82,12 @@ export function createMemoryConnectionStore(seed: Partial<MemoryConnectionState>
     connectionById: async (id) => draft.connections.find((row) => row.id === id) ?? null,
     connections: async (workspaceId) =>
       draft.connections.filter((row) => row.workspaceId === workspaceId),
+    unsealedIds: async (after, limit) =>
+      draft.connections
+        .filter((row) => !isSealed(row.credentials) && row.id > after)
+        .map((row) => row.id)
+        .toSorted()
+        .slice(0, limit),
     insert: async (row) => {
       const clash = draft.connections.some(
         (other) =>

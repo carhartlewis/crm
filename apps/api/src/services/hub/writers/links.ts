@@ -13,7 +13,8 @@ import { sameTime, type WriteScope } from "./scope.ts";
  * `LinkWriter` (spec 5.6, 9.1.6): the only writer of `source_control_link`. Jev's picks come from
  * the `control-link` listener; a member's edits come from `PATCH /api/control-links`, which calls
  * this writer as a library function in its own transaction. A member link wins over Jev, and a
- * link a member removed keeps its row with `removed_at`, so Jev never adds it again. Both take
+ * link a member removed keeps its row with `removed_at`, so Jev never adds it again; only the
+ * fallback comes back, when a source would otherwise have no link at all. Both take
  * the source's advisory lock, the one `SignalWriter.refresh` takes, so links and signals of one
  * source change one at a time.
  */
@@ -96,7 +97,9 @@ export async function writeJevLinks(
     return false;
   }
 
-  if (wanted.size === 0 && memberLinks.length === 0 && fallback && !held(fallback.scfControlId)) {
+  // With no link left, the fallback comes back even where a member removed it: an open
+  // finding always counts against a real control (spec 9.1.6).
+  if (wanted.size === 0 && memberLinks.length === 0 && fallback) {
     wanted.set(fallback.scfControlId, {
       scfControlId: fallback.scfControlId,
       linkedBy: "rule",
@@ -136,7 +139,9 @@ export interface MemberLink {
 /**
  * A member's edit of a source's links (`Controls.updateLinks`): `links` replaces the active
  * links. A control left out keeps its row with `removed_at`; a control named becomes a member
- * link, which wins over Jev's. Returns whether any row changed.
+ * link, which wins over Jev's. An edit that leaves a source with a fallback no link gets the
+ * fallback (`linked_by = rule`), so removing every link never takes a finding off every control
+ * (spec 9.1.6). Returns whether any row changed.
  */
 export async function writeMemberLinks(
   tx: DbTx,
@@ -144,6 +149,7 @@ export async function writeMemberLinks(
   kind: string,
   sourceId: string,
   links: readonly MemberLink[],
+  fallback: LinkFallback | null,
 ): Promise<boolean> {
   const { workspaceId, now } = scope;
 
@@ -169,10 +175,28 @@ export async function writeMemberLinks(
     if (!row || !sameLink(row, next)) writes.push(next);
   }
 
+  const kept = named.size === 0 ? fallback : null;
+
   for (const row of existing) {
     if (named.has(row.scfControlId) || !isActive(row)) continue;
 
+    if (kept && row.scfControlId === kept.scfControlId) continue;
+
     writes.push({ ...row, removedAt: now });
+  }
+
+  if (kept) {
+    const row = byControl.get(kept.scfControlId);
+
+    const next: LinkRow = {
+      scfControlId: kept.scfControlId,
+      linkedBy: "rule",
+      confidence: null,
+      evidenceCode: kept.evidenceCode,
+      removedAt: null,
+    };
+
+    if (!row || !sameLink(row, next)) writes.push(next);
   }
 
   for (const next of writes) {

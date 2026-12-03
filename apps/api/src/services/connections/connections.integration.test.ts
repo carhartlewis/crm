@@ -198,6 +198,19 @@ describe.skipIf(!infra)("connections on Postgres", () => {
     const { result } = await store.transact((tx) => tx.connections(workspaceId));
 
     expect(result.filter((connection) => connection.vendorId === vendorId)).toHaveLength(3);
+
+    // A phase 1 value is found for sealing again; the sealed rows are not.
+    const legacy = createId(ID_PREFIXES.connection);
+
+    await store.transact((tx) =>
+      tx.insert({ ...row(legacy, null, "granola-2"), credentials: "0a1b" }),
+    );
+
+    const { result: unsealed } = await store.transact((tx) => tx.unsealedIds("", 100_000));
+    const ours = new Set(result.map((connection) => connection.id));
+
+    expect(unsealed).toContain(legacy);
+    expect(unsealed.filter((id) => ours.has(id))).toEqual([]);
   });
 
   test("slack_member keeps one member per Slack user", async () => {
