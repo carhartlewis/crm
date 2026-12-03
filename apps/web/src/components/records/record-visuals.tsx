@@ -1,12 +1,12 @@
-import { contactName, dealStage, formatMoney } from "@crm/core/records";
-import { EntityLogo } from "@crm/ui/components/entity-logo";
-import { StatusDot } from "@crm/ui/components/status-dot";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
+import { contactName, dealStage, formatMoney } from "@comp/core/records";
+import { EntityLogo } from "@comp/ui/components/entity-logo";
+import { StatusDot } from "@comp/ui/components/status-dot";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import type { ReactNode } from "react";
 import type { Company } from "../../lib/companies.ts";
 import type { Contact } from "../../lib/contacts.ts";
 import { researchActive, type ResearchRecord } from "../../lib/research-status.ts";
-import type { Member } from "./use-crm.ts";
+import type { Member } from "./use-comp.ts";
 
 type LogoSize = "xs" | "sm" | "default" | "lg" | "xl";
 

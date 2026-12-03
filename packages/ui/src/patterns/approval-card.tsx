@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import type { ReactNode } from "react";
 
 /**

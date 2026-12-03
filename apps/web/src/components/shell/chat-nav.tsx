@@ -3,15 +3,21 @@ import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import folderIcon from "@carbon/icons/es/folder/16.js";
 import pinGlyph from "@carbon/icons/es/pin/16.js";
 import pinFilled from "@carbon/icons/es/pin--filled/16.js";
-import { chatTitleError, folderNameError, parsePinKey, type PinKind, pinKey } from "@crm/core/chat";
+import {
+  chatTitleError,
+  folderNameError,
+  parsePinKey,
+  type PinKind,
+  pinKey,
+} from "@comp/core/chat";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   SidebarGroupAction,
   SidebarMenu,
@@ -19,7 +25,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
-} from "@crm/ui/components/sidebar";
+} from "@comp/ui/components/sidebar";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";

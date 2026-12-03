@@ -1,4 +1,4 @@
-import { type Folder, type PinKey, pinKey, type SidebarLayout } from "@crm/core/chat";
+import { type Folder, type PinKey, pinKey, type SidebarLayout } from "@comp/core/chat";
 
 /**
  * Pure edits to a user's sidebar layout (ADR 0018): the Pinned order and personal folders. The

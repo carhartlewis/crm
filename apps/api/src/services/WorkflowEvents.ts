@@ -1,4 +1,4 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import type { Queue } from "bullmq";
 import { Context, Effect, Layer, Redacted } from "effect";
 import { AppConfig } from "../config.ts";
@@ -30,7 +30,7 @@ const log = (message: string, cause?: unknown) =>
   void Effect.runFork(Effect.logWarning(message, cause));
 
 export class WorkflowEvents extends Context.Service<WorkflowEvents, WorkflowEventsService>()(
-  "@crm/api/services/WorkflowEvents",
+  "@comp/api/services/WorkflowEvents",
 ) {
   static readonly layer = Layer.effect(
     WorkflowEvents,

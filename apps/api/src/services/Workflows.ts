@@ -1,4 +1,4 @@
-import { codeStorage } from "@crm/core/code-storage";
+import { codeStorage } from "@comp/core/code-storage";
 import {
   AgentUnavailable,
   Forbidden,
@@ -7,18 +7,18 @@ import {
   NotFound,
   type WorkflowDetail,
   WorkflowProblems,
-} from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { Problem, WorkflowDefinition } from "@crm/workflows/definition";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
-import { MAX_DRAFT_CHECKPOINTS } from "@crm/workflows/model";
+} from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { Problem, WorkflowDefinition } from "@comp/workflows/definition";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
+import { MAX_DRAFT_CHECKPOINTS } from "@comp/workflows/model";
 import {
   matchPresetTriggers,
   presetByKey,
   updatePlan,
   type WorkflowPreset,
-} from "@crm/workflows/presets";
-import { whatChangedProblem } from "@crm/workflows/rules";
+} from "@comp/workflows/presets";
+import { whatChangedProblem } from "@comp/workflows/rules";
 import { Context, Duration, Effect, Layer, Option, Redacted, Result } from "effect";
 import { AppConfig } from "../config.ts";
 import { proxiedSession } from "./Chats.ts";
@@ -1050,7 +1050,7 @@ export function makeWorkflows(deps: WorkflowsDeps) {
 export type WorkflowsService = ReturnType<typeof makeWorkflows>;
 
 export class Workflows extends Context.Service<Workflows, WorkflowsService>()(
-  "@crm/api/services/Workflows",
+  "@comp/api/services/Workflows",
 ) {
   static readonly layer = Layer.effect(
     Workflows,

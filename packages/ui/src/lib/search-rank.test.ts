@@ -6,7 +6,7 @@ const commands: readonly Searchable[] = [
   {
     label: "Workflows",
     section: "Go to",
-    keywords: ["Automations that run when something in your CRM changes."],
+    keywords: ["Automations that run when something in your workspace changes."],
   },
   { label: "Companies", section: "Go to" },
   { label: "General", section: "Workspace settings" },

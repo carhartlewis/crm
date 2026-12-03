@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { desktopBridge, type NativeTab } from "@crm/core/desktop";
-import { AgentCursor } from "@crm/ui/components/agent-cursor";
+import { desktopBridge, type NativeTab } from "@comp/core/desktop";
+import { AgentCursor } from "@comp/ui/components/agent-cursor";
 import { isWebview, nativeBrowsers, tabLayout } from "../../lib/native-browser.ts";
 
 /**

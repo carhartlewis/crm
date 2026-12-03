@@ -1,6 +1,6 @@
-import { readPartialJson } from "@crm/ui/patterns/workflow/partial-json";
-import type { WorkflowView, WritingCall } from "@crm/ui/patterns/workflow/types";
-import { writingSteps } from "@crm/ui/patterns/workflow/writing-steps";
+import { readPartialJson } from "@comp/ui/patterns/workflow/partial-json";
+import type { WorkflowView, WritingCall } from "@comp/ui/patterns/workflow/types";
+import { writingSteps } from "@comp/ui/patterns/workflow/writing-steps";
 import { Option, Schema } from "effect";
 import { type RefCallback, useSyncExternalStore } from "react";
 

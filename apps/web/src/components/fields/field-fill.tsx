@@ -1,11 +1,11 @@
-import { ENTITY_NAMES } from "@crm/core/fields";
+import { ENTITY_NAMES } from "@comp/core/fields";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-} from "@crm/ui/components/dropdown-menu";
-import { ConfirmDialog } from "@crm/ui/patterns/confirm-dialog";
+} from "@comp/ui/components/dropdown-menu";
+import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";

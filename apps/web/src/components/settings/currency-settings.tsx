@@ -1,6 +1,6 @@
-import { rateField } from "@crm/core/money";
-import { CURRENCIES } from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
+import { rateField } from "@comp/core/money";
+import { CURRENCIES } from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import {
   Table,
   TableBody,
@@ -16,7 +16,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@crm/ui/components/table";
+} from "@comp/ui/components/table";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";

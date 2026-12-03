@@ -4,7 +4,7 @@ import {
   RelayCongested,
   relayClientMessage,
   type RelayServerMessage,
-} from "@crm/core/browser-relay";
+} from "@comp/core/browser-relay";
 import { wakeChannel, type RelaySide, type RelayStore } from "./relay.ts";
 
 /** The part of a WebSocket peer the relay uses. */

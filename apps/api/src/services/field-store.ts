@@ -1,5 +1,5 @@
-import type { Db } from "@crm/core/db";
-import type { FieldEntity } from "@crm/core/fields";
+import type { Db } from "@comp/core/db";
+import type { FieldEntity } from "@comp/core/fields";
 import { type DbTx, transactWithTxid } from "./txid.ts";
 
 /** A field definition as the ORM names its fields. */
@@ -234,7 +234,7 @@ function fieldTx(tx: DbTx | Db): FieldTx {
     },
     fillCount: async (workspaceId, field, refill) => {
       // A table name is not a parameter, so each entity has its own statement. A select value
-      // whose option is archived reads as empty (as `crm__list_fields` shows it), so it counts.
+      // whose option is archived reads as empty (as `comp__list_fields` shows it), so it counts.
       const query =
         field.entity === "company"
           ? tx.raw.sql`SELECT count(*)::text AS count FROM company r

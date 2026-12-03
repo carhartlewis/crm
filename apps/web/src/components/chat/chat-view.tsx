@@ -1,4 +1,4 @@
-import { browserPartition, desktopBridge } from "@crm/core/desktop";
+import { browserPartition, desktopBridge } from "@comp/core/desktop";
 import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
 import { PanelBoundary } from "../workflows/panel-boundary.tsx";
@@ -16,7 +16,7 @@ import {
   ConversationContent,
   ConversationEmptyState,
   ConversationScrollButton,
-} from "@crm/ui/components/ai-elements/conversation";
+} from "@comp/ui/components/ai-elements/conversation";
 import copy from "@carbon/icons/es/copy/16.js";
 import edit from "@carbon/icons/es/edit/16.js";
 import flow from "@carbon/icons/es/flow/16.js";
@@ -27,17 +27,17 @@ import {
   MessageAction,
   MessageActions,
   MessageContent,
-} from "@crm/ui/components/ai-elements/message";
-import { EntityLogo } from "@crm/ui/components/entity-logo";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { ApprovalCard, type ApprovalItem } from "@crm/ui/patterns/approval-card";
-import { QuestionCard, type QuestionOption } from "@crm/ui/patterns/question-card";
-import { ThinkingIndicator } from "@crm/ui/patterns/dot-matrix";
-import { Button, buttonVariants } from "@crm/ui/components/button";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
-import { chatAgentBase, type ChatHistory } from "@crm/core/api";
+} from "@comp/ui/components/ai-elements/message";
+import { EntityLogo } from "@comp/ui/components/entity-logo";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { ApprovalCard, type ApprovalItem } from "@comp/ui/patterns/approval-card";
+import { QuestionCard, type QuestionOption } from "@comp/ui/patterns/question-card";
+import { ThinkingIndicator } from "@comp/ui/patterns/dot-matrix";
+import { Button, buttonVariants } from "@comp/ui/components/button";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
+import { chatAgentBase, type ChatHistory } from "@comp/core/api";
 import type { EveMessage, EveMessagePart, SessionStreamEvent } from "eve/client";
-import type { PermissionMode } from "@crm/core/chat";
+import type { PermissionMode } from "@comp/core/chat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { activeTurn } from "eve/events";
 import { useEveAgent } from "eve/react";
@@ -66,7 +66,7 @@ import {
   peopleResult,
   withoutRepeatedTable,
 } from "../../lib/tool-results.ts";
-import { formatUsage, totalUsage } from "@crm/core/usage";
+import { formatUsage, totalUsage } from "@comp/core/usage";
 import { PeopleResults } from "./people-results.tsx";
 import {
   earlierRecords,

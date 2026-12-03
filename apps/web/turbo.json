@@ -8,8 +8,8 @@
       "outputs": ["dist/**"]
     },
     "dev": {
-      "with": ["@crm/api#dev", "@crm/web#routes:watch", "@crm/agent#dev"],
-      "env": ["RENDERER", "PORT", "CRM_API_URL"],
+      "with": ["@comp/api#dev", "@comp/web#routes:watch", "@comp/agent#dev"],
+      "env": ["RENDERER", "PORT", "COMP_API_URL"],
       "dependsOn": ["//#setup:env"]
     },
     "routes": {

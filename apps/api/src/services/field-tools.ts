@@ -1,9 +1,9 @@
-import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/core/fields";
-import { profileOptions } from "@crm/core/company-profile";
+import { FIELD_ENTITIES, FIELD_TYPES } from "@comp/core/fields";
+import { profileOptions } from "@comp/core/company-profile";
 import type { CompaniesService } from "./Companies.ts";
-import type { LocalTool } from "@crm/integrations/gateway";
+import type { LocalTool } from "@comp/integrations/gateway";
 import { Effect, Schema } from "effect";
-import { run, tool } from "./crm-tools.ts";
+import { run, tool } from "./comp-tools.ts";
 import type { FieldsService } from "./Fields.ts";
 import type { AgentCaller } from "./Memory.ts";
 
@@ -73,7 +73,7 @@ export function fieldTools(
       {
         name: "set_field_value",
         description:
-          "Fill one custom field on a company, contact or deal, from crm__list_fields. Only fields with agentFilled true. Follow the field's brief and leave it empty when you can't find a sourced answer. Select fields take one of the option labels; member fields a user id from crm__list_members; dates YYYY-MM-DD; checkboxes true or false. null clears it.",
+          "Fill one custom field on a company, contact or deal, from comp__list_fields. Only fields with agentFilled true. Follow the field's brief and leave it empty when you can't find a sourced answer. Select fields take one of the option labels; member fields a user id from comp__list_members; dates YYYY-MM-DD; checkboxes true or false. null clears it.",
         readOnly: false,
         input: Schema.Struct({
           entity: Schema.optional(Entity),

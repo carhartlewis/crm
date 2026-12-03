@@ -15,9 +15,9 @@ import {
  * jobs are short, so there are no per-workspace slots.
  */
 
-/** BullMQ's queue name (no `:` allowed); its keys live under `crm:bull`. */
+/** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
 export const MEMORY_COPY_QUEUE = "memory-copy";
-const PREFIX = "crm:bull";
+const PREFIX = "comp:bull";
 
 /** A Bun Redis connection for BullMQ; BullMQ duplicates it for the worker's blocking reads. */
 const connection = (redisUrl: string) => createBunRedisClient(new RedisClient(redisUrl));

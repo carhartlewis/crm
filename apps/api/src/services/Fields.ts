@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   type FieldEntity,
   type FieldInput,
@@ -16,8 +16,8 @@ import {
   readFieldValue,
   type StoredValue,
   type ValueSetter,
-} from "@crm/core/fields";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+} from "@comp/core/fields";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Context, Effect, Layer } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import { Database } from "./Database.ts";
@@ -76,7 +76,7 @@ export interface PutValueInput {
   readonly value: FieldInput;
 }
 
-/** A field as the agent reads it (`crm__list_fields`). */
+/** A field as the agent reads it (`comp__list_fields`). */
 export interface AgentField {
   readonly id: string;
   readonly key: string;
@@ -785,7 +785,7 @@ export function makeFields(store: FieldStore, now = () => new Date()): FieldsSer
 
         let value = input.value;
 
-        // Selects take a label too: the agent reads labels from crm__list_fields.
+        // Selects take a label too: the agent reads labels from comp__list_fields.
         if (field.type === "select" && value !== null && !isFieldOptionId(String(value).trim())) {
           const wanted = String(value).trim().toLowerCase();
 
@@ -812,7 +812,7 @@ export function makeFields(store: FieldStore, now = () => new Date()): FieldsSer
   };
 }
 
-export class Fields extends Context.Service<Fields, FieldsService>()("@crm/api/services/Fields") {
+export class Fields extends Context.Service<Fields, FieldsService>()("@comp/api/services/Fields") {
   static readonly layer = Layer.effect(
     Fields,
     Effect.gen(function* () {

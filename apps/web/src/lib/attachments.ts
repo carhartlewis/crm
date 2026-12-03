@@ -1,4 +1,4 @@
-import { CHAT_FILE_BYTES, chatFileTypeOf, CHAT_FILE_TYPES } from "@crm/core/chat";
+import { CHAT_FILE_BYTES, chatFileTypeOf, CHAT_FILE_TYPES } from "@comp/core/chat";
 import type { MessageContent } from "eve/client";
 import { request } from "./api-fetch.ts";
 

@@ -1,16 +1,16 @@
 import { setMailConnection } from "./mail-connection.ts";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { SessionUser } from "@crm/core/api";
-import { createAuth } from "@crm/core/auth";
-import { registerAgentClient, WORKSPACE_CLAIM } from "@crm/core/auth/mcp";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { SessionUser } from "@comp/core/api";
+import { createAuth } from "@comp/core/auth";
+import { registerAgentClient, WORKSPACE_CLAIM } from "@comp/core/auth/mcp";
 import { requireMcpAuth } from "@better-auth/mcp";
 import {
   type AgentTokenOrigin,
   isAgentToken,
   type StepScope,
   verifyAgentToken,
-} from "@crm/core/auth/agent-token";
-import { isUsageOrigin, type UsageOrigin } from "@crm/core/usage";
+} from "@comp/core/auth/agent-token";
+import { isUsageOrigin, type UsageOrigin } from "@comp/core/usage";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
 import type { DesktopCallback, DesktopStart } from "../http/desktop.ts";
@@ -114,7 +114,7 @@ const decodeMcpClaims = Schema.decodeUnknownOption(
 const decodeRedirect = Schema.decodeUnknownPromise(Schema.Struct({ url: Schema.String }));
 
 /** better-auth as an Effect service. Tests provide `Auth.of(...)` with a fake instead of this layer. */
-export class Auth extends Context.Service<Auth, AuthService>()("@crm/api/services/Auth") {
+export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/services/Auth") {
   static readonly layer = Layer.effect(
     Auth,
     Effect.gen(function* () {

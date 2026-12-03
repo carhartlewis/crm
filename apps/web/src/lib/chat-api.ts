@@ -1,5 +1,5 @@
 import type { Attachment } from "./attachments.ts";
-import type { ChatHistory } from "@crm/core/api";
+import type { ChatHistory } from "@comp/core/api";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { request, send } from "./api-fetch.ts";
 

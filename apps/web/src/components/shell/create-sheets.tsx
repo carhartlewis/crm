@@ -1,4 +1,4 @@
-import { preloadable } from "@crm/ui/lib/preloadable";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { useQueryStates, parseAsString, parseAsStringLiteral } from "nuqs";
 import { Suspense } from "react";
 import { CREATE_KINDS } from "../../lib/create-sheet.ts";

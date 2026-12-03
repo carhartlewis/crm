@@ -1,9 +1,9 @@
 import bookmark16 from "@carbon/icons/es/bookmark/16.js";
 import checkmark16 from "@carbon/icons/es/checkmark/16.js";
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
-import { canEditView, type SavedViewEntity, viewName } from "@crm/core/views";
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
+import { canEditView, type SavedViewEntity, viewName } from "@comp/core/views";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,9 +20,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { Field, FieldLabel } from "@crm/ui/components/field";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/dropdown-menu";
+import { Field, FieldLabel } from "@comp/ui/components/field";
+import { carbonIcon } from "@comp/ui/components/icon";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";

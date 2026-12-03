@@ -1,7 +1,7 @@
-import type { CodeStorage } from "@crm/core/code-storage";
-import type { JsonValue } from "@crm/workflows/json";
-import type { SuspendedReason, WorkflowStatusValue } from "@crm/workflows/model";
-import type { StoredTrigger } from "@crm/workflows/presets";
+import type { CodeStorage } from "@comp/core/code-storage";
+import type { JsonValue } from "@comp/workflows/json";
+import type { SuspendedReason, WorkflowStatusValue } from "@comp/workflows/model";
+import type { StoredTrigger } from "@comp/workflows/presets";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type {
   AdminItem,
@@ -240,7 +240,7 @@ export function pgWorkflowAdminStore(
 ): WorkflowAdminStore {
   async function archive(id: string, stage: string, definition: JsonValue | null, message: string) {
     if (!storage) return;
-    const repo = "crm-workflow-" + id;
+    const repo = "comp-workflow-" + id;
     await storage.provision(repo);
     await storage.commit(repo, { [stage + ".json"]: JSON.stringify(definition, null, 2) }, message);
   }

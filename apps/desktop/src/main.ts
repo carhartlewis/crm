@@ -1,5 +1,5 @@
-import { DESKTOP_IPC, DESKTOP_UPDATE_TRACKS, type DesktopHandoff } from "@crm/core/desktop";
-import { parseBrowserCookies } from "@crm/core/browser";
+import { DESKTOP_IPC, DESKTOP_UPDATE_TRACKS, type DesktopHandoff } from "@comp/core/desktop";
+import { parseBrowserCookies } from "@comp/core/browser";
 import {
   app,
   BrowserWindow,
@@ -88,28 +88,28 @@ app.setPath(
   "userData",
   app.isPackaged
     ? join(app.getPath("appData"), "ai.trycomp.desktop")
-    : join(app.getPath("appData"), "@crm", "desktop"),
+    : join(app.getPath("appData"), "@comp", "desktop"),
 );
 
 app.setName("Comp AI");
 
 /** Baked in by build.ts for release builds (`bun run package`); null in dev, which reads the env. */
-declare const CRM_PACKAGED_WEB_URL: string | null;
-declare const CRM_PACKAGED_API_URL: string | null;
+declare const COMP_PACKAGED_WEB_URL: string | null;
+declare const COMP_PACKAGED_API_URL: string | null;
 
 const WEB_URL = new URL(
-  CRM_PACKAGED_WEB_URL ?? process.env["CRM_WEB_URL"] ?? "https://localhost:3000",
+  COMP_PACKAGED_WEB_URL ?? process.env["COMP_WEB_URL"] ?? "https://localhost:3000",
 );
 
 const API_URL = new URL(
-  CRM_PACKAGED_API_URL ?? process.env["CRM_API_URL"] ?? "http://localhost:3001",
+  COMP_PACKAGED_API_URL ?? process.env["COMP_API_URL"] ?? "http://localhost:3001",
 );
 
 const CSP = contentSecurityPolicy(!app.isPackaged);
 
 /** The native browser's diagnostic log: in dev it lands in `.dev/app.log` (ADR 0049). */
 const nativeTrace =
-  !app.isPackaged || process.env["CRM_NATIVE_BROWSER_TRACE"] === "1"
+  !app.isPackaged || process.env["COMP_NATIVE_BROWSER_TRACE"] === "1"
     ? lineTrace((line) => process.stdout.write(`${line}\n`))
     : noTrace;
 
@@ -239,7 +239,7 @@ function createWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc",
     titleBarStyle: "hiddenInset",
     // Near the corner, as in native macOS apps, and centered (y ≈ 30px) on the web app's title
-    // rows: the sidebar's top row and the page header (@crm/ui PageShellHeader). Move them together.
+    // rows: the sidebar's top row and the page header (@comp/ui PageShellHeader). Move them together.
     trafficLightPosition: { x: 16, y: 23 },
     webPreferences: {
       // Not __dirname: Bun inlines it as the source directory at build time.
@@ -704,7 +704,7 @@ function cookieSource(): CookieAccess {
 
 /** The browser's cookie database, read from a copy: the browser keeps the file open. */
 async function readCookieDatabase(path: string) {
-  const folder = mkdtempSync(join(tmpdir(), "crm-cookies-"));
+  const folder = mkdtempSync(join(tmpdir(), "comp-cookies-"));
 
   try {
     for (const suffix of ["", "-journal", "-wal"])

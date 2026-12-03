@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   currencyCode,
   type DealBase,
@@ -7,7 +7,7 @@ import {
   ratesFrom,
   rateField,
   ratesRequestUrl,
-} from "@crm/core/money";
+} from "@comp/core/money";
 import { Context, Effect, Layer, Option, Schedule, Schema } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import type { MoneyStore, MoneyTx } from "./money-store.ts";
@@ -246,7 +246,7 @@ export function makeMoney(store: MoneyStore, options: MoneyOptions): MoneyServic
 
 const REFRESH_EVERY = "12 hours";
 
-export class Money extends Context.Service<Money, MoneyService>()("@crm/api/services/Money") {
+export class Money extends Context.Service<Money, MoneyService>()("@comp/api/services/Money") {
   /** Fetches rates when the API starts and every 12 hours after, for as long as the layer lives. */
   static readonly layer = Layer.effect(
     Money,

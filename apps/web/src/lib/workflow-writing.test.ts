@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { WorkflowView } from "@crm/ui/patterns/workflow/types";
-import { writingSteps } from "@crm/ui/patterns/workflow/writing-steps";
+import type { WorkflowView } from "@comp/ui/patterns/workflow/types";
+import { writingSteps } from "@comp/ui/patterns/workflow/writing-steps";
 import {
   createWritingStore,
   editsText,

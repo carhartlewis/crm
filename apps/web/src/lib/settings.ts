@@ -5,7 +5,7 @@ import list from "@carbon/icons/es/list/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import toolKit from "@carbon/icons/es/tool-kit/16.js";
 import user from "@carbon/icons/es/user/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 /**
  * The settings pages, in the groups the sidebar shows while you're in settings (it swaps from

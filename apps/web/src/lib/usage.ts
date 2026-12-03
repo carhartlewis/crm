@@ -1,11 +1,11 @@
-import { USAGE_COSTS_SYNC_PATH, USAGE_SYNC_PATH } from "@crm/core/api";
+import { USAGE_COSTS_SYNC_PATH, USAGE_SYNC_PATH } from "@comp/core/api";
 import {
   isUsageOrigin,
   USAGE_ORIGIN_LABELS,
   usageJobLabel,
   usageMonthOf,
   usageMonthRange,
-} from "@crm/core/usage";
+} from "@comp/core/usage";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
 import { workspaceSettingsCollection } from "./money.ts";

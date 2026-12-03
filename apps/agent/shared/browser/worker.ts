@@ -1,4 +1,4 @@
-// Runs only inside the Eve sandbox, with its own browser and no CRM credentials.
+// Runs only inside the Eve sandbox, with its own browser and no Comp AI credentials.
 import { NATIVE_CONTROL, startNativeCdp, startRelayProxy } from "./relay-proxy.ts";
 import type { Duplex } from "node:stream";
 import { z } from "zod";
@@ -64,15 +64,15 @@ const streamMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tabs"), tabs: z.array(tabSchema) }),
 ]);
 
-const endpoint = process.env["CRM_BROWSER_STREAM_ENDPOINT"] ?? "";
-const token = process.env["CRM_BROWSER_TOKEN"] ?? "";
-const workerVersion = process.env["CRM_BROWSER_WORKER_VERSION"] ?? "";
+const endpoint = process.env["COMP_BROWSER_STREAM_ENDPOINT"] ?? "";
+const token = process.env["COMP_BROWSER_TOKEN"] ?? "";
+const workerVersion = process.env["COMP_BROWSER_WORKER_VERSION"] ?? "";
 
 if (!endpoint || !token) throw new Error("Browser transport is not configured");
 
 // The agent and the person each drive their own agent-browser session on one Chromium.
 // Sessions keep their own active tab, so watching or using a tab never moves the agent.
-const agentSession = process.env["CRM_BROWSER_SESSION"] ?? "crm";
+const agentSession = process.env["COMP_BROWSER_SESSION"] ?? "comp";
 const viewerSession = `${agentSession}-viewer`;
 
 const launchOnly = new Set([
@@ -86,7 +86,7 @@ const launchOnly = new Set([
  * The desktop shows this browser natively (ADR 0049): agent-browser drives its webviews over CDP
  * through the relay, the desktop owns the tabs, and nothing streams.
  */
-const native = process.env["CRM_BROWSER_NATIVE"] === "1";
+const native = process.env["COMP_BROWSER_NATIVE"] === "1";
 
 let owner: "user" | "agent" = "agent";
 
@@ -225,7 +225,7 @@ async function executeUser(command: Command) {
     throw new Error("Import cookies from your browser with Import cookies in Browser options.");
 
   if (command.cookies) {
-    const path = "/tmp/crm-browser-cookies.json";
+    const path = "/tmp/comp-browser-cookies.json";
 
     try {
       await writeFile(path, JSON.stringify({ cookies: command.cookies, origins: [] }), {
@@ -608,7 +608,7 @@ async function refreshViewer() {
  * sends nothing at all.
  */
 async function takeStill(after: number, always = false) {
-  const path = "/tmp/crm-browser-still.jpg";
+  const path = "/tmp/comp-browser-still.jpg";
 
   if (!always && Number(paneSize?.[2] ?? 1) <= 1) return;
 
@@ -716,8 +716,8 @@ const executable = await readFile("/workspace/browser/executable", "utf8").catch
 
 if (executable.trim()) process.env["AGENT_BROWSER_EXECUTABLE_PATH"] = executable.trim();
 
-const relayEndpoint = process.env["CRM_BROWSER_RELAY_ENDPOINT"];
-const relayLease = process.env["CRM_BROWSER_RELAY_LEASE"];
+const relayEndpoint = process.env["COMP_BROWSER_RELAY_ENDPOINT"];
+const relayLease = process.env["COMP_BROWSER_RELAY_LEASE"];
 
 const relay =
   relayEndpoint && relayLease ? await startRelayProxy(relayEndpoint, token, relayLease) : undefined;

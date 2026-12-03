@@ -1,12 +1,12 @@
-import { DEAL_STAGES, dealStage } from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
+import { DEAL_STAGES, dealStage } from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
 import {
   Command,
   CommandEmpty,
   CommandInput,
   CommandItem,
   CommandList,
-} from "@crm/ui/components/command";
+} from "@comp/ui/components/command";
 import {
   Dialog,
   DialogContent,
@@ -14,12 +14,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
-import { DropdownMenuItem } from "@crm/ui/components/dropdown-menu";
-import { Input } from "@crm/ui/components/input";
-import { BulkOptionMenu } from "@crm/ui/patterns/data-table/bulk-actions";
+} from "@comp/ui/components/dialog";
+import { DropdownMenuItem } from "@comp/ui/components/dropdown-menu";
+import { Input } from "@comp/ui/components/input";
+import { BulkOptionMenu } from "@comp/ui/patterns/data-table/bulk-actions";
 import { useRef, useState } from "react";
-import type { Member } from "./use-crm.ts";
+import type { Member } from "./use-comp.ts";
 
 /**
  * Bulk edits for a record list's selection menu (`RecordTable`'s `bulkActions`). Items live in

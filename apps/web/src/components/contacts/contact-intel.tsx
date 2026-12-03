@@ -7,10 +7,10 @@ import {
   isContactFactField,
   isFactBand,
   readBriefSections,
-} from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { EntityProse, EntitySection } from "@crm/ui/patterns/entity-sheet";
+} from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { EntityProse, EntitySection } from "@comp/ui/patterns/entity-sheet";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";

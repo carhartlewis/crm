@@ -23,7 +23,7 @@ export class SessionUser extends Schema.Class<SessionUser>("SessionUser")({
 }) {}
 
 export class CurrentUser extends Context.Service<CurrentUser, SessionUser>()(
-  "@crm/core/api/CurrentUser",
+  "@comp/core/api/CurrentUser",
 ) {}
 
 /**
@@ -33,7 +33,7 @@ export class CurrentUser extends Context.Service<CurrentUser, SessionUser>()(
 export class CurrentSession extends Context.Service<
   CurrentSession,
   { readonly activeWorkspaceId: string | null }
->()("@crm/core/api/CurrentSession") {}
+>()("@comp/core/api/CurrentSession") {}
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
   "Unauthorized",
@@ -45,7 +45,7 @@ export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
 export class Authentication extends HttpApiMiddleware.Service<
   Authentication,
   { provides: CurrentUser | CurrentSession; requires: never }
->()("@crm/core/api/Authentication", { error: Unauthorized }) {}
+>()("@comp/core/api/Authentication", { error: Unauthorized }) {}
 
 export class SystemApi extends HttpApiGroup.make("system", { topLevel: true }).add(
   HttpApiEndpoint.get("health", "/health", { success: HttpApiSchema.NoContent }),
@@ -65,7 +65,7 @@ export class NoActiveWorkspace extends Schema.TaggedError<NoActiveWorkspace>()(
   { httpApiStatus: 403 },
 ) {}
 
-/** Input that fails the shared rules (`@crm/core/company`); `message` is shown to the user. */
+/** Input that fails the shared rules (`@comp/core/company`); `message` is shown to the user. */
 export class Invalid extends Schema.TaggedError<Invalid>()(
   "Invalid",
   { message: Schema.String },
@@ -114,7 +114,7 @@ const Patchable = Schema.optional(Text);
 
 /**
  * A PATCH body: any of a kind's editable columns (`COMPANY_FIELDS` and friends in
- * `@crm/core/records`), each a string or null. The API normalises and checks every value.
+ * `@comp/core/records`), each a string or null. The API normalises and checks every value.
  */
 const patchOf = <const Columns extends readonly string[]>(columns: Columns) =>
   // SAFETY: `fromEntries` gets exactly one `Patchable` entry per column in `columns`.
@@ -123,7 +123,7 @@ const patchOf = <const Columns extends readonly string[]>(columns: Columns) =>
   };
 
 export const CreateCompany = Schema.Struct({
-  /** Made in the browser: `createId("com")` from `@crm/core/ids` (or a UUID from before prefixes). */
+  /** Made in the browser: `createId("com")` from `@comp/core/ids` (or a UUID from before prefixes). */
   id: Schema.String,
   name: Schema.String,
   domain: Text,
@@ -309,12 +309,12 @@ export class UpstreamUnavailable extends Schema.TaggedError<UpstreamUnavailable>
   { httpApiStatus: 502 },
 ) {}
 
-/** Read: the app's read-only tools. Write: all of them. See `@crm/integrations`. */
+/** Read: the app's read-only tools. Write: all of them. See `@comp/integrations`. */
 export const ConnectionAccess = Schema.Literals(["read", "write"]);
 
 /** A connection as its owner sees it. Credentials never leave the API. */
 export const Connection = Schema.Struct({
-  /** Catalog id from `@crm/integrations`, such as "granola". */
+  /** Catalog id from `@comp/integrations`, such as "granola". */
   integration: Schema.String,
   access: ConnectionAccess,
   createdAt: Schema.String,
@@ -481,7 +481,7 @@ export class SkillsApi extends HttpApiGroup.make("skills")
   .middleware(Authentication)
   .prefix("/skills") {}
 
-/** Where a remembered source came from (see `@crm/memory`). */
+/** Where a remembered source came from (see `@comp/memory`). */
 export const MemorySourceKind = Schema.Literals([
   "website_research",
   "research",
@@ -547,7 +547,7 @@ export const MEMORY_CORE_ID = "memory-core";
 /**
  * Sources and their facts in the shape `@supermemory/memory-graph` draws: each document is a
  * source, each memory a fact extracted from it, plus the core (`MEMORY_CORE_ID`) they link to.
- * The client builds it from the synced copy with `toMemoryGraph` (`@crm/core/memory`, ADR 0037).
+ * The client builds it from the synced copy with `toMemoryGraph` (`@comp/core/memory`, ADR 0037).
  */
 export const MemoryGraph = Schema.Struct({
   documents: Schema.Array(
@@ -695,7 +695,7 @@ export class AgentUnavailable extends Schema.TaggedError<AgentUnavailable>()(
   { httpApiStatus: 502 },
 ) {}
 
-/** Chats with the agent (ADR 0018). Rules in `@crm/core/chat`. */
+/** Chats with the agent (ADR 0018). Rules in `@comp/core/chat`. */
 export const CreateChat = Schema.Struct({
   /** Made in the browser: `createId("cht")`. */
   id: Schema.String,
@@ -823,7 +823,7 @@ export class ChatsApi extends HttpApiGroup.make("chats")
   .middleware(Authentication)
   .prefix("/chats") {}
 
-/** The caller's whole sidebar row: pins, folders and the Recents order (`@crm/core/chat`). */
+/** The caller's whole sidebar row: pins, folders and the Recents order (`@comp/core/chat`). */
 export const SaveSidebar = Schema.Struct({
   /** Made in the browser on the first save: `createId("sbr")`. */
   id: Schema.String,
@@ -838,7 +838,7 @@ export class SidebarApi extends HttpApiGroup.make("sidebar")
   .middleware(Authentication)
   .prefix("/sidebar") {}
 
-/** A new custom field (`@crm/core/fields`); its key is made from the label. */
+/** A new custom field (`@comp/core/fields`); its key is made from the label. */
 export const CreateField = Schema.Struct({
   /** `createId("fdf")`. */
   id: Schema.String,
@@ -1649,7 +1649,7 @@ export class MailApi extends HttpApiGroup.make("mail")
   .middleware(Authentication)
   .prefix("/mail") {}
 
-export class CrmApi extends HttpApi.make("crm")
+export class CompApi extends HttpApi.make("comp")
   .add(MailApi)
   .add(UsageApi)
   .add(IntelApi)
@@ -1673,7 +1673,7 @@ export class CrmApi extends HttpApi.make("crm")
   .prefix("/api") {}
 
 /**
- * Electric shape proxy for companies (a raw route in apps/api, not part of `CrmApi`). Call it
+ * Electric shape proxy for companies (a raw route in apps/api, not part of `CompApi`). Call it
  * with `?workspace=<active workspace id>` plus Electric's protocol params; the workspace keeps
  * the URL, and so the browser cache entry, distinct per workspace.
  */

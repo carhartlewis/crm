@@ -1,11 +1,11 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   canEditView,
   isSavedViewEntity,
   isSavedViewId,
   viewName,
   viewQuery,
-} from "@crm/core/views";
+} from "@comp/core/views";
 import { Context, Effect, Layer } from "effect";
 import { authorizeWorkspace } from "./companies-rules.ts";
 import { Postgres } from "./Postgres.ts";
@@ -185,7 +185,7 @@ export function makeSavedViews(store: SavedViewStore): SavedViewsService {
 }
 
 export class SavedViews extends Context.Service<SavedViews, SavedViewsService>()(
-  "@crm/api/services/SavedViews",
+  "@comp/api/services/SavedViews",
 ) {
   static readonly layer = Layer.effect(
     SavedViews,

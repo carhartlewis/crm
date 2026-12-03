@@ -1,14 +1,14 @@
-import type { WorkflowDefinition } from "@crm/workflows/definition";
-import type { StepStatus } from "@crm/workflows/graph";
-import type { JsonValue } from "@crm/workflows/json";
-import type { MaterializePlan, StoredTrigger, UpdatePlan } from "@crm/workflows/presets";
+import type { WorkflowDefinition } from "@comp/workflows/definition";
+import type { StepStatus } from "@comp/workflows/graph";
+import type { JsonValue } from "@comp/workflows/json";
+import type { MaterializePlan, StoredTrigger, UpdatePlan } from "@comp/workflows/presets";
 import type {
   ItemStatusValue,
   RunStatusValue,
   RunTriggerType,
   SuspendedReason,
   WorkflowStatusValue,
-} from "@crm/workflows/model";
+} from "@comp/workflows/model";
 
 /**
  * What the workflow engine reads and writes (spec 5, 7). Postgres in the API
@@ -376,7 +376,7 @@ export interface WorkflowStore {
     before: Date,
   ): Promise<readonly { runId: string; nodeKey: string; itemIndex: number | null }[]>;
   /**
-   * `waiting` runs created before `before` that nothing will wake: no `crm.wait` due after `now`
+   * `waiting` runs created before `before` that nothing will wake: no `comp.wait` due after `now`
    * and no agent lease that ends after `now`. Their job was lost (a settle that came while a pass
    * still ran, a lost delayed job, or items that wait for a slot).
    */

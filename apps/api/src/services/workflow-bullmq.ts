@@ -17,9 +17,9 @@ import type { EngineJobs } from "./workflow-engine.ts";
  * | `provision`    | system workflows for one workspace (`workspace.created`)        |
  */
 
-/** BullMQ's queue name (no `:` allowed); its keys live under `crm:bull`. */
+/** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
 export const WORKFLOWS_QUEUE = "workflows";
-const PREFIX = "crm:bull";
+const PREFIX = "comp:bull";
 
 /** The minute schedulers' repeat. */
 const EVERY_MINUTE_MS = 60_000;

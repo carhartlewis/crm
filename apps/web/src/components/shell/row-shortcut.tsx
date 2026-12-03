@@ -1,4 +1,4 @@
-import { Kbd } from "@crm/ui/components/kbd";
+import { Kbd } from "@comp/ui/components/kbd";
 import { shortcutKeys, type Shortcut } from "../../lib/shortcuts.ts";
 
 /**

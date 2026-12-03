@@ -4,12 +4,12 @@ import { join } from "node:path";
 const outdir = join(import.meta.dir, "dist");
 
 /**
- * Release builds (`CRM_DESKTOP_RELEASE=1`, set by package.ts) bake in the origins the app loads:
- * a packaged app has no environment to read them from. Dev builds read CRM_WEB_URL and CRM_API_URL
+ * Release builds (`COMP_DESKTOP_RELEASE=1`, set by package.ts) bake in the origins the app loads:
+ * a packaged app has no environment to read them from. Dev builds read COMP_WEB_URL and COMP_API_URL
  * at run time instead.
  */
-function packagedUrl(name: "CRM_WEB_URL" | "CRM_API_URL") {
-  if (process.env["CRM_DESKTOP_RELEASE"] !== "1") return "null";
+function packagedUrl(name: "COMP_WEB_URL" | "COMP_API_URL") {
+  if (process.env["COMP_DESKTOP_RELEASE"] !== "1") return "null";
   const url = URL.parse(process.env[name] ?? "");
 
   if (url?.protocol !== "https:") {
@@ -33,8 +33,8 @@ const result = await Bun.build({
   // Native addons load from node_modules at runtime; they can't be bundled.
   external: ["electron", "macos-haptics"],
   define: {
-    CRM_PACKAGED_WEB_URL: packagedUrl("CRM_WEB_URL"),
-    CRM_PACKAGED_API_URL: packagedUrl("CRM_API_URL"),
+    COMP_PACKAGED_WEB_URL: packagedUrl("COMP_WEB_URL"),
+    COMP_PACKAGED_API_URL: packagedUrl("COMP_API_URL"),
   },
   sourcemap: "linked",
 });

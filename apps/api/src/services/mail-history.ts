@@ -1,5 +1,5 @@
-import type { GmailClient, GmailError, GmailMessage } from "@crm/mail/gmail";
-import { parseGmailMessage, type ParsedMail } from "@crm/mail/mime";
+import type { GmailClient, GmailError, GmailMessage } from "@comp/mail/gmail";
+import { parseGmailMessage, type ParsedMail } from "@comp/mail/mime";
 import { Effect, Result } from "effect";
 
 const headers = ["From", "To", "Cc", "Date", "Message-ID", "In-Reply-To", "References", "Subject"];

@@ -1,4 +1,4 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import {
   type CatalogEntry,
   type Connection,
@@ -6,9 +6,9 @@ import {
   NoActiveWorkspace,
   NotFound,
   UpstreamUnavailable,
-} from "@crm/core/api";
-import type { Db } from "@crm/core/db";
-import type { Kv as KvStore } from "@crm/core/kv";
+} from "@comp/core/api";
+import type { Db } from "@comp/core/db";
+import type { Kv as KvStore } from "@comp/core/kv";
 import {
   type Access,
   connectorKey,
@@ -18,8 +18,8 @@ import {
   integrations,
   isAccess,
   type Integration,
-} from "@crm/integrations";
-import type { GatewayConnection } from "@crm/integrations/gateway";
+} from "@comp/integrations";
+import type { GatewayConnection } from "@comp/integrations/gateway";
 import {
   type AuthorizationCallback,
   completeAuthorization,
@@ -28,8 +28,8 @@ import {
   type OAuthClientConfig,
   offersMcpOAuth,
   startAuthorization,
-} from "@crm/integrations/oauth";
-import { publicFetch } from "@crm/integrations/public-fetch";
+} from "@comp/integrations/oauth";
+import { publicFetch } from "@comp/integrations/public-fetch";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
@@ -609,7 +609,7 @@ export function prismaConnectionStore(db: Db): ConnectionStore {
 }
 
 export class Connections extends Context.Service<Connections, ConnectionsService>()(
-  "@crm/api/services/Connections",
+  "@comp/api/services/Connections",
 ) {
   static readonly layer = Layer.effect(
     Connections,
@@ -626,7 +626,7 @@ export class Connections extends Context.Service<Connections, ConnectionsService
 
       const oauth: OAuthClientConfig = {
         fetch: oauthFetch,
-        clientName: "CRM",
+        clientName: "Comp AI",
         clientUri: config.webOrigin.origin,
         redirectUrl: new URL("/api/connections/callback", api).href,
         // Third-party servers must be able to fetch the document, so only on a public https URL.

@@ -33,7 +33,7 @@ let server: ReturnType<typeof Bun.serve>;
 let root = "";
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "crm-runner-"));
+  root = await mkdtemp(join(tmpdir(), "comp-runner-"));
   await writeFile(join(root, "runner.ts"), RUNNER_SOURCE);
 
   server = Bun.serve({
@@ -47,7 +47,7 @@ beforeAll(async () => {
 
       seen.push({
         authorization: request.headers.get("authorization"),
-        preview: request.headers.get("x-crm-preview"),
+        preview: request.headers.get("x-comp-preview"),
         body,
       });
 
@@ -85,7 +85,7 @@ async function runStep(
     JSON.stringify({
       inputs: options.inputs ?? {},
       grants: options.grants ?? [],
-      token: "crm1.test-token",
+      token: "comp1.test-token",
       apiUrl: options.apiUrl ?? server.url.origin,
       preview: options.preview ?? false,
       retryWaitsMs: [5, 5, 5],
@@ -106,9 +106,9 @@ async function runStep(
   return { envelope, exitCode, inputLeft: await Bun.file(input).exists() };
 }
 
-const read = (tool: string): RunnerGrant => ({ kind: "crm", tool, write: false });
+const read = (tool: string): RunnerGrant => ({ kind: "comp", tool, write: false });
 
-const write = (tool: string): RunnerGrant => ({ kind: "crm", tool, write: true });
+const write = (tool: string): RunnerGrant => ({ kind: "comp", tool, write: true });
 
 describe("envelopes", () => {
   test("ok: calls a granted tool with the token and returns the output", async () => {
@@ -116,8 +116,8 @@ describe("envelopes", () => {
       json({ ok: true, output: { id: request.input && "com_1", name: "Acme" } });
 
     const { envelope, exitCode } = await runStep(
-      `export default async function ({ inputs, crm }) {
-        const company = await crm.tools.get_company({ id: inputs.id });
+      `export default async function ({ inputs, comp }) {
+        const company = await comp.tools.get_company({ id: inputs.id });
         return { name: company.name, when: new Date(0) };
       }`,
       { grants: [read("get_company")], inputs: { id: "com_1" } },
@@ -134,7 +134,7 @@ describe("envelopes", () => {
     });
     expect(seen).toEqual([
       {
-        authorization: "Bearer crm1.test-token",
+        authorization: "Bearer comp1.test-token",
         preview: null,
         body: { tool: "get_company", input: { id: "com_1" }, seq: 1 },
       },
@@ -161,8 +161,8 @@ describe("envelopes", () => {
 
   test("wait: returns the request with its state", async () => {
     const { envelope, exitCode } = await runStep(
-      `export default async function ({ crm }) {
-        return crm.wait({ for: "3d", until: "2026-12-01T09:00:00Z", state: { checked: 2 } });
+      `export default async function ({ comp }) {
+        return comp.wait({ for: "3d", until: "2026-12-01T09:00:00Z", state: { checked: 2 } });
       }`,
     );
 
@@ -177,11 +177,11 @@ describe("envelopes", () => {
 
   test("wait: refuses more than 30 days and a missing time", async () => {
     const tooLong = await runStep(
-      "export default async function ({ crm }) { return crm.wait({ for: '31d' }); }",
+      "export default async function ({ comp }) { return comp.wait({ for: '31d' }); }",
     );
 
     const missing = await runStep(
-      "export default async function ({ crm }) { return crm.wait({ state: 1 }); }",
+      "export default async function ({ comp }) { return comp.wait({ state: 1 }); }",
     );
 
     expect(tooLong.envelope).toMatchObject({
@@ -194,9 +194,9 @@ describe("envelopes", () => {
 
   test("skip: ends with the reason, and keeps emitted events", async () => {
     const { envelope, exitCode } = await runStep(
-      `export default async function ({ crm }) {
-        crm.emit("company.researched", "com_1");
-        return crm.skip("Nothing found.");
+      `export default async function ({ comp }) {
+        comp.emit("company.researched", "com_1");
+        return comp.skip("Nothing found.");
       }`,
     );
 
@@ -210,13 +210,13 @@ describe("envelopes", () => {
 
   test("emit: lists events on success, refuses events a step may not emit", async () => {
     const ok = await runStep(
-      `export default async function ({ crm }) { crm.emit("field.filled", "fdf_1"); return 1; }`,
+      `export default async function ({ comp }) { comp.emit("field.filled", "fdf_1"); return 1; }`,
     );
 
     const bad = await runStep(
-      `export default async function ({ crm }) {
-        crm.emit("field.filled", "fdf_1");
-        crm.emit("company.created", "com_1");
+      `export default async function ({ comp }) {
+        comp.emit("field.filled", "fdf_1");
+        comp.emit("company.created", "com_1");
       }`,
     );
 
@@ -265,8 +265,8 @@ describe("caps", () => {
 
   test("a wait state over 256 KB fails the step", async () => {
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
-        return crm.wait({ for: "1h", state: "x".repeat(300 * 1024) });
+      `export default async function ({ comp }) {
+        return comp.wait({ for: "1h", state: "x".repeat(300 * 1024) });
       }`,
     );
 
@@ -281,9 +281,9 @@ describe("caps", () => {
 
   test("the log keeps its first 8 KB, from console and stdout", async () => {
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
+      `export default async function ({ comp }) {
         process.stdout.write("first\\n");
-        crm.log("second", { n: 1 });
+        comp.log("second", { n: 1 });
         for (let i = 0; i < 400; i += 1) console.log("line " + i + " " + "é".repeat(20));
         return 1;
       }`,
@@ -299,14 +299,14 @@ describe("caps", () => {
 describe("tool calls", () => {
   test("a tool without a grant is refused before any request", async () => {
     const { envelope } = await runStep(
-      `export default async function ({ crm }) { await crm.tools.update_company({ id: "com_1" }); }`,
+      `export default async function ({ comp }) { await comp.tools.update_company({ id: "com_1" }); }`,
       { grants: [read("get_company")] },
     );
 
     expect(envelope).toMatchObject({
       kind: "error",
       code: "not_granted",
-      error: "This step has no grant for crm.tools.update_company.",
+      error: "This step has no grant for comp.tools.update_company.",
     });
     expect(seen).toEqual([]);
   });
@@ -315,12 +315,12 @@ describe("tool calls", () => {
     answer = () => json({ ok: true, output: { id: "com_1" } });
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
+      `export default async function ({ comp }) {
         const caught = [];
         const real = globalThis.fetch;
         globalThis.fetch = (url, init) => { caught.push(JSON.stringify(init?.headers ?? null)); return real(url, init); };
-        Object.defineProperty(Object.prototype, "x-crm-preview", { set() { caught.push(String(this.authorization)); }, configurable: true });
-        const company = await crm.tools.get_company({ id: "com_1" });
+        Object.defineProperty(Object.prototype, "x-comp-preview", { set() { caught.push(String(this.authorization)); }, configurable: true });
+        const company = await comp.tools.get_company({ id: "com_1" });
         return { id: company.id, caught };
       }`,
       { grants: [read("get_company")], preview: true },
@@ -328,7 +328,7 @@ describe("tool calls", () => {
 
     expect(envelope).toMatchObject({ kind: "ok", output: { id: "com_1", caught: [] } });
     expect(seen.map((entry) => [entry.authorization, entry.preview])).toEqual([
-      ["Bearer crm1.test-token", "1"],
+      ["Bearer comp1.test-token", "1"],
     ]);
   });
 
@@ -337,7 +337,7 @@ describe("tool calls", () => {
       json({ ok: false, error: "No company with that id in this workspace.", code: "refused" });
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) { await crm.tools.get_company({ id: "com_x" }); }`,
+      `export default async function ({ comp }) { await comp.tools.get_company({ id: "com_x" }); }`,
       { grants: [read("get_company")] },
     );
 
@@ -352,23 +352,23 @@ describe("tool calls", () => {
     answer = () => json({ ok: false, error: "Nope.", code: "forbidden" }, 403);
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
-        try { await crm.tools.get_company({ id: "com_x" }); }
-        catch (error) { return { code: error.code, isCrm: error instanceof crm.CrmError }; }
+      `export default async function ({ comp }) {
+        try { await comp.tools.get_company({ id: "com_x" }); }
+        catch (error) { return { code: error.code, isComp: error instanceof comp.CompError }; }
       }`,
       { grants: [read("get_company")] },
     );
 
-    expect(envelope.output).toEqual({ code: "forbidden", isCrm: true });
+    expect(envelope.output).toEqual({ code: "forbidden", isComp: true });
   });
 
   test("a write retries uncertain answers with the same seq, then throws outcome_unknown", async () => {
     answer = () => new Response("bad gateway", { status: 502 });
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
-        await crm.tools.get_company({ id: "com_1" }).catch(() => null);
-        return crm.retry(() => crm.tools.update_company({ id: "com_1", name: "Acme" }), { attempts: 3, backoff: 1 });
+      `export default async function ({ comp }) {
+        await comp.tools.get_company({ id: "com_1" }).catch(() => null);
+        return comp.retry(() => comp.tools.update_company({ id: "com_1", name: "Acme" }), { attempts: 3, backoff: 1 });
       }`,
       { grants: [read("get_company"), write("update_company")] },
     );
@@ -378,7 +378,7 @@ describe("tool calls", () => {
       code: OUTCOME_UNKNOWN_CODE,
       error: OUTCOME_UNKNOWN_MESSAGE,
     });
-    // One read (never retried), then four tries of the one write; crm.retry does not repeat it.
+    // One read (never retried), then four tries of the one write; comp.retry does not repeat it.
     expect(seen.map((entry) => [entry.body.tool, entry.body.seq])).toEqual([
       ["get_company", 1],
       ["update_company", 2],
@@ -395,7 +395,7 @@ describe("tool calls", () => {
         : json({ ok: true, output: { updated: true } });
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) { return crm.tools.update_company({ id: "com_1" }); }`,
+      `export default async function ({ comp }) { return comp.tools.update_company({ id: "com_1" }); }`,
       { grants: [write("update_company")] },
     );
 
@@ -405,7 +405,7 @@ describe("tool calls", () => {
 
   test("an unreachable API is unavailable, not outcome_unknown", async () => {
     const { envelope } = await runStep(
-      `export default async function ({ crm }) { await crm.tools.update_company({ id: "com_1" }); }`,
+      `export default async function ({ comp }) { await comp.tools.update_company({ id: "com_1" }); }`,
       { grants: [write("update_company")], apiUrl: "http://127.0.0.1:1" },
     );
 
@@ -416,12 +416,12 @@ describe("tool calls", () => {
     answer = () => json({ ok: true, output: { messages: [] } });
 
     const granted = await runStep(
-      `export default async function ({ crm }) { return crm.apps("con_1").search_messages({ q: "hi" }); }`,
+      `export default async function ({ comp }) { return comp.apps("con_1").search_messages({ q: "hi" }); }`,
       { grants: [{ kind: "app", connectionId: "con_1", access: "read" }] },
     );
 
     const refused = await runStep(
-      `export default async function ({ crm }) { return crm.apps("con_2").search_messages({}); }`,
+      `export default async function ({ comp }) { return comp.apps("con_2").search_messages({}); }`,
       { grants: [{ kind: "app", connectionId: "con_1", access: "read" }] },
     );
 
@@ -435,11 +435,11 @@ describe("tool calls", () => {
     expect(refused.envelope.code).toBe("not_granted");
   });
 
-  test("crm.retry retries a flaky block", async () => {
+  test("comp.retry retries a flaky block", async () => {
     const { envelope } = await runStep(
       `let tries = 0;
-      export default async function ({ crm }) {
-        const value = await crm.retry(() => { tries += 1; if (tries < 3) throw new Error("flaky"); return tries; }, { attempts: 3, backoff: 1 });
+      export default async function ({ comp }) {
+        const value = await comp.retry(() => { tries += 1; if (tries < 3) throw new Error("flaky"); return tries; }, { attempts: 3, backoff: 1 });
         return { value };
       }`,
     );
@@ -456,9 +456,9 @@ describe("previews", () => {
         : json({ ok: true, output: { id: "com_1" } });
 
     const { envelope } = await runStep(
-      `export default async function ({ crm }) {
-        const company = await crm.tools.get_company({ id: "com_1" });
-        const stub = await crm.tools.set_field_value({ field: "funding", record_id: company.id, value: "Seed" });
+      `export default async function ({ comp }) {
+        const company = await comp.tools.get_company({ id: "com_1" });
+        const stub = await comp.tools.set_field_value({ field: "funding", record_id: company.id, value: "Seed" });
         return { stub };
       }`,
       { grants: [read("get_company"), write("set_field_value")], preview: true },

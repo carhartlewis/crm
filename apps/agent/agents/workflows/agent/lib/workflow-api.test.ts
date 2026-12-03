@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { verifyAgentToken } from "@crm/core/auth/agent-token";
+import { verifyAgentToken } from "@comp/core/auth/agent-token";
 import { apiForCaller, NoWorkflowError, apiForTurn } from "./editor-api.ts";
 import { workflowView } from "./testing/fake-api.ts";
 import { createWorkflowApi, type Fetch, WorkflowApiError } from "./workflow-api.ts";
@@ -31,7 +31,7 @@ const json = (body: Body, status = 200) => Response.json(body, { status });
 
 const header = (init: RequestInit, name: string) => new Headers(init.headers).get(name);
 
-const secretToken = async () => "crm1.secret-token";
+const secretToken = async () => "comp1.secret-token";
 
 const failing = (send: Fetch) =>
   createWorkflowApi({
@@ -84,7 +84,7 @@ describe("the API client", () => {
     const api = createWorkflowApi({
       baseUrl: "http://api.test",
       workflowId: WORKFLOW,
-      token: async () => "crm1.x",
+      token: async () => "comp1.x",
       fetch: send,
     });
 
@@ -102,7 +102,7 @@ describe("the API client", () => {
     const api = createWorkflowApi({
       baseUrl: "http://api.test",
       workflowId: WORKFLOW,
-      token: async () => "crm1.x",
+      token: async () => "comp1.x",
       fetch: send,
     });
 
@@ -115,7 +115,7 @@ describe("the API client", () => {
     const api = createWorkflowApi({
       baseUrl: "http://api.test",
       workflowId: WORKFLOW,
-      token: async () => "crm1.x",
+      token: async () => "comp1.x",
       fetch: send,
     });
 
@@ -169,7 +169,7 @@ describe("the API client", () => {
     const api = createWorkflowApi({
       baseUrl: "http://api.test",
       workflowId: WORKFLOW,
-      token: async () => "crm1.x",
+      token: async () => "comp1.x",
       fetch: send,
     });
 
@@ -188,7 +188,7 @@ describe("the API client", () => {
     const api = createWorkflowApi({
       baseUrl: "http://api.test",
       workflowId: WORKFLOW,
-      token: async () => "crm1.x",
+      token: async () => "comp1.x",
       fetch: send,
     });
 
@@ -205,7 +205,7 @@ describe("the turn's caller", () => {
       session: {
         auth: {
           current: {
-            authenticator: "crm-proxy",
+            authenticator: "comp-proxy",
             principalType: "user" as const,
             principalId: "usr_1",
             attributes: { workspaceId: "ws_1" },

@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -6,7 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import { useRef } from "react";
 import type { RecordKind } from "../../lib/records.ts";
 

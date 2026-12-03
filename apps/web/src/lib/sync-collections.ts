@@ -15,7 +15,7 @@ export function isoTimestamp(value: string) {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
 }
 
-/** A JSON write body: the fields an endpoint in `@crm/core/api` accepts. */
+/** A JSON write body: the fields an endpoint in `@comp/core/api` accepts. */
 export type WriteBody = Readonly<
   Record<
     string,

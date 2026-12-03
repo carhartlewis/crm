@@ -7,10 +7,10 @@ import {
   type FieldSpec,
   isEmailStatus,
   relationship,
-} from "@crm/core/records";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { StatusDot } from "@crm/ui/components/status-dot";
-import { RailLink } from "@crm/ui/patterns/record-sheet/record-rail";
+} from "@comp/core/records";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { StatusDot } from "@comp/ui/components/status-dot";
+import { RailLink } from "@comp/ui/patterns/record-sheet/record-rail";
 import {
   EntityAction,
   EntityHeader,
@@ -18,12 +18,12 @@ import {
   EntitySection,
   EntitySheet,
   EntityStats,
-} from "@crm/ui/patterns/entity-sheet";
+} from "@comp/ui/patterns/entity-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Company, companiesCollection } from "../../lib/companies.ts";
-import { Badge } from "@crm/ui/components/badge";
+import { Badge } from "@comp/ui/components/badge";
 import { type Contact, contactsCollection } from "../../lib/contacts.ts";
 import { useOpenCreate } from "../../lib/create-sheet.ts";
 import { type Deal, dealsCollection } from "../../lib/deals.ts";
@@ -71,7 +71,7 @@ import {
   useDealContacts,
   useDeals,
   useMembers,
-} from "../records/use-crm.ts";
+} from "../records/use-comp.ts";
 import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 
 const EmailIcon = carbonIcon(email16);

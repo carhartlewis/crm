@@ -1,6 +1,6 @@
 import {
   AgentUnavailable,
-  CrmApi,
+  CompApi,
   CurrentSession,
   CurrentUser,
   Forbidden,
@@ -9,15 +9,15 @@ import {
   NotFound,
   Unauthorized,
   WorkflowProblems,
-} from "@crm/core/api";
-import { createGateway, type Gateway } from "@crm/integrations/gateway";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+} from "@comp/core/api";
+import { createGateway, type Gateway } from "@comp/integrations/gateway";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpEffect, HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Auth, type McpPrincipal } from "../services/Auth.ts";
 import { Connections } from "../services/Connections.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { type WorkflowActor, type WorkflowFailure, Workflows } from "../services/Workflows.ts";
 import { decodeDraftOps } from "../services/workflow-draft.ts";
 import { type AppTool, makeWorkflowTools, type ToolCaller } from "../services/workflow-tools.ts";
@@ -25,7 +25,7 @@ import { type AppTool, makeWorkflowTools, type ToolCaller } from "../services/wo
 /**
  * Workflows over HTTP (spec 6, 8):
  * - the `workflows` HttpApi group for the browser (`/api/workflows/*`);
- * - the `workflows` agent's raw routes (`/api/agent/workflows/:id/*`), with the `crm1.` token it
+ * - the `workflows` agent's raw routes (`/api/agent/workflows/:id/*`), with the `comp1.` token it
  *   signs for its caller (origin `workflow-editor`). The workflow id in the path comes from the
  *   chat's caller headers, never from the model; the API checks the token, the membership and
  *   the member's rights on the workflow on every call;
@@ -50,7 +50,7 @@ const actor = Effect.gen(function* () {
 const as = <A>(fn: (who: WorkflowActor) => Effect.Effect<A, WorkflowFailure>) =>
   Effect.flatMap(actor, fn);
 
-export const WorkflowsHandlers = HttpApiBuilder.group(CrmApi, "workflows", (handlers) =>
+export const WorkflowsHandlers = HttpApiBuilder.group(CompApi, "workflows", (handlers) =>
   Effect.gen(function* () {
     const workflows = yield* Workflows;
 
@@ -306,7 +306,7 @@ const AgentEditorRoutes = Layer.effectDiscard(
     const router = yield* HttpRouter.HttpRouter;
     const auth = yield* Auth;
     const workflows = yield* Workflows;
-    const crmTools = yield* CrmTools;
+    const compTools = yield* CompTools;
     const connections = yield* Connections;
 
     const gateway = createGateway<McpPrincipal>({
@@ -320,7 +320,7 @@ const AgentEditorRoutes = Layer.effectDiscard(
     yield* Effect.addFinalizer(() => Effect.promise(() => gateway.close()));
 
     const tools = makeWorkflowTools({
-      crm: (caller) => crmTools.forCaller({ ...caller, origin: "workflow" }),
+      comp: (caller) => compTools.forCaller({ ...caller, origin: "workflow" }),
       apps: gatewayAppTools(gateway),
     });
 

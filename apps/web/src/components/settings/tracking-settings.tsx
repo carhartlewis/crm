@@ -1,10 +1,10 @@
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { workspaceSettingsCollection } from "../../lib/money.ts";
 import copy16 from "@carbon/icons/es/copy/16.js";
-import { trackingSnippet } from "@crm/core/tracking";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Input } from "@crm/ui/components/input";
+import { trackingSnippet } from "@comp/core/tracking";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Input } from "@comp/ui/components/input";
 import { useMutation } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { toast } from "sonner";

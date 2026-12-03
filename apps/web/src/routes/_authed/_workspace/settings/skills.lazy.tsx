@@ -3,17 +3,17 @@ import add from "@carbon/icons/es/add/16.js";
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
 import edit from "@carbon/icons/es/edit/16.js";
 import upload from "@carbon/icons/es/upload/16.js";
-import { parseSkillMarkdown, toSkillName } from "@crm/integrations";
-import { Button } from "@crm/ui/components/button";
+import { parseSkillMarkdown, toSkillName } from "@comp/integrations";
+import { Button } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
-import { ListSearch } from "@crm/ui/patterns/data-table/list-search";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
+import { ListSearch } from "@comp/ui/patterns/data-table/list-search";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { createLazyFileRoute, useLocation } from "@tanstack/react-router";
 import { useRef, useState } from "react";

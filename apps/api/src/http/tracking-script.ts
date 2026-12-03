@@ -1,4 +1,4 @@
-import { TRACKING_COLLECT_PATH, TRACKING_IDENTIFY_PATH } from "@crm/core/tracking";
+import { TRACKING_COLLECT_PATH, TRACKING_IDENTIFY_PATH } from "@comp/core/tracking";
 
 /**
  * The website snippet (`<script async src=".../api/t/script.js" data-key="trk_…">`). It keeps an

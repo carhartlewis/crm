@@ -1,6 +1,6 @@
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { SidebarGroup, SidebarGroupLabel } from "@crm/ui/components/sidebar";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { SidebarGroup, SidebarGroupLabel } from "@comp/ui/components/sidebar";
 import { type ReactNode, useId } from "react";
 import { type SidebarSection, setSectionOpen, useSectionOpen } from "../../lib/sidebar-sections.ts";
 

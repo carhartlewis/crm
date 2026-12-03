@@ -1,6 +1,6 @@
-import type { JsonObject } from "@crm/workflows/json";
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
+import type { JsonObject } from "@comp/workflows/json";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -8,15 +8,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@crm/ui/components/field";
-import { contactName } from "@crm/core/records";
+} from "@comp/ui/components/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@comp/ui/components/field";
+import { contactName } from "@comp/core/records";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId } from "react";
 import { useFieldDefinitions } from "../fields/use-fields.ts";
 import { type ChoiceOption, SearchDetail } from "../records/detail-fields.tsx";
 import { CompanyLogo, ContactAvatar, MARK_SIZE } from "../records/record-visuals.tsx";
-import { useCompanies, useContacts, useDeals } from "../records/use-crm.ts";
+import { useCompanies, useContacts, useDeals } from "../records/use-comp.ts";
 import { TextField } from "../text-field.tsx";
 import {
   type ManualField,

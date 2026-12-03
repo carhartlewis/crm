@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { JevClient } from "@crm/memory/jev";
+import type { JevClient } from "@comp/memory/jev";
 import { factSubject } from "./fact-subject.ts";
 
 const companies = [

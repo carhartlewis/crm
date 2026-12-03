@@ -1,4 +1,4 @@
-import type { JsonValue } from "@crm/workflows/json";
+import type { JsonValue } from "@comp/workflows/json";
 import type { Pool } from "pg";
 import { draftOf, draftProblems, graphOf } from "./workflow-draft.ts";
 

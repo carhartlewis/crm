@@ -1,4 +1,4 @@
-import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 
 /**
  * Electric shape proxy: pure URL and header rules. The route (routes.ts) authenticates the

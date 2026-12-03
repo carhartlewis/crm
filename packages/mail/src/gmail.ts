@@ -5,7 +5,7 @@
  * (`history_expired`), or back off (`rate_limited`).
  *
  * The client holds one access token. Make a new client after a refresh. `fetch` is injected;
- * `createMemoryGmail` in `@crm/mail/testing` implements the same `GmailClient` interface.
+ * `createMemoryGmail` in `@comp/mail/testing` implements the same `GmailClient` interface.
  */
 import { Effect, Option, Schema } from "effect";
 import { base64UrlEncode, toBytes } from "./encoding.ts";

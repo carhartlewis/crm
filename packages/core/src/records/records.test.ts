@@ -10,7 +10,7 @@ import {
   pipelineSummary,
   splitName,
   stageSteps,
-} from "@crm/core/records";
+} from "@comp/core/records";
 
 describe("field normalisers", () => {
   test("money accepts symbols, separators and k/m, and stores two decimals", () => {

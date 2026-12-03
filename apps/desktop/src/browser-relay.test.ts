@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createServer, connect } from "node:net";
 import { once } from "node:events";
-import { RelayWire, relayDown, relayUp, type RelayFrame } from "@crm/core/browser-relay";
+import { RelayWire, relayDown, relayUp, type RelayFrame } from "@comp/core/browser-relay";
 import {
   RELAY_BROWSER_GONE_MS,
   RELAY_UNWANTED_MS,
@@ -87,7 +87,7 @@ test("desktop transports opaque bytes through a pinned TCP connection and closes
   });
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     agent.request,
     abort.signal,
     publicTarget,
@@ -123,7 +123,7 @@ test("a private target is rejected without opening a device socket", async () =>
   });
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     agent.request,
     abort.signal,
     undefined,
@@ -152,7 +152,7 @@ test("an idle relay registers at once, then only waits on the downlink", async (
   const started = performance.now();
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     agent.request,
     abort.signal,
     undefined,
@@ -180,7 +180,7 @@ test("a refused relay stops, as when the chat is deleted or the person signs out
   const agent = fakeSandbox(() => {}, { hold: 20, status: () => status });
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     agent.request,
     new AbortController().signal,
     undefined,
@@ -228,7 +228,7 @@ test("the socket gets a ticket from the API first, and a refused ticket stops th
   let ticketStatus = 200;
 
   const relay = startBrowserRelay(
-    "https://crm.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay",
+    "https://comp.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay",
     async (url, init) => {
       urls.push(`${init.method} ${url}`);
 
@@ -251,9 +251,9 @@ test("the socket gets a ticket from the API first, and a refused ticket stops th
   expect(relay.done).rejects.toThrow("404");
   await relay.done.catch(() => undefined);
   expect(urls.slice(0, 3)).toEqual([
-    "POST https://crm.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ticket",
-    "WS wss://crm.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ws?ticket=t1",
-    "POST https://crm.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ticket",
+    "POST https://comp.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ticket",
+    "WS wss://comp.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ws?ticket=t1",
+    "POST https://comp.example/api/chats/cht_1/agent/eve/v1/browser/ses_1/relay/ticket",
   ]);
 }, 10000);
 
@@ -263,7 +263,7 @@ test("asked to rotate, the relay starts a new wire and says hello on a new lease
   let rotate = true;
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     async (_url, init) => {
       const body = JSON.parse(String(init.body));
       bodies.push(body);
@@ -322,7 +322,7 @@ test("a native relay says so, and hands the native CDP host to the browser witho
   };
 
   const relay = startBrowserRelay(
-    "https://crm.example/relay",
+    "https://comp.example/relay",
     request,
     abort.signal,
     publicTarget,
@@ -341,7 +341,7 @@ test("a native relay says so, and hands the native CDP host to the browser witho
   try {
     await relay.ready;
     expect(downs[0]).toMatchObject({ native: true });
-    agent.wire()?.push({ type: "open", id, host: "native-cdp.crm.invalid", port: 9222 });
+    agent.wire()?.push({ type: "open", id, host: "native-cdp.comp.invalid", port: 9222 });
     expect(await answered).toBe('{"id":1}\n');
     expect(dials).toBe(0);
   } finally {

@@ -24,14 +24,14 @@ export const TOOLS: readonly ToolInfo[] = [
     description: "Read one company.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
     readOnly: true,
-    kind: "crm",
+    kind: "comp",
   },
   {
     name: "update_company",
     description: "Change a company's fields.",
     inputSchema: { type: "object", properties: { id: { type: "string" } } },
     readOnly: false,
-    kind: "crm",
+    kind: "comp",
   },
   {
     name: "send_message",

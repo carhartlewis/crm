@@ -42,7 +42,7 @@ export const WORKFLOW_COPY = {
     `Step ${place.index} of ${place.total}, ${place.name}, ${place.kind}, ${place.state}`,
   triggerLabel: (state: string) => `Starts when, ${state}`,
   outcomeUnknown:
-    "The CRM may or may not have made this change. Check it before you run the workflow again.",
+    "Comp AI may or may not have made this change. Check it before you run the workflow again.",
 
   // Detail panel
   close: "Close",

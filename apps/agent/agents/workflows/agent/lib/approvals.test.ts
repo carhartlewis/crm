@@ -23,9 +23,9 @@ const view = workflowView({
     nodes: [
       node({
         tools: [
-          { kind: "crm", tool: "get_company" },
-          { kind: "crm", tool: "update_company" },
-          { kind: "crm", tool: "mystery" },
+          { kind: "comp", tool: "get_company" },
+          { kind: "comp", tool: "update_company" },
+          { kind: "comp", tool: "mystery" },
         ],
       }),
       node({

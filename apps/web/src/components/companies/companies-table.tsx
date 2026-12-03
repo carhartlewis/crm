@@ -1,7 +1,7 @@
-import { enrichmentLabel, ENRICHMENT_STATUSES, isOpenStage } from "@crm/core/records";
-import type { DataTableColumn } from "@crm/ui/patterns/data-table/data-table";
-import { createListSearchParams } from "@crm/ui/patterns/data-table/list-search-params";
-import { CountCell, TextCell } from "@crm/ui/patterns/data-table/table-cells";
+import { enrichmentLabel, ENRICHMENT_STATUSES, isOpenStage } from "@comp/core/records";
+import type { DataTableColumn } from "@comp/ui/patterns/data-table/data-table";
+import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
+import { CountCell, TextCell } from "@comp/ui/patterns/data-table/table-cells";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { type Company, companiesCollection } from "../../lib/companies.ts";
@@ -28,7 +28,7 @@ import {
   useDeals,
   useMembers,
   type Member,
-} from "../records/use-crm.ts";
+} from "../records/use-comp.ts";
 
 type Facet = "owner" | "industry" | "enrichment" | "activity" | "status";
 

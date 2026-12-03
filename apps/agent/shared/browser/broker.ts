@@ -10,7 +10,7 @@ import {
   type BrowserCommand,
   type BrowserState,
   type CommandResult,
-} from "@crm/core/browser-stream";
+} from "@comp/core/browser-stream";
 import {
   COMMAND_WAKE,
   commandResultChannel,
@@ -26,7 +26,7 @@ const registration = z.object({ userId: z.string(), workspaceId: z.string(), tok
 
 export type Registration = z.infer<typeof registration>;
 
-const key = (session: string, part: string) => `crm:browser:${session}:${part}`;
+const key = (session: string, part: string) => `comp:browser:${session}:${part}`;
 
 function newClient() {
   return createClient({ url: process.env["REDIS_URL"] ?? "redis://localhost:56379" });

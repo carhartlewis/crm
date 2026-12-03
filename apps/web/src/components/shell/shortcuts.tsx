@@ -1,7 +1,7 @@
-import { useSidebar } from "@crm/ui/components/sidebar";
+import { useSidebar } from "@comp/ui/components/sidebar";
 import { useRouter } from "@tanstack/react-router";
 import { useHotkeys } from "react-hotkeys-hook";
-import { parsePinKey } from "@crm/core/chat";
+import { parsePinKey } from "@comp/core/chat";
 import { isPageId, pageById } from "../../lib/pages.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";

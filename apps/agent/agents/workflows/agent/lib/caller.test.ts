@@ -10,7 +10,7 @@ const request = (headers: Record<string, string>) =>
     headers: { authorization: `Bearer ${SECRET}`, ...headers },
   });
 
-const member = { "x-crm-user-id": "usr_1", "x-crm-workspace-id": "ws_1" };
+const member = { "x-comp-user-id": "usr_1", "x-comp-workspace-id": "ws_1" };
 
 describe("the workflow chat's caller", () => {
   test("the proxy adds the workflow from the API's header", async () => {
@@ -45,7 +45,7 @@ describe("the workflow chat's caller", () => {
     const service = await workflowProxy(SECRET)(request({ [WORKFLOW_HEADER]: WORKFLOW }));
 
     const noWorkspace = await workflowProxy(SECRET)(
-      request({ "x-crm-user-id": "usr_1", [WORKFLOW_HEADER]: WORKFLOW }),
+      request({ "x-comp-user-id": "usr_1", [WORKFLOW_HEADER]: WORKFLOW }),
     );
 
     expect(wrong).toBeNull();
@@ -61,7 +61,7 @@ describe("the workflow chat's caller", () => {
     const other = await proxy(request({ ...member, [WORKFLOW_HEADER]: OTHER_WORKFLOW }));
 
     const otherWorkspace = await proxy(
-      request({ ...member, "x-crm-workspace-id": "ws_2", [WORKFLOW_HEADER]: WORKFLOW }),
+      request({ ...member, "x-comp-workspace-id": "ws_2", [WORKFLOW_HEADER]: WORKFLOW }),
     );
 
     expect(turnCaller({ current: same, initiator: first })?.workflowId).toBe(WORKFLOW);

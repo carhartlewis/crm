@@ -1,5 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { contactName, dealStage } from "@crm/core/records";
+import { contactName, dealStage } from "@comp/core/records";
 import { type Company, companiesCollection } from "./companies.ts";
 import { type Contact, contactsCollection } from "./contacts.ts";
 import { type Deal, dealsCollection } from "./deals.ts";

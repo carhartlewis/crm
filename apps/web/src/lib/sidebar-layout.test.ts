@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { pinKey } from "@crm/core/chat";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { pinKey } from "@comp/core/chat";
 import { forgetChat, moveToFolder, pinAt, recentChats, togglePin } from "./sidebar-layout.ts";
 
 const chat = () => createId(ID_PREFIXES.chat);

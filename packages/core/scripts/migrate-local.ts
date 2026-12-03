@@ -23,7 +23,8 @@ if (!local && process.env["ALLOW_REMOTE_MIGRATE"] !== "1") {
   process.exit(1);
 }
 
-const migrate = Bun.spawn(["prisma", "db", "migrate"], {
+// Extra arguments pass through, such as `--to rename-comp` (spec 4.1).
+const migrate = Bun.spawn(["prisma", "db", "migrate", ...process.argv.slice(2)], {
   stdio: ["inherit", "inherit", "inherit"],
 });
 

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 
 /** The frame owns scrolling, including input momentum and nested overflow regions. */
 export function HtmlPreview({

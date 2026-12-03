@@ -118,7 +118,7 @@ describe("redis kv", () => {
       },
     };
 
-    const kv = createRedisKv(redis, "crm");
+    const kv = createRedisKv(redis, "comp");
 
     await kv.get("a");
     await kv.set("b", "1", 5);
@@ -128,12 +128,12 @@ describe("redis kv", () => {
     expect(await kv.getMany(["f", "g"])).toEqual(["v", null]);
     expect(await kv.getMany([])).toEqual([]);
     expect(calls.map((call) => call.filter((part) => !part.startsWith("local")))).toEqual([
-      ["GET", "crm:a"],
-      ["SET", "crm:b", "1", "EX", "5"],
-      ["GETDEL", "crm:c"],
-      ["DEL", "crm:d"],
-      ["EVAL", "1", "crm:e", "60"],
-      ["MGET", "crm:f", "crm:g"],
+      ["GET", "comp:a"],
+      ["SET", "comp:b", "1", "EX", "5"],
+      ["GETDEL", "comp:c"],
+      ["DEL", "comp:d"],
+      ["EVAL", "1", "comp:e", "60"],
+      ["MGET", "comp:f", "comp:g"],
     ]);
   });
 });

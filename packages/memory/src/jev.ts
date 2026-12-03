@@ -231,7 +231,7 @@ export async function judge(
 /** The note Jev keeps: the member's own words, dated, never a summary. */
 export function noteText(candidate: Candidate) {
   const day = candidate.date.slice(0, 10);
-  const how = candidate.what === "sent_email" ? "wrote in an email" : "said in a CRM chat";
+  const how = candidate.what === "sent_email" ? "wrote in an email" : "said in a Comp AI chat";
 
   return `On ${day}, ${candidate.who} ${how}: "${candidate.text.trim()}"`;
 }

@@ -1,7 +1,7 @@
 /**
  * The sandbox runner for code steps (spec 5.2). The engine writes RUNNER_SOURCE to
- * /opt/crm/runner.ts in the sandbox, writes the step's code and in.json beside it, and runs
- * `bun /opt/crm/runner.ts <step module> in.json out.json`. out.json holds a RunnerEnvelope.
+ * /opt/comp/runner.ts in the sandbox, writes the step's code and in.json beside it, and runs
+ * `bun /opt/comp/runner.ts <step module> in.json out.json`. out.json holds a RunnerEnvelope.
  */
 export * from "./constants.ts";
 

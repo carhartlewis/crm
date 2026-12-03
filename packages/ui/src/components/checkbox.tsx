@@ -3,7 +3,7 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import checkmark16 from "@carbon/icons/es/checkmark/16.js";
 import { cn } from "../lib/utils";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const CheckmarkIcon = carbonIcon(checkmark16);
 

@@ -9,7 +9,7 @@ const FILES: EnvFile[] = [
 ];
 
 function repo(example: string, env?: string) {
-  const root = mkdtempSync(join(tmpdir(), "crm-env-"));
+  const root = mkdtempSync(join(tmpdir(), "comp-env-"));
 
   mkdirSync(join(root, "app"));
   writeFileSync(join(root, "app/.env.example"), example);
@@ -67,7 +67,7 @@ describe("setup:env", () => {
 
 describe("dev certificate", () => {
   test("mkcert runs only while the certificate is missing", () => {
-    const root = mkdtempSync(join(tmpdir(), "crm-cert-"));
+    const root = mkdtempSync(join(tmpdir(), "comp-cert-"));
     const commands: string[][] = [];
 
     const run = (command: string[]) => {
@@ -85,7 +85,7 @@ describe("dev certificate", () => {
   });
 
   test("without mkcert a person is told how to install it", () => {
-    const root = mkdtempSync(join(tmpdir(), "crm-cert-"));
+    const root = mkdtempSync(join(tmpdir(), "comp-cert-"));
 
     expect(ensureDevCert(root, () => false)).toContain("brew install mkcert");
     rmSync(root, { recursive: true });

@@ -68,7 +68,7 @@ app.on("web-contents-created", (_e, contents) => {
     return;
   }
   contents.on("will-attach-webview", (event, prefs, params) => {
-    if (!String(params.partition).startsWith("persist:crm-browser-")) return event.preventDefault();
+    if (!String(params.partition).startsWith("persist:comp-browser-")) return event.preventDefault();
     delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
   });
 });

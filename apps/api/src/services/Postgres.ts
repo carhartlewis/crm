@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { AppConfig } from "../config.ts";
 
 /** The process-wide pg pool, shared by Prisma 8 and better-auth. Ended when the layer is released. */
-export class Postgres extends Context.Service<Postgres, Pool>()("@crm/api/services/Postgres") {
+export class Postgres extends Context.Service<Postgres, Pool>()("@comp/api/services/Postgres") {
   static readonly layer = Layer.effect(
     Postgres,
     Effect.gen(function* () {

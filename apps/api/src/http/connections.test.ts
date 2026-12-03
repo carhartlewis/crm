@@ -3,11 +3,11 @@ import { MailSender } from "../services/mail-send.ts";
 import { MailDrafts } from "../services/mail-drafts.ts";
 import { noCopies } from "../services/memory-copy.ts";
 import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
-import { createImageCache, createChatFiles, createMemoryStorage } from "@crm/core/storage";
-import { SessionUser } from "@crm/core/api";
-import { createMemoryKv } from "@crm/core/kv";
-import { integrations } from "@crm/integrations";
-import { fakeUpstream } from "@crm/integrations/testing";
+import { createImageCache, createChatFiles, createMemoryStorage } from "@comp/core/storage";
+import { SessionUser } from "@comp/core/api";
+import { createMemoryKv } from "@comp/core/kv";
+import { integrations } from "@comp/integrations";
+import { fakeUpstream } from "@comp/integrations/testing";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -15,7 +15,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { Auth, AuthError } from "../services/Auth.ts";
 import { Chats, makeChats } from "../services/Chats.ts";
 import { createMemoryChatStore } from "../services/chat-store-memory.ts";
-import { CrmTools } from "../services/crm-tools.ts";
+import { CompTools } from "../services/comp-tools.ts";
 import { Intel, makeIntel } from "../services/Intel.ts";
 import { createMemoryIntelStore } from "../services/intel-store-memory.ts";
 import { Companies, makeCompanies } from "../services/Companies.ts";
@@ -130,7 +130,7 @@ const FakeAuth = Layer.succeed(
   }),
 );
 
-// Alice is a member of ws_1 only. Connected apps are the in-process fake from @crm/integrations.
+// Alice is a member of ws_1 only. Connected apps are the in-process fake from @comp/integrations.
 const upstream = fakeUpstream(integrations[0].mcpUrl);
 const rows: ConnectionRecord[] = [];
 const customs: (CustomConnectorRecord & { workspaceId: string })[] = [];
@@ -312,7 +312,7 @@ const app = HttpRouter.toWebHandler(
       Layer.succeed(Usage, makeUsage(emptyUsage)),
       FakeChats,
       Layer.succeed(Intel, makeIntel(createMemoryIntelStore([]).store)),
-      Layer.succeed(CrmTools, { forCaller: () => [], contextFor: async () => null }),
+      Layer.succeed(CompTools, { forCaller: () => [], contextFor: async () => null }),
       FakeElectric,
       Layer.succeed(
         Skills,

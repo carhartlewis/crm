@@ -1,0 +1,66 @@
+[
+  {
+    "id": "data_migration.remove-crm-agent-client",
+    "label": "Data transform: remove-crm-agent-client",
+    "operationClass": "data",
+    "invariantId": "rename-comp",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check remove-crm-agent-client has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"oauthClient\" WHERE \"oauthClient\".\"clientId\" = $1 LIMIT 1) AS ok",
+        "params": [
+          "crm-agent"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run remove-crm-agent-client",
+        "sql": "DELETE FROM \"public\".\"oauthAccessToken\" WHERE \"oauthAccessToken\".\"clientId\" = $1",
+        "params": [
+          "crm-agent"
+        ]
+      },
+      {
+        "description": "Run remove-crm-agent-client",
+        "sql": "DELETE FROM \"public\".\"oauthRefreshToken\" WHERE \"oauthRefreshToken\".\"clientId\" = $1",
+        "params": [
+          "crm-agent"
+        ]
+      },
+      {
+        "description": "Run remove-crm-agent-client",
+        "sql": "DELETE FROM \"public\".\"oauthConsent\" WHERE \"oauthConsent\".\"clientId\" = $1",
+        "params": [
+          "crm-agent"
+        ]
+      },
+      {
+        "description": "Run remove-crm-agent-client",
+        "sql": "DELETE FROM \"public\".\"oauthClientResource\" WHERE \"oauthClientResource\".\"clientId\" = $1",
+        "params": [
+          "crm-agent"
+        ]
+      },
+      {
+        "description": "Run remove-crm-agent-client",
+        "sql": "DELETE FROM \"public\".\"oauthClient\" WHERE \"oauthClient\".\"clientId\" = $1",
+        "params": [
+          "crm-agent"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify remove-crm-agent-client resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"oauthClient\" WHERE \"oauthClient\".\"clientId\" = $1 LIMIT 1) AS ok",
+        "params": [
+          "crm-agent"
+        ]
+      }
+    ]
+  }
+]

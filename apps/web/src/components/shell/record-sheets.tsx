@@ -1,7 +1,7 @@
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
-import { preloadable } from "@crm/ui/lib/preloadable";
-import { whenIdle } from "@crm/ui/lib/when-idle";
-import { RecordSheetHost } from "@crm/ui/patterns/record-sheet/record-sheet";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
+import { preloadable } from "@comp/ui/lib/preloadable";
+import { whenIdle } from "@comp/ui/lib/when-idle";
+import { RecordSheetHost } from "@comp/ui/patterns/record-sheet/record-sheet";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, type ComponentType } from "react";
 import type { MemoryTarget } from "../../lib/memory.ts";

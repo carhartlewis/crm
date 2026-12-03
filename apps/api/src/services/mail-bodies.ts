@@ -18,7 +18,7 @@ export interface BodyStore {
 }
 
 /** The bucket policy only publishes public/. Mail stays under private/ and has no browser URL. */
-export class MailBodies extends Context.Service<MailBodies, BodyStore>()("@crm/api/MailBodies") {
+export class MailBodies extends Context.Service<MailBodies, BodyStore>()("@comp/api/MailBodies") {
   static readonly layer = Layer.effect(
     MailBodies,
     Effect.gen(function* () {

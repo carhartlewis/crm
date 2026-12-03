@@ -1,5 +1,5 @@
 import { callbackFromUrl, loopbackUrl } from "./desktop.ts";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import { HttpEffect, HttpRouter } from "effect/http";
@@ -73,7 +73,7 @@ export const SlackRoutes = Layer.effectDiscard(
         return json({});
       }
 
-      if (!clientId || !clientSecret) return fail("Slack is not configured for this CRM yet.", 503);
+      if (!clientId || !clientSecret) return fail("Slack is not configured for Comp AI yet.", 503);
       const state = randomBytes(32).toString("hex");
       const start = new URL(req.url);
       const loop = Option.getOrNull(callbackFromUrl(start));
@@ -227,7 +227,7 @@ export const SlackRoutes = Layer.effectDiscard(
         const row = rows.rows[0];
 
         if (!row || (user && rows.rows.length !== 1))
-          return fail("Connect Slack to one CRM workspace.", 404);
+          return fail("Connect Slack to one Comp AI workspace.", 404);
 
         if (!user)
           return json({

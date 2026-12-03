@@ -1,12 +1,12 @@
-import { USAGE_EXPORT_PATH } from "@crm/core/api";
-import { formatUsage, usageMonthLabel } from "@crm/core/usage";
-import { Button, buttonVariants } from "@crm/ui/components/button";
+import { USAGE_EXPORT_PATH } from "@comp/core/api";
+import { formatUsage, usageMonthLabel } from "@comp/core/usage";
+import { Button, buttonVariants } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
+} from "@comp/ui/components/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -14,7 +14,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@crm/ui/components/table";
+} from "@comp/ui/components/table";
 import { parseAsString, useQueryState } from "nuqs";
 import {
   type UsageLine,
@@ -23,7 +23,7 @@ import {
   usageReport,
   useUsage,
 } from "../../lib/usage.ts";
-import { useMembers } from "../records/use-crm.ts";
+import { useMembers } from "../records/use-comp.ts";
 import { SettingsCard } from "./settings-card.tsx";
 import { SettingsPage } from "./settings-page.tsx";
 
@@ -87,7 +87,7 @@ export function UsageSettings({
         hint={
           report.calls === 0
             ? "No paid lookups yet this month."
-            : "Answers the CRM already had cost nothing."
+            : "Answers Comp AI already had cost nothing."
         }
       >
         <div className="flex flex-col gap-6">

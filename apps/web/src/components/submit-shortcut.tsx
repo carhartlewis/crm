@@ -1,4 +1,4 @@
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { formToSubmit } from "../lib/submit-shortcut.ts";
 
 /** ⌘Enter submits the focused form, on every page (mounted once, at the root). */

@@ -1,5 +1,5 @@
 {
-  "name": "@crm/core",
+  "name": "@comp/core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -57,7 +57,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@prisma/cli-engine": "0.10.4",
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",

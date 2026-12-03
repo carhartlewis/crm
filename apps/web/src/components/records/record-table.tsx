@@ -1,15 +1,15 @@
-import { DropdownMenuItem } from "@crm/ui/components/dropdown-menu";
-import { BulkActionsMenu } from "@crm/ui/patterns/data-table/bulk-actions";
+import { DropdownMenuItem } from "@comp/ui/components/dropdown-menu";
+import { BulkActionsMenu } from "@comp/ui/patterns/data-table/bulk-actions";
 import {
   DataTable,
   type DataTableColumn,
   type DataTableFacet,
-} from "@crm/ui/patterns/data-table/data-table";
-import type { ListSearchParams } from "@crm/ui/patterns/data-table/list-search-params";
-import { useListTable } from "@crm/ui/patterns/data-table/use-list-table";
-import type { SortValues } from "@crm/ui/patterns/data-table/client-table";
-import type { TableView } from "@crm/ui/patterns/data-table/table-views";
-import { RecordRowMenu } from "@crm/ui/patterns/record-sheet/record-sheet";
+} from "@comp/ui/patterns/data-table/data-table";
+import type { ListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
+import { useListTable } from "@comp/ui/patterns/data-table/use-list-table";
+import type { SortValues } from "@comp/ui/patterns/data-table/client-table";
+import type { TableView } from "@comp/ui/patterns/data-table/table-views";
+import { RecordRowMenu } from "@comp/ui/patterns/record-sheet/record-sheet";
 import { type ReactNode, useRef, useState } from "react";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { type RecordKind, useRecordSheet } from "../../lib/records.ts";

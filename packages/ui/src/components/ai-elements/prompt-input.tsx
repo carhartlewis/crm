@@ -13,17 +13,17 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { BorderBeam } from "@crm/ui/components/border-beam";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { BorderBeam } from "@comp/ui/components/border-beam";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
-} from "@crm/ui/components/input-group";
-import { Kbd, KbdGroup } from "@crm/ui/components/kbd";
-import { Spinner } from "@crm/ui/components/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+} from "@comp/ui/components/input-group";
+import { Kbd, KbdGroup } from "@comp/ui/components/kbd";
+import { Spinner } from "@comp/ui/components/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 
 const ArrowUpIcon = carbonIcon(arrowUp16);
 const CloseIcon = carbonIcon(close16);

@@ -5,7 +5,7 @@
  * or a reverse proxy on the same host. Configure the deployment's proxy to set
  * `x-forwarded-for` to the single client address, replacing any client value.
  */
-export const CLIENT_IP_HEADER = "x-crm-client-ip";
+export const CLIENT_IP_HEADER = "x-comp-client-ip";
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 

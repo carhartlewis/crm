@@ -1,5 +1,5 @@
-import { createDb } from "@crm/core/db";
-import type { MemoryFactRow, MemorySourceRow } from "@crm/core/memory";
+import { createDb } from "@comp/core/db";
+import type { MemoryFactRow, MemorySourceRow } from "@comp/core/memory";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import { type CopyOwner, prismaMemoryMirror } from "./memory-mirror.ts";
@@ -12,7 +12,7 @@ import { type CopyOwner, prismaMemoryMirror } from "./memory-mirror.ts";
 
 const DATABASE_URL =
   process.env["MEMORY_TEST_DATABASE_URL"] ??
-  "postgresql://postgres:postgres@localhost:55432/crm_index_test";
+  "postgresql://postgres:postgres@localhost:55432/comp_index_test";
 
 async function connect() {
   const pool = new Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 1000 });

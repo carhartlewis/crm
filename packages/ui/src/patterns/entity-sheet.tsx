@@ -1,6 +1,6 @@
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
 import overflowMenuVertical16 from "@carbon/icons/es/overflow-menu--vertical/16.js";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,17 +8,17 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Skeleton } from "@crm/ui/components/skeleton";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Skeleton } from "@comp/ui/components/skeleton";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
-import { CloseGlyph } from "@crm/ui/patterns/close-glyph";
-import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+} from "@comp/ui/patterns/adaptive-sheet";
+import { CloseGlyph } from "@comp/ui/patterns/close-glyph";
+import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 import { cn } from "../lib/utils";
 import {
   type ComponentProps,

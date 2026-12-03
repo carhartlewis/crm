@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 // Spec 8: the workflow UI shows state without colour. The editor and the list
 // may not name a colour token or a toned component (the patterns in
-// `@crm/ui/patterns/workflow` have their own copy of this check).
+// `@comp/ui/patterns/workflow` have their own copy of this check).
 const BANNED =
   /\b(?:text|bg|border|ring|outline|stroke|fill|from|to|via)-(?:destructive|success|warning|brand|chart-\d|status-[a-z]+|red|green|amber|yellow|blue|violet|emerald)\b|var\(--(?:destructive|success|brand|chart-\d|status-[a-z-]+)\)|StatusDot|variant="destructive"|variant="success"|destructive: true/;
 

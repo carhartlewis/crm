@@ -1,5 +1,5 @@
-import { isCompanyId, normalizeCompanyDomain, normalizeCompanyName } from "@crm/core/company";
-import { COMPANY_FIELDS, isContactId, normalizePatch } from "@crm/core/records";
+import { isCompanyId, normalizeCompanyDomain, normalizeCompanyName } from "@comp/core/company";
+import { COMPANY_FIELDS, isContactId, normalizePatch } from "@comp/core/records";
 
 /**
  * Pure decisions behind the companies endpoints and the shape proxy: input normalisation and

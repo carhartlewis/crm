@@ -5,9 +5,9 @@
  * sandbox-image container against the local agent (`turbo dev`), with a throwaway registration,
  * and drives the agent's viewer routes as the pane does.
  *
- *   docker run -d --name crm-browser-probe --add-host host.docker.internal:host-gateway \
+ *   docker run -d --name comp-browser-probe --add-host host.docker.internal:host-gateway \
  *     --entrypoint sleep <eve-sandbox-template image> 3600
- *   bun --env-file=.env scripts/browser-perf.ts [--container crm-browser-probe] [--transport ws|sse]
+ *   bun --env-file=.env scripts/browser-perf.ts [--container comp-browser-probe] [--transport ws|sse]
  *
  * The transport is what the pane uses: `ws` is the view socket (ADR 0047), `sse` the old stream.
  */
@@ -19,7 +19,7 @@ import { registerBrowser, sendBrowserCommand } from "../shared/browser/broker.ts
 
 const { values } = parseArgs({
   options: {
-    container: { type: "string", default: "crm-browser-probe" },
+    container: { type: "string", default: "comp-browser-probe" },
     transport: { type: "string", default: "ws" },
     agent: { type: "string", default: "http://127.0.0.1:2000" },
   },
@@ -34,8 +34,8 @@ const workspace = "wsp_perf";
 
 const callerHeaders = {
   authorization: `Bearer ${secret}`,
-  "x-crm-user-id": user,
-  "x-crm-workspace-id": workspace,
+  "x-comp-user-id": user,
+  "x-comp-workspace-id": workspace,
 };
 
 /** Test pages: a still page whose colour flips on click, a second tab, and an animation. */
@@ -229,10 +229,10 @@ const registration = await registerBrowser(session, user, workspace);
 const sessionName = `perf${Date.now()}`;
 
 const environment = {
-  CRM_BROWSER_ENDPOINT: `http://host.docker.internal:2000/eve/v1/browser-bridge/${session}`,
-  CRM_BROWSER_STREAM_ENDPOINT: `http://host.docker.internal:2000/eve/v1/browser-stream/${session}`,
-  CRM_BROWSER_TOKEN: registration.token,
-  CRM_BROWSER_SESSION: sessionName,
+  COMP_BROWSER_ENDPOINT: `http://host.docker.internal:2000/eve/v1/browser-bridge/${session}`,
+  COMP_BROWSER_STREAM_ENDPOINT: `http://host.docker.internal:2000/eve/v1/browser-stream/${session}`,
+  COMP_BROWSER_TOKEN: registration.token,
+  COMP_BROWSER_SESSION: sessionName,
   AGENT_BROWSER_SCREENSHOT_FORMAT: "jpeg",
   AGENT_BROWSER_SCREENSHOT_QUALITY: "55",
   AGENT_BROWSER_PROFILE: `/tmp/${sessionName}-profile`,
@@ -325,7 +325,7 @@ try {
   await action({ type: "navigate", url: page("/animate") });
   await Bun.sleep(2000);
 
-  const monitor = spawn("docker", ["exec", "crm-redis-1", "redis-cli", "MONITOR"]);
+  const monitor = spawn("docker", ["exec", "comp-redis-1", "redis-cli", "MONITOR"]);
   let commands = 0;
 
   monitor.stdout.on("data", (chunk: Buffer) => {
@@ -352,7 +352,7 @@ try {
     "-lc",
     `agent-browser --session ${sessionName} close; agent-browser --session ${sessionName}-viewer close; true`,
   ]);
-  await redis.del(await redis.keys(`crm:browser:${session}:*`));
+  await redis.del(await redis.keys(`comp:browser:${session}:*`));
   site.stop(true);
   process.exit(0);
 }

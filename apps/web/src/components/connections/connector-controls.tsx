@@ -1,9 +1,9 @@
 import add from "@carbon/icons/es/add/16.js";
 import checkmark from "@carbon/icons/es/checkmark/16.js";
-import { Badge } from "@crm/ui/components/badge";
-import { Button } from "@crm/ui/components/button";
-import { DropdownMenuTrigger } from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { Badge } from "@comp/ui/components/badge";
+import { Button } from "@comp/ui/components/button";
+import { DropdownMenuTrigger } from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 const AddIcon = carbonIcon(add);
 const CheckIcon = carbonIcon(checkmark);

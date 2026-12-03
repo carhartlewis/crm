@@ -1,4 +1,4 @@
-import type { MemoryHit, MemorySourceDetail } from "@crm/core/api";
+import type { MemoryHit, MemorySourceDetail } from "@comp/core/api";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { request, send } from "./api-fetch.ts";
 

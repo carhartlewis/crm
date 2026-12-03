@@ -1,7 +1,7 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@crm/ui/components/avatar";
-import { Button } from "@crm/ui/components/button";
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
-import { useTheme } from "@crm/ui/components/theme-provider";
+import { Avatar, AvatarFallback, AvatarImage } from "@comp/ui/components/avatar";
+import { Button } from "@comp/ui/components/button";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
+import { useTheme } from "@comp/ui/components/theme-provider";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useRef } from "react";
@@ -123,7 +123,7 @@ function AvatarCard({ user }: { user: ProfileUser }) {
   return (
     <SettingsCard
       title="Picture"
-      description="Shown next to your name across the CRM."
+      description="Shown next to your name across Comp AI."
       hint="PNG, JPEG or WebP."
       action={
         <>

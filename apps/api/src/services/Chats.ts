@@ -5,7 +5,7 @@ import {
   Invalid,
   NoActiveWorkspace,
   NotFound,
-} from "@crm/core/api";
+} from "@comp/core/api";
 import {
   isChatId,
   isSidebarId,
@@ -16,10 +16,10 @@ import {
   parseSidebarLayout,
   type FolderInput,
   type SidebarLayout,
-} from "@crm/core/chat";
-import type { Db } from "@crm/core/db";
-import { isChatRecordKind, isRecordOfKind } from "@crm/core/records";
-import type { Kv as KvStore } from "@crm/core/kv";
+} from "@comp/core/chat";
+import type { Db } from "@comp/core/db";
+import { isChatRecordKind, isRecordOfKind } from "@comp/core/records";
+import type { Kv as KvStore } from "@comp/core/kv";
 import { createHash, randomBytes } from "node:crypto";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
@@ -27,7 +27,7 @@ import { type AgentCaller, type AgentSocket, type ChatAgent, eveChatAgent } from
 import { Database } from "./Database.ts";
 import { Kv } from "./Kv.ts";
 import { type DbTx, transactWithTxid } from "./txid.ts";
-import { gatewayJev } from "@crm/memory/jev-gateway";
+import { gatewayJev } from "@comp/memory/jev-gateway";
 import {
   FOLLOW_UP_WAIT_MS,
   type FollowUpJudge,
@@ -839,7 +839,7 @@ export function prismaChatStore(db: Db): ChatStore {
   };
 }
 
-export class Chats extends Context.Service<Chats, ChatsService>()("@crm/api/services/Chats") {
+export class Chats extends Context.Service<Chats, ChatsService>()("@comp/api/services/Chats") {
   static readonly layer = Layer.effect(
     Chats,
     Effect.gen(function* () {

@@ -1,5 +1,5 @@
 {
-  "name": "@crm/workflows",
+  "name": "@comp/workflows",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -30,7 +30,7 @@
     "effect": "4.1.6"
   },
   "devDependencies": {
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@types/bun": "1.4.5"
   }
 }

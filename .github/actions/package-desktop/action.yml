@@ -43,15 +43,15 @@ runs:
     # Only the desktop app's dependencies: the agent's and the API's are most of the install.
     - name: Install locked dependencies
       shell: bash
-      run: bun install --frozen-lockfile --filter @crm/desktop
+      run: bun install --frozen-lockfile --filter @comp/desktop
     - name: Package, sign and notarize (macOS)
       if: inputs.platform == 'mac'
       shell: bash
       working-directory: apps/desktop
       env:
-        CRM_WEB_URL: ${{ inputs.web-url }}
-        CRM_API_URL: ${{ inputs.api-url }}
-        CRM_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+        COMP_WEB_URL: ${{ inputs.web-url }}
+        COMP_API_URL: ${{ inputs.api-url }}
+        COMP_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
         CSC_LINK: ${{ inputs.csc-link }}
         CSC_KEY_PASSWORD: ${{ inputs.csc-key-password }}
         APPLE_API_KEY_P8: ${{ inputs.apple-api-key-p8 }}
@@ -70,9 +70,9 @@ runs:
       shell: bash
       working-directory: apps/desktop
       env:
-        CRM_WEB_URL: ${{ inputs.web-url }}
-        CRM_API_URL: ${{ inputs.api-url }}
-        CRM_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+        COMP_WEB_URL: ${{ inputs.web-url }}
+        COMP_API_URL: ${{ inputs.api-url }}
+        COMP_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
         VERSION: ${{ inputs.version }}
         CHANNEL: ${{ inputs.channel }}
       run: bun run package --win --version "$VERSION" --channel "$CHANNEL"

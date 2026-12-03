@@ -223,13 +223,13 @@ export async function startRelayProxy(
 }
 
 /** Where the desktop answers with its native browser's CDP (NATIVE_CDP_HOST, ADR 0049). */
-const NATIVE_CDP = { host: "native-cdp.crm.invalid", port: 9222 } as const;
+const NATIVE_CDP = { host: "native-cdp.comp.invalid", port: 9222 } as const;
 
 /** NATIVE_CONTROL_PORT: the worker tells the desktop who has the browser. */
 export const NATIVE_CONTROL = { host: NATIVE_CDP.host, port: 9223 } as const;
 
 /**
- * A loopback CDP endpoint for agent-browser (`connect ws://127.0.0.1:<port>/devtools/browser/crm`)
+ * A loopback CDP endpoint for agent-browser (`connect ws://127.0.0.1:<port>/devtools/browser/comp`)
  * whose browser is the desktop's native one (ADR 0049). Each WebSocket becomes one relay stream,
  * one CDP message per line; the desktop answers browser-level methods and drives its webviews.
  */
@@ -286,7 +286,7 @@ export function startNativeCdp(relay: { openStream(host: string, port: number): 
     },
   });
 
-  url = `ws://127.0.0.1:${server.port}/devtools/browser/crm`;
+  url = `ws://127.0.0.1:${server.port}/devtools/browser/comp`;
 
   return { url, close: () => server.stop(true) };
 }

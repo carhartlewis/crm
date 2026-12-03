@@ -1,5 +1,5 @@
-import type { StepDetailTab } from "@crm/ui/patterns/workflow/step-detail";
-import { WORKFLOW_LOG_VIEWS } from "@crm/ui/patterns/workflow/workflow-logs";
+import type { StepDetailTab } from "@comp/ui/patterns/workflow/step-detail";
+import { WORKFLOW_LOG_VIEWS } from "@comp/ui/patterns/workflow/workflow-logs";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 /** The editor's two panes in tabs below 64rem (spec 8.2, ADR 0039). */

@@ -1,8 +1,8 @@
-import { useSecondClock } from "@crm/ui/patterns/workflow/clock";
-import { isLive, runDetail as runWordDetail } from "@crm/ui/patterns/workflow/run-state";
-import type { RunView, WorkflowView } from "@crm/ui/patterns/workflow/types";
-import { type WorkflowLogView, WorkflowLogs } from "@crm/ui/patterns/workflow/workflow-logs";
-import type { WorkflowRunOption } from "@crm/ui/patterns/workflow/types";
+import { useSecondClock } from "@comp/ui/patterns/workflow/clock";
+import { isLive, runDetail as runWordDetail } from "@comp/ui/patterns/workflow/run-state";
+import type { RunView, WorkflowView } from "@comp/ui/patterns/workflow/types";
+import { type WorkflowLogView, WorkflowLogs } from "@comp/ui/patterns/workflow/workflow-logs";
+import type { WorkflowRunOption } from "@comp/ui/patterns/workflow/types";
 import { useState } from "react";
 import { logEntries, runTimeline } from "./editor-model.ts";
 import { paneStore, usePaneCollapsed } from "./pane-resize.ts";

@@ -11,7 +11,7 @@ export interface S3Options {
   region: string;
   accessKeyId?: string;
   secretAccessKey?: string;
-  /** Base URL that serves the bucket's objects, e.g. `http://localhost:59000/crm`. */
+  /** Base URL that serves the bucket's objects, e.g. `http://localhost:59000/comp`. */
   publicUrl: string;
 }
 

@@ -4,11 +4,11 @@ import {
   SkeletonControl,
   type SkeletonControlWidth,
   SkeletonLine,
-} from "@crm/ui/patterns/skeleton-lines";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
-import { VisuallyHidden } from "@crm/ui/patterns/visually-hidden";
+} from "@comp/ui/patterns/skeleton-lines";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
+import { VisuallyHidden } from "@comp/ui/patterns/visually-hidden";
 import type * as React from "react";
-import { observeReflow } from "@crm/ui/lib/reflow";
+import { observeReflow } from "@comp/ui/lib/reflow";
 
 // Every page shares one column width (standard) unless it fills the window (full). Settings
 // forms read in a narrower centred column (narrow); its title bar keeps to the same column.

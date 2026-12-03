@@ -1,5 +1,5 @@
 {
-  "name": "@crm/ui",
+  "name": "@comp/ui",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -118,7 +118,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@crm/typescript-config": "workspace:*",
+    "@comp/typescript-config": "workspace:*",
     "@types/bun": "1.4.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

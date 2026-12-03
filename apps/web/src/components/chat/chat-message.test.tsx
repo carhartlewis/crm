@@ -11,7 +11,7 @@ test("company lookup activity stays out of the transcript across call states", (
       callId: "lookup",
       kind: "tool",
       stepIndex: 0,
-      name: "connections__crm__lookup_company",
+      name: "connections__comp__lookup_company",
       label: "Lookup company",
       state,
       input: { name: "Mercury" },

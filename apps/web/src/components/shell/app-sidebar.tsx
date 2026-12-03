@@ -1,9 +1,9 @@
-import { StackedCard } from "@crm/ui/components/card";
+import { StackedCard } from "@comp/ui/components/card";
 import { SidebarSlackCard } from "../connections/slack-card.tsx";
 import { GoogleMailCard } from "../connections/google-mail-card.tsx";
 import plug from "@carbon/icons/es/plug/16.js";
-import { buttonVariants } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { buttonVariants } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   Sidebar,
   SidebarContent,
@@ -15,8 +15,8 @@ import {
   SidebarRail,
   SidebarView,
   useSidebar,
-} from "@crm/ui/components/sidebar";
-import { preloadable } from "@crm/ui/lib/preloadable";
+} from "@comp/ui/components/sidebar";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { Link } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { prewarmChat } from "../../lib/chat-api.ts";
@@ -120,7 +120,7 @@ function WideContent({
             onFocus={() => prewarmChat()}
           >
             <CompLogo />
-            Ask CRM
+            Ask Comp AI
           </Link>
         </HotkeyTooltip>
       </SidebarHeader>
@@ -192,10 +192,10 @@ function RailContent({
             <SearchButton {...controls} named />
           </div>
         )}
-        <HotkeyTooltip shortcut={shortcuts.newChat} side="right" label="Ask CRM">
+        <HotkeyTooltip shortcut={shortcuts.newChat} side="right" label="Ask Comp AI">
           <Link
             to="/"
-            aria-label="Ask CRM"
+            aria-label="Ask Comp AI"
             className={buttonVariants({
               variant: "outline",
               size: "icon",

@@ -1,11 +1,11 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   PageShell,
   PageShellActions,
   PageShellContent,
   PageShellHeading,
   PageShellTitle,
-} from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/patterns/page-shell";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useOpenCreate } from "../../lib/create-sheet.ts";

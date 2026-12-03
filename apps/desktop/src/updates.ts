@@ -2,7 +2,7 @@ import {
   DESKTOP_UPDATE_TRACKS,
   type DesktopUpdateState,
   type DesktopUpdateTrack,
-} from "@crm/core/desktop";
+} from "@comp/core/desktop";
 import { Option, Schema } from "effect";
 
 /** As T3 Code: the first check waits for launch to settle, then one every four hours. */

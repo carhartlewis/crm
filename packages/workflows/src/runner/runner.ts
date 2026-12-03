@@ -1,14 +1,14 @@
 // oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-returns, anti-slop/no-known-value-widening, eslint/no-await-in-loop -- this file runs a member's step code: its module, its return value and what it passes to the SDK are untyped input, checked here; write retries wait between tries on purpose.
 /*
  * Runs one code step of a workflow inside the eve sandbox. The engine writes it outside the
- * workflow's files (/opt/crm/runner.ts), where no package resolves, so it imports only node:
+ * workflow's files (/opt/comp/runner.ts), where no package resolves, so it imports only node:
  * modules and ./constants.ts, which the generator inlines into RUNNER_SOURCE.
  *
  *   bun runner.ts [<step module>] <in.json> <out.json>
  *
  * in.json holds `{ code?, inputs, grants, token, apiUrl, preview }` (see RunnerInput). The runner
  * reads it and deletes it before it loads the step's code. The step's default export is called
- * with `{ inputs, crm }`. Every `crm.tools` and `crm.apps` call goes to
+ * with `{ inputs, comp }`. Every `comp.tools` and `comp.apps` call goes to
  * POST <apiUrl>/api/agent/workflows/step-tool with the token, and the gateway checks the grants
  * and, in a preview, answers writes with a stub. The envelope (see RunnerEnvelope) goes to
  * out.json, written once through a temporary name. Exit 0: ok, wait or skip. Exit 1: error.
@@ -40,8 +40,8 @@ import {
 } from "./constants.ts";
 
 /** A failed SDK call: a fixed code and a sentence. Step code can read `error.code`. */
-class CrmError extends Error {
-  override name = "CrmError";
+class CompError extends Error {
+  override name = "CompError";
 
   constructor(
     readonly code: string,
@@ -61,12 +61,12 @@ class RunFailure extends Error {
   }
 }
 
-/** What `crm.wait` returns; the step must return it. */
+/** What `comp.wait` returns; the step must return it. */
 class WaitRequest {
   constructor(readonly wait: { for?: string | number; until?: string; state?: unknown }) {}
 }
 
-/** What `crm.skip` returns; the step must return it. */
+/** What `comp.skip` returns; the step must return it. */
 class SkipRequest {
   constructor(readonly reason: string) {}
 }
@@ -185,8 +185,8 @@ function grantsOf(value: unknown): RunnerGrant[] {
   return value.flatMap((grant): RunnerGrant[] => {
     if (!isRecord(grant)) return [];
 
-    if (grant.kind === "crm" && typeof grant.tool === "string")
-      return [{ kind: "crm", tool: grant.tool, write: grant.write !== false }];
+    if (grant.kind === "comp" && typeof grant.tool === "string")
+      return [{ kind: "comp", tool: grant.tool, write: grant.write !== false }];
 
     if (
       grant.kind === "app" &&
@@ -280,7 +280,7 @@ async function writeWithRetries(
     try {
       response = await send();
     } catch (error) {
-      if (neverSent(error)) throw new CrmError("unavailable", "The CRM could not be reached.");
+      if (neverSent(error)) throw new CompError("unavailable", "Comp AI could not be reached.");
     }
 
     if (response && !UNCERTAIN_STATUSES.has(response.status))
@@ -293,7 +293,7 @@ async function writeWithRetries(
     await sleep(wait);
   }
 
-  throw new CrmError(OUTCOME_UNKNOWN_CODE, OUTCOME_UNKNOWN_MESSAGE);
+  throw new CompError(OUTCOME_UNKNOWN_CODE, OUTCOME_UNKNOWN_MESSAGE);
 }
 
 function durationMs(value: string | number): number | null {
@@ -318,7 +318,7 @@ async function retry<T>(
     } catch (error) {
       const final =
         attempt >= attempts ||
-        (error instanceof CrmError && NEVER_RETRY_CODES.includes(error.code));
+        (error instanceof CompError && NEVER_RETRY_CODES.includes(error.code));
 
       if (final) throw error;
 
@@ -348,7 +348,7 @@ function stepLog(...args: unknown[]) {
 
 // Eve carries local gateway calls on the command streams while sandbox egress stays closed.
 const gatewayWrite = process.stdout.write.bind(process.stdout);
-const localGateway = process.env["CRM_STEP_STDIO"] === "1";
+const localGateway = process.env["COMP_STEP_STDIO"] === "1";
 
 function stdioGateway() {
   const replies = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
@@ -375,7 +375,7 @@ function stdioGateway() {
   };
 }
 
-function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
+function buildComp(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
   let seq = 0;
   const relay = localGateway ? stdioGateway() : null;
 
@@ -397,7 +397,7 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
     given: unknown,
   ) => {
     if (!input.apiUrl || !input.token)
-      throw new CrmError("unavailable", "This step cannot reach the CRM.");
+      throw new CompError("unavailable", "This step cannot reach Comp AI.");
 
     seq += 1;
 
@@ -426,25 +426,25 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
       try {
         response = await send();
       } catch {
-        throw new CrmError("unavailable", "The CRM could not be reached.");
+        throw new CompError("unavailable", "Comp AI could not be reached.");
       }
 
       parsed = await parseAnswer(response);
     }
 
     if (!isRecord(parsed))
-      throw new CrmError("unavailable", `The CRM answered ${response.status} without a result.`);
+      throw new CompError("unavailable", `Comp AI answered ${response.status} without a result.`);
 
     if (parsed.ok !== true) {
       const code = typeof parsed.code === "string" ? parsed.code : "refused";
 
-      throw new CrmError(
+      throw new CompError(
         code,
         code === OUTCOME_UNKNOWN_CODE
           ? OUTCOME_UNKNOWN_MESSAGE
           : typeof parsed.error === "string"
             ? parsed.error
-            : `The CRM refused the call (${code}).`,
+            : `Comp AI refused the call (${code}).`,
       );
     }
 
@@ -464,10 +464,10 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
   };
 
   const tools = toolbox((name) => async (given) => {
-    const grant = input.grants.find((entry) => entry.kind === "crm" && entry.tool === name);
+    const grant = input.grants.find((entry) => entry.kind === "comp" && entry.tool === name);
 
-    if (!grant || grant.kind !== "crm")
-      throw new CrmError("not_granted", `This step has no grant for crm.tools.${name}.`);
+    if (!grant || grant.kind !== "comp")
+      throw new CompError("not_granted", `This step has no grant for comp.tools.${name}.`);
 
     return call(name, undefined, grant.write !== false, given);
   });
@@ -479,7 +479,7 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
       );
 
       if (!grant || grant.kind !== "app")
-        throw new CrmError(
+        throw new CompError(
           "not_granted",
           `This step has no grant for the connection ${connectionId}.`,
         );
@@ -489,7 +489,7 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
 
   const wait = (options: { for?: string | number; until?: string | Date; state?: unknown }) => {
     if (!isRecord(options) || (options.for === undefined && options.until === undefined))
-      throw new CrmError("bad_wait", 'crm.wait needs `for` (such as "3d") or `until` (a time).');
+      throw new CompError("bad_wait", 'comp.wait needs `for` (such as "3d") or `until` (a time).');
 
     const request: { for?: string | number; until?: string; state?: unknown } = {};
     const now = Date.now();
@@ -500,9 +500,9 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
           ? durationMs(options.for)
           : null;
 
-      if (ms === null) throw new CrmError("bad_wait", "Write `for` as 30m, 2h or 3d.");
+      if (ms === null) throw new CompError("bad_wait", "Write `for` as 30m, 2h or 3d.");
 
-      if (ms > MAX_WAIT_MS) throw new CrmError("bad_wait", "A wait can be 30 days at most.");
+      if (ms > MAX_WAIT_MS) throw new CompError("bad_wait", "A wait can be 30 days at most.");
 
       request.for = options.for;
     }
@@ -511,9 +511,9 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
       const at =
         options.until instanceof Date ? options.until.getTime() : Date.parse(String(options.until));
 
-      if (!Number.isFinite(at)) throw new CrmError("bad_wait", "Write `until` as an ISO time.");
+      if (!Number.isFinite(at)) throw new CompError("bad_wait", "Write `until` as an ISO time.");
 
-      if (at - now > MAX_WAIT_MS) throw new CrmError("bad_wait", "A wait can be 30 days at most.");
+      if (at - now > MAX_WAIT_MS) throw new CompError("bad_wait", "A wait can be 30 days at most.");
 
       request.until = new Date(at).toISOString();
     }
@@ -525,15 +525,15 @@ function buildCrm(input: Input, wouldDo: WouldDo[], emits: EmittedEvent[]) {
 
   const emit = (type: string, subjectId: string) => {
     if (!RUNNER_EMITTABLE_EVENTS.includes(type))
-      throw new CrmError("bad_emit", `A step cannot emit ${String(type)}.`);
+      throw new CompError("bad_emit", `A step cannot emit ${String(type)}.`);
 
     if (typeof subjectId !== "string" || subjectId === "")
-      throw new CrmError("bad_emit", "crm.emit needs the subject's ID.");
+      throw new CompError("bad_emit", "comp.emit needs the subject's ID.");
 
     emits.push({ type, subjectId });
   };
 
-  return Object.freeze({ tools, apps, retry, wait, skip, emit, log: stepLog, CrmError });
+  return Object.freeze({ tools, apps, retry, wait, skip, emit, log: stepLog, CompError });
 }
 
 /** The value as plain JSON (what JSON.stringify keeps), or a failure when it is not JSON or too big. */
@@ -589,14 +589,17 @@ async function collect(
   let returned: unknown;
 
   try {
-    returned = await loaded.default({ inputs: input.inputs, crm: buildCrm(input, wouldDo, emits) });
+    returned = await loaded.default({
+      inputs: input.inputs,
+      comp: buildComp(input, wouldDo, emits),
+    });
   } catch (error) {
     console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
 
     return {
       kind: "error",
       error: firstLine(error),
-      code: error instanceof CrmError ? error.code : "threw",
+      code: error instanceof CompError ? error.code : "threw",
     };
   }
 
@@ -662,7 +665,7 @@ async function main() {
     finish({
       kind: "error",
       error: firstLine(error),
-      code: error instanceof RunFailure || error instanceof CrmError ? error.code : "threw",
+      code: error instanceof RunFailure || error instanceof CompError ? error.code : "threw",
     });
 
   process.on("uncaughtException", (error) => {

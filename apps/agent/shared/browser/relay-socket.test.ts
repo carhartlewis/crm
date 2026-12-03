@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { RELAY_CLOSE, relayServerMessage, type RelayFrame } from "@crm/core/browser-relay";
+import { RELAY_CLOSE, relayServerMessage, type RelayFrame } from "@comp/core/browser-relay";
 import { createMemoryRelayStore } from "./relay-memory.ts";
-import type { RelaySocket } from "@crm/core/browser-relay/link";
+import type { RelaySocket } from "@comp/core/browser-relay/link";
 import { TestRelaySocket } from "./relay-test-socket.ts";
 import type { RelayAdmission, RelaySocketOptions } from "./relay-socket.ts";
 

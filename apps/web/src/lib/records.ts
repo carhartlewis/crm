@@ -1,5 +1,5 @@
-import { sheetStackParser, sheetUrl } from "@crm/ui/patterns/record-sheet/sheet-params";
-import { type SheetStack, useSheetStack } from "@crm/ui/patterns/record-sheet/use-sheet-stack";
+import { sheetStackParser, sheetUrl } from "@comp/ui/patterns/record-sheet/sheet-params";
+import { type SheetStack, useSheetStack } from "@comp/ui/patterns/record-sheet/use-sheet-stack";
 import { useState } from "react";
 
 /**

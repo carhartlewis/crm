@@ -1,6 +1,6 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
-import { isCompanyId } from "@crm/core/company";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
+import { isCompanyId } from "@comp/core/company";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import {
   CONTACT_FIELDS,
   contactName,
@@ -24,8 +24,8 @@ import {
   optionalText,
   REPORTING_CURRENCY,
   requiredText,
-} from "@crm/core/records";
-import { type DealBase, dealBase } from "@crm/core/money";
+} from "@comp/core/records";
+import { type DealBase, dealBase } from "@comp/core/money";
 import { Context, Effect, Layer } from "effect";
 import { Database } from "./Database.ts";
 import { WorkflowEvents } from "./WorkflowEvents.ts";
@@ -775,7 +775,7 @@ function createActivityId() {
 }
 
 export class Records extends Context.Service<Records, RecordsService>()(
-  "@crm/api/services/Records",
+  "@comp/api/services/Records",
 ) {
   static readonly layer = Layer.effect(
     Records,

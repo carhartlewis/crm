@@ -5,8 +5,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@crm/ui/components/empty";
-import { Spinner } from "@crm/ui/components/spinner";
+} from "@comp/ui/components/empty";
+import { Spinner } from "@comp/ui/components/spinner";
 import type { ReactNode } from "react";
 
 export function TableEmpty({

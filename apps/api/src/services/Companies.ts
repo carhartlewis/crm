@@ -1,4 +1,4 @@
-import { Invalid, NoActiveWorkspace, NotFound } from "@crm/core/api";
+import { Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
 import {
   type ProfileKey,
   type ProfileRules,
@@ -9,7 +9,7 @@ import {
   resolveProfile,
   validateOptions,
   countryCode,
-} from "@crm/core/company-profile";
+} from "@comp/core/company-profile";
 import { Context, Effect, Layer } from "effect";
 import {
   authorizeWorkspace,
@@ -464,7 +464,7 @@ export async function backfillCompanyLogos(
 }
 
 export class Companies extends Context.Service<Companies, CompaniesService>()(
-  "@crm/api/services/Companies",
+  "@comp/api/services/Companies",
 ) {
   static readonly layer = Layer.effect(
     Companies,

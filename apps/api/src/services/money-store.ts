@@ -1,6 +1,6 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { type DealBase, type FetchedRates, type RateQuote } from "@crm/core/money";
-import { DEAL_STAGES, REPORTING_CURRENCY } from "@crm/core/records";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { type DealBase, type FetchedRates, type RateQuote } from "@comp/core/money";
+import { DEAL_STAGES, REPORTING_CURRENCY } from "@comp/core/records";
 import type { Pool, PoolClient } from "pg";
 
 /** An open deal's amount and what it stores in the reporting currency now. */

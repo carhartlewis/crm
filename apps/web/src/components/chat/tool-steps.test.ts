@@ -200,7 +200,7 @@ test("only a completed workflow draft in the finishing turn opens its editor", (
 
   const part = {
     ...call("draft", "Start workflow"),
-    name: "connections__crm__start_workflow",
+    name: "connections__comp__start_workflow",
     output: { content: [{ type: "text", text: JSON.stringify({ id }) }] },
   };
 

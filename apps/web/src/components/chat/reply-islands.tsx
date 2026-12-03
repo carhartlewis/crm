@@ -1,8 +1,8 @@
-import { contactName, dealStage, formatMoney } from "@crm/core/records";
-import { MessageResponse } from "@crm/ui/components/ai-elements/message";
-import { EntityLogo } from "@crm/ui/components/entity-logo";
-import type { ReactiveIslands } from "@crm/ui/components/markdown";
-import { RecordChip, RecordList, type RecordListItem } from "@crm/ui/patterns/record-list";
+import { contactName, dealStage, formatMoney } from "@comp/core/records";
+import { MessageResponse } from "@comp/ui/components/ai-elements/message";
+import { EntityLogo } from "@comp/ui/components/entity-logo";
+import type { ReactiveIslands } from "@comp/ui/components/markdown";
+import { RecordChip, RecordList, type RecordListItem } from "@comp/ui/patterns/record-list";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Option, Schema } from "effect";

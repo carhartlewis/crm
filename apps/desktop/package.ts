@@ -7,7 +7,7 @@
  * `stable` (latest-mac.yml, latest.yml), `nightly` (nightly-mac.yml, nightly.yml, from GitHub
  * prereleases) or `preview`, which has none, so a preview build is never offered an update.
  *
- * Needs CRM_WEB_URL and CRM_API_URL (the production origins, baked in). Signed macOS builds read
+ * Needs COMP_WEB_URL and COMP_API_URL (the production origins, baked in). Signed macOS builds read
  * CSC_LINK and CSC_KEY_PASSWORD (Developer ID Application .p12) and notarize with APPLE_API_KEY
  * (path to the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER.
  *
@@ -28,7 +28,7 @@ const NAME = "Comp AI";
 const APP_ID = "ai.trycomp.desktop";
 
 /** The GitHub repository whose releases are the update feed. */
-const UPDATE_REPOSITORY = process.env["CRM_DESKTOP_UPDATE_REPOSITORY"] ?? "carhartlewis/crm";
+const UPDATE_REPOSITORY = process.env["COMP_DESKTOP_UPDATE_REPOSITORY"] ?? "carhartlewis/crm";
 
 /** The staged app's package.json: only what electron-builder and the app read. */
 interface StagedPackage {
@@ -69,18 +69,18 @@ const electronVersion = String(require("electron/package.json").version);
 const platform = flags.win ? "win" : flags.mac || process.platform === "darwin" ? "mac" : "win";
 const [owner, repo] = UPDATE_REPOSITORY.split("/");
 
-if (!owner || !repo) throw new Error(`CRM_DESKTOP_UPDATE_REPOSITORY must be owner/repo`);
+if (!owner || !repo) throw new Error(`COMP_DESKTOP_UPDATE_REPOSITORY must be owner/repo`);
 
 const compiled = spawnSync("bun", ["build.ts"], {
   cwd: here,
-  env: { ...process.env, CRM_DESKTOP_RELEASE: "1" },
+  env: { ...process.env, COMP_DESKTOP_RELEASE: "1" },
   stdio: "inherit",
 });
 
 if (compiled.status !== 0) process.exit(1);
 
 // The packaged app is the bundle plus the one native addon; everything else is inlined.
-const stage = mkdtempSync(join(tmpdir(), "crm-desktop-"));
+const stage = mkdtempSync(join(tmpdir(), "comp-desktop-"));
 const haptics = platform === "mac";
 
 try {
@@ -99,7 +99,7 @@ try {
     name: "comp-ai",
     productName: NAME,
     version,
-    description: "Comp AI, the CRM",
+    description: "Comp AI, the compliance platform",
     author: "Bubba AI, Inc.",
     main: "dist/main.cjs",
   };

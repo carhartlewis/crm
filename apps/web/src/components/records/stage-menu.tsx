@@ -1,6 +1,6 @@
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
-import { DEAL_STAGES, dealStage, isLosingStage } from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
+import { DEAL_STAGES, dealStage, isLosingStage } from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -8,17 +8,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Input } from "@crm/ui/components/input";
-import { StatusDot } from "@crm/ui/components/status-dot";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Input } from "@comp/ui/components/input";
+import { StatusDot } from "@comp/ui/components/status-dot";
 import { useRef, useState } from "react";
 
 const ChevronIcon = carbonIcon(chevronDown16);

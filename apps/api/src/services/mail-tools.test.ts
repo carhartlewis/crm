@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GmailError } from "@crm/mail/gmail";
+import { GmailError } from "@comp/mail/gmail";
 import { Pool } from "pg";
 import { mailTools } from "./mail-tools.ts";
 
@@ -13,7 +13,7 @@ test("a Gmail refusal during sync is a tool error with Gmail's reason", async ()
     throw new GmailError({ reason: "forbidden", status: 403, message: "Gmail API is disabled." });
   });
 
-  const sync = tools.find((item) => item.tool.name === "crm__sync_google_mail");
+  const sync = tools.find((item) => item.tool.name === "comp__sync_google_mail");
 
   expect(await sync?.call({})).toEqual({
     isError: true,

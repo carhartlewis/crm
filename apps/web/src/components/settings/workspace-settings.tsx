@@ -1,6 +1,6 @@
-import { websiteError, workspaceNameError } from "@crm/core/workspace";
-import { Avatar, AvatarFallback, AvatarImage } from "@crm/ui/components/avatar";
-import { Button } from "@crm/ui/components/button";
+import { websiteError, workspaceNameError } from "@comp/core/workspace";
+import { Avatar, AvatarFallback, AvatarImage } from "@comp/ui/components/avatar";
+import { Button } from "@comp/ui/components/button";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useId } from "react";

@@ -7,7 +7,7 @@ import screen from "@carbon/icons/es/screen/16.js";
 import settings from "@carbon/icons/es/settings/16.js";
 import building from "@carbon/icons/es/building/16.js";
 import userIcon from "@carbon/icons/es/user/16.js";
-import { Avatar, AvatarFallback, AvatarImage } from "@crm/ui/components/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@comp/ui/components/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +21,10 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@crm/ui/components/sidebar";
-import { useTheme } from "@crm/ui/components/theme-provider";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@comp/ui/components/sidebar";
+import { useTheme } from "@comp/ui/components/theme-provider";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";

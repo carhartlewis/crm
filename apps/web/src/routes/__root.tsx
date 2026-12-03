@@ -1,5 +1,5 @@
-import { Toaster } from "@crm/ui/components/sonner";
-import { ThemeProvider } from "@crm/ui/components/theme-provider";
+import { Toaster } from "@comp/ui/components/sonner";
+import { ThemeProvider } from "@comp/ui/components/theme-provider";
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { SessionWatcher } from "../components/session-watcher.tsx";
 import { SubmitShortcut } from "../components/submit-shortcut.tsx";

@@ -26,7 +26,7 @@ export const router = createRouter({
   defaultPreload: "intent",
   defaultPreloadDelay: 50,
   defaultPreloadStaleTime: 0,
-  // Route changes cross-fade (styled in @crm/ui globals.css, reduced-motion aware), except
+  // Route changes cross-fade (styled in @comp/ui globals.css, reduced-motion aware), except
   // between chats (the composer stays in place and only the conversation changes) and when only
   // the search changes: nuqs view state (?sheet=, ?step=, ?run=) must never fade the page.
   defaultViewTransition: typeof CSS !== "undefined" &&

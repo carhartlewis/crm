@@ -1,7 +1,7 @@
-import { loadFonts } from "@crm/ui/lib/fonts";
-import { applyInitialTheme } from "@crm/ui/components/theme-provider";
-import { trackInputModality } from "@crm/ui/lib/input-modality";
-import { desktopBridge } from "@crm/core/desktop";
+import { loadFonts } from "@comp/ui/lib/fonts";
+import { applyInitialTheme } from "@comp/ui/components/theme-provider";
+import { trackInputModality } from "@comp/ui/lib/input-modality";
+import { desktopBridge } from "@comp/core/desktop";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

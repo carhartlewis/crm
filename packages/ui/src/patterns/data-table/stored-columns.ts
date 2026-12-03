@@ -1,4 +1,4 @@
-import { isString } from "@crm/ui/lib/guards";
+import { isString } from "@comp/ui/lib/guards";
 
 export function resolveHiddenColumns({
   fromUrl,
@@ -28,7 +28,7 @@ export function parseStoredColumns(raw: string | null): string[] | null {
   return value.every(isString) ? value : null;
 }
 
-const STORAGE_PREFIX = "crm:table-columns:";
+const STORAGE_PREFIX = "comp:table-columns:";
 
 const listeners = new Set<() => void>();
 

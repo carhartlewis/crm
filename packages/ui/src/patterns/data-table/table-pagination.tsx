@@ -1,10 +1,10 @@
 import chevronLeft16 from "@carbon/icons/es/chevron--left/16.js";
 import chevronRight16 from "@carbon/icons/es/chevron--right/16.js";
 import type { ReactNode } from "react";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
-import { formatCount, UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
+import { formatCount, UI_COPY } from "@comp/ui/patterns/ui-copy";
 
 const ChevronLeftIcon = carbonIcon(chevronLeft16);
 const ChevronRightIcon = carbonIcon(chevronRight16);

@@ -5,14 +5,14 @@
  */
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import type { NativeBrowserBridge, NativeChat } from "@crm/core/desktop";
+import type { NativeBrowserBridge, NativeChat } from "@comp/core/desktop";
 import { NativeBrowserHost } from "../src/components/chat/native-browser-host.tsx";
 import { NativePage } from "../src/components/chat/native-page.tsx";
 
 const chat = "chat:session";
 
 const state: NativeChat = {
-  partition: "persist:crm-browser-0123456789abcdef",
+  partition: "persist:comp-browser-0123456789abcdef",
   cookiesImported: false,
   tabs: [
     { id: "A", url: `${location.origin}/color?c=blue`, title: "A", agent: false },
@@ -34,7 +34,7 @@ const bridge: NativeBrowserBridge = {
   clearCookies: async () => undefined,
 };
 
-Object.defineProperty(window, "crmDesktop", {
+Object.defineProperty(window, "compDesktop", {
   value: { platform: "darwin", nativeBrowser: bridge },
 });
 

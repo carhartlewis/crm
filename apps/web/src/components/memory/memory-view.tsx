@@ -1,15 +1,15 @@
-import { storeSourceId } from "@crm/core/memory";
+import { storeSourceId } from "@comp/core/memory";
 import add from "@carbon/icons/es/add/16.js";
-import { MEMORY_CORE_ID } from "@crm/core/api";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { preloadable } from "@crm/ui/lib/preloadable";
+import { MEMORY_CORE_ID } from "@comp/core/api";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import {
   MemoryGraphSkeleton,
   MemoryGraphToolbar,
   type MemoryGraphDocuments,
   type MemoryGraphLabels,
-} from "@crm/ui/patterns/memory-graph";
+} from "@comp/ui/patterns/memory-graph";
 import {
   keepPreviousData,
   type QueryClient,
@@ -123,7 +123,7 @@ export function MemoryView(props: MemoryViewProps) {
   if (!enabled) {
     return (
       <p className="text-pretty text-sm text-muted-foreground">
-        Memory is off. Set SUPERMEMORY_API_KEY on the API to let the CRM remember what it learns.
+        Memory is off. Set SUPERMEMORY_API_KEY on the API to let Comp AI remember what it learns.
       </p>
     );
   }
@@ -194,7 +194,7 @@ function SyncedMemoryView({
           onLayoutSettled={(positions) =>
             rememberLayout(queryClient, userId, workspaceId, target, positions)
           }
-          label={`What the CRM knows about ${subject}`}
+          label={`What Comp AI knows about ${subject}`}
           labels={LABELS}
           loading={!ready}
           highlightIds={highlighted}

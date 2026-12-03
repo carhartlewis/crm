@@ -1,14 +1,14 @@
 import { recordDelivery } from "./mail-delivery.ts";
-import { gmailAccess, sendLimitFor, SEND_LIMIT_WINDOW_MS } from "@crm/core/email";
-import { createGmailClient, type GmailClient, type GmailSent } from "@crm/mail/gmail";
+import { gmailAccess, sendLimitFor, SEND_LIMIT_WINDOW_MS } from "@comp/core/email";
+import { createGmailClient, type GmailClient, type GmailSent } from "@comp/mail/gmail";
 import {
   buildMimeSync,
   replyThreading,
   replySubject,
   headerValue,
   parseMessageIds,
-} from "@crm/mail/mime";
-import { readIdToken } from "@crm/mail/google-oauth";
+} from "@comp/mail/mime";
+import { readIdToken } from "@comp/mail/google-oauth";
 import { RedisClient } from "bun";
 import { Context, Effect, Layer, Redacted, Result } from "effect";
 import type { Pool } from "pg";
@@ -238,7 +238,7 @@ redis.call('EXPIRE',KEYS[1],90000)
 return 1`;
 
 export class MailSender extends Context.Service<MailSender, ReturnType<typeof makeMailSender>>()(
-  "@crm/api/MailSender",
+  "@comp/api/MailSender",
 ) {
   static readonly layer = Layer.effect(
     MailSender,
@@ -270,13 +270,13 @@ export class MailSender extends Context.Service<MailSender, ReturnType<typeof ma
           (await redis.send("EVAL", [
             reserveSend,
             "1",
-            `crm:mail:sent:${mailboxId}`,
+            `comp:mail:sent:${mailboxId}`,
             id,
             String(limit),
             String(SEND_LIMIT_WINDOW_MS),
           ])) === 1,
         release: async (mailboxId, id) => {
-          await redis.send("ZREM", [`crm:mail:sent:${mailboxId}`, id]);
+          await redis.send("ZREM", [`comp:mail:sent:${mailboxId}`, id]);
         },
       });
     }),

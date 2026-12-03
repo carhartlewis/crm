@@ -1,5 +1,5 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { GmailSent } from "@crm/mail/gmail";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { GmailSent } from "@comp/mail/gmail";
 import type { Pool } from "pg";
 
 /** Commit the provider receipt, record activity and placement together. An unlogged send

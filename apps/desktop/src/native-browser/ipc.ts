@@ -1,4 +1,4 @@
-import { BROWSER_PARTITION, NATIVE_CHAT_KEY } from "@crm/core/desktop";
+import { BROWSER_PARTITION, NATIVE_CHAT_KEY } from "@comp/core/desktop";
 import { Option, Schema } from "effect";
 
 /*

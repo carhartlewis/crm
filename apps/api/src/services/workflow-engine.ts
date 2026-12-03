@@ -1,11 +1,11 @@
-import type { AgentTokenClaims } from "@crm/core/auth/agent-token";
-import type { Kv } from "@crm/core/kv";
+import type { AgentTokenClaims } from "@comp/core/auth/agent-token";
+import type { Kv } from "@comp/core/kv";
 import {
   agentOperationId,
   agentOutputSchema,
   checkAgentResult,
   renderAgentTask,
-} from "@crm/workflows/agent";
+} from "@comp/workflows/agent";
 import {
   DEFAULT_AGENT_TIMEOUT,
   decodeDefinition,
@@ -13,22 +13,22 @@ import {
   type ManualConfig,
   type WorkflowDefinition,
   type WorkflowNode,
-} from "@crm/workflows/definition";
-import { parseDuration } from "@crm/workflows/duration";
-import { aggregateItems, type EachOutput, type ItemResult, planItems } from "@crm/workflows/each";
+} from "@comp/workflows/definition";
+import { parseDuration } from "@comp/workflows/duration";
+import { aggregateItems, type EachOutput, type ItemResult, planItems } from "@comp/workflows/each";
 import {
   enrichmentStatusOf,
   enrichmentStatusWithoutRun,
   mirrorsEnrichment,
-} from "@crm/workflows/enrichment";
+} from "@comp/workflows/enrichment";
 import {
   EVENT_SUBJECTS,
   isEmittableEvent,
   isEventType,
   matchTriggers,
   WorkflowEventPayload,
-} from "@crm/workflows/events";
-import { grantsCanWrite, runnerGrants } from "@crm/workflows/grants";
+} from "@comp/workflows/events";
+import { grantsCanWrite, runnerGrants } from "@comp/workflows/grants";
 import {
   type RunStart,
   readySteps,
@@ -37,14 +37,14 @@ import {
   type StepStates,
   stepInputs,
   stepsToSkip,
-} from "@crm/workflows/graph";
-import { isJsonObject, type JsonObject, type JsonValue } from "@crm/workflows/json";
+} from "@comp/workflows/graph";
+import { isJsonObject, type JsonObject, type JsonValue } from "@comp/workflows/json";
 import {
   LIMITS,
   MAX_CONSECUTIVE_FAILURES,
   MAX_PARALLEL_STEPS,
   type RunStatusValue,
-} from "@crm/workflows/model";
+} from "@comp/workflows/model";
 import {
   materializePlan,
   type PresetIdKind,
@@ -52,9 +52,9 @@ import {
   shouldUpdate,
   updatePlan,
   type WorkflowPreset,
-} from "@crm/workflows/presets";
+} from "@comp/workflows/presets";
 
-import { nextRunAt, ScheduleConfig } from "@crm/workflows/schedule";
+import { nextRunAt, ScheduleConfig } from "@comp/workflows/schedule";
 import { Option, Schema } from "effect";
 import type { AgentCaller } from "./chat-agent.ts";
 import { itemMember, runMember, type WorkflowSlots } from "./workflow-slots.ts";
@@ -116,7 +116,7 @@ export interface EngineDependencies {
   readonly mintToken: (claims: AgentTokenClaims, ttlMs: number) => Promise<string>;
   /** Where step code reaches the API's step gateway. */
   readonly apiUrl: string;
-  /** Whether a `crm__` tool is read-only (its `readOnlyHint`); unknown tools count as writes. */
+  /** Whether a `comp__` tool is read-only (its `readOnlyHint`); unknown tools count as writes. */
   readonly readOnlyTool: (tool: string) => boolean;
   readonly newId: (kind: EngineIdKind) => string;
   readonly now: () => number;
@@ -248,10 +248,10 @@ const RECONCILE_LIMIT = 200;
 
 const RECONCILE_MARK = "workflow:reconcile:records";
 
-/** A `crm.wait` resumes at least this much later, so a zero wait cannot spin. */
+/** A `comp.wait` resumes at least this much later, so a zero wait cannot spin. */
 export const MIN_WAIT_MS = 5000;
 
-/** Compute a code step has used across its executions (a `crm.wait` resumes it). */
+/** Compute a code step has used across its executions (a `comp.wait` resumes it). */
 const computeKey = (runId: string, nodeKey: string) => `workflow:compute:${runId}:${nodeKey}`;
 
 /** Long enough for the longest run: a wait lasts at most 30 days. */
@@ -302,7 +302,7 @@ const errorText = (envelope: StepEnvelope) => {
   return envelope.code && envelope.code !== "threw" ? `[${envelope.code}] ${message}` : message;
 };
 
-/** When a `crm.wait` resumes: after `for`, at `until`, or the later of the two; at most 30 days. */
+/** When a `comp.wait` resumes: after `for`, at `until`, or the later of the two; at most 30 days. */
 export function resumeAtOf(wait: StepEnvelope["wait"], now: number): number {
   const duration = wait?.for;
 
@@ -419,16 +419,16 @@ export function emitRefusal(
   workflow: Pick<WorkflowRow, "ownerKind" | "presetKey">,
   start: RunStart,
 ): string | null {
-  if (!isEmittableEvent(type)) return `crm.emit("${type}") was dropped: steps can't emit it.`;
+  if (!isEmittableEvent(type)) return `comp.emit("${type}") was dropped: steps can't emit it.`;
 
   const emitter =
     type === "field.filled" ? "fill-field" : `research-${type.slice(0, -".researched".length)}`;
 
   if (workflow.ownerKind !== "system" || workflow.presetKey !== emitter)
-    return `crm.emit("${type}") was dropped: only the ${emitter} workflow emits it.`;
+    return `comp.emit("${type}") was dropped: only the ${emitter} workflow emits it.`;
 
   if (start.kind === "event" && isEmittableEvent(start.event.type))
-    return `crm.emit("${type}") was dropped: this run was started by an emitted event, and such runs emit nothing.`;
+    return `comp.emit("${type}") was dropped: this run was started by an emitted event, and such runs emit nothing.`;
 
   return null;
 }
@@ -630,7 +630,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
   /**
    * Compute the run's code steps used so far (spec 5.3: 30 minutes per run). A step that resumes
-   * after `crm.wait` counts every execution: its row keeps only the latest, so the total is kept
+   * after `comp.wait` counts every execution: its row keeps only the latest, so the total is kept
    * beside it.
    */
   async function computeUsed(context: PassContext, steps: readonly StepRow[]) {
@@ -1268,7 +1268,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     );
   }
 
-  /** Step states for readiness: a `crm.wait` step whose time has come is ready again. */
+  /** Step states for readiness: a `comp.wait` step whose time has come is ready again. */
   function readinessStates(
     definition: WorkflowDefinition,
     rows: ReadonlyMap<string, StepRow>,
@@ -1820,7 +1820,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
       const { patch } = await runCode(context, node, inputs, item.index, attempt);
 
-      // An item cannot wait; a `crm.wait` in an item fails it.
+      // An item cannot wait; a `comp.wait` in an item fails it.
       const itemPatch: ItemPatch =
         patch.status === "waiting"
           ? {
@@ -2171,7 +2171,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
       summary.leases += 1;
 
-      // The step failed, but its session would go on working on the record (the crm agent has no
+      // The step failed, but its session would go on working on the record (the comp agent has no
       // idle timeout) beside a retry or the next run: end it.
       if (outcome.turn === "running" || outcome.turn === "paused")
         // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -2237,7 +2237,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       summary.stalled += 1;
     }
 
-    // Waiting runs that nothing will wake: a due `crm.wait` whose delayed job was lost, a settle
+    // Waiting runs that nothing will wake: a due `comp.wait` whose delayed job was lost, a settle
     // that came while a pass still ran, or items whose retry job was lost. `advance` claims the
     // run, so an extra job does nothing twice.
     for (const runId of await store.idleWaits(new Date(at), new Date(at - LOST_RUN_MS))) {

@@ -5,10 +5,10 @@ import {
   MAX_PORTS,
   STEP_KINDS,
   type TriggerSpec,
-} from "@crm/workflows/definition";
-import { EVENT_LABELS, EVENT_TYPES } from "@crm/workflows/events";
-import { WHAT_CHANGED_MAX } from "@crm/workflows/rules";
-import { SCHEDULE_CADENCES } from "@crm/workflows/schedule";
+} from "@comp/workflows/definition";
+import { EVENT_LABELS, EVENT_TYPES } from "@comp/workflows/events";
+import { WHAT_CHANGED_MAX } from "@comp/workflows/rules";
+import { SCHEDULE_CADENCES } from "@comp/workflows/schedule";
 import { z } from "zod";
 import type {
   ApiResult,
@@ -74,7 +74,7 @@ const done = <A, B>(result: ApiResult<A>, f: (value: A) => B): B | RefusalOutput
   result.ok ? f(result.value) : refusalOutput(result);
 
 // ---------------------------------------------------------------------------------------------
-// Shared input pieces (they mirror `@crm/workflows/definition`; the API checks the real schema)
+// Shared input pieces (they mirror `@comp/workflows/definition`; the API checks the real schema)
 
 const KEY = /^[a-z][a-z0-9_]{0,59}$/;
 
@@ -90,11 +90,13 @@ const port = z.object({
 
 const grant = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("crm"),
+    kind: z.literal("comp"),
     tool: z
       .string()
       .regex(/^[a-z][a-z0-9_]{0,63}$/)
-      .describe("A CRM tool name from list_tools, without the crm__ prefix, such as get_company."),
+      .describe(
+        "A Comp AI tool name from list_tools, without the comp__ prefix, such as get_company.",
+      ),
   }),
   z.object({
     kind: z.literal("app"),
@@ -149,7 +151,7 @@ const code = z
   .string()
   .max(MAX_CODE_BYTES)
   .describe(
-    "TypeScript that default-exports `async function ({ inputs, crm }: Step)` and returns the outputs.",
+    "TypeScript that default-exports `async function ({ inputs, comp }: Step)` and returns the outputs.",
   );
 
 /** The fields of a step, each without a default, so a patch changes only what it names. */
@@ -473,7 +475,7 @@ export const tryToolInput = z.object({
     .string()
     .min(1)
     .max(100)
-    .describe("The tool name from list_tools (a CRM tool without crm__, or an app tool)."),
+    .describe("The tool name from list_tools (a Comp AI tool without comp__, or an app tool)."),
   connectionId: z.string().min(1).max(64).optional().describe("For an app tool: its connection."),
   input: z.record(z.string(), z.json()).default({}).describe("The tool's input."),
 });

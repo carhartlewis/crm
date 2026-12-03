@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@crm/core/desktop";
+import type { DesktopUpdateState } from "@comp/core/desktop";
 import { describe, expect, test } from "bun:test";
 import { describeDesktopUpdate } from "./desktop-updates.ts";
 

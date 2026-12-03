@@ -24,7 +24,7 @@ import {
   replyReferences,
   sendLimitFor,
   toEmailAddress,
-} from "@crm/core/email";
+} from "@comp/core/email";
 import { Schema } from "effect";
 import contract from "../prisma/contract.json";
 

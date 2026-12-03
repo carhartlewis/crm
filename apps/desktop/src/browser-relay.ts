@@ -12,10 +12,10 @@ import {
   type RelayDown,
   type RelayFrame,
   type RelayUp,
-} from "@crm/core/browser-relay";
-import { RelayRefused, runRelayLink, type RelaySocket } from "@crm/core/browser-relay/link";
-import { RelaySockets, memoryStreams, type RelayStream } from "@crm/core/browser-relay/sockets";
-import { resolveRelayTarget } from "@crm/core/browser-relay/target";
+} from "@comp/core/browser-relay";
+import { RelayRefused, runRelayLink, type RelaySocket } from "@comp/core/browser-relay/link";
+import { RelaySockets, memoryStreams, type RelayStream } from "@comp/core/browser-relay/sockets";
+import { resolveRelayTarget } from "@comp/core/browser-relay/target";
 
 export function startBrowserRelay(
   endpoint: string,

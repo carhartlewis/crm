@@ -65,22 +65,22 @@ export const enrichContactPrompt = (name: string): AgentPrompt => ({
 /** Record actions (ADR 0027): one lookup on this record, saved when it checks out. */
 export const findEmailPrompt = (name: string): AgentPrompt => ({
   title: `Find email: ${name}`,
-  text: "Find this contact's work email with crm__find_email and record it as an email fact. Tell me the address and whether it is verified.",
+  text: "Find this contact's work email with comp__find_email and record it as an email fact. Tell me the address and whether it is verified.",
 });
 
 export const verifyEmailPrompt = (name: string): AgentPrompt => ({
   title: `Verify email: ${name}`,
-  text: "Check this contact's email address with crm__verify_email and record it again as an email fact so the CRM keeps its status. Tell me the result in one sentence.",
+  text: "Check this contact's email address with comp__verify_email and record it again as an email fact so Comp AI keeps its status. Tell me the result in one sentence.",
 });
 
 export const findPhonePrompt = (name: string): AgentPrompt => ({
   title: `Find phone: ${name}`,
-  text: "Find this contact's phone number with crm__find_phone and record it as a phone fact with its line type. Tell me the number and whether the line is live.",
+  text: "Find this contact's phone number with comp__find_phone and record it as a phone fact with its line type. Tell me the number and whether the line is live.",
 });
 
 export const findPeoplePrompt = (name: string): AgentPrompt => ({
   title: `Find people at ${name}`,
-  text: "Find the key people at this company with crm__find_people by its domain: founders, executives and heads of department who work there now. Show me who you found; don't add them until I pick.",
+  text: "Find the key people at this company with comp__find_people by its domain: founders, executives and heads of department who work there now. Show me who you found; don't add them until I pick.",
 });
 
 /** Sync email & calendar from a record's Activity tab. */

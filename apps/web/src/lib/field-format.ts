@@ -1,4 +1,4 @@
-import { readFieldValue, type ValueColumns } from "@crm/core/fields";
+import { readFieldValue, type ValueColumns } from "@comp/core/fields";
 import { calendarDate } from "./record-format.ts";
 
 /** What a field needs to show its value: its type, and its options' labels for selects. */

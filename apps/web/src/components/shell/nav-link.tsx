@@ -3,10 +3,10 @@ import {
   PreviewCard,
   PreviewCardContent,
   PreviewCardTrigger,
-} from "@crm/ui/components/preview-card";
-import { SidebarMenuButton, useSidebar } from "@crm/ui/components/sidebar";
-import { Skeleton } from "@crm/ui/components/skeleton";
-import { preloadable } from "@crm/ui/lib/preloadable";
+} from "@comp/ui/components/preview-card";
+import { SidebarMenuButton, useSidebar } from "@comp/ui/components/sidebar";
+import { Skeleton } from "@comp/ui/components/skeleton";
+import { preloadable } from "@comp/ui/lib/preloadable";
 import { ForesightManager, useForesight } from "@foresightjs/react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Suspense, useState, useSyncExternalStore } from "react";

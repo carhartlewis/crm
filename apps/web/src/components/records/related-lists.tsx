@@ -2,8 +2,8 @@ import add16 from "@carbon/icons/es/add/16.js";
 import close16 from "@carbon/icons/es/close/16.js";
 import star16 from "@carbon/icons/es/star/16.js";
 import starFilled16 from "@carbon/icons/es/star--filled/16.js";
-import { contactName, DEAL_CONTACT_ROLE_FIELD } from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
+import { contactName, DEAL_CONTACT_ROLE_FIELD } from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
 import {
   Command,
   CommandEmpty,
@@ -11,11 +11,11 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@crm/ui/components/command";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@crm/ui/components/popover";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
-import { EntityTable, type EntityTableColumn, EntityToolbar } from "@crm/ui/patterns/entity-sheet";
+} from "@comp/ui/components/command";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@comp/ui/components/popover";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
+import { EntityTable, type EntityTableColumn, EntityToolbar } from "@comp/ui/patterns/entity-sheet";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Contact } from "../../lib/contacts.ts";
@@ -24,7 +24,7 @@ import { calendarDate } from "../../lib/record-format.ts";
 import { MentionText } from "./record-mentions.tsx";
 import { TextDetail } from "./detail-fields.tsx";
 import { ContactAvatar, MemberAvatar, MoneyCell, MARK_SIZE } from "./record-visuals.tsx";
-import type { Member } from "./use-crm.ts";
+import type { Member } from "./use-comp.ts";
 import { type StageChange, StageMenu } from "./stage-menu.tsx";
 import { ResearchIndicator } from "./research-indicator.tsx";
 

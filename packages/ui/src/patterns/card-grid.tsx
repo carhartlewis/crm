@@ -1,6 +1,6 @@
 import { cn } from "../lib/utils";
 import { type ReactNode, useCallback } from "react";
-import { type GridSpot, reflowOffsets } from "@crm/ui/lib/grid-reflow";
+import { type GridSpot, reflowOffsets } from "@comp/ui/lib/grid-reflow";
 
 const REFLOW_MS = 200;
 

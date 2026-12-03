@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { WorkflowGraph } from "@crm/core/api";
-import { RUN_STATE } from "@crm/ui/patterns/workflow/run-state";
+import type { WorkflowGraph } from "@comp/core/api";
+import { RUN_STATE } from "@comp/ui/patterns/workflow/run-state";
 import type {
   WorkflowRunRow,
   WorkflowStepItemRow,
@@ -265,7 +265,7 @@ describe("run states", () => {
     expect(stepRunState(step(), code, "succeeded")).toBe("not_run");
   });
 
-  test("agent and each steps work; a code step waits on crm.wait", () => {
+  test("agent and each steps work; a code step waits on comp.wait", () => {
     expect(stepRunState(step({ status: "waiting" }), agent, "waiting")).toBe("agent_working");
     expect(stepRunState(step({ status: "waiting" }), each, "waiting")).toBe("each_running");
     expect(stepRunState(step({ status: "running" }), code, "running")).toBe("running");
@@ -313,8 +313,8 @@ describe("views", () => {
       node("load", {
         kind: "read",
         tools: [
-          { kind: "crm", tool: "get_company" },
-          { kind: "crm", tool: "set_field_value" },
+          { kind: "comp", tool: "get_company" },
+          { kind: "comp", tool: "set_field_value" },
         ],
       }),
       node("fill", {

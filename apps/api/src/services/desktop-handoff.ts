@@ -8,8 +8,8 @@ import {
   safeEqual,
   sha256,
   startKey,
-} from "@crm/core/auth/desktop-handoff";
-import type { Kv } from "@crm/core/kv";
+} from "@comp/core/auth/desktop-handoff";
+import type { Kv } from "@comp/core/kv";
 import {
   type DesktopCallback,
   type DesktopStart,
@@ -37,7 +37,7 @@ export interface HandoffDeps {
 const START_LIMIT = { max: 10, windowSeconds: 60 };
 
 const invalidLink = () =>
-  new Response("This sign-in link is invalid or expired. Start again from the CRM app.", {
+  new Response("This sign-in link is invalid or expired. Start again from the Comp AI app.", {
     status: 400,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
@@ -126,7 +126,7 @@ export function makeDesktopHandoff(deps: HandoffDeps) {
         CODE_TTL_SECONDS,
       );
 
-      // The browser only signed in to serve the app; don't leave it with a CRM session.
+      // The browser only signed in to serve the app; don't leave it with a Comp AI session.
       const signedOut = await deps.signOut(headers);
 
       return redirect(loopbackUrl(callback, { code }), [clearNonce, ...signedOut]);

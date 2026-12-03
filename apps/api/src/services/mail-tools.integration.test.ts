@@ -1,17 +1,17 @@
 import { calendarTool } from "./google-calendar.ts";
 import { setMailConnection } from "./mail-connection.ts";
 import { expect, test } from "bun:test";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Pool } from "pg";
 import { mailDrafts } from "./mail-drafts.ts";
 import { makeMailSender } from "./mail-send.ts";
-import { createMemoryGmail } from "@crm/mail/testing";
-import { GmailError } from "@crm/mail/gmail";
+import { createMemoryGmail } from "@comp/mail/testing";
+import { GmailError } from "@comp/mail/gmail";
 import {
   GOOGLE_CALENDAR_READ_SCOPE,
   GMAIL_SEND_SCOPE,
   GMAIL_READONLY_SCOPE,
-} from "@crm/core/email";
+} from "@comp/core/email";
 import { mailTools } from "./mail-tools.ts";
 
 const url = process.env["MAIL_TEST_DATABASE_URL"];
@@ -49,8 +49,8 @@ test.skipIf(!url)(
       );
 
       const tools = mailTools(client, { workspaceId, userId });
-      const search = tools.find((item) => item.tool.name === "crm__search_email");
-      const draft = tools.find((item) => item.tool.name === "crm__draft_email");
+      const search = tools.find((item) => item.tool.name === "comp__search_email");
+      const draft = tools.find((item) => item.tool.name === "comp__draft_email");
 
       if (!search || !draft) throw new Error("Missing mail tools");
 

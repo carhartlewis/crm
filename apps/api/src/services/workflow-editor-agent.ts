@@ -5,7 +5,7 @@ import { type AgentCaller, callerHeaders, proxiedResponse } from "./chat-agent.t
 
 /**
  * The `workflows` eve agent's chat beside a workflow (spec 6). The API forwards a member's
- * requests with the proxy secret and the caller headers, plus `x-crm-workflow-id`: the agent's
+ * requests with the proxy secret and the caller headers, plus `x-comp-workflow-id`: the agent's
  * tools read the workflow from that header, never from the model. Tests inject a fake.
  */
 
@@ -37,7 +37,7 @@ export interface WorkflowEditorAgent {
 
 /** The caller headers with the workflow the chat is bound to. */
 export function editorHeaders(secret: string, caller: EditorCaller) {
-  return { ...callerHeaders(secret, caller), "x-crm-workflow-id": caller.workflowId };
+  return { ...callerHeaders(secret, caller), "x-comp-workflow-id": caller.workflowId };
 }
 
 /** Request headers kept on a forwarded request; cookies and the browser's auth never reach eve. */

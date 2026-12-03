@@ -13,7 +13,7 @@ import { z } from "zod";
 const KILL_AFTER_SECONDS = 5;
 
 /** Where the prepared template keeps the runner, and where each step's files go. */
-export const RUNNER_PATH = "/opt/crm/runner.ts";
+export const RUNNER_PATH = "/opt/comp/runner.ts";
 export const WORK_ROOT = "/work";
 
 /** A code step's time limit (spec 5.3). */
@@ -71,19 +71,19 @@ export function stepSessionKey({ runId, nodeKey, itemIndex }: StepKey) {
 export const runStepInput = stepKeyFields.extend({
   /** A preview run: the gateway answers writes with stubs and records them as would-do. */
   preview: z.boolean(),
-  /** The step's TypeScript source, default-exporting `({ inputs, crm }) => outputs`. */
+  /** The step's TypeScript source, default-exporting `({ inputs, comp }) => outputs`. */
   code: z.string().min(1).max(CODE_LIMIT),
   inputs: z.record(z.string(), z.unknown()),
-  /** The tools the step may call; the gateway enforces them, the runner only builds `crm`. */
+  /** The tools the step may call; the gateway enforces them, the runner only builds `comp`. */
   grants: z.array(z.unknown()),
   /**
    * When the steps route got the request, in epoch milliseconds. The route sets it (any value the
    * caller sent is replaced), so the step's limit counts the time the sandbox took to start.
    */
   receivedAt: z.number().int().nonnegative().optional(),
-  /** The run-scoped `crm1.` token. The runner deletes its input file before the step loads. */
+  /** The run-scoped `comp1.` token. The runner deletes its input file before the step loads. */
   token: z.string().min(1),
-  /** The CRM API origin; the sandbox may reach this host and no other. */
+  /** The Comp AI API origin; the sandbox may reach this host and no other. */
   apiUrl: z.url({ protocol: /^https?$/ }),
 });
 
@@ -91,7 +91,7 @@ export type RunStepInput = z.infer<typeof runStepInput>;
 
 /**
  * What the runner writes to its output file: ok, error, wait or skip, with the would-do lines.
- * `@crm/workflows/runner` owns its shape; here it is only JSON, passed on to the engine.
+ * `@comp/workflows/runner` owns its shape; here it is only JSON, passed on to the engine.
  */
 const runnerEnvelope = z.json();
 
@@ -216,7 +216,7 @@ export async function runStep(
   // The prepared template makes these folders. A sandbox made without it (a new template that
   // failed to prepare) gets them here; `install -d` changes nothing when they exist.
   const folders = await sandbox.run({
-    command: `sudo install -d -o "$(id -u)" /opt/crm ${WORK_ROOT}`,
+    command: `sudo install -d -o "$(id -u)" /opt/comp ${WORK_ROOT}`,
   });
 
   if (folders.exitCode !== 0) {

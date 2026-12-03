@@ -1,4 +1,4 @@
-import type { Db } from "@crm/core/db";
+import type { Db } from "@comp/core/db";
 
 /** One Prisma 8 transaction, as its callback receives it. */
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];

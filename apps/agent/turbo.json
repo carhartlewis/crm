@@ -8,7 +8,7 @@
     },
     "dev": {
       "env": [
-        "CRM_API_URL",
+        "COMP_API_URL",
         "REDIS_URL",
         "SLACK_SIGNING_SECRET",
         "SLACK_APP_TOKEN",
@@ -16,7 +16,7 @@
         "BROWSER_BRIDGE_ORIGIN",
         "BROWSER_PROXY_URL"
       ],
-      "with": ["@crm/api#dev"]
+      "with": ["@comp/api#dev"]
     }
   }
 }

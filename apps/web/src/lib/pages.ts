@@ -2,7 +2,7 @@ import building from "@carbon/icons/es/building/16.js";
 import currencyDollar from "@carbon/icons/es/currency--dollar/16.js";
 import flow from "@carbon/icons/es/flow/16.js";
 import userMultiple from "@carbon/icons/es/user--multiple/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 
 /** The workspace's top-level pages, pinned in the sidebar (the user can reorder them). */
 export const pages = [
@@ -32,7 +32,7 @@ export const pages = [
     label: "Workflows",
     to: "/workflows",
     icon: carbonIcon(flow),
-    description: "Automations that run when something in your CRM changes.",
+    description: "Automations that run when something in your workspace changes.",
   },
 ] as const;
 

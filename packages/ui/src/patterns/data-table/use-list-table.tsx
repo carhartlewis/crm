@@ -1,4 +1,4 @@
-import { isString } from "@crm/ui/lib/guards";
+import { isString } from "@comp/ui/lib/guards";
 import type { DataTableFacetCounts, DataTableTabs } from "./data-table";
 import { ListSearch, NoSearchMatch } from "./list-search";
 import type { ListInput, ListSearchParams } from "./list-search-params";

@@ -40,7 +40,7 @@ export const RELAY_LOW_WATER = 32;
  * The host a sandbox worker asks the relay for to reach the desktop's native browser over CDP
  * (ADR 0049). The desktop never resolves it: it opens an in-memory stream to its CDP relay.
  */
-export const NATIVE_CDP_HOST = "native-cdp.crm.invalid";
+export const NATIVE_CDP_HOST = "native-cdp.comp.invalid";
 
 /** The port that goes with NATIVE_CDP_HOST. */
 export const NATIVE_CDP_PORT = 9222;

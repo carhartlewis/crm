@@ -1,4 +1,4 @@
-import { CrmApi, CurrentSession, CurrentUser } from "@crm/core/api";
+import { CompApi, CurrentSession, CurrentUser } from "@comp/core/api";
 import {
   MAX_TRACKING_BODY,
   parseCollect,
@@ -6,7 +6,7 @@ import {
   TRACKING_COLLECT_PATH,
   TRACKING_IDENTIFY_PATH,
   TRACKING_SCRIPT_PATH,
-} from "@crm/core/tracking";
+} from "@comp/core/tracking";
 import { Effect, Layer, Option } from "effect";
 import { HttpEffect, HttpRouter, type HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -23,7 +23,7 @@ const actor = Effect.gen(function* () {
 });
 
 /** Members' tracking endpoints (`TrackingApi`): settings and per-record website activity. */
-export const TrackingHandlers = HttpApiBuilder.group(CrmApi, "tracking", (handlers) =>
+export const TrackingHandlers = HttpApiBuilder.group(CompApi, "tracking", (handlers) =>
   Effect.gen(function* () {
     const tracking = yield* Tracking;
 

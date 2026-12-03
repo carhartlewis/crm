@@ -3,9 +3,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-} from "@crm/ui/components/dropdown-menu";
-import { Button } from "@crm/ui/components/button";
-import { Card, CardContent, CardTitle, CardDescription } from "@crm/ui/components/card";
+} from "@comp/ui/components/dropdown-menu";
+import { Button } from "@comp/ui/components/button";
+import { Card, CardContent, CardTitle, CardDescription } from "@comp/ui/components/card";
 import { ConnectorLogo } from "./connector-logo.tsx";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 
@@ -30,7 +30,7 @@ export function SlackCard({ connected, logo }: { connected: boolean; logo: strin
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 className="truncate text-base font-medium">Slack</h2>
           <p className="truncate text-muted-foreground">
-            Ask CRM in a direct message and approve changes in the thread.
+            Ask Comp AI in a direct message and approve changes in the thread.
           </p>
           <p className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">
             <ConnectorStatus installed={connected} />
@@ -79,7 +79,7 @@ export function SidebarSlackCard({ userId, workspaceId }: { userId: string; work
         <ConnectorLogo logo={logos?.["@native/slack"] ?? null} name="Slack" whiteDisc />
         <div className="min-w-0">
           <CardTitle>Slack</CardTitle>
-          <CardDescription>Ask CRM in a direct message</CardDescription>
+          <CardDescription>Ask Comp AI in a direct message</CardDescription>
         </div>
       </div>
       <Button

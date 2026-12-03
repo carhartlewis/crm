@@ -1,11 +1,11 @@
-import type { JsonValue } from "@crm/workflows/json";
+import type { JsonValue } from "@comp/workflows/json";
 import type {
   ItemStatusValue,
   RunStatusValue,
   RunTriggerType,
   SuspendedReason,
-} from "@crm/workflows/model";
-import type { StepStatus } from "@crm/workflows/graph";
+} from "@comp/workflows/model";
+import type { StepStatus } from "@comp/workflows/graph";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import {
   definitionJson,

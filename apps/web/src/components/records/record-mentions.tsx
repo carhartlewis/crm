@@ -1,12 +1,12 @@
-import { TextCell } from "@crm/ui/patterns/data-table/table-cells";
-import { RecordChip } from "@crm/ui/patterns/record-list";
+import { TextCell } from "@comp/ui/patterns/data-table/table-cells";
+import { RecordChip } from "@comp/ui/patterns/record-list";
 import { createContext, Fragment, type ReactNode, use, useMemo } from "react";
-import { contactName } from "@crm/core/records";
+import { contactName } from "@comp/core/records";
 import type { Company } from "../../lib/companies.ts";
 import type { Contact } from "../../lib/contacts.ts";
 import { type MentionMatcher, mentionMatcher } from "../../lib/record-mentions.ts";
 import { useOpenRecord } from "../../lib/records.ts";
-import { byId } from "./use-crm.ts";
+import { byId } from "./use-comp.ts";
 import { CompanyCell, CompanyLogo, ContactAvatar } from "./record-visuals.tsx";
 
 interface Mentions {

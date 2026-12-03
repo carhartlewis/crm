@@ -6,9 +6,9 @@ import {
   type FieldSpec,
   findDuplicate,
   normalizeField,
-} from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
-import { Field, FieldGroup, FieldLabel } from "@crm/ui/components/field";
+} from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
+import { Field, FieldGroup, FieldLabel } from "@comp/ui/components/field";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -16,7 +16,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -30,7 +30,7 @@ import { contactIdentity } from "../../lib/people.ts";
 import { useOpenRecord } from "../../lib/records.ts";
 import { SearchDetail } from "../records/detail-fields.tsx";
 import { CompanyLogo, MARK_SIZE } from "../records/record-visuals.tsx";
-import { useCompanies, useContacts } from "../records/use-crm.ts";
+import { useCompanies, useContacts } from "../records/use-comp.ts";
 import { TextField } from "../text-field.tsx";
 
 const spec = (column: string): FieldSpec =>

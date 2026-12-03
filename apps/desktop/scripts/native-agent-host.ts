@@ -9,7 +9,7 @@
 import { app, BrowserWindow, webContents, type WebContents } from "electron";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { readLines } from "@crm/core/browser-relay/sockets";
+import { readLines } from "@comp/core/browser-relay/sockets";
 import { hardenWebview } from "../src/security.ts";
 import { startNetworkGuard } from "../src/native-browser/guard.ts";
 import { createNativeBrowsers, type TabDriver } from "../src/native-browser/host.ts";
@@ -22,7 +22,7 @@ import {
   isBrowserPartition,
 } from "../src/native-browser/electron.ts";
 
-const partition = `persist:crm-browser-${randomBytes(8).toString("hex")}`;
+const partition = `persist:comp-browser-${randomBytes(8).toString("hex")}`;
 const chat = "chat:session";
 const say = (kind: string, value: unknown) => console.log(`${kind} ${JSON.stringify(value)}`);
 

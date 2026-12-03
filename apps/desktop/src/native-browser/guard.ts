@@ -1,5 +1,5 @@
 import { connect, createServer, type Socket } from "node:net";
-import { resolveRelayTarget } from "@crm/core/browser-relay/target";
+import { resolveRelayTarget } from "@comp/core/browser-relay/target";
 
 /**
  * The chat browser's network guard (ADR 0049): a loopback SOCKS5 proxy its webviews must use.

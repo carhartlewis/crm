@@ -159,7 +159,7 @@ const browsers = createNativeBrowsers({
 
 const registered = new Set<string>();
 
-browsers.ensure(chat, "persist:crm-browser-0123456789abcdef");
+browsers.ensure(chat, "persist:comp-browser-0123456789abcdef");
 
 const server = Bun.serve<{ connection?: ReturnType<typeof cdpConnection> }>({
   hostname: "127.0.0.1",
@@ -172,7 +172,7 @@ const server = Bun.serve<{ connection?: ReturnType<typeof cdpConnection> }>({
     if (path.startsWith("/json/version"))
       return Response.json({
         Browser: "Chrome/check",
-        webSocketDebuggerUrl: `ws://127.0.0.1:${server.port}/devtools/browser/crm`,
+        webSocketDebuggerUrl: `ws://127.0.0.1:${server.port}/devtools/browser/comp`,
       });
 
     if (path.startsWith("/json")) return Response.json([]);
@@ -251,7 +251,7 @@ const results: Record<string, unknown> = {};
 try {
   await ab("close");
   results["connect"] = (
-    await ab("connect", `ws://127.0.0.1:${server.port}/devtools/browser/crm`)
+    await ab("connect", `ws://127.0.0.1:${server.port}/devtools/browser/comp`)
   ).ok;
   results["open"] = (await ab("open", page)).ok;
 

@@ -1,4 +1,4 @@
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -6,7 +6,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";

@@ -16,9 +16,9 @@ import {
   normalizeOptionLabel,
   normalizeOptionLabels,
   optionLabelsError,
-} from "@crm/core/fields";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { Button } from "@crm/ui/components/button";
+} from "@comp/core/fields";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { Button } from "@comp/ui/components/button";
 import {
   Field,
   FieldDescription,
@@ -26,11 +26,11 @@ import {
   FieldGroup,
   FieldLabel,
   FieldSeparator,
-} from "@crm/ui/components/field";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Input } from "@crm/ui/components/input";
-import { Switch } from "@crm/ui/components/switch";
-import { Textarea } from "@crm/ui/components/textarea";
+} from "@comp/ui/components/field";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Input } from "@comp/ui/components/input";
+import { Switch } from "@comp/ui/components/switch";
+import { Textarea } from "@comp/ui/components/textarea";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -38,7 +38,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { type AnyFieldApi, revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { type KeyboardEvent, useCallback } from "react";
@@ -55,7 +55,7 @@ import {
 import { haptic } from "../../lib/haptics.ts";
 import { moveItem } from "../../lib/pinned-order.ts";
 import { ChoiceDetail } from "../records/detail-fields.tsx";
-import { useCompanies, useContacts, useDeals } from "../records/use-crm.ts";
+import { useCompanies, useContacts, useDeals } from "../records/use-comp.ts";
 import { reorderable } from "../shell/reorder.ts";
 import { TextField } from "../text-field.tsx";
 
@@ -173,7 +173,7 @@ function Coverage({ entity, ...props }: CoverageProps & { readonly entity: Field
 /**
  * New field and Edit field, in a side sheet. The label sets the key once; the type is fixed after
  * saving. A new select field's options are part of the form; an existing one's save as you edit
- * them. Validation reuses `@crm/core/fields`, the API's rules.
+ * them. Validation reuses `@comp/core/fields`, the API's rules.
  */
 export function FieldSheet({
   workspaceId,

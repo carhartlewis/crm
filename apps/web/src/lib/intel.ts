@@ -1,13 +1,13 @@
-import { CONTACT_BRIEFS_SYNC_PATH, CONTACT_FACTS_SYNC_PATH } from "@crm/core/api";
-import type { Json } from "@crm/core/chat";
-import type { FactDecision } from "@crm/core/records";
+import { CONTACT_BRIEFS_SYNC_PATH, CONTACT_FACTS_SYNC_PATH } from "@comp/core/api";
+import type { Json } from "@comp/core/chat";
+import type { FactDecision } from "@comp/core/records";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection } from "@tanstack/react-db";
 import { isoTimestamp, perWorkspace, syncedWrite } from "./sync-collections.ts";
 
 /**
  * What the agent learned about contacts (ADR 0024): its proposed facts and its briefs, synced per
- * workspace. Only the agent writes them (through `crm__` tools); members apply or dismiss facts.
+ * workspace. Only the agent writes them (through `comp__` tools); members apply or dismiss facts.
  */
 
 /** A fact the agent proposed, as Electric syncs it. */
@@ -37,7 +37,7 @@ export type ContactBrief = {
   readonly contact_id: string;
   readonly workspace_id: string;
   readonly narrative: string;
-  /** `BriefSections` from `@crm/core/records`; read it with `readBriefSections`. */
+  /** `BriefSections` from `@comp/core/records`; read it with `readBriefSections`. */
   readonly sections: Json;
   readonly source_url: string | null;
   readonly refreshed_at: string;

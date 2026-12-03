@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { relayDown, relayUp } from "@crm/core/browser-relay";
+import { relayDown, relayUp } from "@comp/core/browser-relay";
 import { createMemoryRelayStore } from "../shared/browser/relay-memory.ts";
 import { waitForDown, type RelaySide } from "../shared/browser/relay.ts";
 import { startNativeCdp, startRelayProxy } from "../shared/browser/relay-proxy.ts";
@@ -74,7 +74,7 @@ if (!build.success || !output) throw new Error(`Harness build failed: ${build.lo
 
 await Bun.write(host, output);
 
-const env = { ...process.env, CRM_HARNESS_RELAY: `http://127.0.0.1:${agent.port}/desktop` };
+const env = { ...process.env, COMP_HARNESS_RELAY: `http://127.0.0.1:${agent.port}/desktop` };
 
 delete env["ELECTRON_RUN_AS_NODE"];
 
@@ -174,7 +174,7 @@ try {
 
   cdp = startNativeCdp(proxy);
 
-  const control = await proxy.openStream("native-cdp.crm.invalid", 9223);
+  const control = await proxy.openStream("native-cdp.comp.invalid", 9223);
   const setOwner = (owner: "user" | "agent") => control.write(`${JSON.stringify({ owner })}\n`);
 
   await ab("close");

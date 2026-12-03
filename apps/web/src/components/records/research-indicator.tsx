@@ -1,11 +1,11 @@
-import { ResearchStatus } from "@crm/ui/components/research-status";
+import { ResearchStatus } from "@comp/ui/components/research-status";
 import {
   activityStatus,
   type ResearchRecord,
   researchActivity,
   researchStatus,
 } from "../../lib/research-status.ts";
-import { useCompanies, useContacts } from "./use-crm.ts";
+import { useCompanies, useContacts } from "./use-comp.ts";
 
 export function ResearchIndicator({
   record,

@@ -1,7 +1,7 @@
 import close from "@carbon/icons/es/close/16.js";
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { carbonIcon, Icon } from "@crm/ui/components/icon";
+import { carbonIcon, Icon } from "@comp/ui/components/icon";
 
 const CloseIcon = carbonIcon(close);
 

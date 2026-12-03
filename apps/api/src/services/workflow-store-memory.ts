@@ -1,6 +1,6 @@
-import type { JsonValue } from "@crm/workflows/json";
-import type { TriggerConfig } from "@crm/workflows/presets";
-import type { StoredTrigger } from "@crm/workflows/presets";
+import type { JsonValue } from "@comp/workflows/json";
+import type { TriggerConfig } from "@comp/workflows/presets";
+import type { StoredTrigger } from "@comp/workflows/presets";
 import type {
   CreatedRun,
   EventRow,

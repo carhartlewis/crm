@@ -19,7 +19,7 @@ export interface CheckSandbox {
 }
 
 /** Where each check writes its files; one folder per step, so checks do not share files. */
-export const CHECK_ROOT = "/tmp/crm-check";
+export const CHECK_ROOT = "/tmp/comp-check";
 
 /** The longest a typecheck may run. */
 const CHECK_TIMEOUT_MS = 90_000;

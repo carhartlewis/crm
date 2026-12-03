@@ -2,7 +2,7 @@
 
 Shared vocabulary for code, tests, issues and docs. Decisions behind these terms are in `docs/adr/`.
 
-**Workspace**: A customer account in the CRM: a company and its people. Implemented as a better-auth _organization_ (table `workspace`). Say "workspace" in UI copy and new code; better-auth's API keeps the `organization.*` names.
+**Workspace**: A customer account in Comp AI: a company and its people. Implemented as a better-auth _organization_ (table `workspace`). Say "workspace" in UI copy and new code; better-auth's API keeps the `organization.*` names.
 
 **Member**: A user's membership of a workspace, with a role (`owner`, `admin`, `member`). The creator is the owner.
 
@@ -10,13 +10,13 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Company**: A CRM record for an organisation a workspace deals with (table `company`): name, optional domain (bare hostname), owner, profile fields, a logo and a primary contact (ADR 0023). Belongs to one workspace; synced to the client through a workspace-scoped shape (ADR 0012).
 
-**Contact**: A person in the CRM (table `contact`), at one company or none, with an owner. Shown as "Contacts" in the UI.
+**Contact**: A person in Comp AI (table `contact`), at one company or none, with an owner. Shown as "Contacts" in the UI.
 
-**Deal**: An opportunity with one company (table `deal`): amount and currency, expected close date, owner and a **stage**. The open stages are Demo booked, Qualified to buy, Decision maker in and Contract sent; Closed won, Closed lost and Unqualified close it, and the last two need a reason (`@crm/core/records`).
+**Deal**: An opportunity with one company (table `deal`): amount and currency, expected close date, owner and a **stage**. The open stages are Demo booked, Qualified to buy, Decision maker in and Contract sent; Closed won, Closed lost and Unqualified close it, and the last two need a reason (`@comp/core/records`).
 
 **Open pipeline**: The sum of open deals' amounts in the reporting currency (USD); deals in other currencies are counted apart.
 
-**Activity**: A note, call, email, meeting or task logged on a company, contact or deal (table `activity`), plus the stage changes the CRM writes. A task can be due and done. An email activity holds metadata only; its bodies are served by the API (ADR 0040).
+**Activity**: A note, call, email, meeting or task logged on a company, contact or deal (table `activity`), plus the stage changes Comp AI writes. A task can be due and done. An email activity holds metadata only; its bodies are served by the API (ADR 0040).
 
 **Shape**: An ElectricSQL stream of the rows of one table that match a filter. The API proxy fixes each shape to the active workspace (ADR 0012).
 
@@ -34,7 +34,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Guard**: Route `beforeLoad` logic that redirects before render. Each pathless layout guards once: `_guest` (signed out only), `_authed` (signed in; puts `session` in route context) and `_authed/_workspace` (has an active workspace). When the session changes, the app re-runs the guards (`router.invalidate()`) instead of navigating by hand.
 
-**API contract**: The Effect `HttpApi` definition in `@crm/core/api`, shared by server and clients.
+**API contract**: The Effect `HttpApi` definition in `@comp/core/api`, shared by server and clients.
 
 **Data contract**: The Prisma 8 schema, `packages/core/src/prisma/contract.prisma`, plus its emitted `contract.json`/`contract.d.ts`.
 
@@ -52,7 +52,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Workspace shell**: The signed-in frame: sidebar, title bar, the current page, ⌘K and the global shortcuts.
 
-**Integration**: An app a user can connect, such as Granola or Superhuman: one entry in the `@crm/integrations` catalog, backed by the app's remote MCP server.
+**Integration**: An app a user can connect, such as Granola or Superhuman: one entry in the `@comp/integrations` catalog, backed by the app's remote MCP server.
 
 **Connection**: A user's link to an integration in one workspace, with an access level. Its OAuth tokens stay in the API, encrypted.
 
@@ -62,17 +62,17 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Mail sync**: The API's poll of each mailbox's Gmail history. It logs a message only on an exact address match with a contact, or a reply to a stored message, and stores each message once per workspace by its RFC Message-ID. The agent decides what the mail means (ADR 0040).
 
-**Open-world call**: A tool call that acts outside the CRM, such as sending an email (`openWorldHint: true`). If it is not read-only, it is risky in every permission mode: Manual and Auto ask, Bypass runs it flagged and Plan refuses it (ADR 0040).
+**Open-world call**: A tool call that acts outside Comp AI, such as sending an email (`openWorldHint: true`). If it is not read-only, it is risky in every permission mode: Manual and Auto ask, Bypass runs it flagged and Plan refuses it (ADR 0040).
 
 **Access level**: `read` (only the app's read-only tools) or `write` (all its tools). Chosen per connection; nothing is configured per app.
 
 **Gateway**: The MCP server at `/api/mcp` that gives the agent the tools of the user's connections, named `<app>__<tool>`. better-auth MCP issues its tokens (ADR 0013).
 
-**Skill**: Instructions the agent loads when they apply, shared by everyone in a workspace. Copied from skills.sh or written in the CRM; starts enabled; any member can disable it (ADR 0015).
+**Skill**: Instructions the agent loads when they apply, shared by everyone in a workspace. Copied from skills.sh or written in Comp AI; starts enabled; any member can disable it (ADR 0015).
 
 **Custom connector**: A remote MCP server a workspace added by URL. It must support MCP OAuth; it then works like a built-in integration (ADR 0013).
 
-**Memory**: What the CRM remembers about a subject: the workspace's own company, or one company, contact or deal. Stored in Supermemory, one namespace per subject (ADR 0014).
+**Memory**: What Comp AI remembers about a subject: the workspace's own company, or one company, contact or deal. Stored in Supermemory, one namespace per subject (ADR 0014).
 
 **Research queue**: Retired (ADR 0038). Research is now the `research-<kind>` system workflows on the `workflows` queue, with slots per workflow. A queued company or contact is still `pending` ("Research queued"), then `running` ("Researching") when its run starts.
 
@@ -86,7 +86,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Memory graph**: The canvas of a memory's sources and the facts read from them, drawn from the memory copy, in Workspace settings → Workspace Memory and on the Knowledge tab of each company, contact and deal.
 
-**Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@crm/memory/jev` decide what is kept.
+**Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@comp/memory/jev` decide what is kept.
 
 **Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it (ADR 0018, ADR 0048).
 
@@ -108,7 +108,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Verified email**: An address whose mailbox check said it accepts mail (`email_status` `valid`). A **catch-all** address is at a domain that accepts any address, so it can't be confirmed; it fills an empty email field but shows as "Catch-all".
 
-**People search**: Finding people who aren't in the CRM yet by a description, a company's domain, a title or a name (`crm__find_people`). Its rows are directory listings until someone adds them.
+**People search**: Finding people who aren't in Comp AI yet by a description, a company's domain, a title or a name (`comp__find_people`). Its rows are directory listings until someone adds them.
 
 **Workflow**: A workspace's graph of steps, with triggers and versions (table `workflow`, ADR 0038). It has a draft and at most one active version. Shown on the Workflows page.
 
@@ -118,7 +118,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Trigger**: What starts a run: an event from the catalog, a schedule, or a member who presses Run (a manual run, with an optional manual input). Triggers are part of each version's definition.
 
-**Step**: A node of a workflow. A **code step** is TypeScript that runs in an eve sandbox of the `workflows` agent. An **agent step** is a `crm` agent session with a skill, a task and typed return fields. An **`each` step** runs once per batch of a list.
+**Step**: A node of a workflow. A **code step** is TypeScript that runs in an eve sandbox of the `workflows` agent. An **agent step** is a `comp` agent session with a skill, a task and typed return fields. An **`each` step** runs once per batch of a list.
 
 **Run**: One execution of a workflow version: a `workflow_run` row, one `workflow_step_run` row per step, and one `workflow_step_item` row per batch of an `each` step.
 
@@ -126,8 +126,8 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Event**: A fact the API writes to the `workflow_event` outbox in the same transaction as the change, such as `company.created`. It holds IDs only. Steps can emit only the `*.researched` events and `field.filled`.
 
-**Step SDK**: `crm`, the object passed to every code step: `crm.tools`, `crm.apps`, `crm.retry`, `crm.wait`, `crm.skip`, `crm.emit` and `crm.log`. Its types are `@crm/workflows/sdk`.
+**Step SDK**: `comp`, the object passed to every code step: `comp.tools`, `comp.apps`, `comp.retry`, `comp.wait`, `comp.skip`, `comp.emit` and `comp.log`. Its types are `@comp/workflows/sdk`.
 
-**Step token**: The `crm1.` token the engine mints for one code step execution: it names the run, the step, the attempt, the granted tools and whether it is a preview, and lasts the step's limit plus a minute. Only `/api/agent/workflows/step-tool` accepts it.
+**Step token**: The `comp1.` token the engine mints for one code step execution: it names the run, the step, the attempt, the granted tools and whether it is a preview, and lasts the step's limit plus a minute. Only `/api/agent/workflows/step-tool` accepts it.
 
 **Workflow editor**: The page at `/workflows/<id>`: the `workflows` agent's chat beside the canvas, the step detail and the logs (ADR 0039).

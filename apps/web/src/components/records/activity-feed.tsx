@@ -15,14 +15,14 @@ import {
   dealStage,
   LOGGED_ACTIVITY_TYPES,
   type LoggedActivityType,
-} from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
-import { DateTimePicker } from "@crm/ui/components/date-picker";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { SelectField } from "@crm/ui/components/select-field";
-import { StatusDot } from "@crm/ui/components/status-dot";
-import { InputGroupTextarea } from "@crm/ui/components/input-group";
+} from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
+import { DateTimePicker } from "@comp/ui/components/date-picker";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { SelectField } from "@comp/ui/components/select-field";
+import { StatusDot } from "@comp/ui/components/status-dot";
+import { InputGroupTextarea } from "@comp/ui/components/input-group";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ import { dayHeading, daysSince, isPast, timeOfDay } from "../../lib/record-forma
 import { deleteRecords, saveRecord } from "../../lib/synced-records.ts";
 import { useOpenRecord } from "../../lib/records.ts";
 import { MentionText } from "./record-mentions.tsx";
-import { useActivities } from "./use-crm.ts";
+import { useActivities } from "./use-comp.ts";
 
 const ICONS = {
   note: carbonIcon(chat16),

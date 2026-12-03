@@ -1,5 +1,5 @@
-import { readProfileRules, type ProfileKey } from "@crm/core/company-profile/settings";
-import { REPORTING_CURRENCY } from "@crm/core/records";
+import { readProfileRules, type ProfileKey } from "@comp/core/company-profile/settings";
+import { REPORTING_CURRENCY } from "@comp/core/records";
 import { useMemo } from "react";
 import { createOptimisticAction, useLiveQuery } from "@tanstack/react-db";
 import { mutationOptions } from "@tanstack/react-query";

@@ -26,7 +26,7 @@ export const MAX_TOKEN_SECONDS = 3600;
 /** A token for one API call needs minutes at most. */
 const CALL_TOKEN_SECONDS = 300;
 
-const GIT_AUTHOR = { name: "Comp AI", email: "eve@crm.invalid" };
+const GIT_AUTHOR = { name: "Comp AI", email: "eve@comp.invalid" };
 
 /** A failed code.storage call: the status and code only, never a token, URL or body. */
 export class CodeStorageError extends Error {
@@ -288,7 +288,7 @@ export class CodeStorage {
       repo,
       scopes,
       seconds: CALL_TOKEN_SECONDS,
-      subject: "crm-eve",
+      subject: "comp-eve",
     });
 
     const url = new URL(path, `https://api.${this.settings.org}.code.storage`);

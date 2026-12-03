@@ -7,10 +7,10 @@ import {
   isLosingStage,
   isOpenStage,
   pipelineSummary,
-} from "@crm/core/records";
-import type { DataTableColumn } from "@crm/ui/patterns/data-table/data-table";
-import { createListSearchParams } from "@crm/ui/patterns/data-table/list-search-params";
-import { TextCell } from "@crm/ui/patterns/data-table/table-cells";
+} from "@comp/core/records";
+import type { DataTableColumn } from "@comp/ui/patterns/data-table/data-table";
+import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
+import { TextCell } from "@comp/ui/patterns/data-table/table-cells";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -43,7 +43,7 @@ import {
   useDeals,
   useMembers,
   type Member,
-} from "../records/use-crm.ts";
+} from "../records/use-comp.ts";
 
 type Facet = "owner" | "stage" | "closing" | "status";
 

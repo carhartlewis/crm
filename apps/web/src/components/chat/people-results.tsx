@@ -1,5 +1,5 @@
-import { Button } from "@crm/ui/components/button";
-import { Checkbox } from "@crm/ui/components/checkbox";
+import { Button } from "@comp/ui/components/button";
+import { Checkbox } from "@comp/ui/components/checkbox";
 import {
   Table,
   TableBody,
@@ -8,8 +8,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@crm/ui/components/table";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
+} from "@comp/ui/components/table";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
@@ -23,7 +23,7 @@ import type { PersonResultRow } from "../../lib/tool-results.ts";
 import { CompanyCell, NameWithMark, PersonAvatar, MARK_SIZE } from "../records/record-visuals.tsx";
 
 /**
- * People a search found (`crm__find_people`, ADR 0027) as a table in the chat: pick rows and add
+ * People a search found (`comp__find_people`, ADR 0027) as a table in the chat: pick rows and add
  * them to the CRM (each is then researched by itself: email, phone, photo), or ask the agent for
  * their emails. People already in the CRM open their sheet instead.
  */

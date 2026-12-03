@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createId } from "@crm/core/ids";
+import { createId } from "@comp/core/ids";
 import { Cause, Effect, Exit, Option, References } from "effect";
 import { type FactJudge, type IntelActor, makeIntel } from "./Intel.ts";
 import { createMemoryIntelStore } from "./intel-store-memory.ts";
@@ -311,18 +311,18 @@ describe("agent tools", () => {
     const tools = intelTools(env.intel, caller, researchMemory().memory);
 
     expect(tools.map((item) => item.tool.name)).toEqual([
-      "crm__record_contact_fact",
-      "crm__write_contact_brief",
-      "crm__write_deal_brief",
-      "crm__log_email",
-      "crm__log_meeting",
+      "comp__record_contact_fact",
+      "comp__write_contact_brief",
+      "comp__write_deal_brief",
+      "comp__log_email",
+      "comp__log_meeting",
     ]);
 
     for (const item of tools) {
       expect(item.tool.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
     }
 
-    const logEmail = tools.find((item) => item.tool.name === "crm__log_email");
+    const logEmail = tools.find((item) => item.tool.name === "comp__log_email");
 
     const result = await logEmail?.call({
       thread_id: "t-9",
@@ -343,7 +343,7 @@ describe("agent tools", () => {
     const env = setup();
     const { memory, saved } = researchMemory();
     const tools = intelTools(env.intel, caller, memory, () => now);
-    const brief = tools.find((item) => item.tool.name === "crm__write_contact_brief");
+    const brief = tools.find((item) => item.tool.name === "comp__write_contact_brief");
 
     const result = await brief?.call({
       contact_id: env.contactId,
@@ -370,7 +370,7 @@ Wile runs procurement at Acme.
     const env = setup();
     const { memory, saved } = researchMemory();
     const tools = intelTools(env.intel, caller, memory);
-    const brief = tools.find((item) => item.tool.name === "crm__write_contact_brief");
+    const brief = tools.find((item) => item.tool.name === "comp__write_contact_brief");
 
     const result = await brief?.call({ contact_id: createId("ctc"), narrative: "Nobody." });
 
@@ -382,7 +382,7 @@ Wile runs procurement at Acme.
     const env = setup();
     const { memory, saved } = researchMemory();
     const tools = intelTools(env.intel, caller, memory, () => now);
-    const brief = tools.find((item) => item.tool.name === "crm__write_deal_brief");
+    const brief = tools.find((item) => item.tool.name === "comp__write_deal_brief");
 
     const result = await brief?.call({
       deal_id: env.dealId,

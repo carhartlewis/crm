@@ -322,7 +322,7 @@ export const CHAT_FILE_BYTES = 30 * 1024 * 1024;
 /**
  * What a chat accepts, by extension, and the type it is stored as. Text is stored as plain text
  * or CSV, never HTML, so a stored file can't run script. The server checks the bytes too
- * (`chatFileType` in `@crm/core/storage`).
+ * (`chatFileType` in `@comp/core/storage`).
  */
 export const CHAT_FILE_TYPES: ReadonlyMap<string, string> = new Map([
   ["png", "image/png"],

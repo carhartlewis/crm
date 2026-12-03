@@ -10,9 +10,9 @@ import {
   fieldTypeLabel,
   SUGGESTED_FIELDS,
   type SuggestedField,
-} from "@crm/core/fields";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { Button } from "@crm/ui/components/button";
+} from "@comp/core/fields";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { Button } from "@comp/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -20,16 +20,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
+} from "@comp/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { type KeyboardEvent, type ReactNode, useCallback, useState } from "react";
@@ -38,7 +38,7 @@ import { createField, type FieldDefinition, reorderFields, saveField } from "../
 import { haptic } from "../../lib/haptics.ts";
 import { moveItem } from "../../lib/pinned-order.ts";
 import { emptyFieldNote } from "../../lib/field-fill.ts";
-import { useCompanies, useContacts, useDeals } from "../records/use-crm.ts";
+import { useCompanies, useContacts, useDeals } from "../records/use-comp.ts";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { reorderable } from "../shell/reorder.ts";
 import { FieldFillMenuItems, useFillPress } from "./field-fill.tsx";

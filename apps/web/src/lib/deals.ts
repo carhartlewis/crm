@@ -1,6 +1,6 @@
-import { DEAL_CONTACTS_SYNC_PATH, DEALS_SYNC_PATH } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { REPORTING_CURRENCY } from "@crm/core/records";
+import { DEAL_CONTACTS_SYNC_PATH, DEALS_SYNC_PATH } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { REPORTING_CURRENCY } from "@comp/core/records";
 import { mutationOptions } from "@tanstack/react-query";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection } from "@tanstack/react-db";

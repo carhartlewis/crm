@@ -2,14 +2,14 @@ import type { EmittableEvent, EventType } from "./events.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 
 /**
- * The step SDK (spec 4.2): `crm`, the object every code step gets. The TypeScript types here are
+ * The step SDK (spec 4.2): `comp`, the object every code step gets. The TypeScript types here are
  * for the engine and the API. `SDK_TYPES` is the same surface as declaration text, which the
  * `workflows` agent writes beside step code to typecheck it (`check_step`). The tools come from
  * the gateway's schemas, so `sdkTypes(tools)` adds one typed method per tool.
  *
  * Step code annotates its argument with the global `Step` type:
  *
- *   export default async function ({ inputs, crm }: Step) { ... }
+ *   export default async function ({ inputs, comp }: Step) { ... }
  *
  * The runner strips the types, so the annotation costs nothing at run time.
  */
@@ -35,7 +35,7 @@ export interface JsonSchema {
 
 /** A gateway tool as the SDK generator needs it. */
 export interface SdkTool {
-  /** Without the `crm__` prefix, such as `get_company`. */
+  /** Without the `comp__` prefix, such as `get_company`. */
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonSchema;
@@ -69,57 +69,57 @@ export interface RetryOptions {
 /** A function a tool or app call becomes. Tools have no output schema, so the result is JSON. */
 export type ToolCall = (input?: JsonObject) => Promise<JsonValue>;
 
-/** The `crm` object, as the runner builds it. */
-export interface Crm {
+/** The `comp` object, as the runner builds it. */
+export interface Comp {
   readonly tools: Readonly<Record<string, ToolCall>>;
   apps(connectionId: string): Readonly<Record<string, ToolCall>>;
   retry<T>(fn: () => Promise<T> | T, options?: RetryOptions): Promise<T>;
-  wait(options: WaitOptions): CrmControl;
-  skip(reason?: string): CrmControl;
+  wait(options: WaitOptions): CompControl;
+  skip(reason?: string): CompControl;
   emit(type: EmittableEvent, subjectId: string): void;
   log(...args: readonly (JsonValue | undefined)[]): void;
 }
 
-/** What `crm.wait` and `crm.skip` return; the step returns it to the engine. */
-export interface CrmControl {
-  readonly __crmControl: "wait" | "skip";
+/** What `comp.wait` and `comp.skip` return; the step returns it to the engine. */
+export interface CompControl {
+  readonly __compControl: "wait" | "skip";
 }
 
-/** The members of `crm`, with what each does, for the agent's instructions and the docs. */
+/** The members of `comp`, with what each does, for the agent's instructions and the docs. */
 export const SDK_MEMBERS = [
   {
-    member: "crm.tools.<name>(input)",
-    does: "Calls the crm__<name> gateway tool. Needs a crm grant for the tool.",
+    member: "comp.tools.<name>(input)",
+    does: "Calls the comp__<name> gateway tool. Needs a comp grant for the tool.",
   },
   {
-    member: "crm.apps(connectionId).<tool>(input)",
+    member: "comp.apps(connectionId).<tool>(input)",
     does: "Calls a connected app's tool. Needs an app grant with read or write access.",
   },
   {
-    member: "crm.retry(fn, { attempts, backoff })",
+    member: "comp.retry(fn, { attempts, backoff })",
     does: "Retries a block inside the step's time limit. Never retries outcome_unknown or not_granted.",
   },
   {
-    member: "return crm.wait({ for, until, state })",
+    member: "return comp.wait({ for, until, state })",
     does: "Ends the step; the engine runs it again later, with state in inputs.$resume. At most 30 days.",
   },
   {
-    member: "return crm.skip(reason)",
+    member: "return comp.skip(reason)",
     does: "Ends the run early as succeeded. Later steps do not run.",
   },
   {
-    member: "crm.emit(type, subjectId)",
+    member: "comp.emit(type, subjectId)",
     does: "Records an event (company.researched, contact.researched, deal.researched, field.filled) when the step succeeds.",
   },
   {
-    member: "crm.log(...) / console.log(...)",
+    member: "comp.log(...) / console.log(...)",
     does: "Writes to the step's log; the first 8 KB is kept.",
   },
 ] as const;
 
-/** The SDK's fixed declarations. `CrmTools` is empty here; `sdkTypes` adds the tools to it. */
+/** The SDK's fixed declarations. `CompTools` is empty here; `sdkTypes` adds the tools to it. */
 export const SDK_TYPES = `/** Every workflow event type. */
-type CrmEventType =
+type CompEventType =
   | "company.created"
   | "contact.created"
   | "deal.created"
@@ -130,35 +130,35 @@ type CrmEventType =
   | "member.joined"
   | "field.filled";
 
-/** The events a step may emit with crm.emit. */
-type CrmEmittableEvent = "company.researched" | "contact.researched" | "deal.researched" | "field.filled";
+/** The events a step may emit with comp.emit. */
+type CompEmittableEvent = "company.researched" | "contact.researched" | "deal.researched" | "field.filled";
 
 /** What a tool answers. Read its shape with try_tool or from a run's output; never guess it. */
-type CrmToolOutput = any;
+type CompToolOutput = any;
 
 /** One tool call. */
-type CrmToolCall = (input?: object) => Promise<CrmToolOutput>;
+type CompToolCall = (input?: object) => Promise<CompToolOutput>;
 
-/** The crm__* gateway tools, by name without the crm__ prefix. Only granted tools may be called. */
-interface CrmTools {}
+/** The comp__* gateway tools, by name without the comp__ prefix. Only granted tools may be called. */
+interface CompTools {}
 
-/** inputs.event, in a run that an event started. IDs only: read details with crm.tools. */
-interface CrmStepEvent {
-  type: CrmEventType;
+/** inputs.event, in a run that an event started. IDs only: read details with comp.tools. */
+interface CompStepEvent {
+  type: CompEventType;
   subjectId: string;
   actorUserId: string | null;
   occurredAt: string;
 }
 
 /** A step's inputs: its ports by name, plus what the engine sets. */
-interface CrmStepInputs {
+interface CompStepInputs {
   /** What started the run, when an event did. */
-  event?: CrmStepEvent;
+  event?: CompStepEvent;
   /** The manual run's input, when someone pressed Run. */
   manual?: Record<string, any>;
   /** When a schedule started the run. */
   schedule?: { scheduledAt: string };
-  /** The state from this step's last crm.wait, when it resumes. */
+  /** The state from this step's last comp.wait, when it resumes. */
   $resume?: any;
   /** An each step's batch. */
   items?: any[];
@@ -167,7 +167,7 @@ interface CrmStepInputs {
   [port: string]: any;
 }
 
-interface CrmWaitOptions {
+interface CompWaitOptions {
   /** A duration such as "30m", "2h" or "3d", or milliseconds. */
   for?: string | number;
   /** An ISO time or a Date. With for too, the step resumes at the later of the two. */
@@ -176,45 +176,45 @@ interface CrmWaitOptions {
   state?: unknown;
 }
 
-interface CrmRetryOptions {
+interface CompRetryOptions {
   /** Tries in all, 1 to 10. Default 3. */
   attempts?: number;
   /** Milliseconds before the second try; each wait after it doubles. Default 1000. */
   backoff?: number;
 }
 
-/** Return it from the step: crm.wait or crm.skip. */
-interface CrmControl {
-  readonly __crmControl: "wait" | "skip";
+/** Return it from the step: comp.wait or comp.skip. */
+interface CompControl {
+  readonly __compControl: "wait" | "skip";
 }
 
 /** A failed SDK call. code is fixed, such as not_granted, unavailable or outcome_unknown. */
-declare class CrmError extends Error {
+declare class CompError extends Error {
   readonly code: string;
 }
 
-interface Crm {
-  /** The crm__* gateway tools this step has grants for. */
-  readonly tools: CrmTools & Record<string, CrmToolCall>;
+interface Comp {
+  /** The comp__* gateway tools this step has grants for. */
+  readonly tools: CompTools & Record<string, CompToolCall>;
   /** A connected app's tools. Needs a grant for the connection. */
-  apps(connectionId: string): Record<string, CrmToolCall>;
+  apps(connectionId: string): Record<string, CompToolCall>;
   /** Retries fn. Never retries outcome_unknown or not_granted. */
-  retry<T>(fn: () => Promise<T> | T, options?: CrmRetryOptions): Promise<T>;
+  retry<T>(fn: () => Promise<T> | T, options?: CompRetryOptions): Promise<T>;
   /** Return it to end the step and run it again later. At most 30 days. */
-  wait(options: CrmWaitOptions): CrmControl;
+  wait(options: CompWaitOptions): CompControl;
   /** Return it to end the run early as succeeded. Later steps do not run. */
-  skip(reason?: string): CrmControl;
+  skip(reason?: string): CompControl;
   /** Records an event when the step succeeds. */
-  emit(type: CrmEmittableEvent, subjectId: string): void;
+  emit(type: CompEmittableEvent, subjectId: string): void;
   /** Writes to the step's log. The first 8 KB is kept. */
   log(...args: unknown[]): void;
-  readonly CrmError: typeof CrmError;
+  readonly CompError: typeof CompError;
 }
 
 /** The argument of a step's default export. */
-interface Step<Inputs extends CrmStepInputs = CrmStepInputs> {
+interface Step<Inputs extends CompStepInputs = CompStepInputs> {
   inputs: Inputs;
-  crm: Crm;
+  comp: Comp;
 }
 `;
 
@@ -380,7 +380,7 @@ function inputOptional(schema: JsonSchema, root: JsonSchema): boolean {
 
 /**
  * The step SDK's declarations with one method per gateway tool: the fixed `SDK_TYPES` plus
- * `interface CrmTools { … }`, which merges with its empty declaration. Each method carries the
+ * `interface CompTools { … }`, which merges with its empty declaration. Each method carries the
  * tool's description and whether it reads or writes.
  */
 export function sdkTypes(tools: readonly SdkTool[]): string {
@@ -394,13 +394,13 @@ export function sdkTypes(tools: readonly SdkTool[]): string {
       const input = schemaToType(tool.inputSchema, tool.inputSchema, "  ");
       const optional = inputOptional(tool.inputSchema, tool.inputSchema) ? "?" : "";
 
-      return `${docComment(tool.description, "  ", [kind])}  ${keyText(tool.name)}(input${optional}: ${input}): Promise<CrmToolOutput>;\n`;
+      return `${docComment(tool.description, "  ", [kind])}  ${keyText(tool.name)}(input${optional}: ${input}): Promise<CompToolOutput>;\n`;
     });
 
   return `// Generated from the gateway tool schemas by sdkTypes(). Do not edit.
 
 ${SDK_TYPES}
-interface CrmTools {
+interface CompTools {
 ${methods.join("")}}
 `;
 }

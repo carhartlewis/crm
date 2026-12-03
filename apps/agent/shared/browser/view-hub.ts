@@ -9,7 +9,7 @@ import {
   type CommandResult,
   type ViewerUpdate,
   type WorkerUpdate,
-} from "@crm/core/browser-stream";
+} from "@comp/core/browser-stream";
 import {
   commandResultChannel,
   frameMessage,

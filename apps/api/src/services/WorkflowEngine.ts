@@ -1,10 +1,10 @@
 import { readableScopes } from "./mail-sync.ts";
-import { mintAgentToken } from "@crm/core/auth/agent-token";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { mintAgentToken } from "@comp/core/auth/agent-token";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { RedisClient } from "bun";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
-import { CrmTools } from "./crm-tools.ts";
+import { CompTools } from "./comp-tools.ts";
 import { Kv } from "./Kv.ts";
 import { Postgres } from "./Postgres.ts";
 import { drainResearchQueue, startWorkflowWorker, upsertSchedulers } from "./workflow-bullmq.ts";
@@ -98,7 +98,7 @@ const off: WorkflowEngineService = {
 };
 
 export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngineService>()(
-  "@crm/api/services/WorkflowEngine",
+  "@comp/api/services/WorkflowEngine",
 ) {
   static readonly layer = Layer.effect(
     WorkflowEngine,
@@ -107,7 +107,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
       const pool = yield* Postgres;
       const kv = yield* Kv;
       const events = yield* WorkflowEvents;
-      const crmTools = yield* CrmTools;
+      const compTools = yield* CompTools;
 
       if (Option.isNone(config.agentProxySecret)) return off;
 
@@ -121,10 +121,10 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
 
       // The gateway's read-only tools; a step's write grants are every other tool.
       const readOnly = new Set(
-        crmTools
+        compTools
           .forCaller({ userId: "", workspaceId: "" })
           .filter((entry) => entry.tool.annotations?.readOnlyHint === true)
-          .map((entry) => entry.tool.name.replace(/^crm__/, "")),
+          .map((entry) => entry.tool.name.replace(/^comp__/, "")),
       );
 
       const store = pgWorkflowStore(pool, () => createId(ID_PREFIXES.workflow_event));
@@ -261,5 +261,5 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         },
       });
     }),
-  ).pipe(Layer.provide([Postgres.layer, Kv.layer, WorkflowEvents.layer, CrmTools.layer]));
+  ).pipe(Layer.provide([Postgres.layer, Kv.layer, WorkflowEvents.layer, CompTools.layer]));
 }

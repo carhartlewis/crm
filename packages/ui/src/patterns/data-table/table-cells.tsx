@@ -4,11 +4,11 @@ import circleDash16 from "@carbon/icons/es/circle-dash/16.js";
 import warning16 from "@carbon/icons/es/warning/16.js";
 import { cn } from "../../lib/utils";
 import type { ReactNode } from "react";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { ProgressIndicator, ProgressTrack } from "@crm/ui/components/progress";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
-import { FormattedDate } from "@crm/ui/patterns/formatted-date";
-import { formatCount, formatDay, formatPercent, UI_COPY } from "@crm/ui/patterns/ui-copy";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { ProgressIndicator, ProgressTrack } from "@comp/ui/components/progress";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
+import { FormattedDate } from "@comp/ui/patterns/formatted-date";
+import { formatCount, formatDay, formatPercent, UI_COPY } from "@comp/ui/patterns/ui-copy";
 
 export function TitleCell({ children, leading }: { children: string; leading?: ReactNode }) {
   if (!children.trim()) return <EmptyCellDash />;

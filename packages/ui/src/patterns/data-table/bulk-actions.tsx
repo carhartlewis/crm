@@ -1,6 +1,6 @@
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
 import type { ReactNode } from "react";
-import { Button } from "@crm/ui/components/button";
+import { Button } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,10 +9,10 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Spinner } from "@crm/ui/components/spinner";
-import { UI_COPY } from "@crm/ui/patterns/ui-copy";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Spinner } from "@comp/ui/components/spinner";
+import { UI_COPY } from "@comp/ui/patterns/ui-copy";
 
 const ChevronDownIcon = carbonIcon(chevronDown16);
 

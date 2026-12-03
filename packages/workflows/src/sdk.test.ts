@@ -14,7 +14,7 @@ const jsonSchemaOf = (schema: Schema.Top): JsonSchema => {
 
 const Entity = Schema.String.annotate({ description: "company, contact, deal" });
 
-/** The tools the presets call, with input schemas copied from crm-tools.ts and field-tools.ts. */
+/** The tools the presets call, with input schemas copied from comp-tools.ts and field-tools.ts. */
 const TOOLS: SdkTool[] = [
   {
     name: "sync_google_mail",
@@ -124,7 +124,7 @@ describe("sdkTypes", () => {
 
     expect(text).toContain(SDK_TYPES);
     expect(text).toContain(
-      "  get_company(input: {\n    id: string;\n  }): Promise<CrmToolOutput>;",
+      "  get_company(input: {\n    id: string;\n  }): Promise<CompToolOutput>;",
     );
     expect(text).toContain("Writes. In a preview it returns a stub and is recorded as would-do.");
     expect(text.indexOf("get_company(")).toBeLessThan(text.indexOf("list_fields("));
@@ -135,7 +135,7 @@ describe("sdkTypes", () => {
     let root = "";
 
     beforeAll(async () => {
-      root = await mkdtemp(join(tmpdir(), "crm-sdk-check-"));
+      root = await mkdtemp(join(tmpdir(), "comp-sdk-check-"));
       await writeFile(join(root, "sdk.d.ts"), sdkTypes(TOOLS));
       await writeFile(
         join(root, "tsconfig.json"),
@@ -192,11 +192,11 @@ describe("sdkTypes", () => {
 
     test("a wrong tool input, a bad emit and a misspelt field fail", async () => {
       const result = await check({
-        "bad.ts": `export default async function ({ inputs, crm }: Step) {
-  await crm.tools.get_company({ id: 42 });
-  await crm.tools.list_fields({ entity: "company", recordId: "x" });
-  crm.emit("company.created", "com_1");
-  return crm.wait({ for: "3d", state: { seen: inputs.items?.length ?? 0 } });
+        "bad.ts": `export default async function ({ inputs, comp }: Step) {
+  await comp.tools.get_company({ id: 42 });
+  await comp.tools.list_fields({ entity: "company", recordId: "x" });
+  comp.emit("company.created", "com_1");
+  return comp.wait({ for: "3d", state: { seen: inputs.items?.length ?? 0 } });
 }
 `,
       });

@@ -1,5 +1,5 @@
-import { Button } from "@crm/ui/components/button";
-import { cn } from "@crm/ui/lib/utils";
+import { Button } from "@comp/ui/components/button";
+import { cn } from "@comp/ui/lib/utils";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { CatchBoundary, type ErrorComponentProps } from "@tanstack/react-router";
 import { createContext, type ReactNode, use } from "react";
@@ -41,7 +41,7 @@ function PanelError({ reset }: ErrorComponentProps) {
   return (
     <div className={cn("flex flex-col items-start gap-3 p-4 text-sm select-none", className)}>
       <p role="alert" className="text-pretty text-muted-foreground">
-        {`CRM couldn't load ${what}.`}
+        {`Comp AI couldn't load ${what}.`}
       </p>
       <Button
         size="sm"

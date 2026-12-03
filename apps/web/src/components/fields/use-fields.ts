@@ -1,4 +1,4 @@
-import type { FieldEntity } from "@crm/core/fields";
+import type { FieldEntity } from "@comp/core/fields";
 import { useLiveQuery } from "@tanstack/react-db";
 import {
   type FieldDefinition,

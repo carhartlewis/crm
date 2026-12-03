@@ -12,7 +12,7 @@ const CHROME =
   process.env["CHROME_PATH"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const assets = join(import.meta.dir, "assets");
-const work = mkdtempSync(join(tmpdir(), "crm-dmg-"));
+const work = mkdtempSync(join(tmpdir(), "comp-dmg-"));
 
 try {
   const built = await Bun.build({

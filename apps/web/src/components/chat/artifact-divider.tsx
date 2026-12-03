@@ -5,11 +5,11 @@ import {
   settledWidth,
   nextOpenState,
   type WidthZone,
-} from "@crm/ui/lib/sidebar-width";
+} from "@comp/ui/lib/sidebar-width";
 import { haptic } from "../../lib/haptics.ts";
 
 const limitsFor = (total: number) => ({ min: total / 4, max: total * 0.75, default: total / 2 });
-const preference = "crm.artifact.chat-width";
+const preference = "comp.artifact.chat-width";
 const min = 25;
 const max = 75;
 const clamp = (n: number) => Math.min(max, Math.max(min, n));

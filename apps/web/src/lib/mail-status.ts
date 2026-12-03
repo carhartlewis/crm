@@ -1,5 +1,5 @@
-import { DRAFT_STATUS_SYNC_PATH, MAILBOX_STATUS_SYNC_PATH } from "@crm/core/api";
-import { googleConnectionState, type MailboxStatus } from "@crm/core/email";
+import { DRAFT_STATUS_SYNC_PATH, MAILBOX_STATUS_SYNC_PATH } from "@comp/core/api";
+import { googleConnectionState, type MailboxStatus } from "@comp/core/email";
 import { useLiveQuery } from "@tanstack/react-db";
 import { readOnly } from "./read-only-collection.ts";
 

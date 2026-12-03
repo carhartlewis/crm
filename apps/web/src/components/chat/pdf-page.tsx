@@ -1,6 +1,6 @@
 import { ArtifactStatus } from "./artifact-status.tsx";
 import { useState, useRef, useCallback, useEffectEvent } from "react";
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "worker:./pdf.worker.ts";
 

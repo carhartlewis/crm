@@ -4,10 +4,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@crm/ui/components/dialog";
-import { SkeletonLine } from "@crm/ui/patterns/skeleton-lines";
-import { RunIcon } from "@crm/ui/patterns/workflow/run-mark";
-import { RUN_STATE } from "@crm/ui/patterns/workflow/run-state";
+} from "@comp/ui/components/dialog";
+import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
+import { RunIcon } from "@comp/ui/patterns/workflow/run-mark";
+import { RUN_STATE } from "@comp/ui/patterns/workflow/run-state";
 import { and, eq, useLiveQuery } from "@tanstack/react-db";
 import { useRouter } from "@tanstack/react-router";
 import { useMinuteClock } from "../../lib/minute-clock.ts";

@@ -7,14 +7,14 @@ import {
   isLosingStage,
   isOpenStage,
   stageSteps,
-} from "@crm/core/records";
+} from "@comp/core/records";
 import {
   EntityHeader,
   type EntityMenuItem,
   EntitySection,
   EntitySheet,
   EntityStats,
-} from "@crm/ui/patterns/entity-sheet";
+} from "@comp/ui/patterns/entity-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -57,7 +57,7 @@ import {
   useDealContacts,
   useDeals,
   useMembers,
-} from "../records/use-crm.ts";
+} from "../records/use-comp.ts";
 import { RECORD_RUNS_LABEL, useOpenRecordRuns } from "../workflows/list-record-runs.tsx";
 
 const spec = (column: string): FieldSpec =>

@@ -1,7 +1,7 @@
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, test } from "bun:test";
-import { type AuthDependencies, createAuth } from "@crm/core/auth";
-import { createMemoryKv } from "@crm/core/kv";
+import { type AuthDependencies, createAuth } from "@comp/core/auth";
+import { createMemoryKv } from "@comp/core/kv";
 
 const origin = "http://localhost:3000";
 const secret = "test-secret-test-secret-test-secret-0123";

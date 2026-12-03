@@ -1,4 +1,4 @@
-import { Tooltip, TooltipContent } from "@crm/ui/components/tooltip";
+import { Tooltip, TooltipContent } from "@comp/ui/components/tooltip";
 import { type PointerEvent, type ReactNode, useRef, useState } from "react";
 
 type Hint = { element: HTMLElement; text: string };

@@ -1,4 +1,4 @@
-import { rubberBand } from "@crm/ui/lib/rubber-band";
+import { rubberBand } from "@comp/ui/lib/rubber-band";
 
 /** Sidebar width limits and the magnetic default, in CSS pixels. */
 export const SIDEBAR_WIDTH = { min: 200, max: 400, default: 256 } as const;

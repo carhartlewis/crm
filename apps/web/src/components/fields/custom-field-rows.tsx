@@ -1,9 +1,9 @@
 import settings16 from "@carbon/icons/es/settings/16.js";
-import { type FieldEntity, type FieldInput, optionalNumber } from "@crm/core/fields";
-import type { FieldKind } from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
+import { type FieldEntity, type FieldInput, optionalNumber } from "@comp/core/fields";
+import type { FieldKind } from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -19,7 +19,7 @@ import {
   TextDetail,
 } from "../records/detail-fields.tsx";
 import { MemberAvatar, MARK_SIZE } from "../records/record-visuals.tsx";
-import { useMembers } from "../records/use-crm.ts";
+import { useMembers } from "../records/use-comp.ts";
 import { useEntityFields, useValuesByRecord } from "./use-fields.ts";
 
 const SettingsIcon = carbonIcon(settings16);

@@ -1,25 +1,25 @@
-import { ID_PREFIXES, isRecordId } from "@crm/core/ids";
+import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 import { Option, Schema } from "effect";
 import type { AuthFn } from "eve/channels/auth";
 import type { SessionAuthContext } from "eve/context";
-import { crmProxy } from "../../../../shared/crm-auth.ts";
+import { compProxy } from "../../../../shared/comp-auth.ts";
 
 /**
  * Who a workflow chat acts for (spec 6). The API's `/api/workflows/:id/agent/*` proxy checks the
  * member and that they may read the workflow, then forwards with `AGENT_PROXY_SECRET`, the
- * member in `x-crm-user-*` headers and the workflow in `x-crm-workflow-id`. The workflow comes
+ * member in `x-comp-user-*` headers and the workflow in `x-comp-workflow-id`. The workflow comes
  * only from that header, never from the model: no tool takes a workflow ID.
  */
 
 /** The header the API's browser proxy sets to the chat's workflow. */
-export const WORKFLOW_HEADER = "x-crm-workflow-id";
+export const WORKFLOW_HEADER = "x-comp-workflow-id";
 
 /**
- * `crmProxy`, plus the chat's workflow as the `workflowId` attribute. A request with no valid
+ * `compProxy`, plus the chat's workflow as the `workflowId` attribute. A request with no valid
  * workflow header keeps the member but gets no workflow, so every tool refuses it.
  */
 export function workflowProxy(secret: string | undefined): AuthFn<Request> {
-  const base = crmProxy(secret);
+  const base = compProxy(secret);
 
   return async (request) => {
     const auth = await base(request);

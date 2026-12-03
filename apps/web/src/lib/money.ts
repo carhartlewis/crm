@@ -1,6 +1,6 @@
-import { EXCHANGE_RATES_SYNC_PATH, WORKSPACE_SETTINGS_SYNC_PATH } from "@crm/core/api";
-import { type RateQuote, resolveRate } from "@crm/core/money";
-import { CURRENCIES, REPORTING_CURRENCY } from "@crm/core/records";
+import { EXCHANGE_RATES_SYNC_PATH, WORKSPACE_SETTINGS_SYNC_PATH } from "@comp/core/api";
+import { type RateQuote, resolveRate } from "@comp/core/money";
+import { CURRENCIES, REPORTING_CURRENCY } from "@comp/core/records";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
 import { mutationOptions } from "@tanstack/react-query";

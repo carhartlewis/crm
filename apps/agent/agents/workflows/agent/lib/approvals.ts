@@ -1,6 +1,6 @@
-import type { TriggerSpec } from "@crm/workflows/definition";
-import { EVENT_LABELS } from "@crm/workflows/events";
-import type { ScheduleCadence } from "@crm/workflows/schedule";
+import type { TriggerSpec } from "@comp/workflows/definition";
+import { EVENT_LABELS } from "@comp/workflows/events";
+import type { ScheduleCadence } from "@comp/workflows/schedule";
 import type { ApprovalStatus } from "eve/tools/approval";
 import type { ToolInfo, WorkflowApi, WorkflowView } from "./workflow-api.ts";
 
@@ -93,7 +93,7 @@ export function publishSummary(
   lines.push(`Starts: ${starts.length > 0 ? starts.join("; ") : "nothing (publishing will fail)"}`);
 
   const readOnly = new Map(
-    (tools ?? []).filter((tool) => tool.kind === "crm").map((tool) => [tool.name, tool.readOnly]),
+    (tools ?? []).filter((tool) => tool.kind === "comp").map((tool) => [tool.name, tool.readOnly]),
   );
 
   const grantLines: string[] = [];

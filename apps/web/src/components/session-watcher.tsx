@@ -1,4 +1,4 @@
-import { useMountEffect } from "@crm/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { sessionQuery, WORKSPACE_CHANGED_KEY } from "../lib/session.ts";

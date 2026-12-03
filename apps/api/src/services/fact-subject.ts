@@ -1,4 +1,4 @@
-import type { JevClient } from "@crm/memory/jev";
+import type { JevClient } from "@comp/memory/jev";
 
 export interface NamedCompany {
   readonly id: string;
@@ -44,7 +44,7 @@ export async function factSubject(
           subject: {
             type: "choice",
             instructions:
-              "A CRM saves this fact to one company's memory, or to the workspace's own memory. Which company is the fact about?",
+              "Comp AI saves this fact to one company's memory, or to the workspace's own memory. Which company is the fact about?",
             criteria: {
               ...Object.fromEntries(
                 candidates.map((company) => [company.id, `It is about ${company.name}.`]),

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { createTreg } from "@crm/core/enrichment";
-import { createId } from "@crm/core/ids";
-import { createMemoryKv } from "@crm/core/kv";
-import type { LocalTool } from "@crm/integrations/gateway";
+import { createTreg } from "@comp/core/enrichment";
+import { createId } from "@comp/core/ids";
+import { createMemoryKv } from "@comp/core/kv";
+import type { LocalTool } from "@comp/integrations/gateway";
 import { Effect } from "effect";
 import { makeCompanies } from "./Companies.ts";
-import { type CrmDirectory, crmTools } from "./crm-tools.ts";
+import { type CompDirectory, compTools } from "./comp-tools.ts";
 import { makeEnrichment, type UsageRow } from "./Enrichment.ts";
 import { makeIntel } from "./Intel.ts";
 import { createMemoryIntelStore } from "./intel-store-memory.ts";
@@ -116,7 +116,7 @@ function setup() {
     },
   });
 
-  const tools = crmTools(
+  const tools = compTools(
     {
       directory: EMPTY_DIRECTORY,
       companies: makeCompanies(records.store),
@@ -141,7 +141,7 @@ function setup() {
 }
 
 const byName = (tools: readonly LocalTool[], name: string) => {
-  const found = tools.find((entry) => entry.tool.name === `crm__${name}`);
+  const found = tools.find((entry) => entry.tool.name === `comp__${name}`);
 
   if (!found) throw new Error(`no tool ${name}`);
 
@@ -270,7 +270,7 @@ describe("people search, end to end", () => {
   });
 });
 
-const EMPTY_DIRECTORY: CrmDirectory = {
+const EMPTY_DIRECTORY: CompDirectory = {
   companies: async () => [],
   company: async () => null,
   contacts: async () => [],

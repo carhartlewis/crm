@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { scheduleIdle } from "@crm/ui/lib/when-idle";
+import { scheduleIdle } from "@comp/ui/lib/when-idle";
 
 function timers() {
   const pending = new Map<number, () => void>();

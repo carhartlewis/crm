@@ -2,7 +2,7 @@ import {
   FIELD_DEFINITIONS_SYNC_PATH,
   FIELD_OPTIONS_SYNC_PATH,
   FIELD_VALUES_SYNC_PATH,
-} from "@crm/core/api";
+} from "@comp/core/api";
 import {
   type FieldEntity,
   type FieldInput,
@@ -10,8 +10,8 @@ import {
   fieldKey,
   normalizeFieldValue,
   valueColumns,
-} from "@crm/core/fields";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+} from "@comp/core/fields";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, createOptimisticAction } from "@tanstack/react-db";
 import {

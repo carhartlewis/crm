@@ -3,12 +3,12 @@ import { ConnectorMenuTrigger, ConnectorStatus } from "./connector-controls.tsx"
 import { ConnectorLogo } from "./connector-logo.tsx";
 import { GoogleMailCard } from "./google-mail-card.tsx";
 import checkmarkOutline from "@carbon/icons/es/checkmark--outline/16.js";
-import type { CatalogEntry } from "@crm/core/api";
-import type { Access } from "@crm/integrations";
-import { desktopBridge } from "@crm/core/desktop";
-import { Badge } from "@crm/ui/components/badge";
-import { Card } from "@crm/ui/components/card";
-import { CardGrid } from "@crm/ui/patterns/card-grid";
+import type { CatalogEntry } from "@comp/core/api";
+import type { Access } from "@comp/integrations";
+import { desktopBridge } from "@comp/core/desktop";
+import { Badge } from "@comp/ui/components/badge";
+import { Card } from "@comp/ui/components/card";
+import { CardGrid } from "@comp/ui/patterns/card-grid";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,8 +18,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -82,7 +82,7 @@ export function ConnectorsPanel({
   const slackConnected = byIntegration.has("@native/slack");
 
   const showSlack =
-    (view === "discover" || slackConnected) && "slack crm direct messages".includes(needle);
+    (view === "discover" || slackConnected) && "slack comp direct messages".includes(needle);
 
   const showGoogleMail =
     (view === "discover" || hasGoogleMail) &&

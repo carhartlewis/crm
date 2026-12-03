@@ -9,9 +9,9 @@ import {
   WORKFLOW_VERSIONS_SYNC_PATH,
   WORKFLOWS_SYNC_PATH,
   type WorkflowGraph,
-} from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { JsonValue } from "@crm/workflows/json";
+} from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { JsonValue } from "@comp/workflows/json";
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 import { request } from "./api-fetch.ts";
 import { checkedTxid } from "./sync-collections.ts";
@@ -162,7 +162,7 @@ export type WorkflowRunStepRow = WorkflowStepRunRow & {
   readonly output: JsonValue | null;
   /** The first 8 KB of what the step printed. */
   readonly log: string | null;
-  /** `crm.wait`: the state the step resumes with. */
+  /** `comp.wait`: the state the step resumes with. */
   readonly resume_state: JsonValue | null;
 };
 

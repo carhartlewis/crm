@@ -1,4 +1,8 @@
-import { desktopBridge, type DesktopUpdateState, type DesktopUpdateTrack } from "@crm/core/desktop";
+import {
+  desktopBridge,
+  type DesktopUpdateState,
+  type DesktopUpdateTrack,
+} from "@comp/core/desktop";
 import { mutationOptions } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 

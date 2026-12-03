@@ -1,4 +1,4 @@
-import { createId, ID_PREFIXES } from "@crm/core/ids";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
 import type { DbTx } from "./txid.ts";
 
 /**

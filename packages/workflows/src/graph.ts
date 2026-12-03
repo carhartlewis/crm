@@ -135,7 +135,7 @@ export type RunPassOutcome = "succeeded" | "failed" | "waiting" | "running";
 
 /**
  * How a run stands after a pass (spec 5.1 step 5). `skipped` is true when a step returned
- * `crm.skip`, which ends the run as succeeded. Otherwise: a failed step fails the run once nothing
+ * `comp.skip`, which ends the run as succeeded. Otherwise: a failed step fails the run once nothing
  * else is running; a running or waiting step keeps the run waiting; and when every step succeeded
  * (or was skipped after a skip) the run succeeded. `running` means steps are still ready to start.
  */
@@ -176,7 +176,7 @@ export interface StepInputContext {
   readonly start: RunStart;
   /** The stored outputs of finished steps, by key. */
   readonly outputs: { readonly [key: string]: JsonValue | undefined };
-  /** `state` from the step's last `crm.wait`, when it resumes. */
+  /** `state` from the step's last `comp.wait`, when it resumes. */
   readonly resume?: JsonValue;
   /** An `each` item: its batch and index. */
   readonly item?: { readonly items: readonly JsonValue[]; readonly index: number };
@@ -190,7 +190,7 @@ export interface StepInputs {
 /**
  * The `inputs` object a step's code gets. Each input reads the field of the same name from the
  * output of the upstream step that outputs it (validation makes that step unique), or null. Every
- * step also gets `event` (or `manual`, or `schedule`), `$resume` when it resumes after `crm.wait`,
+ * step also gets `event` (or `manual`, or `schedule`), `$resume` when it resumes after `comp.wait`,
  * and `items` with `item_index` for an `each` item.
  */
 export function stepInputs(

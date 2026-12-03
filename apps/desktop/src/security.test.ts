@@ -63,7 +63,7 @@ describe("desktop security policy", () => {
 });
 
 describe("chat browser webviews (ADR 0049)", () => {
-  const partition = "persist:crm-browser-0123456789abcdef";
+  const partition = "persist:comp-browser-0123456789abcdef";
 
   const attach = (params: Record<string, string>): WebviewAttach => ({
     webPreferences: {

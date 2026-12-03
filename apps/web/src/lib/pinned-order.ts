@@ -1,4 +1,4 @@
-import { parsePinKey, type PinKey, pinKey } from "@crm/core/chat";
+import { parsePinKey, type PinKey, pinKey } from "@comp/core/chat";
 import { useSyncExternalStore } from "react";
 import { isPageId, pages } from "./pages.ts";
 
@@ -9,7 +9,7 @@ import { isPageId, pages } from "./pages.ts";
  * other tabs follow along.
  */
 const DEFAULT_ORDER: readonly PinKey[] = pages.map((page) => pinKey("page", page.id));
-const storageKey = (userId: string) => `crm:pinned:${userId}`;
+const storageKey = (userId: string) => `comp:pinned:${userId}`;
 const listeners = new Set<() => void>();
 const cache = new Map<string, { raw: string | null; order: readonly PinKey[] }>();
 

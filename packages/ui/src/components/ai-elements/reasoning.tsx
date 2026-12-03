@@ -6,9 +6,9 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@crm/ui/components/collapsible";
-import { DotMatrix } from "@crm/ui/patterns/dot-matrix";
-import { Markdown } from "@crm/ui/components/markdown";
+} from "@comp/ui/components/collapsible";
+import { DotMatrix } from "@comp/ui/patterns/dot-matrix";
+import { Markdown } from "@comp/ui/components/markdown";
 
 interface ReasoningContextValue {
   isStreaming: boolean;

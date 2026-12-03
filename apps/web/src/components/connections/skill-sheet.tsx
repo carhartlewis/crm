@@ -1,8 +1,8 @@
-import { Markdown } from "@crm/ui/components/markdown";
-import { DayCell, StatusCell } from "@crm/ui/patterns/data-table/table-cells";
-import { RailFacts } from "@crm/ui/patterns/record-sheet/record-rail";
-import { RecordSection } from "@crm/ui/patterns/record-sheet/record-section";
-import { RecordHeader, RecordSheet } from "@crm/ui/patterns/record-sheet/record-sheet";
+import { Markdown } from "@comp/ui/components/markdown";
+import { DayCell, StatusCell } from "@comp/ui/patterns/data-table/table-cells";
+import { RailFacts } from "@comp/ui/patterns/record-sheet/record-rail";
+import { RecordSection } from "@comp/ui/patterns/record-sheet/record-section";
+import { RecordHeader, RecordSheet } from "@comp/ui/patterns/record-sheet/record-sheet";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {

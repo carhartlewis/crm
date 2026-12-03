@@ -5,18 +5,18 @@ import pause from "@carbon/icons/es/pause/16.js";
 import play from "@carbon/icons/es/play/16.js";
 import recentlyViewed from "@carbon/icons/es/recently-viewed/16.js";
 import warning from "@carbon/icons/es/warning/16.js";
-import { Badge } from "@crm/ui/components/badge";
-import { Button, buttonVariants } from "@crm/ui/components/button";
+import { Badge } from "@comp/ui/components/badge";
+import { Button, buttonVariants } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@crm/ui/components/tooltip";
-import { PageShellActions, PageShellHeading } from "@crm/ui/patterns/page-shell";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
+import { PageShellActions, PageShellHeading } from "@comp/ui/patterns/page-shell";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, useState } from "react";

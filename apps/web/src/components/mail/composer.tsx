@@ -4,11 +4,11 @@ import { isoTimestamp } from "../../lib/sync-collections.ts";
 import { useHotkeys } from "react-hotkeys-hook";
 import { SearchDetail } from "../records/detail-fields.tsx";
 import { useState } from "react";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { normaliseAddress } from "@crm/core/email";
-import { Button } from "@crm/ui/components/button";
-import { Field, FieldGroup, FieldLabel } from "@crm/ui/components/field";
-import { Textarea } from "@crm/ui/components/textarea";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { normaliseAddress } from "@comp/core/email";
+import { Button } from "@comp/ui/components/button";
+import { Field, FieldGroup, FieldLabel } from "@comp/ui/components/field";
+import { Textarea } from "@comp/ui/components/textarea";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -16,12 +16,12 @@ import {
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
   AdaptiveSheetFooter,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { deliverMailMutation, mailDraftQuery, type MailDraft } from "../../lib/mail.ts";
-import { useContacts, useCompanies, useDeals } from "../records/use-crm.ts";
+import { useContacts, useCompanies, useDeals } from "../records/use-comp.ts";
 import { TextField } from "../text-field.tsx";
 
 const addresses = (value: string) =>

@@ -23,8 +23,8 @@ import {
   isBrowserPartition,
 } from "../src/native-browser/electron.ts";
 
-const relayEndpoint = process.env["CRM_HARNESS_RELAY"] ?? "";
-const partition = "persist:crm-browser-0123456789abcdef";
+const relayEndpoint = process.env["COMP_HARNESS_RELAY"] ?? "";
+const partition = "persist:comp-browser-0123456789abcdef";
 const chat = "chat:session";
 const say = (kind: string, value: unknown) => console.log(`${kind} ${JSON.stringify(value)}`);
 

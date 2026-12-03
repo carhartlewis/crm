@@ -19,8 +19,8 @@ interface Call extends ToolCallResult {
   readonly input?: ToolCallResult["output"];
 }
 
-const WRITE = /(?:^|__)crm__(create|update|get)_(company|contact|deal)$/;
-const LIST = /(?:^|__)crm__list_(companies|contacts|deals)$/;
+const WRITE = /(?:^|__)comp__(create|update|get)_(company|contact|deal)$/;
+const LIST = /(?:^|__)comp__list_(companies|contacts|deals)$/;
 
 const Answer = Schema.Struct({ id: Schema.String, name: Schema.optional(Schema.String) });
 

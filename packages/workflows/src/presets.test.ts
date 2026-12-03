@@ -73,7 +73,7 @@ describe("SYSTEM_PRESETS", () => {
       expect(research?.agent?.skill).toBe(`research-${kind}`);
       expect(research?.agent?.permissionMode).toBe("auto");
       expect(research?.agent?.returns.map((field) => field.name)).toEqual(["outcome", "summary"]);
-      expect(definition.nodes[2]?.code).toContain(`crm.emit("${kind}.researched"`);
+      expect(definition.nodes[2]?.code).toContain(`comp.emit("${kind}.researched"`);
       expect(definition.manual?.subject).toEqual({ kind, from: `${kind}_id` });
     }
   });
@@ -95,7 +95,7 @@ describe("SYSTEM_PRESETS", () => {
     expect(definition.nodes[1]?.agent?.returns).toContainEqual(
       expect.objectContaining({ name: "not_found", type: "list" }),
     );
-    expect(definition.nodes[2]?.code).toContain('crm.emit("field.filled"');
+    expect(definition.nodes[2]?.code).toContain('comp.emit("field.filled"');
   });
 
   test("preset code calls only the tools its step is granted", () => {
@@ -103,11 +103,11 @@ describe("SYSTEM_PRESETS", () => {
       for (const node of entry.definition.nodes) {
         if (node.code === null) continue;
 
-        const called = [...node.code.matchAll(/crm\.tools\.([a-z_]+)\(/g)].map(
+        const called = [...node.code.matchAll(/comp\.tools\.([a-z_]+)\(/g)].map(
           (match) => match[1] ?? "",
         );
 
-        const granted = node.tools.flatMap((grant) => (grant.kind === "crm" ? [grant.tool] : []));
+        const granted = node.tools.flatMap((grant) => (grant.kind === "comp" ? [grant.tool] : []));
 
         for (const tool of called) expect(granted).toContain(tool);
       }
@@ -123,7 +123,7 @@ describe("materializePlan", () => {
       workspaceId: "ws_1",
       ownerKind: "system",
       presetKey: "research-company",
-      presetVersion: 1,
+      presetVersion: 2,
       customizedAt: null,
       status: "active",
       activeVersionId: "wfv_2",

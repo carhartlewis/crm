@@ -218,7 +218,7 @@ model Company {
   // The person to talk to first; one of the company's contacts.
   primaryContactId String? @unique @map("primary_contact_id")
   primaryContact   Contact? @relation("CompanyPrimaryContact", fields: [primaryContactId], references: [id], onDelete: SetNull)
-  // `pending`, `running`, `complete`, `failed` or `skipped` (`@crm/core/records`).
+  // `pending`, `running`, `complete`, `failed` or `skipped` (`@comp/core/records`).
   enrichmentStatus String  @default("pending") @map("enrichment_status")
   enrichedAt       DateTime? @map("enriched_at")
   enrichmentError  String?  @map("enrichment_error")
@@ -239,7 +239,7 @@ model Company {
   @@index([workspaceId, domain])
   // The agent's list tools page through a workspace in creation order.
   @@index([workspaceId, createdAt, id], where: sql`archived_at IS NULL`, name: "company_live_created")
-  // …and by name, their default order (`crm-directory.ts`).
+  // …and by name, their default order (`comp-directory.ts`).
   @@index(expression: sql`workspace_id, lower(name)`, where: sql`archived_at IS NULL`, name: "company_live_name")
   // The reaper's search for research nobody is running (`OPEN_RECORDS` in workflow-store-pg.ts).
   // The predicate must stay as written there.
@@ -305,7 +305,7 @@ model Contact {
   @@map("contact")
 }
 
-// Opportunities with a company. Stages and currencies are listed in `@crm/core/records`.
+// Opportunities with a company. Stages and currencies are listed in `@comp/core/records`.
 
 model Deal {
   // Client-generated (`createId("del")`).
@@ -343,7 +343,7 @@ model Deal {
 
   @@index([workspaceId])
   @@index([companyId])
-  // The agent's deal list: by expected close date, then name (`crm-directory.ts`).
+  // The agent's deal list: by expected close date, then name (`comp-directory.ts`).
   @@index(expression: sql`workspace_id, expected_close_date, lower(name)`, where: sql`archived_at IS NULL`, name: "deal_live_close")
   @@map("deal")
 }
@@ -415,7 +415,7 @@ model Activity {
 // Memory service is its only writer.
 
 model MemorySource {
-  // `<owner id>:<Supermemory document id>` (`copiedSourceId`, `@crm/core/memory`): Supermemory's
+  // `<owner id>:<Supermemory document id>` (`copiedSourceId`, `@comp/core/memory`): Supermemory's
   // ids are unique only in one memory.
   id          String    @id
   workspaceId String    @map("workspace_id")
@@ -427,12 +427,12 @@ model MemorySource {
   contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: Cascade)
   dealId      String?   @map("deal_id")
   deal        Deal?     @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  // A `MEMORY_SOURCE_KINDS` value (`@crm/memory`), such as `website_research` or `member_note`;
+  // A `MEMORY_SOURCE_KINDS` value (`@comp/memory`), such as `website_research` or `member_note`;
   // `source` when the store has none.
   kind        String
   title       String
   summary     String?
-  // `processing`, `done` or `failed` (`statusOf` in `@crm/memory`).
+  // `processing`, `done` or `failed` (`statusOf` in `@comp/memory`).
   status      String
   // Supermemory's times.
   createdAt   DateTime  @map("created_at")
@@ -676,7 +676,7 @@ model OauthClientAssertion {
   @@map("oauthClientAssertion")
 }
 
-// A user's connection to an app (`@crm/integrations`) in one workspace. The agent reaches it
+// A user's connection to an app (`@comp/integrations`) in one workspace. The agent reaches it
 // through the MCP gateway at /api/mcp. `credentials` is the OAuth client registration and
 // tokens, encrypted with BETTER_AUTH_SECRET; it never leaves the API.
 
@@ -688,7 +688,7 @@ model Connection {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Catalog id, such as "granola".
   integration String
-  // "read" or "write" (see `access.ts` in @crm/integrations).
+  // "read" or "write" (see `access.ts` in @comp/integrations).
   access      String
   credentials String
   createdAt   DateTime  @map("created_at")
@@ -701,7 +701,7 @@ model Connection {
   @@map("connection")
 }
 
-// A skill shared by everyone in a workspace (`@crm/integrations` skills). The agent loads the
+// A skill shared by everyone in a workspace (`@comp/integrations` skills). The agent loads the
 // enabled ones each turn. Installed from skills.sh (pinned copy; `source_id` is the skills.sh id)
 // or written in the CRM. New skills start enabled (ADR 0015).
 
@@ -729,7 +729,7 @@ model Skill {
   @@map("skill")
 }
 
-// A remote MCP server a workspace added by URL (`custom.ts` in @crm/integrations). Everyone in
+// A remote MCP server a workspace added by URL (`custom.ts` in @comp/integrations). Everyone in
 // the workspace sees it; each person connects to it on their own, as with catalog apps.
 
 model CustomConnector {
@@ -1055,7 +1055,7 @@ model WebsiteVisit {
 
 // Workflows (ADR 0037): a workspace's graph of steps, run by the API's BullMQ engine when an
 // event happens, on a schedule, or when someone starts it. Status columns are text; their values
-// are listed in `@crm/workflows`. User ids (`created_by`, `published_by`, `started_by`,
+// are listed in `@comp/workflows`. User ids (`created_by`, `published_by`, `started_by`,
 // `acts_as`, `actor_user_id`) are plain columns with no foreign key, so a run keeps its history
 // when its member leaves. Electric syncs `workflow`, `workflow_version`, `workflow_trigger`,
 // `workflow_run`, `workflow_step_run` and `workflow_step_item`; shapes never carry step code or a
@@ -1277,7 +1277,7 @@ model WorkflowStepRun {
   // The first 8 KB of what the step printed.
   log          String?
   attempt      Int       @default(0)
-  // `crm.wait`: when the step resumes and the state it resumes with.
+  // `comp.wait`: when the step resumes and the state it resumes with.
   resumeAt     DateTime? @map("resume_at")
   resumeState  Json(storage: jsonb)? @map("resume_state")
   // An agent step's eve session and how long it may hold the step.
@@ -1368,7 +1368,7 @@ model WorkflowChat {
 // better-auth's `account` row, encrypted (`account.encryptOAuthTokens`), never in these tables.
 // There is no Gmail `connection` row. The API is the only writer. None of these tables is synced
 // through Electric yet; a mailbox shape filters by user (it has no workspace) and is released on
-// sign-out. Status columns are text; their values are in `@crm/core/email`.
+// sign-out. Status columns are text; their values are in `@comp/core/email`.
 
 // The Gmail sync state of one better-auth Google `account` row, 1:1 with it. better-auth links a
 // Google account to one user, so a mailbox has one owner. It logs into every workspace its owner

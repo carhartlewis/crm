@@ -1,4 +1,4 @@
-import type { Db } from "@crm/core/db";
+import type { Db } from "@comp/core/db";
 import { type DbTx, transactWithTxid } from "./txid.ts";
 import { recordWorkflowEvent, type WorkflowEventInput } from "./workflow-events.ts";
 

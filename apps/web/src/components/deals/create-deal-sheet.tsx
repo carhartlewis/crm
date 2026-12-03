@@ -7,10 +7,10 @@ import {
   type FieldSpec,
   normalizeField,
   REPORTING_CURRENCY,
-} from "@crm/core/records";
-import { Button } from "@crm/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@crm/ui/components/field";
-import { StatusDot } from "@crm/ui/components/status-dot";
+} from "@comp/core/records";
+import { Button } from "@comp/ui/components/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@comp/ui/components/field";
+import { StatusDot } from "@comp/ui/components/status-dot";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -18,7 +18,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -32,7 +32,7 @@ import {
 import { useOpenRecord } from "../../lib/records.ts";
 import { ChoiceDetail, SearchDetail } from "../records/detail-fields.tsx";
 import { CompanyLogo, MARK_SIZE } from "../records/record-visuals.tsx";
-import { useCompanies, useContacts } from "../records/use-crm.ts";
+import { useCompanies, useContacts } from "../records/use-comp.ts";
 import { DateField } from "../date-field.tsx";
 import { TextField } from "../text-field.tsx";
 

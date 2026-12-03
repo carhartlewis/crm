@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { AppMark } from "./brand.tsx";
 
 // Decorative WebGL backdrop: its own chunk, never part of cold entry.
-const ShaderBackground = lazy(() => import("@crm/ui/components/shader-background"));
+const ShaderBackground = lazy(() => import("@comp/ui/components/shader-background"));
 
 /** Full-window layout for sign-in and workspace setup: shader backdrop, mark, title, content. */
 export function OnboardingShell({ title, children }: { title: ReactNode; children: ReactNode }) {

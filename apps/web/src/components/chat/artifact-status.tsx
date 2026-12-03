@@ -1,4 +1,4 @@
-import { Spinner } from "@crm/ui/components/spinner";
+import { Spinner } from "@comp/ui/components/spinner";
 
 export function ArtifactStatus({ message }: { message?: string }) {
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EMPTY_VALUE_COLUMNS } from "@crm/core/fields";
+import { EMPTY_VALUE_COLUMNS } from "@comp/core/fields";
 import { fieldFacetValue, fieldSortValue, fieldText } from "./field-format.ts";
 
 const labels = (id: string) => (id === "fop_1" ? "AWS" : null);

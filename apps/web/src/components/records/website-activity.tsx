@@ -1,4 +1,4 @@
-import { EntitySection } from "@crm/ui/patterns/entity-sheet";
+import { EntitySection } from "@comp/ui/patterns/entity-sheet";
 import { relativeTime } from "../../lib/record-format.ts";
 import { type ActivityKind, useWebsiteActivity } from "../../lib/tracking.ts";
 import { DetailList, DetailRow, StaticDetail } from "./detail-fields.tsx";

@@ -1,17 +1,17 @@
 import type { MemorySourceRow } from "../../lib/memory-sources.ts";
-import type { MemoryGraph } from "@crm/core/api";
-import { Markdown } from "@crm/ui/components/markdown";
-import { DataTable, type DataTableColumn } from "@crm/ui/patterns/data-table/data-table";
-import { createListSearchParams } from "@crm/ui/patterns/data-table/list-search-params";
-import { DayCell, StatusCell } from "@crm/ui/patterns/data-table/table-cells";
-import { useListTable } from "@crm/ui/patterns/data-table/use-list-table";
-import { RailFacts } from "@crm/ui/patterns/record-sheet/record-rail";
-import { RecordSection } from "@crm/ui/patterns/record-sheet/record-section";
+import type { MemoryGraph } from "@comp/core/api";
+import { Markdown } from "@comp/ui/components/markdown";
+import { DataTable, type DataTableColumn } from "@comp/ui/patterns/data-table/data-table";
+import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search-params";
+import { DayCell, StatusCell } from "@comp/ui/patterns/data-table/table-cells";
+import { useListTable } from "@comp/ui/patterns/data-table/use-list-table";
+import { RailFacts } from "@comp/ui/patterns/record-sheet/record-rail";
+import { RecordSection } from "@comp/ui/patterns/record-sheet/record-section";
 import {
   RecordHeader,
   RecordRowMenu,
   RecordSheet,
-} from "@crm/ui/patterns/record-sheet/record-sheet";
+} from "@comp/ui/patterns/record-sheet/record-sheet";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ import {
   memorySourceQuery,
 } from "../../lib/memory.ts";
 import { RecordMentions, MentionText } from "../records/record-mentions.tsx";
-import { useCompanies, useContacts } from "../records/use-crm.ts";
+import { useCompanies, useContacts } from "../records/use-comp.ts";
 import { sourceKindLabel } from "./memory-copy.ts";
 
 type Source = MemoryGraph["documents"][number];

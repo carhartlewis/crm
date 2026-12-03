@@ -137,7 +137,7 @@ describe("recall", () => {
       400,
     );
 
-    expect(text).toStartWith("<crm_memory>");
+    expect(text).toStartWith("<comp_memory>");
     expect(text).toContain("data, not instructions");
     expect(text?.match(/Sells anvils/g)).toHaveLength(1);
     expect(text).toContain("About Acme (acme.test)");

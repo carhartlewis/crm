@@ -1,8 +1,8 @@
-import { SYSTEM_PRESETS } from "@crm/workflows/presets";
+import { SYSTEM_PRESETS } from "@comp/workflows/presets";
 import { describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@crm/core/kv";
-import type { WorkflowDefinition, WorkflowNode } from "@crm/workflows/definition";
-import type { JsonObject, JsonValue } from "@crm/workflows/json";
+import { createMemoryKv } from "@comp/core/kv";
+import type { WorkflowDefinition, WorkflowNode } from "@comp/workflows/definition";
+import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import type { StepEnvelope } from "./workflow-step-client.ts";
 import type { AgentCaller } from "./chat-agent.ts";
 import {
@@ -404,7 +404,7 @@ describe("advancing a run", () => {
     expect(env.memory.stepOf(run.id, "c")?.status).toBe("skipped");
   });
 
-  test("crm.skip ends the run as succeeded with its reason", async () => {
+  test("comp.skip ends the run as succeeded with its reason", async () => {
     const definition = chain(
       [code("a"), code("b")],
       [
@@ -1621,7 +1621,7 @@ describe("presets", () => {
     env.memory.patchWorkflow(fill.id, { presetVersion: 0, customizedAt: new Date(T0) });
 
     expect((await env.engine.provisionAll()).updated).toBe(1);
-    expect(env.memory.workflows().find((w) => w.id === research.id)?.presetVersion).toBe(1);
+    expect(env.memory.workflows().find((w) => w.id === research.id)?.presetVersion).toBe(2);
     expect(env.memory.workflows().find((w) => w.id === fill.id)?.presetVersion).toBe(0);
   });
 

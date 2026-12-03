@@ -1,6 +1,6 @@
-import type { JsonValue } from "@crm/workflows/json";
-import type { SuspendedReason, WorkflowStatusValue } from "@crm/workflows/model";
-import type { StoredTrigger, TriggerSync } from "@crm/workflows/presets";
+import type { JsonValue } from "@comp/workflows/json";
+import type { SuspendedReason, WorkflowStatusValue } from "@comp/workflows/model";
+import type { StoredTrigger, TriggerSync } from "@comp/workflows/presets";
 
 /**
  * What the `Workflows` service reads and writes for members and the `workflows` agent (spec 6,

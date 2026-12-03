@@ -1,8 +1,8 @@
-import { CONTACT_FACT_FIELDS, FACT_BANDS } from "@crm/core/records";
-import type { LocalTool } from "@crm/integrations/gateway";
-import type { FactOutcome } from "@crm/core/records";
+import { CONTACT_FACT_FIELDS, FACT_BANDS } from "@comp/core/records";
+import type { LocalTool } from "@comp/integrations/gateway";
+import type { FactOutcome } from "@comp/core/records";
 import { Effect, Schema } from "effect";
-import { answer, refuse, run, tool } from "./crm-tools.ts";
+import { answer, refuse, run, tool } from "./comp-tools.ts";
 import type { IntelService } from "./Intel.ts";
 import type { AgentCaller, MemoryService } from "./Memory.ts";
 
@@ -23,11 +23,11 @@ const Count = (description: string) =>
   Schema.optional(Schema.NullOr(Schema.Number)).annotate({ description });
 
 const Links = {
-  contact_id: Text("The contact it involves, from crm__list_contacts (ctc_…)."),
+  contact_id: Text("The contact it involves, from comp__list_contacts (ctc_…)."),
   company_id: Text(
-    "The company, from crm__list_companies (com_…). Filled from the contact or deal when left out.",
+    "The company, from comp__list_companies (com_…). Filled from the contact or deal when left out.",
   ),
-  deal_id: Text("The deal it is about, from crm__list_deals (del_…), when there is one."),
+  deal_id: Text("The deal it is about, from comp__list_deals (del_…), when there is one."),
 };
 
 /** What the agent is told about each outcome, so it can say what it filled. */
@@ -176,7 +176,7 @@ export function intelTools(
     tool(
       {
         name: "record_contact_fact",
-        description: `Record a value you found for one of a contact's fields (${FIELD_HELP}), with how sure you are. It fills the contact at once when you are sure (score 0.6 or more), the field is empty, or it replaces a value you wrote before. A value a member typed stays unless the evidence shows a real change; only then may a member be asked. Only record what a source says: give the page as \`source_url\` and quote it in \`evidence\`. For \`email\` and \`phone\`, pass what crm__find_email or crm__find_phone returned: the CRM checks the mailbox or line and that check, not your score, decides (a verified address or live line fills the contact; a bouncing address or dead line is refused). For \`image_url\`, pass the \`photoUrl\` crm__find_photo or crm__linkedin_profile returned; it is copied into the CRM.`,
+        description: `Record a value you found for one of a contact's fields (${FIELD_HELP}), with how sure you are. It fills the contact at once when you are sure (score 0.6 or more), the field is empty, or it replaces a value you wrote before. A value a member typed stays unless the evidence shows a real change; only then may a member be asked. Only record what a source says: give the page as \`source_url\` and quote it in \`evidence\`. For \`email\` and \`phone\`, pass what comp__find_email or comp__find_phone returned: the CRM checks the mailbox or line and that check, not your score, decides (a verified address or live line fills the contact; a bouncing address or dead line is refused). For \`image_url\`, pass the \`photoUrl\` comp__find_photo or comp__linkedin_profile returned; it is copied into the CRM.`,
         readOnly: false,
         input: Schema.Struct({
           contact_id: Schema.String.annotate({ description: "A contact id (ctc_…)." }),
@@ -197,7 +197,7 @@ export function intelTools(
           }),
           source_url: Text("The page it came from."),
           phone_type: Schema.optional(Schema.Literals(["mobile", "work", "other"])).annotate({
-            description: "For a phone: the line type crm__find_phone gave.",
+            description: "For a phone: the line type comp__find_phone gave.",
           }),
         }),
       },
@@ -310,7 +310,7 @@ export function intelTools(
       {
         name: "log_email",
         description:
-          "Use crm__sync_google_mail for Google Mail. Log a thread from another connected mail app on a contact, company or deal. One activity per thread: logging the same `thread_id` again updates it. `summary` keeps the member's and the other side's own words (a quote or a close paraphrase of what was asked or agreed); never invent or embellish.",
+          "Use comp__sync_google_mail for Google Mail. Log a thread from another connected mail app on a contact, company or deal. One activity per thread: logging the same `thread_id` again updates it. `summary` keeps the member's and the other side's own words (a quote or a close paraphrase of what was asked or agreed); never invent or embellish.",
         readOnly: false,
         input: Schema.Struct({
           thread_id: Schema.String.annotate({ description: "The mail app's thread id." }),
@@ -329,7 +329,7 @@ export function intelTools(
           URL.canParse(input.external_url) &&
           new URL(input.external_url).hostname === "mail.google.com"
         ) {
-          return refuse("Use crm__sync_google_mail to log Google Mail conversations.");
+          return refuse("Use comp__sync_google_mail to log Google Mail conversations.");
         }
 
         return run(

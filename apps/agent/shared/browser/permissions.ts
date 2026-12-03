@@ -1,4 +1,4 @@
-import { callDecision, type PermissionMode } from "@crm/core/chat";
+import { callDecision, type PermissionMode } from "@comp/core/chat";
 
 /** Actions that only inspect the page or move the viewport; interactions can have side effects. */
 export function browserReadsOnly(action: string) {

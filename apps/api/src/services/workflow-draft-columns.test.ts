@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { presetByKey } from "@crm/workflows/presets";
+import { presetByKey } from "@comp/workflows/presets";
 import { derivedDraft, insertDraft, setActive, setDraft } from "./workflow-draft-columns.ts";
 import { draftOf, draftProblems, graphOf } from "./workflow-draft.ts";
 import { definitionJson } from "./workflow-store.ts";

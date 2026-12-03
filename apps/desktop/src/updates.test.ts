@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@crm/core/desktop";
+import type { DesktopUpdateState } from "@comp/core/desktop";
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import {

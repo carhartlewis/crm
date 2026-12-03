@@ -17,7 +17,7 @@ import type { AppRef } from "./types";
 // same in the header's Publish dialog and the chat's publish approval card:
 // what must be fixed first, Starts when, Steps, What it may change, and
 // connected apps. The "What changed" form is the app's (TanStack Form with the
-// shared rule from @crm/workflows): pass it as the dialog's children, with its
+// shared rule from @comp/workflows): pass it as the dialog's children, with its
 // own footer and `Button loading={isPending || isSuccess}`.
 
 export type PublishSummaryData = {

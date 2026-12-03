@@ -19,8 +19,8 @@ const input: RunStepInput = {
   code: "export default async () => ({ ok: true });",
   inputs: { event: { subjectId: "com_1" } },
   grants: [{ tool: "get_company" }],
-  token: "crm1.secret",
-  apiUrl: "https://api.crm.test",
+  token: "comp1.secret",
+  apiUrl: "https://api.comp.test",
 };
 
 /** A sandbox that keeps files in memory and records what happened, in order. */
@@ -69,7 +69,7 @@ describe("runStep", () => {
           request.method,
           new URL(request.url).pathname,
           request.headers.get("authorization") ?? "",
-          request.headers.get("x-crm-preview") ?? "",
+          request.headers.get("x-comp-preview") ?? "",
           await request.text(),
         ]);
 
@@ -83,7 +83,7 @@ describe("runStep", () => {
 
     const spawn: StepSandbox["spawn"] = async (command) => {
       expect(command.stdin).toBe(true);
-      expect(command.env?.["CRM_STEP_STDIO"]).toBe("1");
+      expect(command.env?.["COMP_STEP_STDIO"]).toBe("1");
       expect(files.get("/work/load/in.json")).not.toContain(input.token);
 
       return {
@@ -103,7 +103,7 @@ describe("runStep", () => {
       await runStep({ ...sandbox, spawn }, { ...input, apiUrl: api.url.origin }, "// runner");
       expect(steps[0]).toBe('policy "deny-all"');
       expect(calls).toEqual([
-        ["POST", "/api/agent/workflows/step-tool", "Bearer crm1.secret", "1", body],
+        ["POST", "/api/agent/workflows/step-tool", "Bearer comp1.secret", "1", body],
       ]);
       expect(JSON.parse(reply)).toEqual([200, JSON.stringify({ ok: true, output: "sample" })]);
     } finally {
@@ -116,7 +116,7 @@ describe("runStep", () => {
       if (command.includes("bun ")) {
         // The runner reads its input and writes the envelope beside it.
         expect(JSON.parse(current.get("/work/load/in.json") ?? "{}")).toMatchObject({
-          token: "crm1.secret",
+          token: "comp1.secret",
           preview: true,
           inputs: input.inputs,
         });
@@ -134,7 +134,7 @@ describe("runStep", () => {
       timedOut: false,
       log: "hello\n",
     });
-    expect(steps[0]).toBe(`policy {"allow":{"api.crm.test":[]}}`);
+    expect(steps[0]).toBe(`policy {"allow":{"api.comp.test":[]}}`);
     expect(files.get(RUNNER_PATH)).toBe("// runner");
     expect(files.get("/work/load/load.ts")).toBe(input.code);
     // The token file never stays in the sandbox, which lives on for retries.

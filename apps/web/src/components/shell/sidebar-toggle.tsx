@@ -1,9 +1,9 @@
 import sidePanelClose from "@carbon/icons/es/side-panel--close/16.js";
 import openPanelLeft from "@carbon/icons/es/open-panel--left/16.js";
-import { desktopBridge } from "@crm/core/desktop";
-import { Button } from "@crm/ui/components/button";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { useSidebar } from "@crm/ui/components/sidebar";
+import { desktopBridge } from "@comp/core/desktop";
+import { Button } from "@comp/ui/components/button";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { useSidebar } from "@comp/ui/components/sidebar";
 import { shortcuts } from "../../lib/shortcuts.ts";
 import { HotkeyTooltip } from "../hotkey-tooltip.tsx";
 

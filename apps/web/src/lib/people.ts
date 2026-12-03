@@ -1,4 +1,4 @@
-import { findDuplicate, type PersonIdentity } from "@crm/core/records";
+import { findDuplicate, type PersonIdentity } from "@comp/core/records";
 import { mutationOptions } from "@tanstack/react-query";
 import { type CompaniesCollection, type Company, newCompany } from "./companies.ts";
 import { type Contact, type ContactsCollection, newContact } from "./contacts.ts";
@@ -33,7 +33,7 @@ export function splitName(name: string) {
   return { first, last: rest.join(" ") || null };
 }
 
-/** A synced contact as the duplicate rules (`@crm/core/records`) read it. */
+/** A synced contact as the duplicate rules (`@comp/core/records`) read it. */
 export const contactIdentity = (contact: Contact) => ({
   firstName: contact.first_name,
   lastName: contact.last_name,

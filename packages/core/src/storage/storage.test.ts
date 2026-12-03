@@ -55,13 +55,13 @@ describe("s3 storage", () => {
   test("recognises its own public URLs", () => {
     const storage = createStorage({
       driver: "s3",
-      bucket: "crm",
+      bucket: "comp",
       endpoint: "http://localhost:59000",
       region: "us-east-1",
-      publicUrl: "http://localhost:59000/crm/",
+      publicUrl: "http://localhost:59000/comp/",
     });
 
-    expect(storage.isStored("http://localhost:59000/crm/public/users/u1/avatar?v=1")).toBe(true);
+    expect(storage.isStored("http://localhost:59000/comp/public/users/u1/avatar?v=1")).toBe(true);
     expect(storage.isStored("http://localhost:59000/other/public/x")).toBe(false);
   });
 });

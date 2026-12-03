@@ -7,7 +7,7 @@ export const localWorkflows = process.env["EVE_DEV"] === "1";
 const PREPARE = [
   installBun,
   // The runner and the step files live outside `/workspace`, in folders the sandbox user owns.
-  `sudo install -d -o "$(id -u)" /opt/crm /work`,
+  `sudo install -d -o "$(id -u)" /opt/comp /work`,
 ];
 
 async function prepare(sandbox: Pick<SandboxSession, "run">) {

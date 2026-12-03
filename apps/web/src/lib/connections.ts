@@ -1,8 +1,8 @@
-import { desktopBridge } from "@crm/core/desktop";
+import { desktopBridge } from "@comp/core/desktop";
 import { connectionKeys } from "./connection-logos.ts";
-import type { CatalogEntry } from "@crm/core/api";
-import { CONNECTIONS_SYNC_PATH, CUSTOM_CONNECTORS_SYNC_PATH } from "@crm/core/api";
-import { type Access, customIntegration, integrations, type Integration } from "@crm/integrations";
+import type { CatalogEntry } from "@comp/core/api";
+import { CONNECTIONS_SYNC_PATH, CUSTOM_CONNECTORS_SYNC_PATH } from "@comp/core/api";
+import { type Access, customIntegration, integrations, type Integration } from "@comp/integrations";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
 import { mutationOptions } from "@tanstack/react-query";

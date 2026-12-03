@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { createMemoryKv } from "@crm/core/kv";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { createMemoryKv } from "@comp/core/kv";
 import { Cause, Effect, Exit, Option, References } from "effect";
 import type { AgentCaller, ChatAgent } from "./chat-agent.ts";
 import { createMemoryChatStore } from "./chat-store-memory.ts";

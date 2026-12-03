@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rankSearch } from "@crm/ui/lib/search-rank";
+import { rankSearch } from "@comp/ui/lib/search-rank";
 import { newCompany } from "./companies.ts";
 import { newContact } from "./contacts.ts";
 import { newDeal } from "./deals.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { newNoteSourceId } from "@crm/core/memory";
+import { newNoteSourceId } from "@comp/core/memory";
 import { noteBody, noteRow } from "./memory-sources.ts";
 
 const NOW = new Date("2026-11-28T10:00:00.000Z");

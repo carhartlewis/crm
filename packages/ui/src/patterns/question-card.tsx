@@ -1,4 +1,4 @@
-import { Kbd } from "@crm/ui/components/kbd";
+import { Kbd } from "@comp/ui/components/kbd";
 import { cn } from "../lib/utils";
 import type { ReactNode } from "react";
 

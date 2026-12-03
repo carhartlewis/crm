@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatDate } from "@crm/ui/patterns/ui-copy";
+import { formatDate } from "@comp/ui/patterns/ui-copy";
 
 export function FormattedDate({
   value,

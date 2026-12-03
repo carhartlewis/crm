@@ -11,7 +11,7 @@ import { Auth } from "./services/Auth.ts";
 import { Connections } from "./services/Connections.ts";
 import { Chats } from "./services/Chats.ts";
 import { Companies } from "./services/Companies.ts";
-import { CrmTools } from "./services/crm-tools.ts";
+import { CompTools } from "./services/comp-tools.ts";
 import { Electric } from "./services/Electric.ts";
 import { Fields } from "./services/Fields.ts";
 import { ChatFiles, Images } from "./services/Images.ts";
@@ -51,7 +51,7 @@ const Server = Layer.unwrap(
         Kv.layer,
         Postgres.layer,
         Chats.layer,
-        CrmTools.layer,
+        CompTools.layer,
         Electric.layer,
         Connections.layer,
         Skills.layer,

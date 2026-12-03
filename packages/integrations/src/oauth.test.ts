@@ -12,7 +12,7 @@ const config = (
   clientMetadataUrl?: string,
 ): OAuthClientConfig => {
   const base: OAuthClientConfig = {
-    redirectUrl: "https://crm.example/api/connections/callback",
+    redirectUrl: "https://comp.example/api/connections/callback",
     clientName: "CRM",
     fetch,
   };
@@ -43,7 +43,7 @@ describe("startAuthorization", () => {
 
   test("uses the Client ID Metadata Document instead of registering when it has one", async () => {
     const upstream = fakeUpstream();
-    const documentUrl = "https://crm.example/api/connections/client-metadata.json";
+    const documentUrl = "https://comp.example/api/connections/client-metadata.json";
 
     const { url } = await startAuthorization(
       fakeIntegration,
@@ -60,11 +60,11 @@ describe("startAuthorization", () => {
 
     const { url } = await startAuthorization(
       fakeIntegration,
-      { ...config(upstream.fetch), clientId: "crm-agent" },
+      { ...config(upstream.fetch), clientId: "comp-agent" },
       "state-1",
     );
 
-    expect(url.searchParams.get("client_id")).toBe("crm-agent");
+    expect(url.searchParams.get("client_id")).toBe("comp-agent");
     expect(upstream.registrations).toHaveLength(0);
   });
 });

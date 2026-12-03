@@ -1,4 +1,4 @@
-import { Authentication, CurrentSession, CurrentUser, Unauthorized } from "@crm/core/api";
+import { Authentication, CurrentSession, CurrentUser, Unauthorized } from "@comp/core/api";
 import { Effect, Layer, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Auth } from "../services/Auth.ts";

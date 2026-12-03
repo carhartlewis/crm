@@ -1,4 +1,4 @@
-import { Skeleton } from "@crm/ui/components/skeleton";
+import { Skeleton } from "@comp/ui/components/skeleton";
 
 export const SKELETON_LINE_SIZES = ["sm", "base", "lg", "2xl"] as const;
 

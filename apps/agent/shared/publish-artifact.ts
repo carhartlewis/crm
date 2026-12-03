@@ -33,7 +33,7 @@ async function readFile(stream: ReadableStream<Uint8Array> | null, limit: number
 
 export default defineTool({
   description:
-    "Deliver a finished sandbox file. In Slack the file is attached in the current thread. In CRM it opens beside the conversation.",
+    "Deliver a finished sandbox file. In Slack the file is attached in the current thread. In Comp AI it opens beside the conversation.",
   inputSchema: z.object({
     path: z.string().min(1).max(512),
     previewPdf: z
@@ -67,7 +67,7 @@ export default defineTool({
       throw new Error("The preview must be a PDF export of this file.");
 
     if (ctx.channel.kind === "channel:slack") {
-      const { deliverSlackArtifact } = await import("../agents/crm/agent/lib/slack-artifact.ts");
+      const { deliverSlackArtifact } = await import("../agents/comp/agent/lib/slack-artifact.ts");
       await deliverSlackArtifact(
         ctx.channel.metadata,
         { path, title, bytes },

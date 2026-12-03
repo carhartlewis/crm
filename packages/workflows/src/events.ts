@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 /**
  * The v1 event catalog (spec 4.5). An event holds IDs only: steps read the details by ID through
- * `crm.tools`. The API writes each event to the `workflow_event` outbox in the transaction that
+ * `comp.tools`. The API writes each event to the `workflow_event` outbox in the transaction that
  * caused it.
  */
 export const EVENT_TYPES = [
@@ -53,7 +53,7 @@ export const EVENT_LABELS: Readonly<Record<EventType, string>> = {
 };
 
 /**
- * The events step code may emit with `crm.emit(type, subjectId)`. The other events come from the
+ * The events step code may emit with `comp.emit(type, subjectId)`. The other events come from the
  * API's own writes, so a step cannot fake them.
  */
 export const EMITTABLE_EVENTS = [

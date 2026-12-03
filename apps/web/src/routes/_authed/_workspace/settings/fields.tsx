@@ -1,7 +1,7 @@
-import type { FieldEntity } from "@crm/core/fields";
+import type { FieldEntity } from "@comp/core/fields";
 import { createFileRoute } from "@tanstack/react-router";
 
-// Spelled out, not imported: this file loads with the app, and `@crm/core/fields` would pull the
+// Spelled out, not imported: this file loads with the app, and `@comp/core/fields` would pull the
 // field and record rules into cold entry. Typed as FieldEntity, so a stale value fails typecheck.
 const ENTITIES: readonly FieldEntity[] = ["company", "contact", "deal"];
 

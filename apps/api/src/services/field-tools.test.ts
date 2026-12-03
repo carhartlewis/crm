@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { createId } from "@crm/core/ids";
+import { createId } from "@comp/core/ids";
 import { Effect } from "effect";
 import { createMemoryFieldStore } from "./field-store-memory.ts";
 import { fieldTools } from "./field-tools.ts";
-import type { LocalTool } from "@crm/integrations/gateway";
+import type { LocalTool } from "@comp/integrations/gateway";
 import { makeFields } from "./Fields.ts";
 
 const company = createId("com");
@@ -45,8 +45,8 @@ describe("field tools", () => {
     const { tools } = setup();
 
     expect(tools.map((entry) => [entry.tool.name, entry.tool.annotations?.readOnlyHint])).toEqual([
-      ["crm__list_fields", true],
-      ["crm__set_field_value", false],
+      ["comp__list_fields", true],
+      ["comp__set_field_value", false],
     ]);
   });
 
@@ -61,7 +61,7 @@ describe("field tools", () => {
       ),
     );
 
-    const listed = await call("crm__list_fields", { entity: "company" });
+    const listed = await call("comp__list_fields", { entity: "company" });
 
     expect(JSON.parse(textOf(listed))).toMatchObject({
       entity: "company",
@@ -69,7 +69,7 @@ describe("field tools", () => {
       fields: [{ key: "seats", brief: "Paid seats.", agentFilled: true }],
     });
 
-    const cities = await call("crm__list_fields", {
+    const cities = await call("comp__list_fields", {
       entity: "company",
       country: "USA",
       city_query: "seat",
@@ -77,7 +77,7 @@ describe("field tools", () => {
 
     expect(JSON.parse(textOf(cities))).toMatchObject({ standardFields: { city: ["Seattle"] } });
 
-    const set = await call("crm__set_field_value", {
+    const set = await call("comp__set_field_value", {
       entity: "company",
       field: "seats",
       record_id: company,
@@ -87,7 +87,7 @@ describe("field tools", () => {
     expect(set.isError).toBeUndefined();
     expect([...memory.values().values()]).toMatchObject([{ number: "120", setBy: "agent" }]);
 
-    const bad = await call("crm__set_field_value", {
+    const bad = await call("comp__set_field_value", {
       entity: "company",
       field: "seats",
       record_id: company,

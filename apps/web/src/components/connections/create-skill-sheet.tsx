@@ -1,13 +1,13 @@
-import { skillDescriptionError, skillInstructionsError, skillNameError } from "@crm/integrations";
-import { Button } from "@crm/ui/components/button";
+import { skillDescriptionError, skillInstructionsError, skillNameError } from "@comp/integrations";
+import { Button } from "@comp/ui/components/button";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@crm/ui/components/field";
-import { Textarea } from "@crm/ui/components/textarea";
+} from "@comp/ui/components/field";
+import { Textarea } from "@comp/ui/components/textarea";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -15,7 +15,7 @@ import {
   AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import { type AnyFieldApi, revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -64,7 +64,7 @@ function InstructionsField({ field }: { field: AnyFieldApi }) {
 
 /**
  * Write a skill for the workspace, or review an uploaded SKILL.md before saving it. Uses the
- * same rules as the API (`@crm/integrations`). A saved skill is enabled at once.
+ * same rules as the API (`@comp/integrations`). A saved skill is enabled at once.
  */
 export function CreateSkillSheet({
   workspaceId,

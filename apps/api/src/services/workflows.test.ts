@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { presetByKey } from "@crm/workflows/presets";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { presetByKey } from "@comp/workflows/presets";
 import { Effect, Exit, Option } from "effect";
 import { WorkflowRunRefused } from "./WorkflowEngine.ts";
 import { makeWorkflows, type WorkflowActor } from "./Workflows.ts";
@@ -22,7 +22,7 @@ const step = {
   name: "Load the company",
   kind: "read",
   outputs: [{ name: "company", description: "The company." }],
-  tools: [{ kind: "crm", tool: "get_company" }],
+  tools: [{ kind: "comp", tool: "get_company" }],
   code: "export default async function () {\n  return { company: null };\n}\n",
 };
 

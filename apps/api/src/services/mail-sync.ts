@@ -1,7 +1,7 @@
-import { GMAIL_READONLY_SCOPE, normaliseMessageId } from "@crm/core/email";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { createGmailClient, GmailError, type GmailClient } from "@crm/mail/gmail";
-import type { ParsedMail } from "@crm/mail/mime";
+import { GMAIL_READONLY_SCOPE, normaliseMessageId } from "@comp/core/email";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { createGmailClient, GmailError, type GmailClient } from "@comp/mail/gmail";
+import type { ParsedMail } from "@comp/mail/mime";
 import { Context, Effect, Layer } from "effect";
 import type { SqlPool, SqlQuery } from "./mail-db.ts";
 import { Auth } from "./Auth.ts";
@@ -319,7 +319,7 @@ export function makeMailSync(
 }
 
 export class MailSync extends Context.Service<MailSync, ReturnType<typeof makeMailSync>>()(
-  "@crm/api/MailSync",
+  "@comp/api/MailSync",
 ) {
   static readonly layer = Layer.effect(
     MailSync,

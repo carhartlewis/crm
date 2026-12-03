@@ -11,11 +11,11 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@crm/ui/components",
-    "utils": "@crm/ui/lib/utils",
-    "hooks": "@crm/ui/hooks",
-    "lib": "@crm/ui/lib",
-    "ui": "@crm/ui/components"
+    "components": "@comp/ui/components",
+    "utils": "@comp/ui/lib/utils",
+    "hooks": "@comp/ui/hooks",
+    "lib": "@comp/ui/lib",
+    "ui": "@comp/ui/components"
   },
   "rtl": false,
   "menuColor": "default",

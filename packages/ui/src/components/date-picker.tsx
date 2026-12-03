@@ -6,7 +6,7 @@ import {
   parseDateTime,
   parseTime,
   type TimeOfDay,
-} from "@crm/ui/lib/calendar-date";
+} from "@comp/ui/lib/calendar-date";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { Button } from "./button";
 import { Calendar } from "./calendar";

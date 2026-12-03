@@ -21,15 +21,15 @@ import {
   CommandList,
   CommandMatch,
   CommandShortcut,
-} from "@crm/ui/components/command";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { useSidebar } from "@crm/ui/components/sidebar";
-import { useTheme } from "@crm/ui/components/theme-provider";
+} from "@comp/ui/components/command";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { useSidebar } from "@comp/ui/components/sidebar";
+import { useTheme } from "@comp/ui/components/theme-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
-import { rankSearch, type Searchable } from "@crm/ui/lib/search-rank";
+import { rankSearch, type Searchable } from "@comp/ui/lib/search-rank";
 import { useLiveQuery } from "@tanstack/react-db";
 import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
@@ -37,7 +37,7 @@ import { lastPermissionMode } from "../../lib/permission-mode.ts";
 import { accessLabels, connectMutation, useConnectionHits } from "../../lib/connections.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
-import { parsePinKey } from "@crm/core/chat";
+import { parsePinKey } from "@comp/core/chat";
 import { isPageId, pageById, pageForPath, type Page } from "../../lib/pages.ts";
 import { CompanyLogo, ContactAvatar } from "../records/record-visuals.tsx";
 import { type RecordMark, useRecordHits } from "../../lib/record-search.ts";

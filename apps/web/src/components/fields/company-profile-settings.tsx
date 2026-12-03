@@ -7,10 +7,10 @@ import {
   countryName,
   type ProfileKey,
   type ProfileRules,
-} from "@crm/core/company-profile/settings";
-import { Button } from "@crm/ui/components/button";
-import { Input } from "@crm/ui/components/input";
-import { Field, FieldError, FieldLabel } from "@crm/ui/components/field";
+} from "@comp/core/company-profile/settings";
+import { Button } from "@comp/ui/components/button";
+import { Input } from "@comp/ui/components/input";
+import { Field, FieldError, FieldLabel } from "@comp/ui/components/field";
 import {
   AdaptiveSheet,
   AdaptiveSheetContent,
@@ -18,10 +18,10 @@ import {
   AdaptiveSheetTitle,
   AdaptiveSheetDescription,
   AdaptiveSheetFooter,
-} from "@crm/ui/patterns/adaptive-sheet";
+} from "@comp/ui/patterns/adaptive-sheet";
 import close16 from "@carbon/icons/es/close/16.js";
 import add16 from "@carbon/icons/es/add/16.js";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { carbonIcon } from "@comp/ui/components/icon";
 import { parseAsStringEnum, useQueryState } from "nuqs";
 import { useMutation } from "@tanstack/react-query";
 import { useForm, revalidateLogic } from "@tanstack/react-form";

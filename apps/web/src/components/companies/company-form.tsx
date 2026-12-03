@@ -3,9 +3,9 @@ import {
   companyNameError,
   normalizeCompanyDomain,
   normalizeCompanyName,
-} from "@crm/core/company";
-import { Button } from "@crm/ui/components/button";
-import { FieldGroup } from "@crm/ui/components/field";
+} from "@comp/core/company";
+import { Button } from "@comp/ui/components/button";
+import { FieldGroup } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import type { ComponentType, ReactNode } from "react";
 import type { CompanyInput } from "../../lib/companies.ts";
@@ -28,7 +28,7 @@ export interface CompanyFormProps {
   };
 }
 
-/** Name and domain, validated with the same rules the API enforces (@crm/core/company). */
+/** Name and domain, validated with the same rules the API enforces (@comp/core/company). */
 export function CompanyForm({
   initial,
   submitLabel,

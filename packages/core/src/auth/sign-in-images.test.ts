@@ -1,9 +1,9 @@
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, test } from "bun:test";
-import { createAuth } from "@crm/core/auth";
-import { codeKey, sha256 } from "@crm/core/auth/desktop-handoff";
-import { createMemoryKv } from "@crm/core/kv";
-import { createImageCache, createMemoryStorage } from "@crm/core/storage";
+import { createAuth } from "@comp/core/auth";
+import { codeKey, sha256 } from "@comp/core/auth/desktop-handoff";
+import { createMemoryKv } from "@comp/core/kv";
+import { createImageCache, createMemoryStorage } from "@comp/core/storage";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
 

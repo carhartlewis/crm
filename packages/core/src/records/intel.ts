@@ -5,7 +5,7 @@ import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
 /**
  * What the agent learns about records (ADR 0024): proposed contact facts, contact briefs, the
  * email and meeting activity it logs, and the record a chat is about. The API stores what the
- * agent writes through `crm__` tools; the web shows it. Rules shared by both live here.
+ * agent writes through `comp__` tools; the web shows it. Rules shared by both live here.
  */
 
 /** The record kinds a chat can be about (a record sheet's Agent tab). */

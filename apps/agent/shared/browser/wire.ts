@@ -7,4 +7,4 @@ export {
   type RelayDown,
   type RelayFrame,
   type RelayUp,
-} from "@crm/core/browser-relay";
+} from "@comp/core/browser-relay";

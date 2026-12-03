@@ -1,6 +1,6 @@
 import inProgress16 from "@carbon/icons/es/in-progress/16.js";
 import { cn } from "../lib/utils";
-import { Icon, type IconProps } from "@crm/ui/components/icon";
+import { Icon, type IconProps } from "@comp/ui/components/icon";
 
 /**
  * Indeterminate progress. Spins under reduced motion too: it signals work, not decoration.

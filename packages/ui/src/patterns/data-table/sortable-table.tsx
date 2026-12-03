@@ -1,5 +1,5 @@
 import { StaticTable, type StaticTableColumn, useHiddenColumns } from "./data-table";
-import { LOCALE } from "@crm/ui/patterns/ui-copy";
+import { LOCALE } from "@comp/ui/patterns/ui-copy";
 import type { ReactNode } from "react";
 
 import { groupedPages, groupRows } from "./grouped-pages";

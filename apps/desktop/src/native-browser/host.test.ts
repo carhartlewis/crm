@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { NativeChat } from "@crm/core/desktop";
+import type { NativeChat } from "@comp/core/desktop";
 import { createNativeBrowsers, type TabDriver } from "./host.ts";
 
-const partition = "persist:crm-browser-0123456789abcdef";
+const partition = "persist:comp-browser-0123456789abcdef";
 
 function setup() {
   const published: { chat: string; state: NativeChat | null }[] = [];
@@ -80,7 +80,7 @@ test("a chat's browser stays in its member's partition", () => {
   const { browsers } = setup();
   browsers.ensure("c:s", partition);
 
-  expect(() => browsers.ensure("c:s", "persist:crm-browser-fedcba9876543210")).toThrow(
+  expect(() => browsers.ensure("c:s", "persist:comp-browser-fedcba9876543210")).toThrow(
     "another member",
   );
 });

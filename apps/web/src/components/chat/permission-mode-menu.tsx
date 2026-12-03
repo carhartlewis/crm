@@ -1,15 +1,15 @@
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
-import { isPermissionMode, type PermissionMode } from "@crm/core/chat";
-import { Button } from "@crm/ui/components/button";
+import { isPermissionMode, type PermissionMode } from "@comp/core/chat";
+import { Button } from "@comp/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { Kbd } from "@crm/ui/components/kbd";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { Kbd } from "@comp/ui/components/kbd";
 import { useRef, useState } from "react";
 import { PERMISSION_MODE_OPTIONS, permissionModeLabel } from "../../lib/permission-mode.ts";
 

@@ -1,11 +1,11 @@
-import { mintAgentToken } from "@crm/core/auth/agent-token";
+import { mintAgentToken } from "@comp/core/auth/agent-token";
 import { type SessionCallers, turnCaller, type WorkflowCaller } from "./caller.ts";
 import { createWorkflowApi, type Fetch, type WorkflowApi } from "./workflow-api.ts";
 
-/** The CRM API origin the agent calls. */
-export const apiUrl = process.env["CRM_API_URL"] ?? "http://localhost:3001";
+/** The Comp AI API origin the agent calls. */
+export const apiUrl = process.env["COMP_API_URL"] ?? "http://localhost:3001";
 
-/** What the editor's tokens say runs the turn (ADR 0027): the workflow chat, not a CRM chat. */
+/** What the editor's tokens say runs the turn (ADR 0027): the workflow chat, not a Comp AI chat. */
 export const EDITOR_ORIGIN = "workflow-editor";
 
 /** Thrown when a turn has no member, workspace and workflow from the API's proxy. */
@@ -26,7 +26,7 @@ export interface EditorApiOptions {
 }
 
 /**
- * A `crm1.` token for the member, the chat's workspace and its one workflow, signed with the
+ * A `comp1.` token for the member, the chat's workspace and its one workflow, signed with the
  * secret the agent shares with the API (ADR 0018). The API refuses the token on any other
  * workflow's routes, and checks the member's rights on this one every call.
  */
@@ -35,7 +35,7 @@ export async function editorToken(
   secret: string | undefined,
   now: number = Date.now(),
 ) {
-  if (!secret) throw new Error("AGENT_PROXY_SECRET is not set, so the CRM cannot be called.");
+  if (!secret) throw new Error("AGENT_PROXY_SECRET is not set, so Comp AI cannot be called.");
 
   return mintAgentToken(
     secret,

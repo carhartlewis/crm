@@ -1,4 +1,4 @@
-import type { JevClient } from "@crm/memory/jev";
+import type { JevClient } from "@comp/memory/jev";
 import type { FactJudge } from "./Intel.ts";
 
 /** How sure Jev must be before its reading counts; below it the fact is `unsure`. */
@@ -22,7 +22,7 @@ export function jevFactJudge(jev: JevClient): FactJudge {
             reading: {
               type: "choice",
               instructions:
-                "A CRM member typed memberValue for a contact's field. Research found foundValue, with evidence. Decide how foundValue relates to memberValue.",
+                "A Comp AI member typed memberValue for a contact's field. Research found foundValue, with evidence. Decide how foundValue relates to memberValue.",
               criteria: {
                 same: "They say the same thing in different words, abbreviations or formats.",
                 update:

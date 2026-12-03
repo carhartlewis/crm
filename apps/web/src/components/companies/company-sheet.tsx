@@ -4,12 +4,12 @@ import {
   profileLabels,
   resolveProfile,
   type ProfileKey,
-} from "@crm/core/company-profile";
+} from "@comp/core/company-profile";
 import { useProfileRules } from "../../lib/company-profile.ts";
 import renew16 from "@carbon/icons/es/renew/16.js";
 import search16 from "@carbon/icons/es/search/16.js";
-import { COMPANY_FIELDS, type FieldSpec, formatMoney, pipelineSummary } from "@crm/core/records";
-import { carbonIcon } from "@crm/ui/components/icon";
+import { COMPANY_FIELDS, type FieldSpec, formatMoney, pipelineSummary } from "@comp/core/records";
+import { carbonIcon } from "@comp/ui/components/icon";
 import {
   EntityAction,
   EntityColumns,
@@ -18,8 +18,8 @@ import {
   EntitySection,
   EntitySheet,
   EntityStats,
-} from "@crm/ui/patterns/entity-sheet";
-import { RailLink } from "@crm/ui/patterns/record-sheet/record-rail";
+} from "@comp/ui/patterns/entity-sheet";
+import { RailLink } from "@comp/ui/patterns/record-sheet/record-rail";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -58,7 +58,7 @@ import {
   ListTab,
 } from "../records/related-lists.tsx";
 import { WebsiteActivity } from "../records/website-activity.tsx";
-import { byId, useCompanies, useContacts, useDeals, useMembers } from "../records/use-crm.ts";
+import { byId, useCompanies, useContacts, useDeals, useMembers } from "../records/use-comp.ts";
 import { CompanyKnowledge } from "./company-knowledge.tsx";
 import { warmMemory } from "../memory/memory-view.tsx";
 import { ResearchIndicator } from "../records/research-indicator.tsx";

@@ -1,4 +1,4 @@
-// oxlint-disable-next-line crm/no-direct-effect -- the single sanctioned wrapper.
+// oxlint-disable-next-line comp/no-direct-effect -- the single sanctioned wrapper.
 import { useEffect } from "react";
 
 /**

@@ -21,7 +21,7 @@ import {
 } from "../src/native-browser/electron.ts";
 import { cdpConnection } from "../src/native-browser/cdp.ts";
 
-const partition = `persist:crm-browser-${Date.now().toString(16).padStart(16, "0")}`;
+const partition = `persist:comp-browser-${Date.now().toString(16).padStart(16, "0")}`;
 const agent = process.argv.includes("--agent");
 const results: Record<string, unknown> = { agent };
 

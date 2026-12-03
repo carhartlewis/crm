@@ -4,9 +4,9 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@crm/ui/components/collapsible";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { DotMatrix } from "@crm/ui/patterns/dot-matrix";
+} from "@comp/ui/components/collapsible";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { DotMatrix } from "@comp/ui/patterns/dot-matrix";
 import { cn } from "../lib/utils";
 import type { ReactNode } from "react";
 

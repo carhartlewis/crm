@@ -1,14 +1,14 @@
-import type { StepScope } from "@crm/core/auth/agent-token";
-import type { Kv } from "@crm/core/kv";
-import type { LocalTool } from "@crm/integrations/gateway";
-import { grantFor } from "@crm/workflows/grants";
-import { isJsonObject, type JsonValue } from "@crm/workflows/json";
+import type { StepScope } from "@comp/core/auth/agent-token";
+import type { Kv } from "@comp/core/kv";
+import type { LocalTool } from "@comp/integrations/gateway";
+import { grantFor } from "@comp/workflows/grants";
+import { isJsonObject, type JsonValue } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
 import { hiddenFromWorkflows, sendsOut } from "./workflow-tools.ts";
 
 /**
  * The step gateway (spec 5.2): `POST /api/agent/workflows/step-tool`, which step code reaches
- * through the runner's `crm` SDK with a step token. It refuses every tool outside the step's
+ * through the runner's `comp` SDK with a step token. It refuses every tool outside the step's
  * grants, answers writes (and reads that send data out) in a preview with a stub (the runner
  * records them as "would do"), and
  * replays the first answer for the same call number for 10 minutes, so a retried write never runs
@@ -41,8 +41,8 @@ export interface AppTools {
 
 export interface StepToolDependencies {
   readonly kv: Kv;
-  /** The CRM's own tools for the caller (`CrmTools.forCaller`). */
-  readonly crmTools: (caller: StepCaller) => readonly LocalTool[];
+  /** The CRM's own tools for the caller (`CompTools.forCaller`). */
+  readonly compTools: (caller: StepCaller) => readonly LocalTool[];
   readonly apps: AppTools;
   /** Whether the run still runs: a canceled or finished run's steps may call nothing. */
   readonly runLive: (runId: string, workspaceId: string) => Promise<boolean>;
@@ -115,7 +115,7 @@ export function makeStepTool(deps: StepToolDependencies) {
       if (hiddenFromWorkflows(body.tool))
         return refuse("not_granted", `Workflow steps may not call ${body.tool}.`);
 
-      const tool = deps.crmTools(caller).find((entry) => entry.tool.name === `crm__${body.tool}`);
+      const tool = deps.compTools(caller).find((entry) => entry.tool.name === `comp__${body.tool}`);
       const readOnly = tool?.tool.annotations?.readOnlyHint === true;
 
       if (grantFor(caller.step.grants, { tool: body.tool, readOnly }) !== "allowed")

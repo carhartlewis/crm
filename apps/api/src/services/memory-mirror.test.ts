@@ -1,4 +1,4 @@
-import type { MemoryFactRow, MemorySourceRow } from "@crm/core/memory";
+import type { MemoryFactRow, MemorySourceRow } from "@comp/core/memory";
 import { describe, expect, test } from "bun:test";
 import { factsJson, PENDING_GRACE_MS, planReplace, sourcesJson } from "./memory-mirror.ts";
 

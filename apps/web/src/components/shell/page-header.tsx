@@ -1,5 +1,5 @@
-import { useSidebar } from "@crm/ui/components/sidebar";
-import { PageShellHeader } from "@crm/ui/patterns/page-shell";
+import { useSidebar } from "@comp/ui/components/sidebar";
+import { PageShellHeader } from "@comp/ui/patterns/page-shell";
 import { createContext, type ReactNode, use } from "react";
 import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
 import { TitleBarControls, type TitleBarControlsProps } from "./title-bar.tsx";

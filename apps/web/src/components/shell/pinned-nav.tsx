@@ -1,8 +1,8 @@
-import { SidebarMenu, SidebarMenuItem, useSidebar } from "@crm/ui/components/sidebar";
+import { SidebarMenu, SidebarMenuItem, useSidebar } from "@comp/ui/components/sidebar";
 import { useCallback } from "react";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
-import { parsePinKey } from "@crm/core/chat";
+import { parsePinKey } from "@comp/core/chat";
 import { isPageId, pageById, pageForPath } from "../../lib/pages.ts";
 import {
   moveItem,

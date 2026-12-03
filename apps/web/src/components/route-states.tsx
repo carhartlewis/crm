@@ -1,5 +1,5 @@
-import { Button, buttonVariants } from "@crm/ui/components/button";
-import { Spinner } from "@crm/ui/components/spinner";
+import { Button, buttonVariants } from "@comp/ui/components/button";
+import { Spinner } from "@comp/ui/components/spinner";
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { OnboardingShell } from "./onboarding-shell.tsx";
@@ -29,7 +29,7 @@ export function RouteError({ error }: ErrorComponentProps) {
         <p role="alert" className="max-w-md text-balance text-muted-foreground">
           {offline
             ? "Reconnect to the internet, then try again."
-            : `${error instanceof Error && error.message ? error.message : "CRM couldn't load this page."} Try again in a moment.`}
+            : `${error instanceof Error && error.message ? error.message : "Comp AI couldn't load this page."} Try again in a moment.`}
         </p>
         <Button size="hero" onClick={() => retry.mutate()} loading={retry.isPending}>
           Try again
@@ -43,7 +43,7 @@ export function RouteNotFound() {
   return (
     <OnboardingShell title="Page not found">
       <Link to="/" replace className={buttonVariants({ size: "hero" })}>
-        Back to CRM
+        Back to Comp AI
       </Link>
     </OnboardingShell>
   );

@@ -7,8 +7,8 @@ import {
   relayDown,
   relayUp,
   type RelayFrame,
-} from "@crm/core/browser-relay";
-import { runRelayLink } from "@crm/core/browser-relay/link";
+} from "@comp/core/browser-relay";
+import { runRelayLink } from "@comp/core/browser-relay/link";
 import { createMemoryRelayStore } from "./relay-memory.ts";
 import { sandboxMayUse } from "./relay.ts";
 import { TestRelaySocket } from "./relay-test-socket.ts";

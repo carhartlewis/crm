@@ -26,7 +26,7 @@ const electron = join(
 /** Variables the app reads, passed on explicitly in case Launch Services starts it without them. */
 const passed = Object.entries(process.env).filter(
   ([name]) =>
-    name.startsWith("CRM_") || name === "ELECTRON_ENABLE_LOGGING" || name === "NODE_OPTIONS",
+    name.startsWith("COMP_") || name === "ELECTRON_ENABLE_LOGGING" || name === "NODE_OPTIONS",
 );
 
 /**

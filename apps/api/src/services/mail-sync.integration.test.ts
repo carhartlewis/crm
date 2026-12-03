@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { GMAIL_READONLY_SCOPE } from "@crm/core/email";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import { createMemoryGmail } from "@crm/mail/testing";
+import { GMAIL_READONLY_SCOPE } from "@comp/core/email";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { createMemoryGmail } from "@comp/mail/testing";
 import { Pool } from "pg";
 import { makeMailSync } from "./mail-sync.ts";
 import { mailMessages } from "./mail-messages.ts";
@@ -306,7 +306,7 @@ test.skipIf(!url)("a thread read checks visibility for every message at once", a
     const db = recorded(pool, log);
 
     const tool = mailTools(db, caller, undefined, mailMessages(db, bodies)).find(
-      (item) => item.tool.name === "crm__get_email_thread",
+      (item) => item.tool.name === "comp__get_email_thread",
     );
 
     log.length = 0;

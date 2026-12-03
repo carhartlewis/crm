@@ -2,7 +2,7 @@ import {
   DIRECTORY_MEMBERS_SYNC_PATH,
   DIRECTORY_USERS_SYNC_PATH,
   WORKSPACE_DIRECTORY_SYNC_PATH,
-} from "@crm/core/api";
+} from "@comp/core/api";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 import { readOnly } from "./read-only-collection.ts";
 

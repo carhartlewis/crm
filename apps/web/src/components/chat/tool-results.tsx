@@ -1,4 +1,4 @@
-import { formatMoneyCompact, isOpenStage, REPORTING_CURRENCY } from "@crm/core/records";
+import { formatMoneyCompact, isOpenStage, REPORTING_CURRENCY } from "@comp/core/records";
 import {
   Table,
   TableBody,
@@ -7,8 +7,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@crm/ui/components/table";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
+} from "@comp/ui/components/table";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";

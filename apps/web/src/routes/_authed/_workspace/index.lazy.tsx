@@ -1,4 +1,4 @@
-import { PageShell, PageShellActions } from "@crm/ui/patterns/page-shell";
+import { PageShell, PageShellActions } from "@comp/ui/patterns/page-shell";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
@@ -9,7 +9,7 @@ import { ArtifactPane, BrowserButton } from "../../../components/chat/artifact-p
 import { Composer } from "../../../components/chat/composer.tsx";
 import { PermissionModeMenu } from "../../../components/chat/permission-mode-menu.tsx";
 import { lastPermissionMode, rememberPermissionMode } from "../../../lib/permission-mode.ts";
-import type { PermissionMode } from "@crm/core/chat";
+import type { PermissionMode } from "@comp/core/chat";
 import { WorkspacePageHeader } from "../../../components/shell/page-header.tsx";
 import { prewarmChat, queueFirstMessage, seedNewChat } from "../../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../../lib/chats.ts";

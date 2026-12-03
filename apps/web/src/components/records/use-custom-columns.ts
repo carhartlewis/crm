@@ -1,13 +1,13 @@
-import { customColumnId, type FieldEntity } from "@crm/core/fields";
-import type { ColumnKind } from "@crm/ui/patterns/data-table/column-kinds";
-import type { DataTableColumn, DataTableFacet } from "@crm/ui/patterns/data-table/data-table";
+import { customColumnId, type FieldEntity } from "@comp/core/fields";
+import type { ColumnKind } from "@comp/ui/patterns/data-table/column-kinds";
+import type { DataTableColumn, DataTableFacet } from "@comp/ui/patterns/data-table/data-table";
 import {
   createListSearchParams,
   type ListSearchParams,
   type ListTableConfig,
-} from "@crm/ui/patterns/data-table/list-search-params";
+} from "@comp/ui/patterns/data-table/list-search-params";
 import { createElement } from "react";
-import { TextCell } from "@crm/ui/patterns/data-table/table-cells";
+import { TextCell } from "@comp/ui/patterns/data-table/table-cells";
 import {
   FILTERABLE_TYPES,
   fieldFacetValue,
@@ -17,7 +17,7 @@ import {
 import { FieldFillHeader } from "../fields/field-fill.tsx";
 import { MentionCell } from "./record-mentions.tsx";
 import { useEntityFields, useValuesByRecord } from "../fields/use-fields.ts";
-import { useMembers } from "./use-crm.ts";
+import { useMembers } from "./use-comp.ts";
 
 /** A custom field's column and facet id: `cf_<key>`. */
 export type CustomId = `cf_${string}`;

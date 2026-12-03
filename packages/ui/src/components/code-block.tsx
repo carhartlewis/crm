@@ -14,7 +14,7 @@ const CopiedIcon = carbonIcon(checkmark);
  * light and dark themes with no colours of its own.
  */
 const THEME: Theme = {
-  name: "crm",
+  name: "comp",
   appearance: "dark",
   cssVariables: { prefix: "--code-" },
   style: {

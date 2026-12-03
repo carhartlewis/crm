@@ -1,6 +1,6 @@
 import checkmark16 from "@carbon/icons/es/checkmark/16.js";
-import { type FieldResult, type FieldSpec, normalizeField } from "@crm/core/records";
-import { Checkbox } from "@crm/ui/components/checkbox";
+import { type FieldResult, type FieldSpec, normalizeField } from "@comp/core/records";
+import { Checkbox } from "@comp/ui/components/checkbox";
 import {
   Command,
   CommandEmpty,
@@ -8,28 +8,28 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@crm/ui/components/command";
+} from "@comp/ui/components/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@crm/ui/components/dropdown-menu";
-import { carbonIcon } from "@crm/ui/components/icon";
-import { DatePicker } from "@crm/ui/components/date-picker";
-import { Input } from "@crm/ui/components/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@crm/ui/components/popover";
-import { SelectField } from "@crm/ui/components/select-field";
-import { Textarea } from "@crm/ui/components/textarea";
-import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
+} from "@comp/ui/components/dropdown-menu";
+import { carbonIcon } from "@comp/ui/components/icon";
+import { DatePicker } from "@comp/ui/components/date-picker";
+import { Input } from "@comp/ui/components/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@comp/ui/components/popover";
+import { SelectField } from "@comp/ui/components/select-field";
+import { Textarea } from "@comp/ui/components/textarea";
+import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import {
   EntityEditableValue,
   EntityProperties,
   EntityProperty,
   EntityText,
   EntityValue,
-} from "@crm/ui/patterns/entity-sheet";
+} from "@comp/ui/patterns/entity-sheet";
 import { type ReactNode, useState } from "react";
 import { MentionText } from "./record-mentions.tsx";
 

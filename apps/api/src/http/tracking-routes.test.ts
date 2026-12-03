@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@crm/core/kv";
+import { createMemoryKv } from "@comp/core/kv";
 import { Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { makeTracking, Tracking } from "../services/Tracking.ts";

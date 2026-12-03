@@ -1,6 +1,6 @@
-import { ACTIVITIES_SYNC_PATH } from "@crm/core/api";
-import { createId, ID_PREFIXES } from "@crm/core/ids";
-import type { LoggedActivityType } from "@crm/core/records";
+import { ACTIVITIES_SYNC_PATH } from "@comp/core/api";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { LoggedActivityType } from "@comp/core/records";
 import { pickColumns, syncedRecords } from "./synced-records.ts";
 
 /** An activity row exactly as Electric syncs it. */
