@@ -11,6 +11,7 @@ import {
   TASK_STATUSES,
   VENDOR_CRITICALITIES,
   VENDOR_STATUSES,
+  CONTROL_STATES,
   CONTROL_STATUSES,
 } from "@comp/core/compliance";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
@@ -110,11 +111,11 @@ export function complianceTools(
       {
         name: "list_controls",
         description:
-          "The workspace's controls in scope, by SCF id, with status, state, evidence status, owner and open signals. Filter by framework, state (passing, failing, incomplete, accepted, not_applicable), owner or SCF domain such as IAC.",
+          "The workspace's controls in scope, by SCF id, with status, state, evidence status, owner and open signals. Filter by framework, state, owner or SCF domain such as IAC.",
         readOnly: true,
         input: Schema.Struct({
           framework: Schema.optional(Schema.String),
-          state: Schema.optional(Schema.String),
+          state: Schema.optional(Schema.Literals(CONTROL_STATES)),
           owner_user_id: Schema.optional(Schema.String),
           domain: Schema.optional(Schema.String),
           limit: Limit,

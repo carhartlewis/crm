@@ -1,23 +1,19 @@
-import {
-  isHubProducer,
-  TASK_DESCRIPTION_MAX_BYTES,
-  type TaskPriority,
-  type TaskStatus,
-} from "@comp/core/compliance";
+import { isHubProducer, type TaskPriority, type TaskStatus } from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
+import { TASK_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import {
   type ComplianceDeps,
   type ComplianceError,
   complianceWrite,
+  fieldValue,
   forbidden,
   invalid,
   notFound,
   type Origin,
-  optionalText,
   parseTime,
-  requiredText,
+  requiredValue,
   requireId,
   requireMember,
   txidOf,
@@ -66,17 +62,8 @@ export interface TasksService {
   readonly update: (actor: Actor, id: string, input: UpdateTaskInput) => Written;
 }
 
-const TITLE_MAX = 300;
-
-function description(value: string | null | undefined) {
-  const text = optionalText(value, "The description", TASK_DESCRIPTION_MAX_BYTES);
-
-  if (text && new TextEncoder().encode(text).byteLength > TASK_DESCRIPTION_MAX_BYTES) {
-    throw invalid("The description is at most 4 KB.");
-  }
-
-  return text;
-}
+const description = (value: string | null | undefined) =>
+  fieldValue(TASK_FIELDS.description, value);
 
 /** The id when its record exists in the workspace; null for none. */
 async function linked(
@@ -150,7 +137,7 @@ export function makeTasks(deps: ComplianceDeps): TasksService {
         await tx.orm.public.Task.create({
           id,
           workspaceId,
-          title: requiredText(input.title, "The title", TITLE_MAX),
+          title: requiredValue(TASK_FIELDS.title, input.title),
           description: description(input.description) ?? null,
           status: "open",
           priority,
@@ -193,9 +180,7 @@ export function makeTasks(deps: ComplianceDeps): TasksService {
 
         await tx.orm.public.Task.where({ id }).update({
           title:
-            input.title === undefined
-              ? task.title
-              : requiredText(input.title, "The title", TITLE_MAX),
+            input.title === undefined ? task.title : requiredValue(TASK_FIELDS.title, input.title),
           description:
             input.description === undefined
               ? task.description

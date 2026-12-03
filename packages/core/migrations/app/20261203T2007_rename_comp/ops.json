@@ -62,5 +62,305 @@
         ]
       }
     ]
+  },
+  {
+    "id": "data_migration.rename-workflow-versions",
+    "label": "Data transform: rename-workflow-versions",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-workflow-versions has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_version\" WHERE coalesce(\"workflow_version\".\"definition\"::text ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-workflow-versions",
+        "sql": "UPDATE \"public\".\"workflow_version\" SET \"definition\" = regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(\"workflow_version\".\"definition\"::text, '\"kind\": \"crm\"', '\"kind\": \"comp\"', 'g'), '\\{(\\s*)inputs(\\s*),(\\s*)crm(\\s*)\\}', '{\\1inputs\\2,\\3comp\\4}', 'g'), '\\{(\\s*)crm(\\s*),(\\s*)inputs(\\s*)\\}', '{\\1comp\\2,\\3inputs\\4}', 'g'), '\\{(\\s*)crm(\\s*)\\}', '{\\1comp\\2}', 'g'), '\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M', 'comp.\\1', 'g'), '\\mCrmError\\M', 'CompError', 'g')::jsonb WHERE coalesce(\"workflow_version\".\"definition\"::text ~ $1, false)",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-workflow-versions resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_version\" WHERE coalesce(\"workflow_version\".\"definition\"::text ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-workflow-drafts",
+    "label": "Data transform: rename-workflow-drafts",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-workflow-drafts has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow\" WHERE (coalesce(\"workflow\".\"draft_definition\"::text ~ $1, false) OR coalesce(\"workflow\".\"draft_graph\"::text ~ $2, false)) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M",
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-workflow-drafts",
+        "sql": "UPDATE \"public\".\"workflow\" SET \"draft_definition\" = regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(\"workflow\".\"draft_definition\"::text, '\"kind\": \"crm\"', '\"kind\": \"comp\"', 'g'), '\\{(\\s*)inputs(\\s*),(\\s*)crm(\\s*)\\}', '{\\1inputs\\2,\\3comp\\4}', 'g'), '\\{(\\s*)crm(\\s*),(\\s*)inputs(\\s*)\\}', '{\\1comp\\2,\\3inputs\\4}', 'g'), '\\{(\\s*)crm(\\s*)\\}', '{\\1comp\\2}', 'g'), '\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M', 'comp.\\1', 'g'), '\\mCrmError\\M', 'CompError', 'g')::jsonb, \"draft_graph\" = regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(\"workflow\".\"draft_graph\"::text, '\"kind\": \"crm\"', '\"kind\": \"comp\"', 'g'), '\\{(\\s*)inputs(\\s*),(\\s*)crm(\\s*)\\}', '{\\1inputs\\2,\\3comp\\4}', 'g'), '\\{(\\s*)crm(\\s*),(\\s*)inputs(\\s*)\\}', '{\\1comp\\2,\\3inputs\\4}', 'g'), '\\{(\\s*)crm(\\s*)\\}', '{\\1comp\\2}', 'g'), '\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M', 'comp.\\1', 'g'), '\\mCrmError\\M', 'CompError', 'g')::jsonb, \"updated_at\" = \"workflow\".\"updated_at\" WHERE (coalesce(\"workflow\".\"draft_definition\"::text ~ $1, false) OR coalesce(\"workflow\".\"draft_graph\"::text ~ $2, false))",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M",
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-workflow-drafts resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow\" WHERE (coalesce(\"workflow\".\"draft_definition\"::text ~ $1, false) OR coalesce(\"workflow\".\"draft_graph\"::text ~ $2, false)) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M",
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-workflow-checkpoints",
+    "label": "Data transform: rename-workflow-checkpoints",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-workflow-checkpoints has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_draft_checkpoint\" WHERE coalesce(\"workflow_draft_checkpoint\".\"definition\"::text ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-workflow-checkpoints",
+        "sql": "UPDATE \"public\".\"workflow_draft_checkpoint\" SET \"definition\" = regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(\"workflow_draft_checkpoint\".\"definition\"::text, '\"kind\": \"crm\"', '\"kind\": \"comp\"', 'g'), '\\{(\\s*)inputs(\\s*),(\\s*)crm(\\s*)\\}', '{\\1inputs\\2,\\3comp\\4}', 'g'), '\\{(\\s*)crm(\\s*),(\\s*)inputs(\\s*)\\}', '{\\1comp\\2,\\3inputs\\4}', 'g'), '\\{(\\s*)crm(\\s*)\\}', '{\\1comp\\2}', 'g'), '\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M', 'comp.\\1', 'g'), '\\mCrmError\\M', 'CompError', 'g')::jsonb WHERE coalesce(\"workflow_draft_checkpoint\".\"definition\"::text ~ $1, false)",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-workflow-checkpoints resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_draft_checkpoint\" WHERE coalesce(\"workflow_draft_checkpoint\".\"definition\"::text ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "\"kind\": \"crm\"|\\{\\s*inputs\\s*,\\s*crm\\s*\\}|\\{\\s*crm\\s*,\\s*inputs\\s*\\}|\\{\\s*crm\\s*\\}|\\mcrm\\.(tools|apps|wait|emit|skip|retry|log)\\M|\\mCrmError\\M"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-user-images",
+    "label": "Data transform: rename-user-images",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-user-images has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"user\" WHERE coalesce(\"user\".\"image\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-user-images",
+        "sql": "UPDATE \"public\".\"user\" SET \"image\" = regexp_replace(\"user\".\"image\", $1, '\\1/comp/') WHERE coalesce(\"user\".\"image\" ~ $2, false)",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-user-images resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"user\" WHERE coalesce(\"user\".\"image\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-workspace-logos",
+    "label": "Data transform: rename-workspace-logos",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-workspace-logos has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workspace\" WHERE coalesce(\"workspace\".\"logo\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-workspace-logos",
+        "sql": "UPDATE \"public\".\"workspace\" SET \"logo\" = regexp_replace(\"workspace\".\"logo\", $1, '\\1/comp/') WHERE coalesce(\"workspace\".\"logo\" ~ $2, false)",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-workspace-logos resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workspace\" WHERE coalesce(\"workspace\".\"logo\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-vendor-logos",
+    "label": "Data transform: rename-vendor-logos",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-vendor-logos has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"vendor\" WHERE coalesce(\"vendor\".\"logo\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-vendor-logos",
+        "sql": "UPDATE \"public\".\"vendor\" SET \"logo\" = regexp_replace(\"vendor\".\"logo\", $1, '\\1/comp/'), \"updated_at\" = \"vendor\".\"updated_at\" WHERE coalesce(\"vendor\".\"logo\" ~ $2, false)",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-vendor-logos resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"vendor\" WHERE coalesce(\"vendor\".\"logo\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-contact-images",
+    "label": "Data transform: rename-contact-images",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-contact-images has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"contact\" WHERE coalesce(\"contact\".\"image_url\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-contact-images",
+        "sql": "UPDATE \"public\".\"contact\" SET \"image_url\" = regexp_replace(\"contact\".\"image_url\", $1, '\\1/comp/'), \"updated_at\" = \"contact\".\"updated_at\" WHERE coalesce(\"contact\".\"image_url\" ~ $2, false)",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-contact-images resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"contact\" WHERE coalesce(\"contact\".\"image_url\" ~ $1, false) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.rename-company-logos",
+    "label": "Data transform: rename-company-logos",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check rename-company-logos has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"company\" WHERE (coalesce(\"company\".\"logo_url\" ~ $1, false) OR coalesce(\"company\".\"logo_dark_url\" ~ $2, false) OR coalesce(\"company\".\"icon_url\" ~ $3, false) OR coalesce(\"company\".\"icon_dark_url\" ~ $4, false)) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run rename-company-logos",
+        "sql": "UPDATE \"public\".\"company\" SET \"logo_url\" = regexp_replace(\"company\".\"logo_url\", $1, '\\1/comp/'), \"logo_dark_url\" = regexp_replace(\"company\".\"logo_dark_url\", $2, '\\1/comp/'), \"icon_url\" = regexp_replace(\"company\".\"icon_url\", $3, '\\1/comp/'), \"icon_dark_url\" = regexp_replace(\"company\".\"icon_dark_url\", $4, '\\1/comp/'), \"updated_at\" = \"company\".\"updated_at\" WHERE (coalesce(\"company\".\"logo_url\" ~ $5, false) OR coalesce(\"company\".\"logo_dark_url\" ~ $6, false) OR coalesce(\"company\".\"icon_url\" ~ $7, false) OR coalesce(\"company\".\"icon_dark_url\" ~ $8, false))",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify rename-company-logos resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"company\" WHERE (coalesce(\"company\".\"logo_url\" ~ $1, false) OR coalesce(\"company\".\"logo_dark_url\" ~ $2, false) OR coalesce(\"company\".\"icon_url\" ~ $3, false) OR coalesce(\"company\".\"icon_dark_url\" ~ $4, false)) LIMIT 1) AS ok",
+        "params": [
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/",
+          "^(https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?)/crm/"
+        ]
+      }
+    ]
   }
 ]

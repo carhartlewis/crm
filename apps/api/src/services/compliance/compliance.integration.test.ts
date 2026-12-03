@@ -428,6 +428,42 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(await proofs("E-HRS-18")).toEqual([]);
   });
 
+  test("Mark as left opens one departure task and closes the person's other checks", async () => {
+    const personId = createId(ID_PREFIXES.person);
+
+    await ok(
+      people.create(asMember, { id: personId, name: "Lee Leaver", email: `lee-${run}@x.example` }),
+    );
+    await drain();
+
+    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([
+      expect.objectContaining({ status: "open" }),
+    ]);
+
+    await ok(people.update(asMember, personId, { status: "leaving" }));
+    await drain();
+
+    expect(await hubTasks(`person_check:${personId}:departure`)).toEqual([
+      expect.objectContaining({ status: "open", assignee_user_id: owner.userId }),
+    ]);
+    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([
+      expect.objectContaining({ status: "done" }),
+    ]);
+
+    await ok(
+      people.recordCheck(asMember, personId, {
+        id: createId(ID_PREFIXES.person_check),
+        kind: "departure",
+        status: "passed",
+      }),
+    );
+    await drain();
+
+    expect(await hubTasks(`person_check:${personId}:departure`)).toEqual([
+      expect.objectContaining({ status: "done" }),
+    ]);
+  });
+
   test("a hub task refuses completion; a member task completes", async () => {
     const [hubTask] = await hubTasks("person_check:");
 
@@ -505,7 +541,84 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(await signal("risk_acceptance", "GOV-04.2")).toMatchObject({ outcome: "void" });
     expect((await proofs("E-GOV-06"))[0]?.revoked_at).not.toBeNull();
 
+    // The daily reconcile keeps the review open: it is overdue, not done (8.4.1).
+    await hub.reconcile("tasks", workspaceId, false);
+    await drain();
+
+    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([
+      expect.objectContaining({ status: "open" }),
+    ]);
+
+    // A new acceptance that outlasts the notice ends it.
+    await ok(
+      risks.accept(asOwner, riskId, {
+        id: createId(ID_PREFIXES.risk_acceptance),
+        residual_likelihood: 2,
+        residual_impact: 2,
+        expires_at: new Date(Date.now() + offset + 90 * DAY_MS).toISOString(),
+      }),
+    );
+    await drain();
+
+    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([
+      expect.objectContaining({ status: "done" }),
+    ]);
+
     offset = 0;
+  });
+
+  test("the daily reconcile opens the tasks the clock missed in a gap of more than an hour", async () => {
+    const evidenceId = createId(ID_PREFIXES.evidence);
+    const riskId = createId(ID_PREFIXES.risk);
+
+    await pool.query(
+      `INSERT INTO evidence (id, workspace_id, code, name, frequency, owner_user_id)
+       VALUES ($1, $2, 'E-GAP-01', 'Access review', 'yearly', $3)`,
+      [evidenceId, workspaceId, owner.userId],
+    );
+    await pool.query(
+      `INSERT INTO evidence_proof (id, workspace_id, evidence_id, origin_kind, origin_key, summary,
+         collected_at, valid_until)
+       VALUES ($1, $2, $3, 'member', $4, 'Last year', now() - interval '1 year',
+         now() - interval '3 hours')`,
+      [createId(ID_PREFIXES.evidence_proof), workspaceId, evidenceId, `member:${evidenceId}`],
+    );
+
+    await ok(
+      risks.create(asMember, {
+        id: riskId,
+        title: "Vendor without a review",
+        treatment: "accept",
+        review_due_at: new Date(Date.now() + 60 * DAY_MS).toISOString(),
+      }),
+    );
+    await ok(
+      risks.accept(asOwner, riskId, {
+        id: createId(ID_PREFIXES.risk_acceptance),
+        residual_likelihood: 1,
+        residual_impact: 1,
+        expires_at: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+      }),
+    );
+    await drain();
+
+    // The acceptance enters its notice while no clock runs: neither task is open yet.
+    offset = 20 * DAY_MS;
+
+    expect(await hubTasks(`evidence:${evidenceId}`)).toEqual([]);
+    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([]);
+
+    await hub.reconcile("tasks", workspaceId, false);
+    await drain();
+
+    offset = 0;
+
+    expect(await hubTasks(`evidence:${evidenceId}`)).toEqual([
+      expect.objectContaining({ status: "open", assignee_user_id: owner.userId }),
+    ]);
+    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([
+      expect.objectContaining({ status: "open", assignee_user_id: member.userId }),
+    ]);
   });
 
   test("a published policy proves the item its control link names", async () => {
@@ -659,6 +772,71 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     );
 
     expect(vendor).toEqual([{ domain: "okta.com" }]);
+  });
+
+  test("only owners and admins archive and restore a vendor, also through its status", async () => {
+    const vendorId = createId(ID_PREFIXES.vendor);
+
+    const status = async () =>
+      (
+        await rows<{ status: string }>(
+          "SELECT status FROM vendor WHERE workspace_id = $1 AND id = $2",
+          [vendorId],
+        )
+      )[0]?.status;
+
+    await ok(vendors.create(asMember, { id: vendorId, name: "Archivable" }));
+
+    expect(await fails(vendors.update(asMember, vendorId, { archived: true }))).toMatchObject({
+      _tag: "Forbidden",
+    });
+
+    await ok(vendors.update(asOwner, vendorId, { archived: true }));
+
+    expect(await status()).toBe("archived");
+    expect(await fails(vendors.update(asMember, vendorId, { status: "in_review" }))).toMatchObject({
+      _tag: "Invalid",
+    });
+    expect(await fails(vendors.update(asMember, vendorId, { archived: false }))).toMatchObject({
+      _tag: "Forbidden",
+    });
+    expect(await status()).toBe("archived");
+
+    await ok(vendors.update(asOwner, vendorId, { archived: false }));
+
+    expect(await status()).toBe("in_review");
+    await drain();
+  });
+
+  test("a vendor on the domain of a workspace custom connector links to it", async () => {
+    const vendorId = createId(ID_PREFIXES.vendor);
+
+    await pool.query(
+      `INSERT INTO custom_connector (id, workspace_id, key, name, mcp_url, created_at)
+       VALUES ($1, $2, 'acme-tools', 'Acme Tools', 'https://acme-${run}.example/mcp', now())`,
+      [createId(ID_PREFIXES.custom_connector), workspaceId],
+    );
+
+    await ok(
+      vendors.create(asMember, { id: vendorId, name: "Acme", domain: `acme-${run}.example` }),
+    );
+
+    expect(
+      await rows<{ integration: string | null }>(
+        "SELECT integration FROM vendor WHERE workspace_id = $1 AND id = $2",
+        [vendorId],
+      ),
+    ).toEqual([{ integration: "acme-tools" }]);
+
+    await ok(vendors.update(asMember, vendorId, { domain: `eu.acme-${run}.example` }));
+
+    expect(
+      await rows<{ integration: string | null }>(
+        "SELECT integration FROM vendor WHERE workspace_id = $1 AND id = $2",
+        [vendorId],
+      ),
+    ).toEqual([{ integration: null }]);
+    await drain();
   });
 
   test("a crash during a delivery loses nothing: the lease ends and the run again duplicates nothing", async () => {

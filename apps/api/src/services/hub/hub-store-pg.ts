@@ -345,13 +345,22 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
 
         if (taken.length === 0) return { kind: "idle", nextAt: null };
 
-        await client.query(
+        // Only rows still as the select saw them: a worker whose lease ran out may have marked
+        // one done since (`completeDeliveries` takes no key lock), and it must not run twice.
+        const updated = await client.query<{ id: string }>(
           `UPDATE hub_delivery SET status = 'running', leased_until = $2, attempts = attempts + 1
-            WHERE id = ANY($1::text[])`,
-          [taken.map((row) => row.id), lease],
+            WHERE id = ANY($1::text[])
+              AND (status = 'pending' OR (status = 'running' AND leased_until <= $3))
+            RETURNING id`,
+          [taken.map((row) => row.id), lease, at],
         );
 
-        const rows: ClaimedDelivery[] = taken.map((row) => ({
+        const claimed = new Set(updated.rows.map((row) => row.id));
+        const handed = taken.filter((row) => claimed.has(row.id));
+
+        if (handed.length === 0) return { kind: "idle", nextAt: null };
+
+        const rows: ClaimedDelivery[] = handed.map((row) => ({
           id: row.id,
           attempts: row.attempts + 1,
           event: {

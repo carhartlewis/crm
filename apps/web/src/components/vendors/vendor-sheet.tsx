@@ -1,3 +1,4 @@
+import { VENDOR_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import {
   VENDOR_CRITICALITIES,
@@ -5,7 +6,7 @@ import {
   VENDOR_REQUIREMENT_STATUSES,
   VENDOR_STATUSES,
 } from "@comp/core/compliance";
-import { Field, FieldLabel } from "@comp/ui/components/field";
+import { Field, FieldError, FieldLabel } from "@comp/ui/components/field";
 import { Input } from "@comp/ui/components/input";
 import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
 import {
@@ -15,11 +16,12 @@ import {
   EntitySheet,
   EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { monthYear, newestReport } from "../../lib/compliance/derive.ts";
-import { VENDOR_FIELDS } from "../../lib/compliance/fields.ts";
+
 import {
   CRITICALITY_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -47,6 +49,7 @@ import {
   useSave,
 } from "../compliance/sheet-parts.tsx";
 import {
+  isManager,
   useMembers,
   useRisks,
   useVendorDocuments,
@@ -86,7 +89,9 @@ export default function VendorSheet({
   const { rows: documents } = useVendorDocuments(workspaceId);
   const { rows: requirements } = useVendorRequirements(workspaceId);
   const { rows: risks } = useRisks(workspaceId);
-  const { members, memberOf } = useMembers(workspaceId);
+  const { members, memberOf, roleOf } = useMembers(workspaceId);
+  // Spec 12: only owners and admins archive and restore.
+  const canArchive = isManager(roleOf(userId));
   const openRecord = useOpenRecord();
   const current = vendors.find((row) => row.id === record.id);
   const { set } = useSave<Vendor>(vendorsCollection(workspaceId), current?.id ?? null);
@@ -124,19 +129,23 @@ export default function VendorSheet({
                 <EntityAction onClick={() => setUploading(true)}>Upload report</EntityAction>
               }
               leading={<VendorLogo size="lg" vendor={current} />}
-              menu={[
-                current.status === "archived"
-                  ? {
-                      id: "restore",
-                      label: "Restore",
-                      onSelect: () => set({ status: "in_review" }),
-                    }
-                  : {
-                      id: "archive",
-                      label: "Archive",
-                      onSelect: () => set({ status: "archived" }),
-                    },
-              ]}
+              menu={
+                canArchive
+                  ? [
+                      current.status === "archived"
+                        ? {
+                            id: "restore",
+                            label: "Restore",
+                            onSelect: () => set({ status: "in_review" }),
+                          }
+                        : {
+                            id: "archive",
+                            label: "Archive",
+                            onSelect: () => set({ status: "archived" }),
+                          },
+                    ]
+                  : []
+              }
               status={labelOf(VENDOR_STATUS_LABELS, current.status)}
               title={current.name}
             />
@@ -343,7 +352,14 @@ export default function VendorSheet({
   );
 }
 
-/** Uploads one report: its kind and the file. Comp AI reads it for its period and expiry. */
+interface ReportValues {
+  readonly kind: string;
+  readonly file: File | null;
+}
+
+const NEW_REPORT: ReportValues = { kind: "soc2_type2", file: null };
+
+/** Uploads one report, its kind and its file, and keeps it on the vendor. */
 function UploadDialog({
   vendorId,
   workspaceId,
@@ -353,9 +369,6 @@ function UploadDialog({
   workspaceId: string;
   onClose: () => void;
 }) {
-  const [kind, setKind] = useState<string>("soc2_type2");
-  const [file, setFile] = useState<File | null>(null);
-
   const upload = useMutation({
     ...uploadDocumentMutation,
     onSuccess: () => {
@@ -364,45 +377,77 @@ function UploadDialog({
     },
   });
 
+  const form = useForm({
+    defaultValues: NEW_REPORT,
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    onSubmit: async ({ value }) => {
+      if (!value.file) return;
+
+      await upload
+        .mutateAsync({ workspaceId, vendorId, kind: value.kind, file: value.file })
+        .catch(() => undefined);
+    },
+  });
+
   return (
-    <ConfirmDialog
-      confirmDisabled={file === null}
-      confirmLabel="Upload report"
-      description="A PDF of the vendor's report. Comp AI reads its period, opinion and expiry."
-      error={upload.error?.message}
-      onConfirm={() => file && upload.mutate({ workspaceId, vendorId, kind, file })}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      open
-      pending={upload.isPending}
-      title="Upload a report"
-    >
-      <div className="flex flex-col gap-4">
-        <Field>
-          <FieldLabel>Kind</FieldLabel>
-          <ChoiceDetail
-            field
-            label="Kind"
-            onSave={(next) => setKind(next ?? "other")}
-            options={VENDOR_DOCUMENT_KINDS.map((value) => ({
-              value,
-              label: labelOf(DOCUMENT_KIND_LABELS, value),
-            }))}
-            value={kind}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="report-file">File</FieldLabel>
-          <Input
-            accept="application/pdf,image/png,image/jpeg"
-            id="report-file"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            type="file"
-          />
-        </Field>
-      </div>
-    </ConfirmDialog>
+    <form.Subscribe selector={(state) => state.isSubmitting}>
+      {(submitting) => (
+        <ConfirmDialog
+          confirmLabel="Upload report"
+          description="A PDF or image of the vendor's report. It is kept with the vendor."
+          error={upload.error?.message}
+          form
+          onConfirm={() => void form.handleSubmit()}
+          onOpenChange={(open) => {
+            if (!open) onClose();
+          }}
+          open
+          pending={submitting}
+          title="Upload a report"
+        >
+          <div className="flex flex-col gap-4">
+            <form.Field name="kind">
+              {(field) => (
+                <Field>
+                  <FieldLabel>Kind</FieldLabel>
+                  <ChoiceDetail
+                    field
+                    label="Kind"
+                    onSave={(next) => field.handleChange(next ?? "other")}
+                    options={VENDOR_DOCUMENT_KINDS.map((value) => ({
+                      value,
+                      label: labelOf(DOCUMENT_KIND_LABELS, value),
+                    }))}
+                    value={field.state.value}
+                  />
+                </Field>
+              )}
+            </form.Field>
+            <form.Field
+              name="file"
+              validators={{
+                onDynamic: ({ value }) => (value ? undefined : "Choose the report's file"),
+              }}
+            >
+              {(field) => (
+                <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+                  <FieldLabel htmlFor="report-file">File</FieldLabel>
+                  <Input
+                    accept="application/pdf,image/png,image/jpeg"
+                    id="report-file"
+                    onChange={(event) => field.handleChange(event.target.files?.[0] ?? null)}
+                    type="file"
+                  />
+                  {field.state.meta.errors.length > 0 ? (
+                    <FieldError>{String(field.state.meta.errors[0])}</FieldError>
+                  ) : null}
+                </Field>
+              )}
+            </form.Field>
+          </div>
+        </ConfirmDialog>
+      )}
+    </form.Subscribe>
   );
 }
 

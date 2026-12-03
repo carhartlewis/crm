@@ -1,11 +1,11 @@
 import { VENDOR_CRITICALITIES } from "@comp/core/compliance";
-import { fieldError, normalizeField } from "@comp/core/records";
+import { fieldError, normalizeField, VENDOR_FIELDS } from "@comp/core/records";
 import { Checkbox } from "@comp/ui/components/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { VENDOR_FIELDS } from "../../lib/compliance/fields.ts";
+
 import { labelOf, CRITICALITY_LABELS } from "../../lib/compliance/labels.ts";
 import {
   createVendorMutation,
@@ -145,43 +145,45 @@ function VendorForm({
           >
             {(field) => <TextField field={field} label="Website" placeholder="aws.amazon.com" />}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="criticality">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Criticality</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Criticality"
-                    onSave={(next) => field.handleChange(next ?? "medium")}
-                    options={VENDOR_CRITICALITIES.map((value) => ({
-                      value,
-                      label: labelOf(CRITICALITY_LABELS, value),
-                    }))}
-                    value={field.state.value}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="owner_user_id">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Owner</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Owner"
-                    none="No owner"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={members.map((member) => ({
-                      value: member.id,
-                      label: member.name,
-                      mark: <MemberAvatar member={member} />,
-                    }))}
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field name="criticality">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Criticality</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Criticality"
+                      onSave={(next) => field.handleChange(next ?? "medium")}
+                      options={VENDOR_CRITICALITIES.map((value) => ({
+                        value,
+                        label: labelOf(CRITICALITY_LABELS, value),
+                      }))}
+                      value={field.state.value}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="owner_user_id">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Owner</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Owner"
+                      none="No owner"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={members.map((member) => ({
+                        value: member.id,
+                        label: member.name,
+                        mark: <MemberAvatar member={member} />,
+                      }))}
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+            </div>
           </div>
           <form.Field name="data_shared">
             {(field) => (

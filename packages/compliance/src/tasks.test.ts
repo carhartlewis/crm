@@ -287,6 +287,21 @@ describe("person check (workforce adapter)", () => {
     ]);
   });
 
+  test("Mark as left (status leaving) closes the others and opens the departure check", () => {
+    const ops = planPersonChecks(
+      {
+        person: { ...person, status: "leaving", leftAt: now, managerUserId: "usr_manager" },
+        checks: [],
+        workspaceOwnerUserId: "usr_owner",
+      },
+      now,
+    );
+
+    expect(ensured(ops).map((task) => [task.subjectRef, task.assigneeUserId, task.dueAt])).toEqual([
+      ["person_check:psn_1:departure", "usr_manager", days(30)],
+    ]);
+  });
+
   test("a recorded check closes its task, so running twice gives the same operations", () => {
     const facts = {
       person,

@@ -161,13 +161,24 @@ export function optionalText(input: string | null, max = 200): FieldResult<strin
   return text.length > max ? fail(`Keep it under ${max} characters`) : ok(text);
 }
 
-/** Optional prose: keeps line breaks, trims the ends; blank is `null`. */
-export function optionalProse(input: string | null, max = 10_000): FieldResult<string | null> {
+/**
+ * Optional prose: keeps line breaks, trims the ends; blank is `null`. `maxBytes` also limits its
+ * UTF-8 size, for a column stored by size.
+ */
+export function optionalProse(
+  input: string | null,
+  max = 10_000,
+  maxBytes?: number,
+): FieldResult<string | null> {
   const text = input?.trim() ?? "";
 
   if (!text) return ok(null);
 
-  return text.length > max ? fail(`Keep it under ${max} characters`) : ok(text);
+  if (text.length > max) return fail(`Keep it under ${max} characters`);
+
+  return maxBytes !== undefined && new TextEncoder().encode(text).byteLength > maxBytes
+    ? fail(`Keep it under ${Math.floor(maxBytes / 1024)} KB`)
+    : ok(text);
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -179,6 +190,15 @@ export function optionalEmail(input: string | null): FieldResult<string | null> 
   if (!text) return ok(null);
 
   return EMAIL.test(text) && text.length <= 254 ? ok(text) : fail("Enter a valid email");
+}
+
+/** Required email, stored lowercase. */
+export function requiredEmail(input: string | null): FieldResult<string> {
+  const email = optionalEmail(input);
+
+  if (!email.ok) return email;
+
+  return email.value === null ? fail("Enter an email") : ok(email.value);
 }
 
 /** Optional web address, stored as an absolute `https:` URL. */
@@ -267,6 +287,7 @@ export type FieldKind =
   | "text"
   | "prose"
   | "email"
+  | "required-email"
   | "url"
   | "phone"
   | "domain"
@@ -284,8 +305,10 @@ export interface FieldSpec {
   readonly label: string;
   readonly kind: FieldKind;
   readonly placeholder?: string;
-  /** The longest a `text` value may be; 200 when left out. */
+  /** The longest a `title`, `text` or `prose` value may be; 200 (10,000 for prose) when left out. */
   readonly max?: number;
+  /** The largest a `prose` value may be in UTF-8 bytes, for a column stored by size. */
+  readonly maxBytes?: number;
 }
 
 export const COMPANY_FIELDS = [
@@ -365,7 +388,7 @@ export type DealColumn = (typeof DEAL_FIELDS)[number]["column"];
 export function normalizeField(spec: FieldSpec, input: string | null): FieldResult<string | null> {
   switch (spec.kind) {
     case "title":
-      return requiredText(input ?? "", spec.label);
+      return requiredText(input ?? "", spec.label, spec.max);
     // Company profile membership depends on the active workspace and the record's country.
     // Check the input length here; Companies.update resolves it inside the write transaction.
     case "industry":
@@ -375,9 +398,11 @@ export function normalizeField(spec: FieldSpec, input: string | null): FieldResu
     case "text":
       return optionalText(input, spec.max);
     case "prose":
-      return optionalProse(input);
+      return optionalProse(input, spec.max, spec.maxBytes);
     case "email":
       return optionalEmail(input);
+    case "required-email":
+      return requiredEmail(input);
     case "url":
       return optionalUrl(input);
     case "phone":
@@ -585,5 +610,15 @@ export function closingBucket(
 }
 
 export * from "./intel.ts";
+
+export * from "./task.ts";
+
+export * from "./person.ts";
+
+export * from "./policy.ts";
+
+export * from "./vendor.ts";
+
+export * from "./risk.ts";
 
 export * from "./duplicates.ts";

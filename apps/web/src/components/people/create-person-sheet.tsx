@@ -1,10 +1,10 @@
 import { EMPLOYMENTS } from "@comp/core/compliance";
-import { fieldError, normalizeField } from "@comp/core/records";
+import { fieldError, normalizeField, PERSON_FIELDS } from "@comp/core/records";
 import { Field, FieldLabel } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { dayToIso, PERSON_FIELDS } from "../../lib/compliance/fields.ts";
+import { dayToIso } from "../../lib/compliance/fields.ts";
 import { labelOf, EMPLOYMENT_LABELS } from "../../lib/compliance/labels.ts";
 import {
   createPersonMutation,
@@ -145,19 +145,25 @@ function PersonForm({
               />
             )}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field
-              name="title"
-              validators={{ onDynamic: ({ value }) => fieldError(PERSON_FIELDS.title, value) }}
-            >
-              {(field) => <TextField field={field} label="Title" placeholder="Staff engineer" />}
-            </form.Field>
-            <form.Field
-              name="department"
-              validators={{ onDynamic: ({ value }) => fieldError(PERSON_FIELDS.department, value) }}
-            >
-              {(field) => <TextField field={field} label="Department" placeholder="Engineering" />}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field
+                name="title"
+                validators={{ onDynamic: ({ value }) => fieldError(PERSON_FIELDS.title, value) }}
+              >
+                {(field) => <TextField field={field} label="Title" placeholder="Staff engineer" />}
+              </form.Field>
+              <form.Field
+                name="department"
+                validators={{
+                  onDynamic: ({ value }) => fieldError(PERSON_FIELDS.department, value),
+                }}
+              >
+                {(field) => (
+                  <TextField field={field} label="Department" placeholder="Engineering" />
+                )}
+              </form.Field>
+            </div>
           </div>
           <form.Field name="manager_person_id">
             {(field) => (
@@ -179,27 +185,29 @@ function PersonForm({
               </Field>
             )}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="employment">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Employment</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Employment"
-                    onSave={(next) => field.handleChange(next ?? "employee")}
-                    options={EMPLOYMENTS.map((value) => ({
-                      value,
-                      label: labelOf(EMPLOYMENT_LABELS, value),
-                    }))}
-                    value={field.state.value}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="started_on">
-              {(field) => <DateField field={field} label="Start date" placeholder="Not set" />}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field name="employment">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Employment</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Employment"
+                      onSave={(next) => field.handleChange(next ?? "employee")}
+                      options={EMPLOYMENTS.map((value) => ({
+                        value,
+                        label: labelOf(EMPLOYMENT_LABELS, value),
+                      }))}
+                      value={field.state.value}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="started_on">
+                {(field) => <DateField field={field} label="Start date" placeholder="Not set" />}
+              </form.Field>
+            </div>
           </div>
         </CreateForm>
       )}

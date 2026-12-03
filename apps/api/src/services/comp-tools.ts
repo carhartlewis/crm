@@ -386,7 +386,7 @@ function webTools(web: WebReader): readonly LocalTool[] {
       {
         name: "lookup_company",
         description:
-          "Look up any company on the web: full brand profile, logos, colors, social profiles and company details. Set includeStyleguide to retrieve the website design system, font files and component CSS. Pass its website domain (best), its name, or a work email at it. Use it to research a company before adding it to the CRM or meeting it.",
+          "Look up any company on the web: full brand profile, logos, colors, social profiles and company details. Set includeStyleguide to retrieve the website design system, font files and component CSS. Pass its website domain (best), its name, or a work email at it. Use it to research a company, such as a vendor, before you add it to Comp AI.",
         readOnly: true,
         input: Schema.Struct({
           includeStyleguide: Schema.optional(Schema.Boolean),

@@ -102,7 +102,7 @@ export function TextDetail({
   }
 
   const inputType =
-    spec.kind === "email"
+    spec.kind === "email" || spec.kind === "required-email"
       ? "email"
       : spec.kind === "url"
         ? "url"

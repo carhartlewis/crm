@@ -185,13 +185,28 @@ describe("record rules", () => {
     expect(vendorDomain("https://www.Okta.com/pricing")).toBe("okta.com");
     expect(vendorDomain(" ")).toBeNull();
     expect(refused(() => vendorDomain("not a domain"))).toBe(
-      "Enter the vendor's domain, like acme.com.",
+      "Website: Enter a valid domain, like acme.com.",
     );
-    expect(integrationOfDomain("acme-unknown.example")).toBeNull();
+    expect(integrationOfDomain("acme-unknown.example", [])).toBeNull();
+    expect(integrationOfDomain("granola.ai", [])).toBe("granola");
+  });
+
+  test("a vendor's integration is a catalog entry or custom connector whose domain equals its own", () => {
+    const connectors = [{ key: "acme-tools", mcpUrl: "https://www.acme.example/mcp" }];
+
+    expect(integrationOfDomain("acme.example", connectors)).toBe("acme-tools");
+    expect(integrationOfDomain("eu.acme.example", connectors)).toBeNull();
+    expect(integrationOfDomain("app.granola.ai", connectors)).toBeNull();
+    expect(integrationOfDomain(null, connectors)).toBeNull();
   });
 
   test("a person's email is stored lower case", () => {
     expect(personEmail(" Pat@Example.COM ")).toBe("pat@example.com");
-    expect(refused(() => personEmail("pat"))).toBe("Enter a valid email address.");
+    expect(refused(() => personEmail("pat"))).toBe("Email: Enter a valid email.");
+    expect(refused(() => personEmail(" "))).toBe("Email: Enter an email.");
+    // The API and the editors share one rule (spec 4.11): 254 characters at most.
+    expect(refused(() => personEmail(`${"a".repeat(250)}@x.io`))).toBe(
+      "Email: Enter a valid email.",
+    );
   });
 });

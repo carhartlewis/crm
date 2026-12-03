@@ -1,5 +1,5 @@
 import { REVIEW_FREQUENCIES } from "@comp/core/compliance";
-import { fieldError } from "@comp/core/records";
+import { fieldError, POLICY_FIELDS } from "@comp/core/records";
 import { Button } from "@comp/ui/components/button";
 import { Field, FieldLabel } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
-import { POLICY_FIELDS } from "../../lib/compliance/fields.ts";
+
 import { labelOf, REVIEW_FREQUENCY_LABELS } from "../../lib/compliance/labels.ts";
 import {
   createPolicyMutation,
@@ -186,37 +186,39 @@ function PolicyForm({
               <TextField field={field} label="Name" placeholder="Access control policy" />
             )}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="owner_user_id">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Owner</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Owner"
-                    none="No owner"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={memberOptions}
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="approver_user_id">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Approver</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Approver"
-                    none="No approver"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={memberOptions}
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field name="owner_user_id">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Owner</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Owner"
+                      none="No owner"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={memberOptions}
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="approver_user_id">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Approver</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Approver"
+                      none="No approver"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={memberOptions}
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+            </div>
           </div>
           <form.Field name="review_frequency">
             {(field) => (

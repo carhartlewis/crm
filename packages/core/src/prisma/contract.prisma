@@ -1770,7 +1770,7 @@ model ScfRequirement {
   // The FDE #, such as `CC6.1`; null for an unnumbered heading.
   sourceId       String?      @map("source_id")
   name           String?
-  // Null where the source holds no licensed text.
+  // Null where the source row holds no requirement text (spec 6.3).
   text           String?
   parentSourceId String?      @map("parent_source_id")
   sort           Int

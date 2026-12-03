@@ -36,10 +36,14 @@ export const vendorsCollection = syncedRecords<Vendor>({
     is_subprocessor: row.is_subprocessor,
   }),
   // Archive and restore go through the API's flag; the other statuses are set directly.
-  patchBody: (changes) => {
+  patchBody: (changes, original) => {
     const body = patchOf(changes, EDITABLE);
 
     if (changes.status === "archived") return { ...body, archived: true };
+
+    if (changes.status !== undefined && original.status === "archived") {
+      return { ...body, archived: false };
+    }
 
     return changes.status === undefined ? body : { ...body, status: changes.status };
   },

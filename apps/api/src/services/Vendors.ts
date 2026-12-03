@@ -6,7 +6,7 @@ import {
 } from "@comp/core/compliance";
 import { VENDOR_CHANGES } from "@comp/core/events";
 import { ID_PREFIXES } from "@comp/core/ids";
-import { normalizeWebsite } from "@comp/core/workspace";
+import { VENDOR_FIELDS } from "@comp/core/records";
 import { integrations } from "@comp/integrations";
 import { Context, Effect, Layer } from "effect";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
@@ -15,10 +15,11 @@ import {
   type ComplianceError,
   complianceRead,
   complianceWrite,
+  fieldValue,
   invalid,
   notFound,
   parseTime,
-  requiredText,
+  requiredValue,
   requireId,
   requireManager,
   requireMember,
@@ -26,6 +27,7 @@ import {
 } from "./compliance/context.ts";
 import { decodeComplianceFile, fileKey, sha256Hex, type StoredFile } from "./compliance/files.ts";
 import type { Actor } from "./record-writes.ts";
+import type { DbTx } from "./txid.ts";
 
 /**
  * Vendors (spec 4.7, 9.1.2, 9.3, 12). Any member adds and edits vendors and uploads their
@@ -82,25 +84,43 @@ export interface VendorsService {
 
 /** A vendor's domain as a bare host (`acme.com`), or a refusal; null clears it. */
 export function vendorDomain(value: string | null | undefined) {
-  if (value === undefined) return undefined;
-
-  if (value === null || value.trim() === "") return null;
-
-  const website = normalizeWebsite(value);
-
-  if (!website.ok) throw invalid("Enter the vendor's domain, like acme.com.");
-
-  return new URL(website.url).hostname.replace(/^www\./, "");
+  return fieldValue(VENDOR_FIELDS.domain, value);
 }
 
-/** The catalog integration of a domain, such as `okta` for okta.com; null when there is none. */
-export function integrationOfDomain(domain: string | null) {
+/** A workspace custom connector as the vendor link reads it. */
+export interface ConnectorDomain {
+  readonly key: string;
+  readonly mcpUrl: string;
+}
+
+/** A custom connector's domain: the host of its MCP URL, without `www.`. */
+const connectorDomain = (mcpUrl: string) =>
+  URL.canParse(mcpUrl) ? new URL(mcpUrl).hostname.replace(/^www\./, "") : null;
+
+/**
+ * The integration of a vendor's domain (9.1.2): the catalog entry whose domain equals it, such as
+ * `granola` for granola.ai, else the workspace custom connector whose domain equals it; null when
+ * there is none.
+ */
+export function integrationOfDomain(domain: string | null, connectors: readonly ConnectorDomain[]) {
   if (!domain) return null;
 
   return (
-    integrations.find((entry) => domain === entry.domain || domain.endsWith(`.${entry.domain}`))
-      ?.id ?? null
+    integrations.find((entry) => entry.domain === domain)?.id ??
+    connectors.find((connector) => connectorDomain(connector.mcpUrl) === domain)?.key ??
+    null
   );
+}
+
+/** The integration of a vendor's domain in a workspace, with its custom connectors. */
+async function workspaceIntegration(tx: DbTx, workspaceId: string, domain: string | null) {
+  if (!domain) return null;
+
+  const connectors = await tx.orm.public.CustomConnector.where({ workspaceId })
+    .select("key", "mcpUrl")
+    .all();
+
+  return integrationOfDomain(domain, connectors);
 }
 
 const SCORE = (value: number | null | undefined, field: string) => {
@@ -147,9 +167,9 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
         await tx.orm.public.Vendor.create({
           id,
           workspaceId,
-          name: requiredText(input.name, "The name", 200),
+          name: requiredValue(VENDOR_FIELDS.name, input.name),
           domain,
-          integration: integrationOfDomain(domain),
+          integration: await workspaceIntegration(tx, workspaceId, domain),
           criticality: input.criticality ?? "medium",
           status: "in_review",
           ownerUserId: await requireMember(tx, workspaceId, input.owner_user_id ?? caller.userId),
@@ -171,11 +191,22 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
 
         if (input.status === "archived") throw invalid("Archive a vendor with archived.");
 
+        // Restoring is archiving undone, so it is for owners and admins too (spec 12).
+        if (
+          vendor.status === "archived" &&
+          input.status !== undefined &&
+          input.archived !== false
+        ) {
+          throw invalid("Restore an archived vendor with archived.");
+        }
+
         const domain =
           input.domain === undefined ? vendor.domain : (vendorDomain(input.domain) ?? null);
 
         const integration =
-          domain === vendor.domain ? vendor.integration : integrationOfDomain(domain);
+          domain === vendor.domain
+            ? vendor.integration
+            : await workspaceIntegration(tx, workspaceId, domain);
 
         const status: string =
           input.archived === true
@@ -197,7 +228,8 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
             : (parseTime(input.review_due_at, "The review date") ?? null);
 
         await tx.orm.public.Vendor.where({ id }).update({
-          name: input.name === undefined ? vendor.name : requiredText(input.name, "The name", 200),
+          name:
+            input.name === undefined ? vendor.name : requiredValue(VENDOR_FIELDS.name, input.name),
           domain,
           integration,
           criticality,

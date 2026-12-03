@@ -1,10 +1,10 @@
-import { fieldError, normalizeField } from "@comp/core/records";
+import { fieldError, normalizeField, RISK_FIELDS } from "@comp/core/records";
 import { Field, FieldLabel } from "@comp/ui/components/field";
 import { Textarea } from "@comp/ui/components/textarea";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { RISK_FIELDS } from "../../lib/compliance/fields.ts";
+
 import { createRiskMutation, type RiskInput, risksCollection } from "../../lib/compliance/risks.ts";
 import type { Control } from "../../lib/compliance/rows.ts";
 import { useOpenRecord } from "../../lib/records.ts";
@@ -184,37 +184,39 @@ function RiskForm({
               />
             )}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="likelihood">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Likelihood</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Likelihood"
-                    none="Not scored"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={LEVELS}
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="impact">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Impact</FieldLabel>
-                  <ChoiceDetail
-                    field
-                    label="Impact"
-                    none="Not scored"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={IMPACTS}
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field name="likelihood">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Likelihood</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Likelihood"
+                      none="Not scored"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={LEVELS}
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="impact">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Impact</FieldLabel>
+                    <ChoiceDetail
+                      field
+                      label="Impact"
+                      none="Not scored"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={IMPACTS}
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+            </div>
           </div>
           <form.Field name="owner_user_id">
             {(field) => (

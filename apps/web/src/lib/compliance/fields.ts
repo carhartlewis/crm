@@ -1,44 +1,10 @@
 import type { FieldSpec } from "@comp/core/records";
 
 /**
- * The text fields members edit on each compliance kind, with the rule `normalizeField` checks
- * before a save. The API applies the same limits (`@comp/core/api`).
+ * The text fields members edit on a control and a proof, with the rule `normalizeField` checks
+ * before a save. Tasks, people, policies, vendors and risks take theirs from `@comp/core/records`
+ * (spec 4.11), as the API does.
  */
-export const TASK_FIELDS = {
-  title: { column: "title", label: "Title", kind: "title" },
-  description: { column: "description", label: "Description", kind: "prose" },
-} as const satisfies Record<string, FieldSpec>;
-
-export const PERSON_FIELDS = {
-  name: { column: "name", label: "Name", kind: "title" },
-  email: { column: "email", label: "Email", kind: "email", placeholder: "ada@example.com" },
-  title: { column: "title", label: "Title", kind: "text" },
-  department: { column: "department", label: "Department", kind: "text" },
-} as const satisfies Record<string, FieldSpec>;
-
-export const POLICY_FIELDS = {
-  name: { column: "name", label: "Name", kind: "title" },
-  description: { column: "description", label: "Description", kind: "prose" },
-} as const satisfies Record<string, FieldSpec>;
-
-export const VENDOR_FIELDS = {
-  name: { column: "name", label: "Name", kind: "title" },
-  domain: { column: "domain", label: "Website", kind: "domain", placeholder: "example.com" },
-} as const satisfies Record<string, FieldSpec>;
-
-export const RISK_FIELDS = {
-  title: { column: "title", label: "Title", kind: "title" },
-  description: { column: "description", label: "Description", kind: "prose" },
-  treatment_note: { column: "treatment_note", label: "Treatment note", kind: "prose" },
-  scf_risk_id: {
-    column: "scf_risk_id",
-    label: "SCF risk",
-    kind: "text",
-    placeholder: "R-AC-4",
-    max: 20,
-  },
-} as const satisfies Record<string, FieldSpec>;
-
 export const CONTROL_FIELDS = {
   notes: { column: "notes", label: "Notes", kind: "prose" },
   not_applicable_reason: {

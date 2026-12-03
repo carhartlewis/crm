@@ -14,6 +14,7 @@ import {
 import type { Vendor, VendorDocument } from "../../lib/compliance/rows.ts";
 import { vendorsCollection } from "../../lib/compliance/vendors.ts";
 import {
+  isManager,
   type Member,
   useMembers,
   useVendorDocuments,
@@ -143,11 +144,13 @@ function vendorColumns({
 }
 
 /** Every vendor the workspace relies on, synced locally. */
-export function VendorsTable({ workspaceId }: { userId: string; workspaceId: string }) {
+export function VendorsTable({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const collection = vendorsCollection(workspaceId);
   const { rows: vendors, loading } = useVendors(workspaceId);
   const { rows: documents } = useVendorDocuments(workspaceId);
-  const { memberOf, nameOf } = useMembers(workspaceId);
+  const { memberOf, nameOf, roleOf } = useMembers(workspaceId);
+  // Spec 12: only owners and admins archive and restore.
+  const canArchive = isManager(roleOf(userId));
   const now = new Date(useMinuteClock());
 
   const report = (vendor: Vendor) => newestReport(documents, vendor.id);
@@ -203,19 +206,23 @@ export function VendorsTable({ workspaceId }: { userId: string; workspaceId: str
       loading={loading}
       noun={{ one: "vendor", many: "vendors" }}
       pending={update.isPending}
-      rowMenu={(row) => [
-        row.status === "archived"
-          ? {
-              id: "restore",
-              label: "Restore",
-              onSelect: () => update.mutate({ id: row.id, patch: { status: "in_review" } }),
-            }
-          : {
-              id: "archive",
-              label: "Archive",
-              onSelect: () => update.mutate({ id: row.id, patch: { status: "archived" } }),
-            },
-      ]}
+      rowMenu={(row) =>
+        canArchive
+          ? [
+              row.status === "archived"
+                ? {
+                    id: "restore",
+                    label: "Restore",
+                    onSelect: () => update.mutate({ id: row.id, patch: { status: "in_review" } }),
+                  }
+                : {
+                    id: "archive",
+                    label: "Archive",
+                    onSelect: () => update.mutate({ id: row.id, patch: { status: "archived" } }),
+                  },
+            ]
+          : []
+      }
       rows={vendors}
       searchParams={SEARCH_PARAMS}
       searchPlaceholder="Search vendors…"

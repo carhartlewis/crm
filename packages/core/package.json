@@ -41,7 +41,8 @@
     "./browser-relay/sources": "./src/browser-relay/sources.ts",
     "./events": "./src/events/index.ts",
     "./events/listener": "./src/events/listener.ts",
-    "./compliance": "./src/compliance/index.ts"
+    "./compliance": "./src/compliance/index.ts",
+    "./migrations/rename-comp": "./migrations/app/20261203T2007_rename_comp/ops.json"
   },
   "scripts": {
     "check-types": "bun check --no-script --project tsconfig.json",

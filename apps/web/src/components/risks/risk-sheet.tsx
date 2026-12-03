@@ -1,3 +1,4 @@
+import { RISK_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { RISK_STATUSES, RISK_TREATMENTS } from "@comp/core/compliance";
 import { Field, FieldLabel } from "@comp/ui/components/field";
@@ -14,7 +15,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { RISK_FIELDS } from "../../lib/compliance/fields.ts";
+
 import {
   labelOf,
   RISK_SOURCE_LABELS,
@@ -96,6 +97,7 @@ export default function RiskSheet({
   const { set } = useSave<Risk>(risksCollection(workspaceId), current?.id ?? null);
   const [accepting, setAccepting] = useState(false);
   const agent = useRecordChat({ kind: "risk", recordId: record.id ?? "", userId, workspaceId });
+  // Spec 12: only owners and admins accept, archive and restore.
   const canAccept = isManager(roleOf(userId));
   const now = new Date(useMinuteClock());
 
@@ -150,15 +152,23 @@ export default function RiskSheet({
                   <EntityAction onClick={() => setAccepting(true)}>Accept</EntityAction>
                 ) : null
               }
-              menu={[
-                current.archived_at
-                  ? { id: "restore", label: "Restore", onSelect: () => set({ archived_at: null }) }
-                  : {
-                      id: "archive",
-                      label: "Archive",
-                      onSelect: () => set({ archived_at: new Date().toISOString() }),
-                    },
-              ]}
+              menu={
+                canAccept
+                  ? [
+                      current.archived_at
+                        ? {
+                            id: "restore",
+                            label: "Restore",
+                            onSelect: () => set({ archived_at: null }),
+                          }
+                        : {
+                            id: "archive",
+                            label: "Archive",
+                            onSelect: () => set({ archived_at: new Date().toISOString() }),
+                          },
+                    ]
+                  : []
+              }
               status={
                 accepted
                   ? `Accepted until ${shortDate(accepted.expires_at)}`
@@ -428,6 +438,7 @@ function AcceptDialog({
           confirmLabel="Accept risk"
           description="Linked findings stop blocking their controls until the acceptance expires."
           error={accept.error?.message}
+          form
           onConfirm={() => void form.handleSubmit()}
           onOpenChange={(open) => {
             if (!open) onClose();
@@ -450,41 +461,45 @@ function AcceptDialog({
                 </Field>
               )}
             </form.Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <form.Field
-                name="likelihood"
-                validators={{ onDynamic: ({ value }) => (value ? undefined : "Pick a likelihood") }}
-              >
-                {(field) => (
-                  <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
-                    <FieldLabel>Residual likelihood</FieldLabel>
-                    <ChoiceDetail
-                      field
-                      label="Residual likelihood"
-                      onSave={(next) => field.handleChange(next ?? "")}
-                      options={LEVELS}
-                      value={field.state.value || null}
-                    />
-                  </Field>
-                )}
-              </form.Field>
-              <form.Field
-                name="impact"
-                validators={{ onDynamic: ({ value }) => (value ? undefined : "Pick an impact") }}
-              >
-                {(field) => (
-                  <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
-                    <FieldLabel>Residual impact</FieldLabel>
-                    <ChoiceDetail
-                      field
-                      label="Residual impact"
-                      onSave={(next) => field.handleChange(next ?? "")}
-                      options={IMPACTS}
-                      value={field.state.value || null}
-                    />
-                  </Field>
-                )}
-              </form.Field>
+            <div className="@container/fields">
+              <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+                <form.Field
+                  name="likelihood"
+                  validators={{
+                    onDynamic: ({ value }) => (value ? undefined : "Pick a likelihood"),
+                  }}
+                >
+                  {(field) => (
+                    <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+                      <FieldLabel>Residual likelihood</FieldLabel>
+                      <ChoiceDetail
+                        field
+                        label="Residual likelihood"
+                        onSave={(next) => field.handleChange(next ?? "")}
+                        options={LEVELS}
+                        value={field.state.value || null}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Field
+                  name="impact"
+                  validators={{ onDynamic: ({ value }) => (value ? undefined : "Pick an impact") }}
+                >
+                  {(field) => (
+                    <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+                      <FieldLabel>Residual impact</FieldLabel>
+                      <ChoiceDetail
+                        field
+                        label="Residual impact"
+                        onSave={(next) => field.handleChange(next ?? "")}
+                        options={IMPACTS}
+                        value={field.state.value || null}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+              </div>
             </div>
             <form.Field
               name="expires_on"

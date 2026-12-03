@@ -42,6 +42,20 @@ export async function controlsOfEvidence(
   return unique(rows.map((row) => row.controlId));
 }
 
+/**
+ * The writer's locks for a service that changes evidence items and then recomputes them: their
+ * controls in id order, then the items (spec 8.3). Taken before the change, so the service never
+ * holds an item while it waits for a control that a delivery holds.
+ */
+export async function lockForEvidence(
+  tx: DbTx,
+  workspaceId: string,
+  evidenceIds: readonly string[],
+) {
+  await lockControls(tx, workspaceId, await controlsOfEvidence(tx, workspaceId, evidenceIds));
+  await lockEvidence(tx, workspaceId, evidenceIds);
+}
+
 /** The workspace controls of SCF controls. */
 export async function controlsOfScf(tx: DbTx, workspaceId: string, scfIds: readonly string[]) {
   if (scfIds.length === 0) return [];

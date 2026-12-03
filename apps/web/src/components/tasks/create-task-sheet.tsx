@@ -1,10 +1,10 @@
-import { fieldError, normalizeField } from "@comp/core/records";
+import { fieldError, normalizeField, TASK_FIELDS } from "@comp/core/records";
 import { Field, FieldLabel } from "@comp/ui/components/field";
 import { Textarea } from "@comp/ui/components/textarea";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { dayToIso, TASK_FIELDS } from "../../lib/compliance/fields.ts";
+import { dayToIso } from "../../lib/compliance/fields.ts";
 import type { Control } from "../../lib/compliance/rows.ts";
 import { createTaskMutation, type TaskInput, tasksCollection } from "../../lib/compliance/tasks.ts";
 import { parseCreateFor, useCreateFor } from "../../lib/create-sheet.ts";
@@ -146,30 +146,32 @@ function TaskForm({
               </Field>
             )}
           </form.Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="assignee_user_id">
-              {(field) => (
-                <Field>
-                  <FieldLabel>Assignee</FieldLabel>
-                  <SearchDetail
-                    field
-                    label="Assignee"
-                    none="Unassigned"
-                    onSave={(next) => field.handleChange(next ?? "")}
-                    options={members.map((member) => ({
-                      value: member.id,
-                      label: member.name,
-                      mark: <MemberAvatar member={member} />,
-                    }))}
-                    placeholder="Search members…"
-                    value={field.state.value || null}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="due_on">
-              {(field) => <DateField field={field} label="Due date" placeholder="No due date" />}
-            </form.Field>
+          <div className="@container/fields">
+            <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+              <form.Field name="assignee_user_id">
+                {(field) => (
+                  <Field>
+                    <FieldLabel>Assignee</FieldLabel>
+                    <SearchDetail
+                      field
+                      label="Assignee"
+                      none="Unassigned"
+                      onSave={(next) => field.handleChange(next ?? "")}
+                      options={members.map((member) => ({
+                        value: member.id,
+                        label: member.name,
+                        mark: <MemberAvatar member={member} />,
+                      }))}
+                      placeholder="Search members…"
+                      value={field.state.value || null}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="due_on">
+                {(field) => <DateField field={field} label="Due date" placeholder="No due date" />}
+              </form.Field>
+            </div>
           </div>
           <form.Field name="control_id">
             {(field) => (

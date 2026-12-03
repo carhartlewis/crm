@@ -21,7 +21,7 @@ import {
   txidOf,
 } from "./compliance/context.ts";
 import { decodeComplianceFile, fileKey, type StoredFile } from "./compliance/files.ts";
-import { recomputeControls } from "./hub/writers/control-state.ts";
+import { lockForEvidence, recomputeControls } from "./hub/writers/control-state.ts";
 import type { Actor } from "./record-writes.ts";
 
 /**
@@ -132,6 +132,10 @@ export function makeEvidence(deps: ComplianceDeps): EvidenceService {
     updateEvidence: (actor, id, input) =>
       write(actor, "update evidence", async ({ tx, caller, now, event }) => {
         const { workspaceId } = caller;
+
+        // The recompute below locks controls and then this item: take both first, in that order.
+        await lockForEvidence(tx, workspaceId, [id]);
+
         const evidence = await tx.orm.public.Evidence.where({ workspaceId, id }).first();
 
         if (!evidence) throw notFound("evidence item");

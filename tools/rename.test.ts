@@ -28,7 +28,7 @@ const STAYING_NAMES = [
  */
 const STAYING_FILES = [
   /^packages\/core\/migrations\/app\/\d{8}T\d{4}_rename_comp\//,
-  /^apps\/api\/scripts\/rename-(?:redis|storage)(?:\.test)?\.ts$/,
+  /^apps\/api\/scripts\/rename-(?:redis|storage|data)(?:\.test|\.integration\.test)?\.ts$/,
   /^tools\/infra-rename\//,
   /^packages\/memory\/src\/(?:namespace|memory\.test)\.ts$/,
   // The SCF and STRM workbooks keep their publisher's file names.

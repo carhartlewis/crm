@@ -354,10 +354,12 @@ export interface PersonScope {
 
 /**
  * Whether a person needs a check of a kind (9.5): people who are joining or active, or for
- * `departure`, people who left in the last 90 days.
+ * `departure`, people who are leaving (Mark as left, 4.5) or left in the last 90 days.
  */
 export function inCheckScope(person: PersonScope, kind: WorkforceKind, now: Date) {
   if (kind !== "departure") return person.status === "joining" || person.status === "active";
+
+  if (person.status === "leaving") return true;
 
   return (
     person.status === "left" &&

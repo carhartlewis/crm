@@ -2,6 +2,7 @@ import { Forbidden, Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api"
 import type { Db } from "@comp/core/db";
 import type { HubEventInput } from "@comp/core/events";
 import { type IdPrefix, isRecordId } from "@comp/core/ids";
+import { type FieldSpec, normalizeField } from "@comp/core/records";
 import { Effect } from "effect";
 import type { HubRecordInput } from "../hub/hub-store.ts";
 import type { Actor } from "../record-writes.ts";
@@ -148,6 +149,29 @@ export function parseTime(value: string | null | undefined, field: string) {
   if (Number.isNaN(time.getTime())) throw invalid(`${field} is not a valid time.`);
 
   return time;
+}
+
+/**
+ * A field of a compliance record by the rule its kind shares with the editors
+ * (`@comp/core/records`, spec 4.11): the stored value, or undefined when it is not sent.
+ */
+export function fieldValue(spec: FieldSpec, value: string | null | undefined) {
+  if (value === undefined) return undefined;
+
+  const result = normalizeField(spec, value);
+
+  if (!result.ok) throw invalid(`${spec.label}: ${result.message}.`);
+
+  return result.value;
+}
+
+/** A field that must have a value, such as a name or a person's email. */
+export function requiredValue(spec: FieldSpec, value: string) {
+  const text = fieldValue(spec, value);
+
+  if (text === null || text === undefined) throw invalid(`${spec.label} cannot be empty.`);
+
+  return text;
 }
 
 /** Trimmed text, or null when empty; refuses text over `max` characters. */

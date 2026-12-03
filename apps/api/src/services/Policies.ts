@@ -1,6 +1,7 @@
 import { addMonths } from "@comp/compliance/state";
 import { type ReviewFrequency, type PolicyVersionSource } from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
+import { POLICY_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import {
@@ -9,13 +10,14 @@ import {
   type ComplianceError,
   complianceRead,
   complianceWrite,
+  fieldValue,
   forbidden,
   invalid,
   isManager,
   notFound,
   optionalText,
   parseTime,
-  requiredText,
+  requiredValue,
   requireId,
   requireManager,
   requireMember,
@@ -157,8 +159,8 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
         await tx.orm.public.Policy.create({
           id,
           workspaceId,
-          name: requiredText(input.name, "The name", 200),
-          description: optionalText(input.description, "The description", 2000) ?? null,
+          name: requiredValue(POLICY_FIELDS.name, input.name),
+          description: fieldValue(POLICY_FIELDS.description, input.description) ?? null,
           status: "draft",
           ownerUserId: await requireMember(tx, workspaceId, input.owner_user_id ?? caller.userId),
           approverUserId: await requireMember(tx, workspaceId, input.approver_user_id ?? null),
@@ -186,11 +188,12 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
             : (parseTime(input.next_review_at, "The review date") ?? null);
 
         await tx.orm.public.Policy.where({ id }).update({
-          name: input.name === undefined ? policy.name : requiredText(input.name, "The name", 200),
+          name:
+            input.name === undefined ? policy.name : requiredValue(POLICY_FIELDS.name, input.name),
           description:
             input.description === undefined
               ? policy.description
-              : (optionalText(input.description, "The description", 2000) ?? null),
+              : (fieldValue(POLICY_FIELDS.description, input.description) ?? null),
           ownerUserId:
             input.owner_user_id === undefined
               ? policy.ownerUserId

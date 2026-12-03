@@ -30,6 +30,15 @@ export async function advisoryLock(tx: DbTx, key: string) {
   );
 }
 
+/** Holds `key` in shared mode until the transaction ends: many holders, but no `advisoryLock`. */
+export async function sharedAdvisoryLock(tx: DbTx, key: string) {
+  await tx.execute(
+    tx.raw.sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`
+      .affectedCount()
+      .build(),
+  );
+}
+
 // ─── Controls and evidence (ControlStateWriter) ──────────────────────────────────────────────
 
 export interface LockedControl {

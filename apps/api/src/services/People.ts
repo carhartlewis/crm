@@ -7,21 +7,23 @@ import {
   type PersonStatus,
 } from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
+import { PERSON_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import {
   type ComplianceDeps,
   type ComplianceError,
   complianceWrite,
+  fieldValue,
   invalid,
   notFound,
   optionalText,
   parseTime,
-  requiredText,
+  requiredValue,
   requireId,
   requireManager,
-  type WriteCtx,
   txidOf,
+  type WriteCtx,
 } from "./compliance/context.ts";
 import { decodeComplianceFile, fileKey } from "./compliance/files.ts";
 import type { Actor } from "./record-writes.ts";
@@ -76,15 +78,9 @@ export interface PeopleService {
   readonly recordCheck: (actor: Actor, personId: string, input: RecordCheckInput) => Written;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** A person's email, lower case, or a refusal. */
 export function personEmail(value: string) {
-  const email = value.trim().toLowerCase();
-
-  if (!EMAIL.test(email) || email.length > 320) throw invalid("Enter a valid email address.");
-
-  return email;
+  return requiredValue(PERSON_FIELDS.email, value);
 }
 
 /** The manager must be another person of the workspace. */
@@ -198,10 +194,10 @@ export function makePeople(deps: ComplianceDeps): PeopleService {
           id,
           workspaceId,
           userId: member ? member.userId : null,
-          name: requiredText(input.name, "The name", 200),
+          name: requiredValue(PERSON_FIELDS.name, input.name),
           email,
-          title: optionalText(input.title, "The title", 200) ?? null,
-          department: optionalText(input.department, "The department", 200) ?? null,
+          title: fieldValue(PERSON_FIELDS.title, input.title) ?? null,
+          department: fieldValue(PERSON_FIELDS.department, input.department) ?? null,
           managerPersonId: await manager(tx, workspaceId, id, input.manager_person_id ?? null),
           employment: input.employment ?? "employee",
           status: input.status ?? "active",
@@ -235,21 +231,22 @@ export function makePeople(deps: ComplianceDeps): PeopleService {
         const leftAt =
           input.left_at !== undefined
             ? (parseTime(input.left_at, "The leaving date") ?? null)
-            : status === "left"
+            : status === "left" || status === "leaving"
               ? (person.leftAt ?? now)
               : person.leftAt;
 
         await tx.orm.public.Person.where({ id }).update({
-          name: input.name === undefined ? person.name : requiredText(input.name, "The name", 200),
+          name:
+            input.name === undefined ? person.name : requiredValue(PERSON_FIELDS.name, input.name),
           email,
           title:
             input.title === undefined
               ? person.title
-              : (optionalText(input.title, "The title", 200) ?? null),
+              : (fieldValue(PERSON_FIELDS.title, input.title) ?? null),
           department:
             input.department === undefined
               ? person.department
-              : (optionalText(input.department, "The department", 200) ?? null),
+              : (fieldValue(PERSON_FIELDS.department, input.department) ?? null),
           managerPersonId:
             input.manager_person_id === undefined
               ? person.managerPersonId

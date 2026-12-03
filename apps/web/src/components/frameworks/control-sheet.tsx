@@ -493,6 +493,7 @@ function NotApplicableDialog({
     <ConfirmDialog
       confirmLabel="Mark not applicable"
       description="It leaves every framework's score. Say why, for your auditor."
+      form
       onConfirm={() => void form.handleSubmit()}
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -567,6 +568,7 @@ function AddProofDialog({
           confirmLabel="Add proof"
           description="Upload a file, or leave it empty to attest that the control works."
           error={add.error?.message}
+          form
           onConfirm={() => void form.handleSubmit()}
           onOpenChange={(open) => {
             if (!open) onClose();

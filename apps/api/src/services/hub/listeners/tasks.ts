@@ -26,6 +26,8 @@ import {
 import type { HubEvent } from "@comp/core/events";
 import { workspaceOwner } from "../../compliance/context.ts";
 import type { DbTx } from "../../txid.ts";
+import { DUE_SOON_DAYS } from "../clock.ts";
+import { advisoryLock, sharedAdvisoryLock } from "../writers/columns.ts";
 import type { Listener, ListenerCtx } from "../listener.ts";
 import { step, unique } from "./run.ts";
 
@@ -126,7 +128,15 @@ async function failSignalOps(ctx: ListenerCtx, sourceKind: string, sourceId: str
   return planFailSignal(facts);
 }
 
-async function evidenceDueOps(ctx: ListenerCtx, evidenceId: string, trigger: "due" | "proof") {
+/**
+ * The Evidence due rule for one item. `reconcile` plans it as the clock would have: an item that
+ * is due soon or expired gets its task, so a clock gap longer than its window loses nothing.
+ */
+async function evidenceDueOps(
+  ctx: ListenerCtx,
+  evidenceId: string,
+  trigger: "due" | "proof" | "reconcile",
+) {
   const { tx, workspaceId, now } = ctx;
   const evidence = await tx.orm.public.Evidence.where({ workspaceId, id: evidenceId }).first();
 
@@ -139,6 +149,8 @@ async function evidenceDueOps(ctx: ListenerCtx, evidenceId: string, trigger: "du
 
   const derived = evidenceState(proofs, evidence.frequency, now);
 
+  const due = derived.status === "due_soon" || derived.status === "expired";
+
   const first = await tx.orm.public.EvidenceControl.where({ workspaceId, evidenceId })
     .orderBy((row) => row.controlId.asc())
     .first();
@@ -148,7 +160,7 @@ async function evidenceDueOps(ctx: ListenerCtx, evidenceId: string, trigger: "du
     : null;
 
   return planEvidenceDue({
-    trigger,
+    trigger: trigger === "reconcile" ? (due ? "due" : "proof") : trigger,
     evidence: {
       id: evidence.id,
       name: evidence.name,
@@ -162,10 +174,15 @@ async function evidenceDueOps(ctx: ListenerCtx, evidenceId: string, trigger: "du
   });
 }
 
+/**
+ * The Acceptance expiry rule for one risk (8.4.1). The task stays open once the acceptance has
+ * lapsed: only a new acceptance that outlasts the notice, or the risk's close, ends it.
+ * `reconcile` plans it from the live acceptance as the clock and the events would have.
+ */
 async function acceptanceOps(
   ctx: ListenerCtx,
   riskId: string,
-  trigger: "expiring" | "accepted" | "closed",
+  trigger: "expiring" | "accepted" | "closed" | "reconcile",
 ) {
   const { tx, workspaceId, now } = ctx;
   const risk = await tx.orm.public.Risk.where({ workspaceId, id: riskId }).first();
@@ -185,13 +202,24 @@ async function acceptanceOps(
     .orderBy((row) => row.expiresAt.desc())
     .first();
 
-  const expiresAt = live && live.expiresAt > now ? live.expiresAt : null;
+  const open = risk.status === "open" && risk.archivedAt === null;
 
-  // A new acceptance that outlasts the notice ends the task; one still about to expire keeps it.
+  // Reconcile with no live acceptance has nothing to open; a closed risk still closes its task.
+  if (trigger === "reconcile" && !live && open) return [];
+
+  const expiresAt = live?.expiresAt ?? null;
+
+  // An acceptance that has lapsed, or expires within the notice, keeps the task; a new one that
+  // outlasts the notice ends it.
+  const inNotice =
+    expiresAt !== null && expiresAt.getTime() - now.getTime() <= DUE_SOON_DAYS * DAY_MS;
+
   const effective =
-    trigger === "accepted" && expiresAt && expiresAt.getTime() - now.getTime() <= 14 * DAY_MS
+    (trigger === "accepted" || trigger === "reconcile") && inNotice
       ? "expiring"
-      : trigger;
+      : trigger === "reconcile"
+        ? "accepted"
+        : trigger;
 
   return planAcceptanceExpiry({
     trigger: effective,
@@ -199,7 +227,7 @@ async function acceptanceOps(
       id: risk.id,
       title: risk.title,
       ownerUserId: risk.ownerUserId,
-      open: risk.status === "open" && risk.archivedAt === null,
+      open,
     },
     expiresAt,
     workspaceOwnerUserId: await workspaceOwner(tx, workspaceId),
@@ -335,6 +363,21 @@ async function vendorReviewOps(
   );
 }
 
+// ─── Locks ───────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Spec 8.3: a writer locks what it recomputes before it reads. Each delivery holds the
+ * workspace's tasks lock shared and the subject's lock alone, then reads the facts and applies
+ * them in the same transaction. So two deliveries for one subject (two signals of one source, a
+ * person and their check) plan one after the other, each from facts the other committed.
+ * Reconcile holds the workspace's lock alone: no delivery runs beside it.
+ */
+const workspaceLock = (workspaceId: string) => `${workspaceId}:tasks`;
+
+async function lockSubject(ctx: ListenerCtx, subject: string) {
+  await advisoryLock(ctx.tx, `${ctx.workspaceId}:tasks:${subject}`);
+}
+
 // ─── Events to rules ─────────────────────────────────────────────────────────────────────────
 
 /** The task operations of one event, over every rule that lists its type. */
@@ -343,23 +386,38 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
 
   switch (event.type) {
     case "control_signal.changed": {
+      // A signal's source never changes, so it is read before the source's lock.
       const signal = await tx.orm.public.ControlSignal.where({
         workspaceId,
         id: event.subjectId,
       }).first();
 
-      return signal ? failSignalOps(ctx, signal.sourceKind, signal.sourceId) : [];
+      if (!signal) return [];
+
+      await lockSubject(ctx, `signal:${signal.sourceKind}:${signal.sourceId}`);
+
+      return failSignalOps(ctx, signal.sourceKind, signal.sourceId);
     }
 
     case "evidence.due":
+      await lockSubject(ctx, `evidence:${event.subjectId}`);
+
       return evidenceDueOps(ctx, event.subjectId, "due");
     case "evidence_proof.added":
+      await lockSubject(ctx, `evidence:${event.payload.evidenceId}`);
+
       return evidenceDueOps(ctx, event.payload.evidenceId, "proof");
     case "risk_acceptance.expiring":
+      await lockSubject(ctx, `risk:${event.payload.riskId}`);
+
       return acceptanceOps(ctx, event.payload.riskId, "expiring");
     case "risk.accepted":
+      await lockSubject(ctx, `risk:${event.payload.riskId}`);
+
       return acceptanceOps(ctx, event.payload.riskId, "accepted");
     case "risk.closed":
+      await lockSubject(ctx, `risk:${event.subjectId}`);
+
       return acceptanceOps(ctx, event.subjectId, "closed");
     case "control.updated": {
       if (event.payload.change !== "owner") return [];
@@ -374,29 +432,52 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
 
     case "person.added":
     case "person.updated":
+      await lockSubject(ctx, `person:${event.subjectId}`);
+
       return personCheckOps(ctx, event.subjectId);
     case "person_check.decided":
     case "person_check.expired": {
+      // A check's person never changes, so it is read before the person's lock.
       const check = await tx.orm.public.PersonCheck.where({
         workspaceId,
         id: event.subjectId,
       }).first();
 
-      return check ? personCheckOps(ctx, check.personId) : [];
+      if (!check) return [];
+
+      await lockSubject(ctx, `person:${check.personId}`);
+
+      return personCheckOps(ctx, check.personId);
     }
 
     case "policy.review_due":
-      return policyReviewOps(ctx, event.subjectId, "review_due");
     case "policy.published":
-      return policyReviewOps(ctx, event.subjectId, "published");
     case "policy.archived":
-      return policyReviewOps(ctx, event.subjectId, "archived");
+      await lockSubject(ctx, `policy:${event.subjectId}`);
+
+      return policyReviewOps(
+        ctx,
+        event.subjectId,
+        event.type === "policy.review_due"
+          ? "review_due"
+          : event.type === "policy.published"
+            ? "published"
+            : "archived",
+      );
     case "vendor.review_due":
-      return vendorReviewOps(ctx, event.subjectId, "review_due");
     case "vendor.updated":
-      return vendorReviewOps(ctx, event.subjectId, "updated");
     case "vendor.archived":
-      return vendorReviewOps(ctx, event.subjectId, "archived");
+      await lockSubject(ctx, `vendor:${event.subjectId}`);
+
+      return vendorReviewOps(
+        ctx,
+        event.subjectId,
+        event.type === "vendor.review_due"
+          ? "review_due"
+          : event.type === "vendor.updated"
+            ? "updated"
+            : "archived",
+      );
     default:
       return [];
   }
@@ -425,22 +506,44 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
     ops.push(...(await failSignalOps(ctx, kind, id)));
   }
 
+  // Every applicable item that is not paused, as the clock would have planned it, then the open
+  // tasks of the others, which close.
+  const items = await tx.orm.public.Evidence.where({ workspaceId })
+    .where((row) => row.notApplicableReason.isNull())
+    .where((row) => row.automationPausedAt.isNull())
+    .select("id")
+    .all();
+
+  const planned = new Set(items.map((item) => item.id));
+
+  for (const item of items) {
+    // oxlint-disable-next-line no-await-in-loop -- reads, one item after another.
+    ops.push(...(await evidenceDueOps(ctx, item.id, "reconcile")));
+  }
+
   const open = await tx.orm.public.Task.where({ workspaceId })
     .where((row) => row.producer.like("hub:%"))
     .where((row) => row.status.in(["open", "in_progress"]))
-    .select("subjectRef", "evidenceId", "riskId")
+    .select("subjectRef", "evidenceId")
     .all();
 
   for (const task of open) {
-    if (task.subjectRef?.startsWith("evidence:") && task.evidenceId) {
+    if (
+      task.subjectRef?.startsWith("evidence:") &&
+      task.evidenceId &&
+      !planned.has(task.evidenceId)
+    ) {
       // oxlint-disable-next-line no-await-in-loop -- reads, one task after another.
       ops.push(...(await evidenceDueOps(ctx, task.evidenceId, "proof")));
     }
+  }
 
-    if (task.subjectRef?.startsWith("risk_acceptance:") && task.riskId) {
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      ops.push(...(await acceptanceOps(ctx, task.riskId, "accepted")));
-    }
+  // Every risk: a live acceptance inside its notice, or lapsed, keeps its task.
+  const risks = await tx.orm.public.Risk.where({ workspaceId }).select("id").all();
+
+  for (const risk of risks) {
+    // oxlint-disable-next-line no-await-in-loop -- reads, one risk after another.
+    ops.push(...(await acceptanceOps(ctx, risk.id, "reconcile")));
   }
 
   const policies = await tx.orm.public.Policy.where({ workspaceId }).select("id").all();
@@ -468,6 +571,8 @@ export const tasks: Listener = {
   daily: true,
   apply: (events, _prepared, ctx) =>
     step("tasks", async () => {
+      await sharedAdvisoryLock(ctx.tx, workspaceLock(ctx.workspaceId));
+
       for (const event of events) {
         // oxlint-disable-next-line no-await-in-loop -- one event after another, in order.
         await ctx.writers.tasks.apply(ctx, await opsOf(ctx, event));
@@ -475,6 +580,7 @@ export const tasks: Listener = {
     }),
   reconcile: (_workspaceId, ctx) =>
     step("tasks", async () => {
+      await advisoryLock(ctx.tx, workspaceLock(ctx.workspaceId));
       await ctx.writers.tasks.apply(ctx, await reconcileOps(ctx));
     }),
 };

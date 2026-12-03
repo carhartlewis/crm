@@ -1,17 +1,19 @@
 import { ACCEPTANCE_MAX_DAYS, type RiskStatus, type RiskTreatment } from "@comp/core/compliance";
 import { DEDUPE_KEYS } from "@comp/core/events";
 import { ID_PREFIXES } from "@comp/core/ids";
+import { RISK_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import {
   type ComplianceDeps,
   type ComplianceError,
   complianceWrite,
+  fieldValue,
   invalid,
   notFound,
   optionalText,
   parseTime,
-  requiredText,
+  requiredValue,
   requireId,
   requireManager,
   requireMember,
@@ -148,10 +150,10 @@ export function makeRisks(deps: ComplianceDeps): RisksService {
         await tx.orm.public.Risk.create({
           id,
           workspaceId,
-          title: requiredText(input.title, "The title", 300),
-          description: optionalText(input.description, "The description", 4000) ?? null,
-          category: optionalText(input.category, "The category", 100) ?? null,
-          scfRiskId: optionalText(input.scf_risk_id, "The SCF risk", 40) ?? null,
+          title: requiredValue(RISK_FIELDS.title, input.title),
+          description: fieldValue(RISK_FIELDS.description, input.description) ?? null,
+          category: fieldValue(RISK_FIELDS.category, input.category) ?? null,
+          scfRiskId: fieldValue(RISK_FIELDS.scf_risk_id, input.scf_risk_id) ?? null,
           sourceKind: "member",
           ownerUserId: await requireMember(tx, workspaceId, input.owner_user_id ?? caller.userId),
           inherentLikelihood: level(input.inherent_likelihood, "The inherent likelihood") ?? null,
@@ -159,7 +161,7 @@ export function makeRisks(deps: ComplianceDeps): RisksService {
           residualLikelihood: level(input.residual_likelihood, "The residual likelihood") ?? null,
           residualImpact: level(input.residual_impact, "The residual impact") ?? null,
           treatment: input.treatment ?? "undecided",
-          treatmentNote: optionalText(input.treatment_note, "The treatment note", 4000) ?? null,
+          treatmentNote: fieldValue(RISK_FIELDS.treatment_note, input.treatment_note) ?? null,
           status: "open",
           reviewDueAt: parseTime(input.review_due_at, "The review date") ?? null,
         });
@@ -182,19 +184,19 @@ export function makeRisks(deps: ComplianceDeps): RisksService {
 
         await tx.orm.public.Risk.where({ id }).update({
           title:
-            input.title === undefined ? risk.title : requiredText(input.title, "The title", 300),
+            input.title === undefined ? risk.title : requiredValue(RISK_FIELDS.title, input.title),
           description:
             input.description === undefined
               ? risk.description
-              : (optionalText(input.description, "The description", 4000) ?? null),
+              : (fieldValue(RISK_FIELDS.description, input.description) ?? null),
           category:
             input.category === undefined
               ? risk.category
-              : (optionalText(input.category, "The category", 100) ?? null),
+              : (fieldValue(RISK_FIELDS.category, input.category) ?? null),
           scfRiskId:
             input.scf_risk_id === undefined
               ? risk.scfRiskId
-              : (optionalText(input.scf_risk_id, "The SCF risk", 40) ?? null),
+              : (fieldValue(RISK_FIELDS.scf_risk_id, input.scf_risk_id) ?? null),
           ownerUserId:
             input.owner_user_id === undefined
               ? risk.ownerUserId
@@ -219,7 +221,7 @@ export function makeRisks(deps: ComplianceDeps): RisksService {
           treatmentNote:
             input.treatment_note === undefined
               ? risk.treatmentNote
-              : (optionalText(input.treatment_note, "The treatment note", 4000) ?? null),
+              : (fieldValue(RISK_FIELDS.treatment_note, input.treatment_note) ?? null),
           status,
           reviewDueAt:
             input.review_due_at === undefined

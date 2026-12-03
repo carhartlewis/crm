@@ -1,6 +1,8 @@
+import { POLICY_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { REVIEW_FREQUENCIES } from "@comp/core/compliance";
 import { Button } from "@comp/ui/components/button";
+import { Field, FieldError } from "@comp/ui/components/field";
 import { Markdown } from "@comp/ui/components/markdown";
 import { Textarea } from "@comp/ui/components/textarea";
 import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
@@ -11,10 +13,11 @@ import {
   EntitySheet,
   EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { POLICY_FIELDS } from "../../lib/compliance/fields.ts";
+
 import {
   labelOf,
   POLICY_STATUS_LABELS,
@@ -168,7 +171,7 @@ export default function PolicySheet({
               ) : null
             }
             menu={
-              current.status === "archived"
+              current.status === "archived" || !isManager(roleOf(userId))
                 ? []
                 : [
                     {
@@ -360,6 +363,81 @@ export default function PolicySheet({
  * The Document tab: the published text, and beside it the draft when there is one. A member
  * writes a draft and submits it for review; the approver publishes or declines it.
  */
+/** Writes a draft of the policy in Markdown and submits it for review. */
+function DraftEditor({
+  initial,
+  policyId,
+  workspaceId,
+  onClose,
+}: {
+  initial: string;
+  policyId: string;
+  workspaceId: string;
+  onClose: () => void;
+}) {
+  const submit = useMutation({
+    ...draftVersionMutation,
+    onSuccess: () => {
+      onClose();
+      toast.success("Submitted for review");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const form = useForm({
+    defaultValues: { body: initial },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    onSubmit: async ({ value }) => {
+      await submit.mutateAsync({ workspaceId, policyId, body: value.body }).catch(() => undefined);
+    },
+  });
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <form.Field
+        name="body"
+        validators={{
+          onDynamic: ({ value }) => (value.trim() ? undefined : "Write the policy text"),
+        }}
+      >
+        {(field) => (
+          <Field data-invalid={field.state.meta.errors.length > 0 || undefined}>
+            <Textarea
+              aria-label="Draft text"
+              className="min-h-64"
+              onBlur={field.handleBlur}
+              onChange={(event) => field.handleChange(event.target.value)}
+              placeholder="Write the policy in Markdown…"
+              value={field.state.value}
+            />
+            {field.state.meta.errors.length > 0 ? (
+              <FieldError>{String(field.state.meta.errors[0])}</FieldError>
+            ) : null}
+          </Field>
+        )}
+      </form.Field>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(submitting) => (
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose} size="sm" type="button" variant="ghost">
+              Cancel
+            </Button>
+            <Button loading={submitting} size="sm" type="submit">
+              Submit for review
+            </Button>
+          </div>
+        )}
+      </form.Subscribe>
+    </form>
+  );
+}
+
 function PolicyDocument({
   policy,
   published,
@@ -373,6 +451,7 @@ function PolicyDocument({
   canDecide: boolean;
   workspaceId: string;
 }) {
+  // The text the editor opens with, while it is open.
   const [writing, setWriting] = useState<string | null>(null);
 
   const publishedBody = useQuery({
@@ -383,15 +462,6 @@ function PolicyDocument({
   const draftBody = useQuery({
     ...policyVersionQuery(policy.id, draft?.id ?? ""),
     enabled: draft !== undefined,
-  });
-
-  const submit = useMutation({
-    ...draftVersionMutation,
-    onSuccess: () => {
-      setWriting(null);
-      toast.success("Submitted for review");
-    },
-    onError: (error) => toast.error(error.message),
   });
 
   const decide = useMutation({
@@ -432,28 +502,12 @@ function PolicyDocument({
           <p className="text-pretty font-medium">{`Drafted for drift: ${draft.drift_fact}`}</p>
         ) : null}
         {writing !== null ? (
-          <>
-            <Textarea
-              aria-label="Draft text"
-              className="min-h-64"
-              onChange={(event) => setWriting(event.target.value)}
-              placeholder="Write the policy in Markdown…"
-              value={writing}
-            />
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setWriting(null)} size="sm" variant="ghost">
-                Cancel
-              </Button>
-              <Button
-                disabled={!writing.trim()}
-                loading={submit.isPending}
-                onClick={() => submit.mutate({ workspaceId, policyId: policy.id, body: writing })}
-                size="sm"
-              >
-                Submit for review
-              </Button>
-            </div>
-          </>
+          <DraftEditor
+            initial={writing}
+            onClose={() => setWriting(null)}
+            policyId={policy.id}
+            workspaceId={workspaceId}
+          />
         ) : draft ? (
           <>
             {draftBody.data ? (

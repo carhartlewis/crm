@@ -293,6 +293,15 @@ describe("compliance tools (spec 11)", () => {
     expect(callKind("comp__update_control", hints("update_control"))).toBe("change");
   });
 
+  test("list_controls takes only a known control state", async () => {
+    const refused = await byName(tools, "list_controls").call({ state: "green" });
+
+    expect(refused.isError).toBe(true);
+    expect(
+      JSON.stringify(byName(tools, "list_controls").tool.inputSchema.properties?.["state"]),
+    ).toContain(JSON.stringify(["passing", "failing", "incomplete", "accepted", "not_applicable"]));
+  });
+
   test("a workflow's steps never get publish_policy or accept_risk", () => {
     const names = compTools(
       { directory, memory, web: null, jev: null, compliance },

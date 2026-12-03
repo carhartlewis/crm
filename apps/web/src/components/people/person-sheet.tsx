@@ -1,3 +1,4 @@
+import { PERSON_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import {
   EMPLOYMENTS,
@@ -19,7 +20,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { dayToIso, PERSON_FIELDS } from "../../lib/compliance/fields.ts";
+import { dayToIso } from "../../lib/compliance/fields.ts";
 import {
   CHECK_KIND_LABELS,
   CHECK_STATUS_LABELS,
@@ -324,6 +325,7 @@ function RecordCheckDialog({
           confirmLabel="Record check"
           description="It counts toward the person's checks and the controls that need it."
           error={record.error?.message}
+          form
           onConfirm={() => void form.handleSubmit()}
           onOpenChange={(next) => {
             if (!next) onClose();
@@ -333,51 +335,53 @@ function RecordCheckDialog({
           title="Record a check"
         >
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <form.Field name="kind">
-                {(field) => (
-                  <Field>
-                    <FieldLabel>Check</FieldLabel>
-                    <ChoiceDetail
-                      field
-                      label="Check"
-                      onSave={(next) => field.handleChange(next ?? "background_check")}
-                      options={PERSON_CHECK_KINDS.filter((kind) => kind !== "device").map(
-                        (value) => ({
-                          value,
-                          label: labelOf(CHECK_KIND_LABELS, value),
-                        }),
-                      )}
-                      value={field.state.value}
-                    />
-                  </Field>
-                )}
-              </form.Field>
-              <form.Field name="status">
-                {(field) => (
-                  <Field>
-                    <FieldLabel>Outcome</FieldLabel>
-                    <ChoiceDetail
-                      field
-                      label="Outcome"
-                      onSave={(next) => field.handleChange(next ?? "passed")}
-                      options={PERSON_CHECK_STATUSES.filter((status) => status !== "expired").map(
-                        (value) => ({
-                          value,
-                          label: labelOf(CHECK_STATUS_LABELS, value),
-                        }),
-                      )}
-                      value={field.state.value}
-                    />
-                  </Field>
-                )}
-              </form.Field>
-              <form.Field name="decided_on">
-                {(field) => <DateField field={field} label="Date" placeholder="Today" />}
-              </form.Field>
-              <form.Field name="valid_until">
-                {(field) => <DateField field={field} label="Expires" placeholder="Never" />}
-              </form.Field>
+            <div className="@container/fields">
+              <div className="grid grid-cols-1 gap-4 @min-[42rem]/fields:grid-cols-2">
+                <form.Field name="kind">
+                  {(field) => (
+                    <Field>
+                      <FieldLabel>Check</FieldLabel>
+                      <ChoiceDetail
+                        field
+                        label="Check"
+                        onSave={(next) => field.handleChange(next ?? "background_check")}
+                        options={PERSON_CHECK_KINDS.filter((kind) => kind !== "device").map(
+                          (value) => ({
+                            value,
+                            label: labelOf(CHECK_KIND_LABELS, value),
+                          }),
+                        )}
+                        value={field.state.value}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Field name="status">
+                  {(field) => (
+                    <Field>
+                      <FieldLabel>Outcome</FieldLabel>
+                      <ChoiceDetail
+                        field
+                        label="Outcome"
+                        onSave={(next) => field.handleChange(next ?? "passed")}
+                        options={PERSON_CHECK_STATUSES.filter((status) => status !== "expired").map(
+                          (value) => ({
+                            value,
+                            label: labelOf(CHECK_STATUS_LABELS, value),
+                          }),
+                        )}
+                        value={field.state.value}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Field name="decided_on">
+                  {(field) => <DateField field={field} label="Date" placeholder="Today" />}
+                </form.Field>
+                <form.Field name="valid_until">
+                  {(field) => <DateField field={field} label="Expires" placeholder="Never" />}
+                </form.Field>
+              </div>
             </div>
             <Field>
               <FieldLabel htmlFor="check-file">File</FieldLabel>

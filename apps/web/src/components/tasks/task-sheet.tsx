@@ -1,3 +1,4 @@
+import { TASK_FIELDS } from "@comp/core/records";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@comp/core/compliance";
 import {
   EntityHeader,
@@ -5,7 +6,7 @@ import {
   EntitySheet,
   EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
-import { TASK_FIELDS } from "../../lib/compliance/fields.ts";
+
 import {
   labelOf,
   TASK_PRIORITY_LABELS,
