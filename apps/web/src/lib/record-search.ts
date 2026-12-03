@@ -15,7 +15,22 @@ export interface RecordHit {
    * such as a company's domain or industry, or a contact's email, company or phone.
    */
   readonly keywords: readonly string[];
+  /**
+   * The picture its table row shows, when there is one: a company's logo, a contact's photo, or
+   * a deal's company logo. Without one, the row keeps its page's icon rather than initials.
+   */
+  readonly mark: RecordMark | null;
 }
+
+export type RecordMark =
+  | { readonly kind: "company"; readonly company: Company }
+  | { readonly kind: "contact"; readonly contact: Contact };
+
+const companyMark = (company: Company | null): RecordMark | null =>
+  company && (company.icon_url ?? company.logo_url) ? { kind: "company", company } : null;
+
+const contactMark = (contact: Contact): RecordMark | null =>
+  contact.image_url ? { kind: "contact", contact } : null;
 
 /** The values that are set, so empty fields add nothing to search. */
 const present = (values: readonly (string | null | undefined)[]) =>
@@ -42,6 +57,7 @@ export function companyHit(company: Company): RecordHit {
       company.email,
       phoneDigits(company.phone),
     ]),
+    mark: companyMark(company),
   };
 }
 
@@ -58,16 +74,18 @@ export function contactHit(contact: Contact, companyName: string | null): Record
       phoneDigits(contact.phone),
       linkedinHandle(contact.linkedin_url),
     ]),
+    mark: contactMark(contact),
   };
 }
 
-/** A deal, found by name or by its company and stage. */
-export function dealHit(deal: Deal, companyName: string | null): RecordHit {
+/** A deal, found by name or by its company and stage, shown with its company's logo. */
+export function dealHit(deal: Deal, company: Company | null): RecordHit {
   return {
     kind: "deal",
     id: deal.id,
     label: deal.name,
-    keywords: present([companyName, dealStage(deal.stage).label]),
+    keywords: present([company?.name, dealStage(deal.stage).label]),
+    mark: companyMark(company),
   };
 }
 
@@ -87,17 +105,17 @@ export function useRecordHits(workspaceId: string): readonly RecordHit[] {
   const deals =
     useLiveQuery({ query: (q) => q.from({ deal: dealsCollection(workspaceId) }) }).data ?? [];
 
-  const companyNames = new Map(companies.map((company) => [company.id, company.name]));
-  const nameOf = (id: string | null) => (id ? (companyNames.get(id) ?? null) : null);
+  const companiesById = new Map(companies.map((company) => [company.id, company]));
+  const companyOf = (id: string | null) => (id ? (companiesById.get(id) ?? null) : null);
 
   const byKind = {
     company: companies.filter((company) => !company.archived_at).map(companyHit),
     contact: contacts
       .filter((contact) => !contact.archived_at)
-      .map((contact) => contactHit(contact, nameOf(contact.company_id))),
+      .map((contact) => contactHit(contact, companyOf(contact.company_id)?.name ?? null)),
     deal: deals
       .filter((deal) => !deal.archived_at)
-      .map((deal) => dealHit(deal, nameOf(deal.company_id))),
+      .map((deal) => dealHit(deal, companyOf(deal.company_id))),
   } satisfies { readonly [K in RecordKind]: readonly RecordHit[] };
 
   return Object.values(byKind).flat();
