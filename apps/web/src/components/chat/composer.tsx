@@ -6,6 +6,7 @@ import {
   PromptInputAttachments,
   PromptInputButton,
   PromptInputCommands,
+  PromptInputEmoji,
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
@@ -31,6 +32,16 @@ import {
   releasePreviews,
   toAttachment,
 } from "../../lib/attachments.ts";
+import {
+  type EmojiMatch,
+  type EmojiQuery,
+  emojiInsertion,
+  emojiQuery,
+  loadedEmoji,
+  loadEmoji,
+  matchEmoji,
+  sameEmojiQuery,
+} from "../../lib/emoji.ts";
 
 import {
   commandFor,
@@ -119,7 +130,27 @@ export function Composer({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const matches = query === null ? [] : matchCommands(query, commands);
-  const menuOpen = matches.length > 0;
+
+  // The `:` emoji menu: open while a `:name` ends at the caret, until Escape or a pick.
+  const [emojiAt, setEmojiAt] = useState<EmojiQuery | null>(null);
+  const [catalog, setCatalog] = useState(loadedEmoji);
+  const emoji = emojiAt && catalog ? matchEmoji(emojiAt.query, catalog) : [];
+  const rows = emoji.length > 0 ? emoji.length : matches.length;
+  const menuOpen = rows > 0;
+
+  // Follows the caret, as typing, clicks and arrow keys move it.
+  const trackEmoji = (box: HTMLTextAreaElement) => {
+    // The catalog starts loading on the first colon, so it's there by the second letter.
+    if (!catalog && box.value.includes(":")) loadEmoji().then(setCatalog, () => {});
+
+    const next =
+      box.selectionStart === box.selectionEnd ? emojiQuery(box.value, box.selectionStart) : null;
+
+    if (sameEmojiQuery(next, emojiAt)) return;
+
+    setActive(0);
+    setEmojiAt(next);
+  };
 
   const setText = (text: string) => {
     const box = field.current;
@@ -129,8 +160,27 @@ export function Composer({
     box.value = text;
     setHasText(text.trim() !== "");
     setQuery(null);
+    setEmojiAt(null);
     box.focus();
     box.setSelectionRange(text.length, text.length);
+  };
+
+  const pickEmoji = (match: EmojiMatch | undefined) => {
+    const box = field.current;
+
+    if (!box || !emojiAt || !match) return;
+
+    const inserted = emojiInsertion(box.value, emojiAt, match.glyph);
+
+    box.focus();
+    box.setSelectionRange(emojiAt.start, emojiAt.end);
+
+    // insertText keeps the swap in the field's undo history; setRangeText is the fallback.
+    if (!document.execCommand("insertText", false, inserted))
+      box.setRangeText(inserted, emojiAt.start, emojiAt.end, "end");
+
+    setEmojiAt(null);
+    setHasText(box.value.trim() !== "");
   };
 
   const pick = (command: SlashCommand | undefined) => {
@@ -180,14 +230,18 @@ export function Composer({
 
       if (step !== undefined) {
         event.preventDefault();
-        setActive((active + step + matches.length) % matches.length);
+        setActive((Math.min(active, rows - 1) + step + rows) % rows);
 
         return;
       }
 
       if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
         event.preventDefault();
-        pick(matches[Math.min(active, matches.length - 1)]);
+
+        const index = Math.min(active, rows - 1);
+
+        if (emoji.length > 0) pickEmoji(emoji[index]);
+        else pick(matches[index]);
 
         return;
       }
@@ -195,6 +249,7 @@ export function Composer({
       if (event.key === "Escape") {
         event.preventDefault();
         setQuery(null);
+        setEmojiAt(null);
 
         return;
       }
@@ -217,6 +272,7 @@ export function Composer({
 
         setHasText(false);
         setQuery(null);
+        setEmojiAt(null);
 
         const typed = commandFor(message, commands);
 
@@ -235,12 +291,21 @@ export function Composer({
       }}
       onDrop={onDrop}
     >
-      <PromptInputCommands
-        commands={matches}
-        active={Math.min(active, matches.length - 1)}
-        onActive={setActive}
-        onPick={(index) => pick(matches[index])}
-      />
+      {emoji.length > 0 ? (
+        <PromptInputEmoji
+          emoji={emoji}
+          active={Math.min(active, emoji.length - 1)}
+          onActive={setActive}
+          onPick={(index) => pickEmoji(emoji[index])}
+        />
+      ) : (
+        <PromptInputCommands
+          commands={matches}
+          active={Math.min(active, matches.length - 1)}
+          onActive={setActive}
+          onPick={(index) => pick(matches[index])}
+        />
+      )}
       <PromptInputAttachments
         attachments={files.map((file) => ({
           id: file.id,
@@ -279,6 +344,7 @@ export function Composer({
           disabled={disabled}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          onSelect={(event) => trackEmoji(event.currentTarget)}
           onInput={(event) => {
             const { value } = event.currentTarget;
             const next = slashQuery(value);
@@ -288,6 +354,7 @@ export function Composer({
             if (next !== query) setActive(0);
 
             setQuery(next);
+            trackEmoji(event.currentTarget);
             onTypingStart?.();
           }}
         />
