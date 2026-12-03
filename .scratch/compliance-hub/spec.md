@@ -2,30 +2,32 @@
 
 Status: proposed (2026-12-03). Not built.
 Owner: Lewis
-Reference: comp-neo at `d1ecc95`: `packages/frameworks` (catalog import), `packages/db/src/framework-copy.ts` (adoption), `packages/events` and `apps/trigger/src/events` (event bus), `packages/framework-provisioning` (evidence jobs), `apps/trigger/src/cloud-scans/classification.ts` (Jev control links). SCF 2026.3 workbook and the 268 STRM 2026.3 workbooks.
-ADR: [0053 "Comp AI, a compliance platform"](../../docs/adr/0053-comp-ai-compliance-platform.md) and [0054 "The compliance hub"](../../docs/adr/0054-compliance-hub.md). 0053 supersedes parts of 0018, 0023, 0024, 0025, 0027, 0029, 0038 and 0040. 0054 supersedes parts of 0038.
+Reference: comp-neo at `d1ecc95`: `packages/frameworks` (catalog import), `packages/db/src/framework-copy.ts` (adoption), `packages/events` and `apps/trigger/src/events` (event bus), `packages/framework-provisioning` (evidence jobs), `apps/trigger/src/cloud-scans/classification.ts` (Jev control links), `packages/vendor-scans` and `packages/cloud-scans` (Prowler scans), `packages/security/src/cloud-scan` (fingerprints and runner scripts), `packages/vendor/src/aws-template.ts` (AWS role setup). SCF 2026.3 workbook and the 268 STRM 2026.3 workbooks.
+ADR: [0053 "Comp AI, a compliance platform"](../../docs/adr/0053-comp-ai-compliance-platform.md) and [0054 "The compliance hub"](../../docs/adr/0054-compliance-hub.md). 0053 supersedes parts of 0013, 0017, 0018, 0023, 0024, 0025, 0026, 0027, 0029, 0032, 0038, 0040 and 0041. 0054 supersedes parts of 0038.
 
 ## 1. Summary
 
-The CRM becomes **Comp AI**, a compliance platform. The stack, the chat, the workflows and the desktop app stay. Three things change:
+The CRM becomes **Comp AI**, a compliance platform. The stack, the chat, the workflows and the desktop app stay. Internal names change from `crm` to `comp` (4.1). Four things change:
 
 - **The shell.** The sidebar has seven fixed tabs: Overview, Tasks, People, Policies, Vendors, Risks and Workflows. Overview is the chat page at `/`, with three framework score cards above the composer. The CRM pages leave the app; their data stays.
 - **The catalog.** SCF 2026.3 with STRM 2026.3 is the one control catalog. A framework is an STRM focal document. A workspace copies the controls and requirements of the frameworks it adopts. Each SCF control is one row per workspace, shared by every framework.
-- **The hub.** Every module plugs into one event bus once. A module writes events to the outbox in its own transaction. Hub listeners run as direct BullMQ jobs. They turn module facts into **control signals**, and generic writers turn signals into evidence proofs, owner tasks, control state, risks and trust claims. Because signals name SCF controls, one change updates every framework at once.
+- **Vendors connect.** Every vendor is one kind of record. A vendor whose catalog entry has an integration shows Connect. A connection gives tools to the agent and workflows, and a cloud connection also gets a Prowler scan. Scan findings are signals of their vendor.
+- **The hub.** Every module connects to one event bus through one adapter. A module writes events to the outbox in its own transaction. Every core check runs as a direct BullMQ job, never as a system workflow. They turn module facts into **control signals**, and generic writers turn signals into evidence proofs, owner tasks, control state, risks and trust claims. Because signals name SCF controls, one change updates every framework at once.
 
-Workflows stay for the workflow agent and for custom automations, such as a Slack post or a Jira issue. Workflow triggers read the same event catalog.
+Workflows are only for the workflow agent and for custom automations, such as a Slack post or a Jira issue. Workflow triggers read the same event catalog, and steps can use the tools of vendor connections.
 
 ## 2. Goals and non-goals
 
 **Goals**
 
-1. Every string that a person reads says "Comp AI". Internal `crm` identifiers stay (0053).
+1. Every string that a person reads says "Comp AI". Internal names change from `crm` to `comp` (0053, 4.1).
 2. The sidebar shows Overview, Tasks, People, Policies, Vendors, Risks and Workflows, plus Pinned chats, Folders and Recents.
 3. Overview shows the workspace's frameworks and their scores above the chat.
 4. Tasks, People, Policies, Vendors and Risks are full record kinds: a synced list, a sheet, a create sheet, a hotkey and ⌘K.
 5. The SCF and STRM catalog imports with no loss. In phase 1, a workspace can adopt SOC 2, ISO 27001:2022, the HIPAA Security Rule and GDPR.
-6. One hub keeps controls, evidence, tasks, risks and the trust center in step for every module and framework. A new module, scanner or framework plugs in once.
-7. Cloud findings use Jev's control link, open control owner tasks, write fix proof, and link a `wont_fix` issue to a risk acceptance with an expiry.
+6. One hub updates controls, evidence, tasks, risks and the trust center for every module and framework. A new module or scanner adds one adapter, and a new framework adds one entry (8.10).
+7. A vendor whose catalog entry has an integration connects from its sheet. One connection model gives tools and, for cloud vendors, a scheduled Prowler scan (9.1).
+8. Vendor scan findings use Jev's control link, open control owner tasks, write fix proof, and link a `wont_fix` finding to a risk acceptance with an expiry.
 
 **Non-goals (this spec)**
 
@@ -39,7 +41,7 @@ Workflows stay for the workflow agent and for custom automations, such as a Slac
 
 | Term | Meaning |
 |---|---|
-| Comp AI | The product name in the app. Code, packages and infrastructure keep `crm` (ADR 0053). |
+| Comp AI | The product name in the app. Code, packages and infrastructure use `comp` (ADR 0053, 4.1). |
 | Tab | One fixed row of the sidebar: Overview, Tasks, People, Policies, Vendors, Risks or Workflows. Tabs do not move. |
 | Overview | The page at `/`: framework score cards above the chat composer. It replaces New chat. |
 | Catalog | The SCF and STRM reference data in the `scf_*` tables, one set per release. It is the same for every workspace and never syncs to the browser. |
@@ -53,8 +55,16 @@ Workflows stay for the workflow agent and for custom automations, such as a Slac
 | Evidence item | What a control needs as proof, from the SCF evidence request list or an attestation (table `evidence`). |
 | Proof | One piece of evidence for an evidence item, from a member, a signal, a workflow or the agent (table `evidence_proof`). Proofs are added or revoked, never edited. |
 | Signal | One source's state against one SCF control: `pass`, `fail`, `accepted` or `void`, with a severity, a fix-by date and optional proof (table `control_signal`). |
-| Source | A module row that produces signals: a cloud issue, a pentest finding, a vendor document, a policy, a person check or a device. |
-| Signal adapter | The one module part the hub calls: it reads a source and returns its signals (`@crm/compliance/adapters`). |
+| Source | A module row that produces signals: a vendor finding, a pentest run or finding, a vendor, a customer requirement, a policy, the risk register, a risk acceptance, a check kind of the workforce or a device check kind. |
+| Source link | A link from a source to an SCF control, from Jev, a rule or a member (table `source_control_link`). |
+| Integration | A catalog entry in `@comp/integrations`: a connect method, capabilities and an audience. A vendor with an integration shows Connect (9.1). |
+| Connection | One connected account of a vendor (table `connection`). It is the same for every integration. Its capabilities come from the catalog entry. |
+| Capability | What a connection gives: `tools` (for the agent and workflows) or `scan` (a Prowler scan). More can come later. |
+| Scan | One Prowler run on a connection with the `scan` capability, on its interval or on demand (table `vendor_scan`). |
+| Vendor finding | One failed check from a scan, on one resource of a vendor (table `vendor_finding`). Its signals are signals of that vendor. |
+| Signal adapter | The one module part the hub calls: it reads a source and returns its signals. It also holds the module's task rules, clock columns and link text (`@comp/compliance/adapters`, 8.10). |
+| Counting proof | A proof that is not revoked and whose `valid_until` is empty or later than now (7.0). |
+| Counting check | A person check with status `passed` or `exempt` whose `valid_until` is empty or later than now (7.0). |
 | Hub | The event bus and its listeners (`Hub` service, `hub` queue). |
 | Listener | Code that the hub runs for given events, as a direct BullMQ job (ADR 0054). |
 | Delivery | One event for one listener (table `hub_delivery`): pending, running, done or failed. |
@@ -73,15 +83,81 @@ Workflows stay for the workflow agent and for custom automations, such as a Slac
 
 ## 4. Product
 
-### 4.1 The name
+### 4.1 The name and the internal names
 
-Change these user-visible strings. Web: `apps/web/index.html` (`<title>Comp AI</title>`), `components/shell/app-sidebar.tsx`, `routes/_guest/sign-in.tsx`, `components/route-states.tsx`, `components/workflows/panel-boundary.tsx`, `components/memory/memory-view.tsx`, the settings pages, `components/connections/slack-card.tsx`, `lib/record-agent.ts` and `packages/ui/src/patterns/workflow/copy.ts`. Desktop and API: `apps/desktop/package.ts` (description), `apps/desktop/src/loopback.ts`, `apps/api/src/http/routes.ts` (the OAuth result page), `apps/api/src/http/slack.ts`, `apps/api/src/services/desktop-handoff.ts`, `apps/api/src/services/Connections.ts` (`clientName`), `packages/core/src/auth/mcp.ts` (client name), and the runner strings in `packages/workflows/src/runner`.
+**User-visible strings.** Change these strings. Web: `apps/web/index.html` (`<title>Comp AI</title>`), `components/shell/app-sidebar.tsx`, `routes/_guest/sign-in.tsx`, `components/route-states.tsx`, `components/workflows/panel-boundary.tsx`, `components/memory/memory-view.tsx`, the settings pages, `components/connections/slack-card.tsx`, `lib/record-agent.ts` and `packages/ui/src/patterns/workflow/copy.ts`. Desktop and API: `apps/desktop/package.ts` (description), `apps/desktop/src/loopback.ts`, `apps/api/src/http/routes.ts` (the OAuth result page), `apps/api/src/http/slack.ts`, `apps/api/src/services/desktop-handoff.ts`, `apps/api/src/services/Connections.ts` (`clientName`), `packages/core/src/auth/mcp.ts` (client name), and the runner strings in `packages/workflows/src/runner`.
 
 - Run `bun run generate:runner-source` in `packages/workflows` after the runner strings change.
 - The agent prompts change from "CRM" to "Comp AI, a compliance platform": `apps/agent/agents/crm/agent/instructions.md`, `instructions/record.ts`, `lib/agent-context.ts`, `channels/slack.ts` (`botName: "Comp AI"`), `lib/gateway-auth.ts`, `lib/crm-memory.ts`, `hooks/chat-title.ts`, `hooks/workflow-settle.ts`, the memory prompts in `apps/api/src/services/Memory.ts`, `fact-judge.ts`, `fact-subject.ts`, and `packages/memory/src/recall.ts` and `jev.ts`.
 - `packages/core/src/auth/server.ts` `appName` changes to "Comp AI" only after a check that no passkey or authenticator issuer reads it.
 - `packages/integrations/src/catalog.ts` keeps "Attio CRM", "Close CRM" and "Streak CRM": those are other products.
-- Keep every internal identifier of ADR 0053: `@crm/*`, `crm__`, `crm1.`, `crm-agent`, the Redis prefix, `agents/crm`, the bucket, `crm:*` storage keys, the desktop partition, `CrmApi` and the `CRM_*` variables.
+
+**Internal names.** Every internal `crm` name changes to `comp` (ADR 0053). The rename is the first step of phase 1 (section 13). The other sections of this spec use the new names. File paths in this spec are today's paths; the rename moves the files and folders that the map names.
+
+| # | Current | New | Where defined |
+|---|---|---|---|
+| 1 | Package scope `@crm/*` (11 packages, with `@crm/typescript-config`) | `@comp/*` | `name` in the `package.json` of `apps/{agent,api,desktop,web}` and `packages/{core,integrations,mail,memory,typescript-config,ui,workflows}`; every import; `bun.lock` |
+| 2 | Root package `crm` | `comp` | `package.json` |
+| 3 | Turbo task references `@crm/core#db:migrate`, `@crm/api#dev`, `@crm/web#dev`, `@crm/web#routes:watch`, `@crm/agent#dev`; CI filter `--filter @crm/desktop` | `@comp/…` | `apps/{api,web,desktop,agent}/turbo.json`; `.github/actions/package-desktop/action.yml`, `.github/workflows/release-desktop.yml` |
+| 4 | Gateway tool prefix `crm__` | `comp__` | Built in `apps/api/src/services/crm-tools.ts`. Parsed in `WorkflowEngine.ts`, `workflow-tools.ts`, `workflow-step-tool.ts`, `apps/web/src/lib/tool-results.ts` and `turn-records.ts`. Named in prompts and skills |
+| 5 | Agent token prefix `crm1.` | `comp1.` | `packages/core/src/auth/agent-token.ts` (`AGENT_TOKEN_PREFIX` and its parser) |
+| 6 | MCP client id `crm-agent` | `comp-agent` | `packages/core/src/auth/mcp.ts`; `apps/agent/agents/crm/agent/lib/gateway-auth.ts` |
+| 7 | Workflow grant kind `{ kind: "crm" }` | `{ kind: "comp" }` | `packages/workflows/src/definition.ts`, `agent-token.ts`, `workflows/agent/lib/workflow-api.ts`, `editor-tools.ts`, the runner's `grantsOf` |
+| 8 | Step SDK `{ inputs, crm }`, `crm.tools`, `crm.apps`, `crm.wait`, `crm.emit`, `crm.skip`, `crm.retry`, `crm.log`, `CrmError` | `{ inputs, comp }`, `comp.*`, `CompError` | `packages/workflows/src/runner/runner.ts`, `sdk.ts`, `runner/constants.ts`; the preset step code; `workflows/agent/instructions.md` |
+| 9 | Eve agent folder and mount `apps/agent/agents/crm`, `/eve/crm/v1`, `dev:crm`, `eve dev --agent crm` | `agents/comp`, `/eve/comp/v1`, `dev:comp` | The folder (eve takes the agent name and route from it); `apps/agent/package.json`; `apps/api/src/config.ts`; `agent-route.ts`; `apps/agent/tsconfig.json`; relative imports in `apps/agent/shared/browser` |
+| 10 | Eve memory slot `memory/crm.ts`, `RECALL_ID "crm-memory"`, `<crm_memory>` | `memory/comp.ts`, `comp-memory`, `<comp_memory>` | `agents/crm/agent/memory/crm.ts` (eve takes the slot and tool prefix from the file name); `lib/memory-provider.ts`; `packages/memory/src/recall.ts`; `call-approval` and its tests |
+| 11 | Redis KV prefix `crm` | `comp` | `apps/api/src/services/Kv.ts`; `apps/agent/agents/crm/agent/lib/gateway.ts` |
+| 12 | BullMQ prefix `crm:bull` | `comp:bull` | `apps/api/src/services/workflow-bullmq.ts`, `memory-copy-bullmq.ts` |
+| 13 | Raw Redis keys `crm:workflow:slots:*`, `crm:mail:sent:*`, `crm:browser:*` | `comp:…` | `workflow-slots.ts`, `mail-send.ts`, `apps/agent/shared/browser/{broker,bus,relay}.ts`, `apps/agent/scripts/browser-perf.ts` |
+| 14 | Local bucket and credentials `crm`, `crm-local`, `crm-local-secret` | `comp`, `comp-local`, `comp-local-secret` | `apps/api/src/config.ts`; `compose.yaml`; `apps/api/.env.example` |
+| 15 | Compose project, database and Electric secret: `name: crm`, `POSTGRES_DB: crm`, `DATABASE_URL …/crm`, `crm-local-…`, container `crm-redis-1`; test databases `crm_workflows_engine_test` and `crm_index_test`; probe container `crm-browser-probe` | `comp`, `comp-local-…`, `comp-redis-1`, `comp_workflows_engine_test`, `comp_index_test`, `comp-browser-probe` | `compose.yaml`; `apps/api/.env.example`; `packages/core/.env.example`; `apps/agent/scripts/browser-perf.ts`; `apps/api/src/services/workflow-engine.integration.test.ts`, `memory-mirror.integration.test.ts` |
+| 16 | Browser storage keys `crm:pinned:*`, `crm:sidebar-sections:*`, `crm:permission-mode:*`, `crm:chat-snapshot:*`, `crm:table-columns:*`, `crm:memory-layout:v1:*`, `crm:browser-display`, `crm:browser-cookie-import`, `crm:workspace-change`, `crm.artifact.chat-width`; the cookie `crm_desktop_handoff` | `comp:…`, `comp.artifact.chat-width`, `comp_desktop_handoff` | `apps/web/src/lib/{pinned-order,sidebar-sections,permission-mode,chat-snapshot,memory-layout,browser,session}.ts`; `packages/ui/src/patterns/data-table/stored-columns.ts`; `apps/web/src/components/chat/artifact-divider.tsx`; `packages/core/src/auth/desktop-handoff.ts` (`HANDOFF_COOKIE`) |
+| 17 | 18 env vars `CRM_*` (`CRM_WEB_URL`, `CRM_API_URL`, `CRM_PACKAGED_*`, `CRM_DESKTOP_*`, `CRM_BROWSER_*`, `CRM_STEP_STDIO`, `CRM_HARNESS_RELAY`, `CRM_EVAL_BROWSER`, `CRM_NATIVE_BROWSER_TRACE`) | `COMP_*` | `apps/desktop/build.ts`, `main.ts`, `dev.ts` (`startsWith("CRM_")`); `apps/agent/agents/crm/agent/lib/gateway.ts`, `editor-api.ts`; `apps/agent/turbo.json`; `.github/**`; GitHub repo variables and deployed envs |
+| 18 | 14 HTTP headers `x-crm-*` | `x-comp-*` | `apps/agent/shared/crm-auth.ts`; `apps/api/src/http/client-ip.ts`; `packages/core/src/auth/server.ts`; `packages/workflows/src/runner/constants.ts`; `chat-agent.ts`; `workflow-editor-agent.ts`; `workflows/agent/lib/caller.ts` |
+| 19 | Eve auth names: authenticator `crm-proxy`, principal `crm-api` (constant `CRM_API_PRINCIPAL`), connection instance key `crm-sign-in` | `comp-proxy`, `comp-api` (`COMP_API_PRINCIPAL`), `comp-sign-in` | `apps/agent/shared/crm-auth.ts`; `workflows/agent/lib/steps-route.ts`; `agents/crm/agent/connections/connections.ts` |
+| 20 | Desktop bridge `window.crmDesktop` | `window.compDesktop` | `packages/core/src/desktop/index.ts`; `apps/web/scripts/native-host-check-page.tsx` |
+| 21 | Native browser partition `persist:crm-browser-<hex>` and CDP `browserContextId "crm"` | `persist:comp-browser-<hex>`, `"comp"` | `packages/core/src/desktop/index.ts`; `apps/desktop/src/security.ts`; `apps/desktop/src/native-browser/cdp.ts`; scripts |
+| 22 | Desktop dev data folder `appData/@crm/desktop` | `appData/@comp/desktop` | `apps/desktop/src/main.ts` |
+| 23 | Sandbox paths and names `/opt/crm/runner.ts`, `/usr/local/share/crm-browser-runtime`, `crm-browser-sandbox`, `.crm-browser/owner.json`, `/workspace/.crm-browser/profile`, session default `"crm"` | `comp` in each | `workflows/agent/lib/run-step.ts`; `workflows/agent/sandbox.ts`; `agents/crm/agent/sandbox/Dockerfile`; `sandbox/workspace/browser/package.json`; `apps/agent/shared/browser/worker.ts`, `runtime.ts` |
+| 24 | code.storage repo `crm-workflow-<id>`, JWT subject `crm-eve` and git author `eve@crm.invalid` | `comp-workflow-<id>`, `comp-eve`, `eve@comp.invalid` | `apps/api/src/services/workflow-admin-store-pg.ts`; `packages/core/src/code-storage.ts` |
+| 25 | Gateway MCP client `crm-connections` and `clientId: "crm"` | `comp-connections`, `"comp"` | `packages/integrations/src/gateway.ts` |
+| 26 | HttpApi `CrmApi` and `HttpApi.make("crm")` | `CompApi`, `"comp"` | `packages/core/src/api/index.ts` |
+| 27 | Types `Crm*` (`CrmTools`, `CrmError`, `CrmCaller`, `CrmDirectory`, `CrmMemory`, `CrmEventType` and the others) and names `crm*` (`crmCaller`, `crmTools`, `crmProxy`, `crmToken` and the others) | `Comp*`, `comp*` | Across the packages |
+| 28 | Files and folders `crm-tools.ts`, `crm-directory.ts`, `crm-auth.ts`, `crm-token.ts`, `crm-caller.ts`, `crm-memory.ts`, `use-crm.ts`, the skill folder `skills/crm-tools/` | `comp-…` | Across the packages (eve takes the skill name from the folder) |
+| 29 | Oxlint plugin `crm`, rule `crm/no-direct-effect`, `tools/oxlint/crm-plugin.mts` | `comp`, `comp/no-direct-effect`, `comp-plugin.mts` | `.oxlintrc.json`; every disable comment; `AGENTS.md` |
+| 30 | CSS keyframes `crm-enter`, `crm-fade`, `crm-pop`, `crm-shimmer`, `crm-cursor-*` | `comp-…` | `packages/ui/src/styles/globals.css` |
+| 31 | Temp folder and test prefixes `crm-runner-`, `crm-lint-`, `crm-env-`, `crm-cert-`, `crm-test-`, `crm-cookies-`, `crm-desktop-`, `crm-dmg-`, `crm-site-`, `crm-sdk-check-`; the test MIME content id `logo@crm` | `comp-…`, `logo@comp` | Tests, `apps/desktop` and `apps/agent/shared/save-website-source.ts` |
+| 32 | Names in `AGENTS.md` and `GLOSSARY.md` | the new names | Old ADRs keep their history as written |
+
+**Names that stay**
+
+| Name | Why it stays |
+|---|---|
+| Migration folders `20261127T0356_crm_records` and `20261127T0429_crm_fields_rates_views` | They are applied. The Prisma 8 history records their names and hashes. |
+| Supermemory namespace prefix `crm<hash>` (`memoryPrefix`, `packages/memory/src/namespace.ts`) | Every memory and every `memory_source` and `memory_fact` row keys on it. Supermemory cannot rename a namespace. |
+| Docker volumes `crm_postgres`, `crm_electric`, `crm_storage` | Docker cannot rename a volume. `compose.yaml` sets each volume `name:` to its current name, so the project rename keeps the data. |
+| Update feed repo `carhartlewis/crm` (`apps/desktop/package.ts`) | It is the GitHub repo, not an internal name. |
+| Tracking script globals `window.crm`, `window.crm.identify`, `window.crm.company` and the visitor key `crm_vid` (`apps/api/src/http/tracking-script.ts`, `packages/core/src/tracking`) | Customer sites call these names, and visitor browsers keep the key. A rename breaks those sites and loses every visitor id. |
+| "Attio CRM", "Close CRM" and "Streak CRM" | Other products. |
+| Release `appId` `ai.trycomp.desktop` | It is already correct. |
+| Cookies `sidebar_state`, `sidebar_width`, `workflow_*` | They hold no `crm`. |
+
+The `com_` record id prefix and the name comp-neo are not `crm` names. Keep them out of every search and replace.
+
+**Steps.** One pull request renames the code. One deploy ships the API, the agent, the web app and the runner together. They share the token prefix, the headers, the grant kind, the tool prefix and the eve auth names. Never reset or drop a database.
+
+1. **Code.** Rename every row of the map. Run `bun install` to write `bun.lock`, then `bun run generate:runner-source` in `packages/workflows`, then `bun run check`. The retired presets need no new `version`, because `SYSTEM_PRESETS` is empty (10).
+2. **Postgres values.** Add one data migration, `<timestamp>_rename_comp`, under `packages/core/migrations/app/`. It changes values only:
+   - In the stored definitions (`workflow_version`, `workflow.draft_definition`, `workflow.draft_graph` and `workflow_draft_checkpoint`), it changes the grant kind `crm` to `comp`.
+   - In stored step code, it changes `{ inputs, crm }` to `{ inputs, comp }`, `crm.<sdk call>` to `comp.<sdk call>` and `CrmError` to `CompError`. It changes only the names of row 8. A test runs it on fixture rows and parses each result.
+   - It removes the `crm-agent` row of `oauthClient` and its tokens (`oauthAccessToken`, `oauthRefreshToken`, `oauthConsent`). The API registers `comp-agent` at startup, and the agent signs in again without a prompt.
+   - In every image column that `ImageCache` writes, such as `user.image` and `workspace.logo`, it changes the local bucket path `/crm/` to `/comp/`. Vercel Blob URLs do not change.
+3. **Database name.** A new script, `bun run infra:rename`, runs `ALTER DATABASE crm RENAME TO comp` in the local container. Stop Electric, the API and the agent first. Then change `DATABASE_URL`, the storage values and the Electric secret in each `.env` to match `.env.example`.
+4. **Redis.** A new script, `bun run rename:redis` (`apps/api/scripts`), runs while the API and the agent are stopped. It walks the `crm:*` keys with `SCAN` and renames each key to `comp:*`, including `crm:bull:*`. `RENAME` keeps the TTL of each key. So sessions, rate limits, the shared enrichment cache (ADR 0028), chat history and delayed jobs stay. A second run changes nothing. The script refuses a host that is not local unless `ALLOW_REMOTE_MIGRATE=1`.
+5. **Local bucket.** A new script, `bun run rename:storage`, copies every object of the RustFS bucket `crm` to `comp` through Bun's `S3Client`. It leaves `crm` in place. The compose healthcheck creates `comp` and its `public/` policy. Production uses Vercel Blob and needs no copy.
+6. **Browser values.** The web app reads only the new keys. Old `crm:*` localStorage values stay unused, so saved preferences reset once. The web app reads only `compDesktop`. An installed nightly has no bridge until it updates, and the web app already works without one. Its native browser refuses the new partition until it updates. Dev sign-ins in `appData/@crm/desktop` are lost.
+7. **External values.** Before the deploy, create the GitHub repo variables `COMP_WEB_URL` and `COMP_API_URL`, the deployed `COMP_*` variables, and `AGENT_URL` with `/eve/comp/v1`. Change the Vercel eve routes. Rebuild the workflows sandbox snapshot. Old code.storage repos stay unused.
+8. **Old dev chats.** Their eve sessions belong to the agent `crm`, so a new message starts a new session. Stored tool names `connections__crm__*` do not draw as cards. Nothing converts them.
 
 ### 4.2 The sidebar
 
@@ -103,8 +179,8 @@ footer: Connections, UpdateButton, WorkspaceMenu (Settings)
 All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 
 - **Tabs.** `apps/web/src/lib/pages.ts` holds the seven tabs as a `const` array of `{ id, label, to, icon, description, shortcut }`. Tabs are not in the pinned order. `NavLink` keeps its ForesightJS preload, its hover warm-up and its peek card (`peek-content.tsx`).
-- **Order.** `pinned-order.ts` keeps only `chat:<id>` keys. `normalizeOrder` drops `page:` keys, as it drops unknown keys now. The server's `parsePinKey` (`@crm/core/chat`) keeps `page` as a kind for one release, so old rows still decode.
-- **Shortcuts.** `lib/shortcuts.ts`: `newChat` (⌥0) becomes `overview`. `pinnedShortcut(i)` now serves tabs at `i < 7` and chats after them. `components/shell/shortcuts.tsx` binds ⌥1–⌥6 to tabs and ⌥7–⌥9 to the first three pinned chats.
+- **Order.** `pinned-order.ts` keeps only `chat:<id>` keys. `normalizeOrder` drops `page:` keys, as it drops unknown keys now. The server's `parsePinKey` (`@comp/core/chat`) keeps `page` as a kind for one release, so old rows still decode.
+- **Shortcuts.** `lib/shortcuts.ts`: `newChat` (⌥0) becomes `overview`. Overview keeps its own ⌥0 binding. `pinnedShortcut(i)` serves the six tabs after Overview at `i < 6` (⌥1–⌥6) and the first three pinned chats at `6 ≤ i < 9` (⌥7–⌥9). `components/shell/shortcuts.tsx` binds them.
 - **Groups.** `ChatNav` renders `PinGroup "Pinned chats"`, `FoldersGroup` and `RecentsGroup`. The `PinGroup "Pinned"` of pages goes. `lib/sidebar-sections.ts`: `SidebarSection` becomes `"pinned-chats" | "folders" | "recents"`. Tabs do not collapse.
 - **Header.** The "Ask CRM" New chat button goes: Overview is the new chat. The wide header keeps the toggle and `TitleBarControls`. Overview prewarms the chat on pointer enter and focus, as the old button did.
 - **Footer.** The `StackedCard` with `GoogleMailCard` and `SidebarSlackCard` goes. Connections, `UpdateButton` and `WorkspaceMenu` stay.
@@ -119,7 +195,7 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 ```
 ┌ SOC 2 ─────────┐ ┌ ISO 27001:2022 ┐ ┌ HIPAA Security ┐
 │ 76%            │ │ 58%            │ │ 31%            │
-│ 52 of 69 met   │ │ 140 of 218 met │ │ 27 of 87 met   │
+│ 24 of 33 met   │ │ 140 of 218 met │ │ 27 of 87 met   │
 │ ▬▬▬▬▬▬▬▬▬▬──── │ │ ▬▬▬▬▬▬▬─────── │ │ ▬▬▬─────────── │
 └────────────────┘ └────────────────┘ └────────────────┘
             Show 1 more framework ⌄
@@ -128,20 +204,21 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 ```
 
 - **Pattern.** `packages/ui/src/patterns/framework-scores.tsx` exports `FrameworkScores` and `FrameworkScoreCard`. The app passes rows and handlers only.
-- **Card.** `Card` with `CardTitle` (the framework name, `truncate`), the score as `text-2xl font-medium tabular-nums`, one muted line "52 of 69 met" (`truncate`), and `Progress` at 2px. The card has no colour for state. The whole card is a button that opens the framework sheet (`?sheet=framework:<id>`).
+- **Card.** `Card` with `CardTitle` (the framework name, `truncate`), the score as `text-2xl font-medium tabular-nums`, one muted line "24 of 33 met" (`truncate`), and `Progress` at 2px. The card has no colour for state. The whole card is a button that opens the framework sheet (`?sheet=framework:<id>`).
 - **Grid.** Three columns when the block's container is at least 42rem, one column below it. This is the one container point of AGENTS.md. The cards are not a `CardGrid`: the composer column is 48rem wide, and `CardGrid` needs 30rem per column. The strip has a fixed three-slot design, and this is a stated exception.
-- **More.** With more than three frameworks, a `Collapsible` trigger "Show N more frameworks" (`chevron--down`) opens the rest in the same grid. The open state is per viewer in localStorage (`crm:overview-frameworks:<userId>`), read with `useSyncExternalStore`, as `lib/sidebar-sections.ts` does. The trigger snaps under keyboard modality.
+- **More.** With more than three frameworks, a `Collapsible` trigger "Show N more frameworks" (`chevron--down`) opens the rest in the same grid. The open state is per viewer in localStorage (`comp:overview-frameworks:<userId>`), read with `useSyncExternalStore`, as `lib/sidebar-sections.ts` does. The trigger snaps under keyboard modality.
 - **Order.** `framework.sort`. Members change it by drag on Settings → Frameworks.
 - **Empty.** With no framework, one card shows "Add a framework" and the line "Pick SOC 2, ISO 27001 or another framework to see your score." The card links to `/settings/frameworks`.
+- **No scored requirement.** When a framework has no scored requirement (7.3), its card shows "No applicable requirements" in place of the score and the bar. It shows no 0% and no 100%.
 - **Data before render.** The route loader prewarms the chat, as now, and starts the `framework`, `requirement`, `requirement_control` and `control` collections through a dynamic import. The cards render in their own `Suspense` boundary with a three-card `Skeleton`, so the composer never waits for them.
-- **Score.** `frameworkScore()` from `@crm/compliance/score` runs on the live rows in render (section 7). Nothing stores the live score.
+- **Score.** `frameworkScore()` from `@comp/compliance/score` runs on the live rows in render (section 7). Nothing stores the live score.
 - **Motion.** The cards wrapper has `animate-enter`; the title has `enter-delay-1` and the composer `enter-delay-2`. A score change does not animate.
 - **Copy.** The title stays "What's on your mind?". The line under it becomes "Ask about your controls, evidence, vendors or risks."
 
 ### 4.4 Tasks (`/tasks`)
 
 - **List.** `RecordsPage` (`create="task"`) with `TasksTable`, built on `RecordTable` (`components/records/record-table.tsx`), `useListTable` and `DataTable`.
-- **Columns** (each with a `kind`): Title (`select-text`, truncate), Status, Assignee (avatar and name), Due (`FormattedDate`, "Overdue" in `text-foreground font-medium`), Source (Member, Cloud, Pentest, Vendor report, Policy, People, Evidence, Risk, Workflow, Agent), Control (the SCF id, such as `IAC-02`), Frameworks (derived through the control's requirement links), Priority.
+- **Columns** (each with a `kind`): Title (`select-text`, truncate), Status, Assignee (avatar and name), Due (`FormattedDate`, "Overdue" in `text-foreground font-medium`), Source (Member, Vendor scan, Pentest, Vendor report, Policy, People, Evidence, Risk, Workflow, Agent), Control (the SCF id, such as `IAC-02`), Frameworks (derived through the control's requirement links), Priority.
 - **Facets.** Status, Assignee, Source, Framework, Priority. Saved views: "My open tasks" (default), "All open", "Done".
 - **Row menu.** `RecordRowMenu`: Open, Assign, Set due date, Complete (member tasks only), Archive (member tasks only).
 - **Bulk.** Assign, Set due date, Complete (member tasks only).
@@ -167,22 +244,35 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 
 ### 4.7 Vendors (`/vendors`)
 
-- **List.** Columns: Name with `EntityLogo` (the logo comes through `ImageCache.logo` and the `Brand` service, as company logos do now), Category, Criticality, Status, Owner, Review due, Report (the newest report's kind and "valid to Mar 2027"), Subprocessor.
-- **Facets.** Status, Criticality, Category, Report (current, expiring, expired, none), Subprocessor.
-- **Sheet** (`vendor`, tabs: overview, documents, requirements, risks, agent). Documents lists each report with its period, opinion, exceptions and expiry; Upload adds one. Requirements lists the customer requirements from reports, each with its linked control and state.
-- **Create.** ⌥⇧V opens `CreateVendorSheet`: name, website, category, criticality, owner, data shared, subprocessor.
+Every vendor is one kind of record. AWS, Google Workspace, GitHub, Okta and T3 Code are all rows of this list. A vendor has no type or category field.
+
+- **List.** Columns: Name with `EntityLogo` (the logo comes through `ImageCache.logo` and the `Brand` service, as company logos do now), Criticality, Status, Owner, Review due, Report (the newest report's kind and "valid to Mar 2027"), Connection (Connected, Needs reconnect, Paused, Not connected, or empty when the vendor has no integration), Open findings, Subprocessor.
+- **Facets.** Status, Criticality, Report (current, expiring, expired, none), Connection, Subprocessor.
+- **Sheet** (`vendor`, tabs: overview, documents, findings, requirements, risks, agent). Documents lists each report with its period, opinion, exceptions and expiry; Upload adds one. Requirements lists the customer requirements from reports, each with its linked control and state.
+- **Connect.** A vendor whose `integration` names a catalog entry (9.1) shows **Connect** in `RecordHeader`. A vendor with no entry, such as T3 Code, shows no Connect. For a `workspace` entry, only owners and admins see Connect. For a `personal` entry, each member sees "Connect your account".
+- **Connection.** The overview tab shows a Connection section for each connection of the vendor:
+  - the status as an icon and a word: Connected (`checkmark--outline`), Needs reconnect (`warning`), Paused (`pause--outline`), and `last_error` under Needs reconnect;
+  - the account (`account_key`, such as the AWS account id) and the access (Read or Write);
+  - for an entry with `scan`: **Scan every** (1 h, 6 h, 12 h, 24 h or 7 d), the last scan time and its coverage, and **Scan now**;
+  - actions: **Reconnect**, **Pause** and **Disconnect** (owners and admins; Disconnect asks for a confirm).
+  Owners and admins change the access and the interval. Any member presses Scan now. `RecordStats` shows "Connected · last scan 2 h ago" when the vendor has a connection.
+- **Findings.** The findings tab is a `DataTable` of the vendor's `vendor_finding` rows: Severity, Check, Resource, Status, First found, Fix by, Control (the linked SCF id). Facets: Severity, Status, Control. A row opens a finding panel with the check text, the resource, the history, the control links, **Edit links** (9.1.6) and **Will not fix** (owners and admins, with the acceptance form of 4.8). The tab shows only when the vendor has a connection with `scan` or has findings.
+- **Create.** ⌥⇧V opens `CreateVendorSheet`: name, website, criticality, owner, data shared, subprocessor. The service fills `integration` from the website domain (9.1.2).
+- **Personal settings → Connections** (`/settings/connections`) lists the viewer's personal connections, each with a link to its vendor sheet. It also shows **Link Slack** when the workspace has a Slack connection (9.1.1). Workspace connections live only on vendor sheets.
 
 ### 4.8 Risks (`/risks`)
 
-- **List.** Columns: Title, Category (the SCF risk group), Inherent (likelihood × impact, 1–25), Residual, Treatment (Mitigate, Accept, Transfer, Avoid, Undecided), Status (Open, Closed), Owner, Source (Member, Cloud, Pentest, Vendor report, Control gap), Review due, Accepted until.
+- **List.** Columns: Title, Category (the SCF risk group), Inherent (likelihood × impact, 1–25), Residual, Treatment (Mitigate, Accept, Transfer, Avoid, Undecided), Status (Open, Closed), Owner, Source (Member, Vendor scan, Pentest, Vendor report, Control gap), Review due, Accepted until.
 - **Facets.** Status, Treatment, Category, Source, Owner.
 - **Sheet** (`risk`, tabs: overview, controls, acceptances, agent). **Accept** opens a form: note, residual likelihood and impact, and expiry (at most 365 days). Only owners and admins see it.
 - **Create.** ⌥⇧R opens `CreateRiskSheet`: title, description, category (optional SCF risk such as `R-AC-4`), likelihood, impact, owner, controls.
 
 ### 4.9 Frameworks and controls
 
-- **Settings → Frameworks** (`/settings/frameworks`, `SettingsPage`). It lists the supported frameworks (section 6.5), each with **Add** for owners and admins. Adopted frameworks show their score, **Archive** and a drag handle for order.
-- **Framework sheet** (`framework`, tabs: overview, requirements, controls). Overview: the score, "met of scored", controls by state, and the "No SCF control" count. Requirements: a `DataTable` of requirements with code, name, score and state. A row opens a requirement panel with its controls and their relations. Controls: the framework's controls.
+- **Settings → Frameworks** (`/settings/frameworks`, `SettingsPage`). It lists the supported frameworks (section 6.5), each with **Add** for owners and admins. Adopted frameworks show their score, **Archive** and a drag handle for order. Archived frameworks show **Restore** (6.6).
+- **SOC 2 profiles.** **Add** for SOC 2 opens a profile picker: Security (always on and locked), Availability, Confidentiality, Processing integrity and Privacy. Security alone is the default. An adopted SOC 2 row shows its profiles and an **Edit profiles** action for owners and admins.
+- **Framework sheet** (`framework`, tabs: overview, requirements, controls). Overview: the score, "met of scored", controls by state, and the "No SCF control" count. Requirements: a `DataTable` of requirements with code, name, score and state. A row opens a requirement panel with the requirement text, its controls and their relations. Controls: the framework's controls.
+- **Requirement text.** SOC 2 shows the full AICPA text of each criterion, and of each point of focus under its criterion (6.1). A requirement with `text = null` (6.3) shows its code and name only. The app shows no notice, attribution or message next to catalog text.
 - **Control sheet** (`control`, tabs: overview, evidence, findings, frameworks, tasks, agent). Overview: SCF id, name, description (loaded through `GET /api/controls/:id`), status, owner, weight, cadence and state. Evidence: each evidence item with its proofs; **Add proof** uploads a file or writes an attestation. Findings: the control's signals with source, outcome, severity and fix-by. Frameworks: each requirement that maps the control, with its relation.
 - **Control state** shows as an icon and a word, never a hue: Passing (`checkmark--outline`), Failing (`warning`), Incomplete (`incomplete`), Accepted (`task--complete`), Not applicable (`subtract--alt`).
 - **⌘K.** An SCF id in the palette, such as `IAC-02`, opens that control's sheet when the control is in scope.
@@ -200,7 +290,7 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 | `components/chat/people-results.tsx`, CRM cards in `tool-results.tsx` | Removed |
 | ⌘K "Find people:" and CRM record sources | Removed |
 | Settings: Workspace Fields, currency, website visits | Removed from the UI |
-| `crm__` tools for companies, contacts, deals, activity, mail, people search, intel and fields | Not listed by the gateway (`crmTools` stops registering them) |
+| `comp__` tools for companies, contacts, deals, activity, mail, people search, intel and fields | Not listed by the gateway (`compTools` stops registering them) |
 | Presets `research-*`, `fill-field`, `sync-*` | Archived in every workspace; `SYSTEM_PRESETS` becomes `[]`; the definitions move to `RETIRED_PRESETS` |
 | `mailbox.sync_due` | `WorkflowEngine.ts` stops emitting it |
 | Tables and API services | Stay, with no route from the web app |
@@ -212,13 +302,13 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 - Lists follow the contacts template: `components/contacts/contacts-table.tsx` with `createListSearchParams` facets, `RecordTable` props and list keys (`use-list-keys.ts`).
 - Sheets mount once in `components/shell/record-sheets.tsx`. Type checks force a `sheets` entry, a `byKind` ⌘K source (`lib/record-search.ts`) and a `recordPages` entry (`command-palette.tsx`) for each new kind.
 - Create sheets mount once in `components/shell/create-sheets.tsx` with `?create=<kind>`.
-- Inline editors come from `components/records/detail-fields.tsx`. Field rules and normalisers for each kind live in `@crm/core/records` (`task.ts`, `person.ts`, `policy.ts`, `vendor.ts`, `risk.ts`), used by the API and the editors.
+- Inline editors come from `components/records/detail-fields.tsx`. Field rules and normalisers for each kind live in `@comp/core/records` (`task.ts`, `person.ts`, `policy.ts`, `vendor.ts`, `risk.ts`), used by the API and the editors.
 - Writes are optimistic through `syncedRecords` and wait for the txid.
 - CRM content (names, titles, emails, notes, control text) is `select-text`.
 
 ## 5. Data model
 
-Write every table in `packages/core/src/prisma/contract.prisma` with the `prisma-8` skill, then emit the contract and add a migration under `packages/core/migrations/app/`. Columns are snake_case through `@map`. Values with a fixed set are `text` with the rules in `@crm/core` or `@crm/compliance`, not Postgres enums (ADR 0023). Every workspace table has `workspace_id` with a cascade foreign key to `workspace`.
+Write every table in `packages/core/src/prisma/contract.prisma` with the `prisma-8` skill, then emit the contract and add a migration under `packages/core/migrations/app/`. Columns are snake_case through `@map`. Values with a fixed set are `text` with the rules in `@comp/core` or `@comp/compliance`, not Postgres enums (ADR 0023). Every workspace table has `workspace_id` with a cascade foreign key to `workspace`.
 
 ### 5.1 Catalog tables (global, one set per release)
 
@@ -282,6 +372,7 @@ scf_requirement             @@id(release_id, id)            about 65,000 rows
   release_id
   id                  '<fdi>:<source id>[:<occurrence>]', as comp-neo
   framework_id, source_id, name, text, parent_source_id, sort
+  text_source         strm | aicpa: where name and text come from (6.1)
   mapped              bool: false when every row says No Relationship
   content_sha256
 
@@ -300,10 +391,11 @@ scf_requirement_control     @@id(release_id, requirement_id, control_id)   about
 ```
 framework                   prefix frm
   id, workspace_id, release_id
-  key                 product key from @crm/compliance/frameworks, such as 'soc2'
+  key                 product key from @comp/compliance/frameworks, such as 'soc2'
   fdis                text[]: the FDIs it copies ('general-iso-27001-2022', 'general-iso-27002-2022')
   name
   score_unit          leaf | criterion
+  profiles            text[]: SOC 2 trust services criteria in scope; always holds 'security'; empty for other frameworks
   status              active | archived
   sort                int
   adopted_by_id, adopted_at, archived_at
@@ -334,7 +426,7 @@ control                     prefix ctl
   owner_user_id       null fk user                                                           (member)
   notes                                                                                      (member)
   in_scope            bool: an active framework maps it                                      (hub)
-  state               passing | failing | incomplete | accepted | not_applicable             (hub)
+  state               passing | failing | incomplete | accepted | not_applicable             (hub, 7.0)
   evidence_status     current | due_soon | incomplete | none                                 (hub)
   evidence_due_at                                                                            (hub)
   open_signals        int: fail signals                                                      (hub)
@@ -356,8 +448,8 @@ evidence                    prefix evd
   owner_user_id
   automation_paused_at                                    (member)
   not_applicable_reason                                   (member)
-  status              current | due_soon | expired | none (hub)
-  valid_until                                             (hub)
+  status              current | due_soon | expired | none (hub, 7.0)
+  valid_until                                             (hub, 7.0)
   unique (workspace_id, code)
 
 evidence_control            @@id(evidence_id, control_id); exemption
@@ -382,10 +474,11 @@ evidence_proof              prefix prf
 control_signal              prefix sgl
   id, workspace_id
   scf_control_id      'IAC-02' (not a control row: section 8.10)
-  source_kind         cloud_issue | pentest_finding | pentest_run | vendor | vendor_document
-                      | vendor_requirement | policy | workforce | risk_register | risk_acceptance | device
+  source_kind         the SourceKind of its adapter (8.10): workforce | policy | vendor | risk_register
+                      | risk_acceptance in phase 1; vendor_finding | vendor_requirement in phase 2;
+                      pentest_run | pentest_finding in phase 3; device in phase 4
   source_id
-  linked_by           jev | rule | member
+  linked_by           jev | rule | member (copied from the link)
   link_confidence     real, null unless jev
   outcome             pass | fail | accepted | void
   severity            critical | high | medium | low | info | null
@@ -398,7 +491,21 @@ control_signal              prefix sgl
   unique (workspace_id, source_kind, source_id, scf_control_id)
   index  (workspace_id, scf_control_id)
   index  (fix_by) where outcome = 'fail' and fix_by is not null
+
+source_control_link         unique key below; exemption; written only by LinkWriter
+  workspace_id
+  source_kind         a SourceKind whose adapter has links.by = "jev"
+  source_id
+  scf_control_id
+  linked_by           jev | rule | member
+  confidence          real, null unless jev
+  evidence_code       the ERL item of the control that the source proves, picked by Jev or a member; or null
+  removed_at          a member removed the link; Jev never adds it again
+  created_at, updated_at
+  unique (workspace_id, source_kind, source_id, scf_control_id)
 ```
+
+Jev adapters read their links from `source_control_link`. `SignalWriter` copies `linked_by` and the confidence into `control_signal`, and it never writes link rows.
 
 **Tasks**
 
@@ -410,7 +517,7 @@ task                        prefix tsk
   priority            urgent | high | normal | low
   assignee_user_id, due_at
   producer            member | agent | workflow | hub:<listener>
-  subject_ref         '<source_kind>:<source_id>' for hub tasks; null for member tasks
+  subject_ref         a rule prefix and ids for hub tasks (8.4.1); null for member tasks
   closes_when         text shown on the sheet
   control_id, evidence_id, risk_id, person_id, vendor_id, policy_id   (all null fk)
   created_by_id       null for the hub
@@ -471,6 +578,7 @@ policy_version              prefix plv
 
 policy_control              @@id(policy_id, control_id); exemption
   workspace_id, policy_id, control_id
+  evidence_code       the ERL item that the published policy proves (such as 'E-GOV-01.16'), or null
 ```
 
 **Vendors**
@@ -479,8 +587,7 @@ policy_control              @@id(policy_id, control_id); exemption
 vendor                      prefix vnd
   id, workspace_id
   name, domain, logo
-  category            identity_provider | cloud | code_host | productivity | security | hr | finance | other
-  tool                null, or a tool key from @crm/compliance/tools ('okta', 'google-workspace')
+  integration         null, or a catalog id or 'custom:<connectorId>' from @comp/integrations (9.1.2)
   criticality         critical | high | medium | low
   status              in_review | approved | active | archived
   owner_user_id
@@ -504,9 +611,64 @@ vendor_document             prefix vdc
 vendor_requirement          prefix vrq
   id, workspace_id, vendor_id, vendor_document_id
   text
-  scf_control_id      the Jev link, or null
   status              open | met | not_applicable
   decided_by_id, decided_at
+  (its control link is a `source_control_link` row with source_kind = vendor_requirement)
+
+connection                  prefix cnx; the existing table, changed in phase 2 (9.1.3)
+  id, workspace_id
+  vendor_id           fk vendor, cascade
+  integration         catalog id or 'custom:<connectorId>'
+  user_id             null for a workspace connection; the member for a personal connection
+  key                 tool prefix: the integration id, or '<integration>-<n>' for a second account
+  account_key         '' by default; the AWS account id, for example
+  access              read | write
+  status              active | needs_reconnect | paused
+  last_error          at most 300 characters
+  credentials         sealed, tagged by connect method; never synced
+  scan_interval_minutes   null when the entry has no scan; default 1440; check 60..43200
+  next_scan_at, last_scan_at
+  connected_by_id     null fk user, set null on delete
+  created_at, updated_at
+  unique (workspace_id, key) where user_id is null
+  unique (workspace_id, user_id, integration) where user_id is not null
+  unique (workspace_id, vendor_id, account_key) where user_id is null
+  index  (next_scan_at) where status = 'active' and scan_interval_minutes is not null
+
+slack_member                no prefix (phase 2); never synced
+  workspace_id, user_id     the member; a lookup joins `member`, as now
+  team_id, slack_user_id
+  created_at
+  unique (team_id, slack_user_id)
+
+vendor_scan                 prefix vsc (phase 2)
+  id, workspace_id, vendor_id
+  connection_id       null fk connection, set null on delete
+  trigger             schedule | manual | connect
+  status              queued | running | importing | done | failed
+  coverage            full | partial | null
+  found, reopened, fixed      int counts
+  leased_until
+  error_code          a fixed code; error at most 300 characters
+  created_at, started_at, finished_at
+  unique (connection_id) where status in ('queued','running','importing')
+
+vendor_finding              prefix vfd (phase 2)
+  id, workspace_id, vendor_id
+  connection_id       null fk connection, set null on delete
+  fingerprint         sha256 of provider|account|region or 'global'|check id|resource id
+  provider, account_key, region
+  check_id, check_title, service, resource_id, resource_kind
+  severity            critical | high | medium | low | info
+  status              open | in_progress | resolved | false_positive | wont_fix
+  resolved_by         member | not_found | null
+  suppressed, suppression_reason
+  verified_absent, verified_at, verified_scan_id
+  fix_applied_at
+  first_found_at, last_seen_at, last_scan_id
+  risk_id             null fk risk
+  details             jsonb: the Prowler result; never synced
+  unique (workspace_id, fingerprint)
 ```
 
 **Risks**
@@ -517,7 +679,7 @@ risk                        prefix rsk
   title, description
   scf_risk_id         'R-AC-4', or null
   category
-  source_kind         member | cloud_issue | pentest_finding | vendor_document | control_gap
+  source_kind         member | vendor_finding | pentest_finding | vendor_document | control_gap
   source_id
   owner_user_id
   inherent_likelihood, inherent_impact, residual_likelihood, residual_impact   1..5
@@ -584,17 +746,17 @@ depth               smallint not null default 0
 cause_event_id      text null
 ```
 
-`sidebar.pinned` keeps its shape. `page:` keys are dropped on read (section 4.2).
+`sidebar.pinned` keeps its shape. The web app drops `page:` keys when it reads them. The server decodes them for one more release (section 4.2).
 
 ### 5.4 ID prefixes and exemptions
 
-Add to `ID_PREFIXES` in `packages/core/src/ids/index.ts` (keys are table names; none collides): `framework: "frm"`, `requirement: "req"`, `control: "ctl"`, `evidence: "evd"`, `evidence_proof: "prf"`, `control_signal: "sgl"`, `task: "tsk"`, `person: "psn"`, `person_check: "pck"`, `policy: "pol"`, `policy_version: "plv"`, `vendor: "vnd"`, `vendor_document: "vdc"`, `vendor_requirement: "vrq"`, `risk: "rsk"`, `risk_acceptance: "rac"`, `hub_delivery: "hdl"`, `trust_claim: "tcl"`. Later modules reserve `cloud_environment: "cle"`, `cloud_scan: "cls"`, `cloud_issue: "cli"`, `pentest_run: "ptr"`, `pentest_finding: "ptf"`, `device: "dev"`.
+Add to `ID_PREFIXES` in `packages/core/src/ids/index.ts` (keys are table names; none collides): `framework: "frm"`, `requirement: "req"`, `control: "ctl"`, `evidence: "evd"`, `evidence_proof: "prf"`, `control_signal: "sgl"`, `task: "tsk"`, `person: "psn"`, `person_check: "pck"`, `policy: "pol"`, `policy_version: "plv"`, `vendor: "vnd"`, `vendor_document: "vdc"`, `vendor_requirement: "vrq"`, `risk: "rsk"`, `risk_acceptance: "rac"`, `hub_delivery: "hdl"`, `trust_claim: "tcl"`. `connection` keeps `cnx`. Later phases add `vendor_scan: "vsc"`, `vendor_finding: "vfd"`, `pentest_run: "ptr"`, `pentest_finding: "ptf"`, `device: "dev"`.
 
-Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `hub_listener_state` ("one row per workspace and listener") and `framework_score_day` ("one row per framework and day").
+Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `source_control_link` ("one row per source and SCF control"), `hub_listener_state` ("one row per workspace and listener"), `slack_member` ("one row per linked Slack user") and `framework_score_day` ("one row per framework and day").
 
 ### 5.5 Electric shapes
 
-Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in the `synced` array of `apps/api/src/http/routes.ts`, with a `*_SYNC_PATH` constant in `packages/core/src/api/index.ts`. Every `where` is `workspace_id = $1`.
+Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in the `synced` array of `apps/api/src/http/routes.ts`, with a `*_SYNC_PATH` constant in `packages/core/src/api/index.ts`. Every `where` is `workspace_id = $1`. The one exception is `connection`: `workspace_id = $1 AND (user_id IS NULL OR user_id = $2)`, so a member sees workspace connections and only their own personal ones. It replaces today's `connectionsSync`.
 
 | Path | Table | Columns left out | Web collection (`apps/web/src/lib/compliance/`) |
 |---|---|---|---|
@@ -617,6 +779,10 @@ Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in t
 | `/api/shapes/risk-controls` | `risk_control` | — | `readOnly` |
 | `/api/shapes/risk-acceptances` | `risk_acceptance` | — | `readOnly` |
 | `/api/shapes/framework-score-days` | `framework_score_day` | — | `readOnly` |
+| `/api/shapes/source-control-links` (phase 2) | `source_control_link` | — | `readOnly` |
+| `/api/shapes/connections` (phase 2) | `connection` | `credentials` | `readOnly` |
+| `/api/shapes/vendor-scans` (phase 2) | `vendor_scan` | — | `readOnly` |
+| `/api/shapes/vendor-findings` (phase 2) | `vendor_finding` | `details` | `readOnly` |
 
 - `scf_*`, `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
 - Every collection goes through `perWorkspace` (`readOnly` wraps it) and registers with `releaseSynced`. Loaders start them through a dynamic import, so TanStack DB stays out of cold entry.
@@ -630,9 +796,13 @@ Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in t
 - `control`: `in_scope`, `state`, `evidence_status`, `evidence_due_at`, `open_signals`, `blocking_signals`, `accepted_until`, `state_changed_at` (`ControlStateWriter`)
 - `evidence`: `status`, `valid_until` (`ControlStateWriter`)
 - `control_signal`: every column (`SignalWriter`)
+- `source_control_link`: every column (`LinkWriter`)
 - `evidence_proof` rows with `origin_kind = 'signal'` (`EvidenceWriter`)
 - `task` rows with `producer LIKE 'hub:%'` (`TaskWriter`)
+- `risk` rows with `source_kind <> 'member'`, and `risk_control` rows with `source = 'hub'` (`RiskWriter`)
 - `trust_claim` (`TrustWriter`) and `framework_score_day` (`ScoreWriter`)
+
+An API service that must write these rows calls the writer as a library function in its own transaction. The test allows these calls. Two services do it: the vendor finding `wont_fix` call (9.1.6) calls `RiskWriter.ensureForSource`, and member link edits call `LinkWriter` (9.1.6).
 
 ## 6. SCF and STRM import
 
@@ -640,24 +810,27 @@ Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in t
 
 - The SCF 2026.3 workbook and the 268 STRM 2026.3 workbooks go in `packages/compliance/sources/scf/2026.3/` and `packages/compliance/sources/strm/2026.3/`, as comp-neo keeps them in `packages/frameworks/sources`.
 - `sources/manifest.json` records the SHA-256 of every file. Validation checks it.
+- The AICPA Trust Services Criteria text goes in `packages/compliance/sources/aicpa/tsc-2017.json`. It is an array of `{ id, name, text }`, one entry for each of the 400 SOC 2 requirements: 69 criteria and 331 points of focus. Each `id` is the STRM FDE #, such as `CC6.1` or `CC6.1-POF3`. The manifest records its SHA-256, as for the workbooks.
 - STRM file names are `scf-strm-<FDI>.xlsx`. Two FDIs have no file: `general-nist-800-53-r4` and `general-shared-assessments-sig-2025`.
 
 ### 6.2 Pipeline
 
 Port comp-neo's `packages/frameworks/src/import` (generator) and `src/importer` (Postgres publish) into `packages/compliance/catalog/`:
 
-1. **Read.** `exceljs` as a devDependency, the document reader (not the stream reader), as comp-neo does. Read the SCF sheets `SCF 2026.3`, `SCF Domains & Principles`, `Focal Documents (FD)`, `Evidence Request List 2026.3`, `Assessment Objectives 2026.3`, `Risk Catalog`, `Threat Catalog` and `READ THIS`. Read only the first sheet of each STRM file.
+1. **Read.** `exceljs` as a devDependency, the document reader (not the stream reader), as comp-neo does. Read the SCF sheets `SCF 2026.3`, `SCF Domains & Principles`, `Focal Documents (FD)`, `Evidence Request List 2026.3`, `Assessment Objectives 2026.3`, `Risk Catalog`, `Threat Catalog` and `READ THIS`. Read only the first sheet of each STRM file. Read `sources/aicpa/tsc-2017.json` and decode it with an Effect `Schema`.
 2. **Parse by position.** STRM rows 1 to 3 hold metadata, row 5 is the header, and data starts at row 6. Columns A to K are FDE #, FDE name, FDE text, rationale, relationship, SCF name, SCF #, SCF description, strength, notes and legacy SCF #. Check the header names against the known variants; fail on an unknown header with file, sheet and row.
 3. **Normalise** (section 6.3). Write `catalog/out/2026.3/*.json` (gitignored) and a committed `data.lock.json` with counts and fingerprints.
-4. **Validate.** Every SCF # in every STRM row exists in the release. Counts match section 6.5. Two fresh imports give the same lock.
+4. **Validate.** Every SCF # in every STRM row exists in the release. Counts match section 6.5. Every SOC 2 requirement has a name and text from the AICPA file, and every AICPA entry matches a SOC 2 FDE #. Two fresh imports give the same lock.
 5. **Publish.** `bun run catalog:load --release scf-2026.3-strm-2026.3-r1`. One transaction inserts parents first in batches of 500, checks counts, then sets `status = published`. A retry with the same manifest and importer version verifies and writes nothing. A changed manifest under the same release id fails.
-6. **Turbo.** Add `@crm/compliance#catalog:load` after `@crm/core#db:migrate` in the dev graph. Deploys run it after the migration. It refuses a non-local host unless `ALLOW_REMOTE_MIGRATE=1`, as `db:migrate` does.
+6. **Turbo.** Add `@comp/compliance#catalog:load` after `@comp/core#db:migrate` in the dev graph. Deploys run it after the migration. It refuses a non-local host unless `ALLOW_REMOTE_MIGRATE=1`, as `db:migrate` does.
 
 ### 6.3 Data rules
 
 | Case | Rule |
 |---|---|
 | Header variants (`FDE#`, `Legecy SCF #`, a trailing glyph, subtitles) | Parse by position; accept the known variants only |
+| FDE text that starts with "For specific requirement details, buy a licensed copy" (every row of 19 files, 6,063 rows, including SOC 2 and both ISO 27001:2022 files) | Store `text = null`. Never store or show this sentence |
+| SOC 2 (`general-aicpa-tsc-2017`) | Take `name` and `text` from `sources/aicpa/tsc-2017.json` by FDE #, and set `text_source = aicpa`. The STRM `FDE Name` of each criterion row is `N/A` |
 | Cells with several ids (framework columns, ERL lists, legacy ids) | Split on `\n` only; some ids hold commas |
 | Strength as text (`'5'`) in 51 rows | Parse to an int |
 | Intersects With at strength 10 (9 rows) | Clamp to 8 |
@@ -684,7 +857,7 @@ Port comp-neo's `packages/frameworks/src/import` (generator) and `src/importer` 
 
 ```ts
 export const FRAMEWORKS = [
-  { key: "soc2", name: "SOC 2", fdis: ["general-aicpa-tsc-2017"], scoreUnit: "criterion", profiles: ["security", "availability", "confidentiality", "processing_integrity", "privacy"] },
+  { key: "soc2", name: "SOC 2", fdis: ["general-aicpa-tsc-2017"], scoreUnit: "criterion", profiles: { security: "CC", availability: "A1", confidentiality: "C1", processing_integrity: "PI1", privacy: "P" } },
   { key: "iso27001", name: "ISO 27001:2022", fdis: ["general-iso-27001-2022", "general-iso-27002-2022"], scoreUnit: "leaf", codePrefix: { "general-iso-27002-2022": "A." } },
   { key: "hipaa-security", name: "HIPAA Security Rule", fdis: ["usa-federal-law-hipaa-security-rule-2013"], scoreUnit: "leaf" },
   { key: "gdpr", name: "GDPR", fdis: ["emea-eu-gdpr-2016"], scoreUnit: "leaf" },
@@ -695,15 +868,16 @@ Phase 1 counts (from the 2026.3 files; "mapped" means at least one real link):
 
 | Framework | FDI | Rows | Requirements | Mapped | Scored | SCF controls | Equal / Subset / Intersects / None |
 |---|---|---|---|---|---|---|---|
-| SOC 2 | `general-aicpa-tsc-2017` | 1,470 | 400 (69 criteria, 331 points of focus) | 399 | 69 criteria | 407 (288 through criteria rows) | 29 / 90 / 1,350 / 1 |
+| SOC 2 | `general-aicpa-tsc-2017` | 1,470 | 400 (69 criteria, 331 points of focus) | 399 | 33 to 69 criteria (by profile) | 407 (288 through criteria rows) | 29 / 90 / 1,350 / 1 |
 | ISO 27001:2022 clauses | `general-iso-27001-2022` | 329 | 161 | 148 | 122 leaves | 51 | 0 / 60 / 256 / 13 |
 | ISO 27001:2022 Annex A | `general-iso-27002-2022` | 515 | 106 | 96 | 96 leaves | 314 | 17 / 53 / 435 / 10 |
 | HIPAA Security Rule | `usa-federal-law-hipaa-security-rule-2013` | 270 | 131 | 87 | 87 leaves | 137 | 20 / 74 / 132 / 44 |
 | GDPR | `emea-eu-gdpr-2016` | 513 | 499 | 228 | 212 leaves | 43 | 2 / 52 / 188 / 271 |
 
 - ISO 27001:2022 as one framework touches 328 SCF controls. SOC 2 and ISO 27001 together touch 506. All four phase 1 frameworks together touch 535.
-- SOC 2 scores its 69 criteria with their own rows. Points of focus (`CC6.1-POF3`) show under their criterion as guidance and do not count. The 119 controls that only points of focus reach still get evidence and tasks.
-- In SOC 2 and ISO 27001, every Intersects With row has strength 5, so the SCF weight sets the rank there.
+- SOC 2 scores its criteria with their own rows. Points of focus (`CC6.1-POF3`) show under their criterion as guidance and do not count. The 119 controls that only points of focus reach still get evidence and tasks.
+- SOC 2 has 69 criteria in five profiles. Security is the CC series (33 criteria) and is always on. Availability is `A1` (3), confidentiality is `C1` (2), processing integrity is `PI1` (5) and privacy is `P` (26). `framework.profiles` holds the chosen profiles. A criterion outside them has `scored = false`.
+- In SOC 2, every Intersects With row has strength 5. In ISO 27001:2022, all but two do: one at 8 in the clauses and one at 3 in Annex A. So the SCF weight sets the rank there.
 
 **Wave 2** (phase 3; counts from the same files):
 
@@ -727,20 +901,68 @@ To add one, write a `FRAMEWORKS` entry and a test of its parent code rule (CMMC 
 
 ### 6.6 Adoption
 
-`Compliance.adoptFramework(workspaceId, key)` (owners and admins) runs in one `transactWithTxid` and takes the workspace advisory lock:
+`Compliance.adoptFramework(workspaceId, key, profiles?)` (owners and admins) runs in one `transactWithTxid` and takes the workspace advisory lock:
 
-1. Insert `framework` (`frm_…`, `status = active`, `sort` = last).
-2. Copy each `scf_requirement` of its FDIs into `requirement`, with the display code (`codePrefix`), `parent_code` from the framework's code rule, and `scored` from the score unit.
+1. Insert `framework` (`frm_…`, `status = active`, `sort` = last). For SOC 2, `profiles` is the picked set plus `security`. For other frameworks, it is empty.
+2. Copy each `scf_requirement` of its FDIs into `requirement`, with the display code (`codePrefix`), `parent_code` from the framework's code rule, and `scored` from the score unit. For SOC 2, a criterion whose code prefix is not in `profiles` gets `scored = false`. The prefixes are `CC` (security), `A1` (availability), `C1` (confidentiality), `PI1` (processing integrity) and `P` (privacy). Test `PI1` before `P`.
 3. Upsert a `control` row for each SCF control that a link reaches (`unique (workspace_id, scf_id)`). An existing row keeps its status, owner and notes. Never overwrite member edits, as comp-neo's `copyFrameworks` does not.
 4. Insert the `requirement_control` rows.
 5. Upsert `evidence` rows: the ERL items of each control (`scf_evidence_request_control`), and one `ATT-<scf id>` attestation item for a control with no ERL item, built from the control question. Frequency follows the shortest cadence of its controls: annual → `yearly`, semi-annual → `semi_annual`, quarterly → `quarterly`.
-6. Emit `framework.adopted` (`dedupe_key` `adopt:<frameworkId>`).
+6. Emit `framework.adopted` (`dedupe_key` `adopt:<frameworkId>:<adoptedAt>`).
 
-Archive sets `status = archived` and emits `framework.archived`. Rows stay. `control-state` sets `in_scope = false` on controls that no active framework maps.
+Archive sets `status = archived` and `archived_at`, and emits `framework.archived`. Rows stay. `control-state` sets `in_scope = false` on controls that no active framework maps.
+
+**Restore.** `adoptFramework` on a key that has an archived row restores that row. It does not insert a new one, because of `unique (workspace_id, key)`. It sets `status = active`, `archived_at = null` and a new `adopted_at`. It then runs steps 2 to 5 against the newest published release: it upserts requirements, controls, links and evidence, and it keeps member edits. Step 6 emits `framework.adopted` with the new `adopted_at` in the dedupe key. Adopt on an active key fails with `AlreadyAdopted`.
+
+**Profiles.** `PATCH /api/frameworks/:id { profiles }` (owners and admins, SOC 2 only) sets `profiles` and recomputes `scored` in one transaction. It emits no event: the score reads `scored` in render, and the next `framework_score_day` row shows the change.
 
 ## 7. Score
 
 `packages/compliance/src/score.ts` (client-safe, pure). The browser, the API tools and `ScoreWriter` call the same functions.
+
+### 7.0 Derived state
+
+`ControlStateWriter.recompute` writes these columns. The rules are pure functions in `packages/compliance/src/state.ts`, so tests and the browser use the same rules.
+
+**Terms**
+
+- A **counting proof** is an `evidence_proof` row with `revoked_at` empty and `valid_until` empty or later than now. Only an item with frequency `once` takes proofs with no `valid_until`. A member proof gets `valid_until = collected_at` plus one frequency period. A signal proof takes `validUntil` from its draft, or `collected_at` plus the control cadence.
+- A **counting check** is a `person_check` row with status `passed` or `exempt`, and `valid_until` empty or later than now.
+- The **window** of an item is 30 days for `yearly`, 21 for `semi_annual`, 14 for `quarterly`, 7 for `monthly` and none for `once`.
+- An item is **applicable** when `not_applicable_reason` is empty. A paused item (`automation_paused_at`) is still applicable, and its member proofs count. The hub writes no signal proof to it and opens no Evidence due task for it.
+
+**`evidence.valid_until` and `evidence.status`** (first row that matches)
+
+| Case | `status` | `valid_until` |
+|---|---|---|
+| No proof that is not revoked | `none` | null |
+| Proofs that are not revoked, but none counts | `expired` | the latest `valid_until` of those proofs |
+| A counting proof with no `valid_until` | `current` | null |
+| The latest counting `valid_until` minus the window is now or earlier | `due_soon` | that `valid_until` |
+| Otherwise | `current` | the latest counting `valid_until` |
+
+**Control columns**
+
+| Column | Rule |
+|---|---|
+| `evidence_status` | Over the applicable items of the control: `none` when every item is `none`; `incomplete` when any item is `none` or `expired`; `due_soon` when any item is `due_soon`; otherwise `current`. A control with no applicable item is `current`, because it needs no proof. |
+| `evidence_due_at` | The earliest `valid_until` of its applicable items that are `current` or `due_soon`; null when there is none |
+| `open_signals` | Signals with `outcome = fail` for the workspace and `scf_id` |
+| `blocking_signals` | Of those, signals with severity `high` or `critical` and `fix_by` at or before now. An `accepted` signal is never open and never blocks. |
+| `accepted_until` | The latest `expires_at` of an acceptance that is not revoked and not expired, on a risk that `risk_control` links to the control; null when there is none |
+| `in_scope` | A `requirement_control` row of an active framework links the control |
+
+**`control.state`** (first row that matches). The status credit is the credit of 7.1 before the `blocking_signals` cap.
+
+| Case | `state` |
+|---|---|
+| `status = not_applicable` | `not_applicable` |
+| `blocking_signals > 0` | `failing` |
+| Status credit 1, `open_signals = 0`, and at least one `accepted` signal | `accepted` |
+| Status credit 1 and `open_signals = 0` | `passing` |
+| Otherwise | `incomplete` |
+
+A fail signal before its fix-by date makes the state `incomplete`, not `failing`. `state_changed_at` changes only when `state` changes.
 
 ### 7.1 Control credit
 
@@ -755,9 +977,8 @@ For a control `c` with `status` and the hub columns:
 | `status = in_progress` | 0.5 |
 | `status = not_started` | 0 |
 | then: `blocking_signals > 0` | at most 0.5 |
-| then: `accepted_until > now` | at least 0.5 |
 
-A control with an accepted gap is never better than half met. An accepted issue never blocks.
+An accepted signal never blocks (7.0), so an acceptance removes the cap. The control keeps its status credit. `accepted_until` never changes `s_c`, so an acceptance cannot raise a control above its status credit.
 
 ### 7.2 Requirement score
 
@@ -768,17 +989,19 @@ S_r = Σ k · s_c / Σ k
 ```
 
 - A requirement whose links all point to not-applicable controls is **not applicable** and is not scored.
-- A requirement is **met** when `S_r ≥ 0.95` and every Equal or Subset Of link has `s_c = 1`.
+- A requirement is **met** when `S_r ≥ 0.95` and every Equal or Subset Of link to an applicable control has `s_c = 1`. A link to a not-applicable control leaves the met rule, as it leaves the sums.
 
 ### 7.3 Framework score
 
-The scored set is the framework's requirements with `scored = true`, `mapped = true`, and not "not applicable". For a `leaf` framework, `scored` is true for a mapped requirement that is not the parent of another mapped requirement. For SOC 2 (`criterion`), it is true for criteria (codes without `-POF`).
+The scored set is the framework's requirements with `scored = true`, `mapped = true`, and not "not applicable". For a `leaf` framework, `scored` is true for a mapped requirement that is not the parent of another mapped requirement. For SOC 2 (`criterion`), it is true for criteria (codes without `-POF`) in the chosen profiles (6.6).
 
 ```
 w_r = max(weight_c) over r's applicable links
 F   = Σ w_r · S_r / Σ w_r
 percent = round(100 · F), but at most 99 while any scored requirement is not met
 ```
+
+When the scored set is empty, `F` and `percent` are null. The card then shows "No applicable requirements", not 0% and not 100% (4.3). This occurs when every requirement is unmapped or not applicable, for example after members mark every control of the framework not applicable. `framework_score_day` stores `percent = null` for that day.
 
 The card shows `percent` and "met of scored". Requirements with `mapped = false` show as "No SCF control" and do not count.
 
@@ -793,7 +1016,7 @@ Real STRM rows from the 2026.3 files.
 - **CC7.2** links 16 controls with `Σk = 680`. MON-16 (10) and NET-32 (8) are not started, and MON-26 (5) is in progress: `S = (680 − 50 − 40 − 12.5) / 680 = 577.5 / 680 = 0.849`.
 - Take these three criteria alone. Each has `w_r = 10`, so `F = (0.932 + 0.500 + 0.849) / 3 = 0.761`: **76%**, with 0 of 3 met.
 
-Now a cloud scan finds a critical issue that Jev links to IAC-04, and its fix-by date passes. IAC-04 gets `blocking_signals = 1`, so `s_c` drops to 0.5. CC6.2 becomes `(25 + 25 + 0) / 150 = 0.333`, and `F = (0.932 + 0.333 + 0.849) / 3 = 0.705`: **70%**. Every other framework that links IAC-04 drops at the same time. When an owner accepts the risk until a date, the block stops and IAC-04 goes back to 1.
+Now an AWS scan finds a critical finding that Jev links to IAC-04, and its fix-by date passes. IAC-04 gets `blocking_signals = 1`, so `s_c` drops to 0.5. CC6.2 becomes `(25 + 25 + 0) / 150 = 0.333`, and `F = (0.932 + 0.333 + 0.849) / 3 = 0.705`: **70%**. Every other framework that links IAC-04 drops at the same time. When an owner accepts the risk until a date, the signal becomes `accepted` and stops blocking. IAC-04 goes back to its status credit of 1, its state becomes `accepted`, and the score goes back to **76%**. When the acceptance expires, the signal fails again and the score goes back to 70%.
 
 **ISO 27001 Annex A 5.15 "Access control".** 13 links, `Σk = 710`:
 
@@ -812,12 +1035,14 @@ A remote company has every IAC control at 1 except IAC-10 (in progress, 0.5):
 
 - PES controls not started: `S = 365 / 710 = 0.514`. Not met.
 - PES controls `inherited` (a cloud data centre): `S = 685 / 710 = 0.965`, and both Subset Of anchors (IAC-02, PES-02) are at 1. **Met.**
-- PES controls `not_applicable`: they leave the sums, `S = 365 / 390 = 0.936`. Not met (under 0.95).
+- PES controls `not_applicable`: they leave the sums and the met rule, so only the IAC-02 anchor counts. `S = 365 / 390 = 0.936`. Not met (under 0.95).
+- PES controls `not_applicable` and IAC-10 implemented with current evidence: `S = 390 / 390 = 1`, and the IAC-02 anchor is at 1. **Met.**
+- Every control of the requirement `not_applicable`: the requirement is not applicable and leaves the scored set. When no scored requirement is left, the framework card shows "No applicable requirements".
 
 ### 7.5 Where the score is computed
 
 - **Browser.** Overview and the framework sheet call `frameworkScore()` on synced rows in render. ADR 0023's rule holds: no live score is stored.
-- **API.** `crm__get_framework_score` and `ScoreWriter` call the same function on rows read in a transaction.
+- **API.** `comp__get_framework_score` and `ScoreWriter` call the same function on rows read in a transaction.
 - **History.** `ScoreWriter` writes one `framework_score_day` row per framework per day on `workspace.day_closed`, and one on `framework.adopted`. Trends read these rows (phase 2).
 
 ## 8. The hub
@@ -830,10 +1055,11 @@ API write (RecordTx) ── tx.event({ type, subjectId, payload, dedupeKey }) �
 
 dispatch (one transaction per page of 100, at most 20 pages)
    SELECT … FROM workflow_event WHERE processed_at IS NULL ORDER BY occurred_at FOR UPDATE SKIP LOCKED
-   ├ workflow runs: planEvent (unchanged) → insertRunRows, ON CONFLICT (event_id, trigger_id)
+   ├ workflow runs: planEvent (workflow-plan.ts) → insertRunRows, ON CONFLICT (event_id, trigger_id)
    ├ hub deliveries: one row per listener whose events include the type, ON CONFLICT (event_id, listener)
    └ UPDATE workflow_event SET processed_at = now()
-   after commit: workflow `run` jobs; hub `deliver` jobs (dedupe per listener, workspace and subject, delay 1 s)
+   after commit: WorkflowQueue `run` jobs (only when the engine is on);
+                 hub `deliver` jobs (dedupe per listener, workspace and subject, delay 1 s)
 
 deliver (listener L, workspace W, subject S)
    claim tx:  pg_advisory_xact_lock(hashtextextended('L:W:S', 0))
@@ -842,13 +1068,22 @@ deliver (listener L, workspace W, subject S)
    prepare:   outside a transaction (Jev, agent, storage)
    apply tx:  L.apply(events, prepared, ctx) + UPDATE hub_delivery SET status = 'done'
    on error:  pending with backoff, or failed after 8 attempts; a delayed deliver job at next_attempt_at
+              (agent_off: pending, no attempt counted, 8.7)
 ```
 
-`dispatch` and its minute scheduler move from the `workflows` queue (`workflow-bullmq.ts`) to the `hub` queue. `claimEvents` moves from `workflow-store-pg.ts` to `hub/hub-store-pg.ts` and keeps `planEvent` and `insertRunRows`. `WorkflowEvents` (`apps/api/src/services/WorkflowEvents.ts`) becomes `Hub` (`apps/api/src/services/hub/Hub.ts`), with the same `record`, `recordNow` and `wake`. `RecordTx.event` (`record-store.ts`) calls it.
+`dispatch` and its minute scheduler move from the `workflows` queue (`workflow-bullmq.ts`) to the `hub` queue. Today `planEvent` is a closure inside `makeWorkflowEngine`, and that engine exists only with `AGENT_PROXY_SECRET`. The hub dispatches without the secret, so these steps come first:
+
+1. **Plan module.** Move `planEvent` and `stepRows` from `workflow-engine.ts` into a pure module, `apps/api/src/services/workflow-plan.ts`. It takes `newId` as an argument and uses `decodeVersion`, `matchTriggers` and `subjectDedupeKey` as now. Export `insertRunRows` from the workflow store.
+2. **Claim.** `claimEvents` moves from `workflow-store-pg.ts` to `hub/hub-store-pg.ts`. It calls the plan module and `insertRunRows`, and it inserts the deliveries in the same transaction.
+3. **Queue.** A small `WorkflowQueue` service (`apps/api/src/services/WorkflowQueue.ts`) owns the `workflows` queue and its jobs (`run`, `provision`, `wake`). It takes them from `WorkflowEvents`. `Hub` and `WorkflowEngine` both use it, and `WorkflowEngine` reads `jobs` from it, not from `events.jobs`. After its claim commits, the hub adds a `run` job for each new run.
+4. **Engine off.** Without `AGENT_PROXY_SECRET`, dispatch still inserts the run rows, and it adds no `run` job. The runs stay `queued`. When the engine starts, its reaper finds queued runs with no job (`LOST_RUN_MS`) and queues them. It does the same now for a run whose job failed to queue.
+5. **Research mirror.** `mirrorWithoutRun` and `mirrorOneWithoutRun` go with the research presets (0053). Dispatch does nothing else after its claim.
+
+`WorkflowEvents` (`apps/api/src/services/WorkflowEvents.ts`) becomes `Hub` (`apps/api/src/services/hub/Hub.ts`), with the same `record`, `recordNow` and `wake`, and without `jobs` and `queue`. `RecordTx.event` (`record-store.ts`) calls it.
 
 ### 8.2 Event catalog
 
-The catalog moves to `packages/core/src/events/catalog.ts` (new subpath `@crm/core/events`, client-safe). `@crm/workflows/events` re-exports `EVENT_TYPES`, `EVENT_SUBJECTS`, `EVENT_LABELS` and the payload type, and keeps `matchTriggers` and `EMITTABLE_EVENTS`. `packages/workflows` adds `@crm/core` as a `workspace:*` dependency.
+The catalog moves to `packages/core/src/events/catalog.ts` (new subpath `@comp/core/events`, client-safe). `@comp/workflows/events` re-exports `EVENT_TYPES`, `EVENT_SUBJECTS`, `EVENT_LABELS` and the payload type, and keeps `matchTriggers` and `EMITTABLE_EVENTS`. `packages/workflows` adds `@comp/core` as a `workspace:*` dependency.
 
 ```ts
 export const EVENTS = {
@@ -865,7 +1100,7 @@ export type EventType = keyof typeof EVENTS;
 
 - `defineEvent` refuses payload fields that are not ids or literal codes, as comp-neo's `define.ts` does.
 - The CRM events (`company.created` and the others) stay as `audience: "retired"`, so stored workflow versions still decode. The picker hides them.
-- `CrmEventType` in `packages/workflows/src/sdk.ts` comes from the catalog, and `sdk.test.ts` checks that they are equal. `emitRefusal` reads an `emitters` field from the catalog instead of its hard-coded map.
+- `CompEventType` in `packages/workflows/src/sdk.ts` comes from the catalog, and `sdk.test.ts` checks that they are equal. `emitRefusal` reads an `emitters` field from the catalog instead of its hard-coded map.
 
 **Phase 1 events**
 
@@ -875,24 +1110,25 @@ export type EventType = keyof typeof EVENTS;
 | `framework.archived` | framework | `{ key }` | `Compliance.archiveFramework` | `control-state`, `trust-claims` |
 | `control.updated` | control | `{ change: status \| owner \| notes }` | `Controls.update` | `control-state`, `tasks` |
 | `control.state_changed` | control | `{ from, to }` | `control-state` (listener) | `risks`, `trust-claims`; workflows |
-| `evidence_proof.added` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.addProof`, `EvidenceWriter` | `control-state` |
+| `evidence_proof.added` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.addProof`, `EvidenceWriter` | `control-state`, `tasks` |
 | `evidence_proof.revoked` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.revokeProof`, `EvidenceWriter` | `control-state` |
 | `evidence.due` | evidence | `{ kind: due_soon \| expired }` | clock | `control-state`, `tasks` |
 | `control_signal.changed` | control_signal | `{ sourceKind, outcome, severity }` | `SignalWriter` | `evidence`, `control-state`, `tasks`, `risks` |
 | `control_signal.overdue` | control_signal | `{ severity }` | clock | `control-state`, `tasks`, `risks` |
 | `task.created` | task | `{ producer, priority }` | `Tasks.create`, `TaskWriter` | workflows |
 | `task.completed` | task | `{ producer }` | `Tasks.update`, `TaskWriter` | workflows |
-| `person.added` | person | `{ source }` | `People.create`, `people-directory` | `signals` |
+| `person.added` | person | `{ source }` | `People.create`, `people-directory` | `signals`, `tasks` |
 | `person.updated` | person | `{ status }` | `People.update` | `signals`, `tasks` |
-| `person_check.decided` | person_check | `{ kind, status }` | `People.recordCheck`, `Policies.acknowledge` | `signals` |
+| `person_check.decided` | person_check | `{ kind, status }` | `People.recordCheck`, `Policies.acknowledge` | `signals`, `tasks` |
 | `person_check.expired` | person_check | `{ kind }` | clock | `signals`, `tasks` |
 | `policy.created` | policy | `{}` | `Policies.create` | workflows |
 | `policy.published` | policy | `{ versionId }` | `Policies.publish` | `signals`, `trust-claims`, `tasks` |
+| `policy.declined` | policy | `{ versionId }` | `Policies.decline` | `tasks` |
 | `policy.archived` | policy | `{}` | `Policies.archive` | `signals`, `trust-claims` |
 | `policy.review_due` | policy | `{ kind: due_soon \| overdue }` | clock | `signals`, `tasks` |
-| `vendor.created`, `vendor.updated`, `vendor.archived` | vendor | `{ change? }` | `Vendors.*` | `signals`, `trust-claims`, `policy-drift` (phase 3) |
+| `vendor.created`, `vendor.updated`, `vendor.archived` | vendor | `{ change? }` | `Vendors.*` | `signals`, `tasks`, `trust-claims`, `policy-drift` (phase 3) |
 | `vendor.review_due` | vendor | `{ kind }` | clock | `signals`, `tasks` |
-| `risk.created`, `risk.updated`, `risk.closed` | risk | `{ sourceKind }` | `Risks.*`, `RiskWriter` | `signals`; workflows |
+| `risk.created`, `risk.updated`, `risk.closed` | risk | `{ sourceKind }` | `Risks.*`, `RiskWriter` | `signals`, `tasks` (`risk.closed` only); workflows |
 | `risk.accepted` | risk_acceptance | `{ riskId }` | `Risks.accept` | `signals`, `control-state`, `tasks` |
 | `risk_acceptance.expiring` | risk_acceptance | `{ riskId }` | clock (14 days before) | `tasks` |
 | `risk_acceptance.expired` | risk_acceptance | `{ riskId }` | clock | `signals`, `control-state`, `tasks` |
@@ -903,30 +1139,45 @@ export type EventType = keyof typeof EVENTS;
 
 | Event | Subject | Payload | Emitted by | Listeners |
 |---|---|---|---|---|
-| `cloud_issue.found` | cloud_issue | `{ severity }` | scan import | `control-link`, `signals` |
-| `cloud_issue.reopened` | cloud_issue | `{ severity }` | scan import | `signals` |
-| `cloud_issue.fix_verified` | cloud_issue | `{ severity }` | scan import (absence confirmed) | `signals` |
-| `cloud_issue.status_changed` | cloud_issue | `{ status }` | `Cloud.setIssueStatus` | `signals` |
-| `cloud_scan.completed` | cloud_scan | `{ coverage: full \| partial }` | scan runner | `signals` (reconcile the environment) |
+| `vendor.connected` | vendor | `{ connectionId, integration }` | `Connections.complete` | `policy-drift`, `tasks`; workflows |
+| `vendor.disconnected` | vendor | `{ connectionId, integration }` | `Connections.disconnect` | `policy-drift`, `tasks`; workflows |
+| `vendor.connection_lost` | vendor | `{ connectionId, integration, code }` | `scan` job, gateway (a failed refresh or assume) | `tasks`; workflows |
+| `vendor_scan.completed` | vendor_scan | `{ coverage: full \| partial }` | `scan` job import | `signals` (refresh every finding of the connection) |
+| `vendor_finding.found` | vendor_finding | `{ severity }` | `scan` job import | `control-link`, `signals` |
+| `vendor_finding.reopened` | vendor_finding | `{ severity }` | `scan` job import | `signals` |
+| `vendor_finding.fix_verified` | vendor_finding | `{ severity }` | `scan` job import (absence confirmed) | `signals` |
+| `vendor_finding.status_changed` | vendor_finding | `{ status }` | `Vendors.setFindingStatus` | `signals` |
 | `pentest.finished` | pentest_run | `{ outcome }` | pentest runner | `signals` |
 | `pentest_finding.found` | pentest_finding | `{ severity }` | pentest runner | `control-link`, `signals` |
 | `pentest_finding.resolved` | pentest_finding | `{ by: retest \| rerun }` | pentest runner | `signals` |
 | `pentest_finding.reopened` | pentest_finding | `{ severity }` | pentest runner | `signals` |
 | `pentest_finding.status_changed` | pentest_finding | `{ status }` | `Pentests.setFindingStatus` | `signals` |
 | `vendor_document.added` | vendor_document | `{ kind }` | `Vendors.uploadDocument` | `vendor-reports` |
-| `vendor_document.analyzed` | vendor_document | `{ opinion, exceptions: none \| some }` | `vendor-reports` | `control-link`, `signals`, `risks` |
+| `vendor_document.analyzed` | vendor_document | `{ opinion, exceptions: none \| some }` | `vendor-reports` | `control-link`, `signals`, `risks`, `tasks` |
 | `vendor_document.expiring`, `vendor_document.expired` | vendor_document | `{ kind }` | clock (30 days before; on the date) | `signals`, `tasks` |
-| `vendor_requirement.decided` | vendor_requirement | `{ status }` | `Vendors.decideRequirement` | `signals` |
-| `connection.added`, `connection.removed` | connection | `{ integration }` | `Connections` service | `policy-drift` |
-| `policy.drift_detected` | policy | `{ fact }` | `policy-drift` | `tasks`; workflows |
-| `device.checked` | device | `{ compliant: yes \| no }` | device check-in | `signals` |
+| `vendor_requirement.decided` | vendor_requirement | `{ status }` | `Vendors.decideRequirement` | `signals`, `tasks` |
+| `control_link.changed` | the source | `{ sourceKind }` | `Controls.updateLinks` (member edits, 9.1) | `signals` |
+| `policy.drift_detected` | policy | `{ fact }` | `policy-drift` | `tasks`, `policy-draft`; workflows |
+| `policy.drift_resolved` | policy | `{ fact }` | `policy-drift` | `tasks` |
+| `device.checked` | device | `{ compliant: yes \| no }` | device check-in | `signals`, `tasks` |
 | `device.removed` | device | `{}` | `Devices.remove` | `signals`, `tasks` |
 | `device.stale` | device | `{}` | clock (7 days without a check-in) | `signals`, `tasks` |
 | `trust_center.claim_lost` | trust_claim | `{ frameworkId }` | `trust-claims` | workflows |
 
-Customer events (shown in the workflow trigger picker): `framework.*`, `control.state_changed`, `task.*`, `person.*`, `policy.*`, `vendor.*`, `vendor_document.analyzed`, `vendor_document.expired`, `risk.*`, `member.joined`, `cloud_issue.*`, `pentest*`, `device.*`, `trust_center.claim_lost`. The others are internal.
+Customer events (shown in the workflow trigger picker): `framework.*`, `control.state_changed`, `task.*`, `person.*`, `policy.*`, `vendor.*`, `vendor_document.analyzed`, `vendor_document.expired`, `risk.*`, `member.joined`, `vendor_scan.completed`, `vendor_finding.*`, `pentest*`, `device.*`, `trust_center.claim_lost`. The others are internal.
 
-**Loop guard.** An event that a listener emits has `depth = parent depth + 1` and `cause_event_id`. `Hub.record` refuses `depth > 4` and logs the chain. A workflow run started by an event still emits nothing (ADR 0038).
+**Loop guard.** An event that a listener emits has `depth = parent depth + 1` and `cause_event_id`. API writes and the clock emit at depth 0. `ctx.emit` refuses an event with `depth > 10`. A refusal drops that one event and logs the chain of `cause_event_id`s at warning level. It does not fail the delivery, and the rest of `apply` commits. The daily reconcile repairs what the dropped event would have changed. A workflow run started by an event still emits nothing (ADR 0038).
+
+The longest chain without a repeated event type has 7 events (depth 0 to 6):
+
+```
+vendor_document.added (0, API) → vendor-reports → vendor_document.analyzed (1)
+  → risks → risk.created (2) → signals (risk_register) → control_signal.changed (3)
+  → evidence → evidence_proof.added (4) → control-state → control.state_changed (5)
+  → risks → risk.updated (6), or → trust-claims → trust_center.claim_lost (6)
+```
+
+A real chain can pass through one event type again for another subject. For example, a new risk changes the risk register signal on `RSK-09`, and that control then changes state. Such chains end because every writer emits only on a real change (8.4). The cap of 10 leaves room for them and stops a true loop. A test walks `LISTENERS` × `EVENTS` through each listener's `emits` and checks that no chain without a repeated event type reaches the cap (section 14).
 
 ### 8.3 Listener contract
 
@@ -944,6 +1195,8 @@ export interface HubListener<P = void> {
   /** Raise it when the listener's output rules change: every workspace reconciles (8.8). */
   readonly version: number;
   readonly events: readonly EventType[];
+  /** Every event type that apply or its writers can emit. The loop test reads it (8.2). */
+  readonly emits: readonly EventType[];
   /** The order and coalesce key. Default: the event's subject id. */
   readonly subject?: (event: HubEvent) => string;
   /** Deliveries per job, default 50. */
@@ -961,7 +1214,8 @@ export interface ApplyCtx {
   readonly tx: DbTx;
   readonly workspaceId: string;
   readonly now: Date;
-  /** Records an event in this transaction with depth + 1. */
+  /** Records an event in this transaction with depth + 1. Drops and logs it past depth 10 (8.2).
+   *  Throws a `bug` ListenerError for a type that is not in `emits`. */
   readonly emit: (event: HubEventInput) => Promise<void>;
   readonly writers: HubWriters;     // signals, evidence, controlState, tasks, risks, trust, score
 }
@@ -972,6 +1226,8 @@ Rules:
 - A listener reads current rows by id. It never trusts that a payload is still true.
 - `apply` must give the same result when it runs twice for the same events. Writers upsert on natural keys (8.6).
 - A listener never writes a table that another listener's writer owns. It calls that writer.
+- **Row locks.** Deliveries for other subjects run in parallel, so a writer locks the rows it recomputes before it reads anything. `ControlStateWriter.recompute` runs `SELECT … FROM control WHERE id = ANY($1) ORDER BY id FOR UPDATE` first. It takes `from` from the locked row, and it emits `control.state_changed` only when the new state differs (dedupe key `state:<controlId>:<stateChangedAt>`). `TaskWriter` and `RiskWriter` lock the row of their natural key the same way (`ORDER BY id FOR UPDATE`, after an insert of a missing row with `ON CONFLICT DO NOTHING`). `SignalWriter.refresh` takes `pg_advisory_xact_lock` on `<workspaceId>:<sourceKind>:<sourceId>` before it reads the source. The fixed order prevents deadlocks.
+- **`agent_off`.** A listener that needs the agent fails with `agent_off` when the agent is off. This code does not count as an attempt (8.7).
 - `HubEvent` is `{ id, type, workspaceId, subjectId, actorUserId, occurredAt, payload, depth }`, with the payload decoded by the catalog Schema. An undecodable row fails the delivery with `invalid`.
 - Listeners live in `apps/api/src/services/hub/listeners/<id>.ts`. `listeners/index.ts` exports `LISTENERS` as an array; a test checks unique ids, kebab case, and catalog event names.
 
@@ -980,40 +1236,54 @@ Rules:
 | Listener | Events | Subject key | Does |
 |---|---|---|---|
 | `people-directory` | `member.joined` | event subject | Upserts a `person` by email with `user_id` and `source = member`. Emits `person.added` for a new row. |
-| `control-link` | `cloud_issue.found`, `pentest_finding.found`, `vendor_document.analyzed` | event subject | `prepare`: asks Jev to link the source to SCF controls (9.1). `apply`: writes link rows through `SignalWriter.link`, then `SignalWriter.refresh(source)`. |
-| `signals` | every module and record event that an adapter lists | the adapter's source | Calls the adapter for the source, then `SignalWriter.refresh`. The writer upserts the rows, sets `void` on rows that the adapter no longer returns, and emits `control_signal.changed` for each changed outcome. |
-| `evidence` | `control_signal.changed` | event subject | `pass` with proof: `EvidenceWriter.prove` on each evidence item of the control that is applicable and not paused, origin key `signal:<signalId>:<sourceVersion>`. `fail` or `void`: revokes that signal's proofs. `accepted`: no proof change. |
-| `control-state` | `evidence_proof.*`, `evidence.due`, `control_signal.changed`, `control_signal.overdue`, `risk.accepted`, `risk_acceptance.expired`, `control.updated`, `framework.adopted`, `framework.archived` | event subject | `ControlStateWriter.recompute(controlIds)`: evidence status, signal counts, `accepted_until`, `in_scope`, `state`. Emits `control.state_changed` when `state` changes. |
-| `tasks` | `control_signal.changed`, `control_signal.overdue`, `evidence.due`, `person.updated`, `person_check.expired`, `policy.published`, `policy.review_due`, `policy.drift_detected`, `vendor.review_due`, `vendor_document.expiring`, `vendor_document.expired`, `risk.accepted`, `risk_acceptance.expiring`, `risk_acceptance.expired`, `control.updated`, `device.*` | event subject | `TaskWriter.ensure` or `TaskWriter.close` per rule (8.4.1). |
+| `control-link` | the `links.linkOn` events of every adapter with `links.by = "jev"` (from `ADAPTERS`) | event subject | `prepare`: asks Jev to link the source to SCF controls with the adapter's `linkText` (9.1). `apply`: writes `source_control_link` rows through `LinkWriter`, then calls `SignalWriter.refresh(source)`. |
+| `signals` | every event that an adapter lists, plus `control_link.changed` | event subject | Calls `adapter.sourcesOf(event, tx)`, then `SignalWriter.refresh` for each source. The writer locks the source, upserts the rows and sets `void` on rows that the adapter no longer returns. It emits `control_signal.changed` for each row whose outcome or `source_version` changed. |
+| `evidence` | `control_signal.changed` | event subject | `pass` with proof: `EvidenceWriter.prove` on the items that the signal names (below), origin key `signal:<signalId>:<sourceVersion>`. A new `source_version` revokes the proof of the old one. `fail` or `void`: revokes that signal's proofs. `accepted`: no proof change. It has `reconcile` and `daily: true`. |
+| `control-state` | `evidence_proof.*`, `evidence.due`, `control_signal.changed`, `control_signal.overdue`, `risk.accepted`, `risk_acceptance.expired`, `control.updated`, `framework.adopted`, `framework.archived` | event subject | `ControlStateWriter.recompute(controlIds)` under row locks (8.3): the columns of 7.0. Emits `control.state_changed` when `state` changes. |
+| `tasks` | the events of the core rules, plus the events of every adapter's `tasks` rules (8.4.1) | event subject | `TaskWriter.ensure` or `TaskWriter.close` per rule (8.4.1). |
 | `risks` | `control_signal.changed`, `control_signal.overdue`, `control.state_changed`, `vendor_document.analyzed` | event subject | `RiskWriter`: a high or critical fail past fix-by gets a risk (`source_kind` from the signal, `treatment = undecided`, owner = control owner, controls linked, SCF risk = the control's first `likely` risk by weight). Report exceptions give a vendor risk. |
-| `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. |
-| `policy-drift` | `connection.added`, `connection.removed`, `vendor.created`, `vendor.updated`, `vendor.archived` | workspace id | Compares observed tools with `policy.facts` (9.4). Emits `policy.drift_detected`; `prepare` starts the draft session. |
+| `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields through the AI Gateway (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. |
+| `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when a fact matches again. |
+| `policy-draft` | `policy.drift_detected` | event subject | `prepare`: starts the draft session (9.4). It fails with `agent_off` while the agent is off. `apply`: no rows. |
 | `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). |
 | `score-history` | `workspace.day_closed`, `framework.adopted` | workspace id | `ScoreWriter`: one `framework_score_day` row per active framework. |
 
-Every `apply` recomputes from current rows, so the order across subject keys does not change the result. A listener resolves the rows it affects (for example, every control linked to an evidence item) inside `apply`.
+**Evidence items of a proof.** The `evidence` listener proves only the items that the signal names:
+
+1. the signal's `evidenceCodes` (8.10), for each code that is an applicable item of the control;
+2. else the `evidence_code` of its source link (Jev adapters, 9.1);
+3. else the control's `ATT-<scf id>` item, when the control has one.
+
+When no step gives an item, the signal still counts in control state, but it writes no proof. The listener logs `no_evidence_item`. It never proves every item of a control, because one source rarely proves unrelated items. For example, an acknowledgement signal on `HRS-08.2` must not prove the training items `E-SAT-02` and `E-SAT-04`. Paused items get no signal proof (7.0).
+
+Every `apply` recomputes from current rows under the locks of 8.3, so the order across subject keys does not change the result. A listener resolves the rows it affects (for example, every control linked to an evidence item) inside `apply`.
 
 Workflow triggers are not a listener. Dispatch inserts their runs in the claim transaction, so an event with no listener and no trigger writes no delivery row.
 
 #### 8.4.1 Task rules
 
-| Source of the task | Opens when | Assignee | Due | Closes when | `subject_ref` |
-|---|---|---|---|---|---|
-| Fail signal | outcome `fail` with severity critical, high or medium | owner of the linked in-scope control with the highest weight; else the source's owner; else the workspace owner | `fix_by` | outcome becomes `pass`, `accepted` or `void` | `<source_kind>:<source_id>` |
-| Evidence due | `evidence.due` | evidence owner; else the owner of its first control | `valid_until` | a new counting proof | `evidence:<id>` |
-| Policy review | `policy.review_due` | policy owner | `next_review_at` | `policy.published` with a new review date | `policy_review:<policyId>` |
-| Policy drift | `policy.drift_detected` | policy owner | 30 days | the drift fact matches again, or the draft is published or declined | `policy_drift:<policyId>:<fact>` |
-| Vendor review or report | `vendor.review_due`, `vendor_document.expiring`, `vendor_document.expired` | vendor owner | due or expiry date | a new review or a new current report | `vendor_report:<vendorId>` |
-| Customer requirement | `vendor_document.analyzed` with open requirements | owner of the linked control | 30 days | `met` or `not_applicable` | `vendor_requirement:<id>` |
-| Person check | a person in scope without a counting check | the person's manager; else the workspace owner | 30 days after start | the check passes | `person_check:<personId>:<kind>` |
-| Acceptance expiry | `risk_acceptance.expiring` | risk owner | `expires_at` | a new acceptance, or the risk closes | `risk_acceptance:<riskId>` |
-| Owner change | `control.updated { change: owner }` | moves open hub tasks of that control to the new owner | — | — | — |
+| Rule | Lives in | Opens when | Assignee | Due | Closes when | `subject_ref` |
+|---|---|---|---|---|---|---|
+| Fail signal | `tasks` | `control_signal.changed` to `fail` with severity critical, high or medium, for any source kind except `workforce`, `device` and `vendor_requirement` | owner of the linked in-scope control with the highest weight; else the source's owner; else the workspace owner | `fix_by` | `control_signal.changed` to `pass`, `accepted` or `void` | `signal:<source_kind>:<source_id>` |
+| Evidence due | `tasks` | `evidence.due`, for an applicable item that is not paused | evidence owner; else the owner of its first control | `valid_until` | `evidence_proof.added` that makes the item `current` (7.0) | `evidence:<id>` |
+| Acceptance expiry | `tasks` | `risk_acceptance.expiring` | risk owner | `expires_at` | `risk.accepted` (a new acceptance) or `risk.closed` | `risk_acceptance:<riskId>` |
+| Owner change | `tasks` | `control.updated { change: owner }` | moves open hub tasks of that control to the new owner | — | — | — |
+| Policy review | `policy` adapter | `policy.review_due` | policy owner | `next_review_at` | `policy.published` with a new review date | `policy_review:<policyId>` |
+| Policy drift | `policy` adapter | `policy.drift_detected` | policy owner | 30 days | `policy.drift_resolved`, or `policy.published` or `policy.declined` of the drift draft | `policy_drift:<policyId>:<fact>` |
+| Vendor review or report | `vendor` adapter | `vendor.review_due`, `vendor_document.expiring`, `vendor_document.expired` | vendor owner | due or expiry date | `vendor.updated` with a new review date, or `vendor_document.analyzed` that gives an acceptable current report (9.3) | `vendor_report:<vendorId>` |
+| Reconnect | `vendor` adapter (phase 2) | `vendor.connection_lost` | the member of a personal connection (`connection.user_id`); else the vendor owner; else the workspace owner | 7 days | `vendor.connected` for that connection, or `vendor.disconnected` | `connection:<connectionId>` |
+| Customer requirement | `vendor_requirement` adapter (phase 2) | `vendor_document.analyzed` with open requirements | owner of the linked control | 30 days | `vendor_requirement.decided` to `met` or `not_applicable` | `vendor_requirement:<id>` |
+| Person check | `workforce` adapter | `person.added`, `person.updated` or `person_check.expired` leaves a person in scope without a counting check of a kind (7.0, 9.5) | the person's manager; else the workspace owner | 30 days after start | `person_check.decided` gives a counting check, or the person leaves the scope | `person_check:<personId>:<kind>` |
+| Device check | `device` adapter (phase 4) | `device.checked` with a failed check, or `device.stale` | the person's member account; else their manager | 14 days | `device.checked` that passes, or `device.removed` | `device:<deviceId>:<checkKind>` |
+| Device return | `device` adapter (phase 4) | `person.updated` to `leaving` or `left`, for each active device | the person's manager; else the workspace owner | `left_at` | `device.removed` | `device_return:<deviceId>` |
+
+Each rule has its own `subject_ref` prefix, so two rules never share a task. The Fail signal rule leaves out `workforce`, `device` and `vendor_requirement` signals, because their own rules open one task per person, device or requirement. Without this, one fail would give a second task for the control owner.
 
 Priority comes from severity: critical → urgent, high → high, medium → normal, other → low. SLA days, from comp-neo's pentest `SLA_DAYS`: critical 7, high 30, medium 90, low and info none.
 
 ### 8.5 The job queue
 
-Queue `hub`, prefix `crm:bull`, on Bun's `RedisClient` through `createBunRedisClient`. The connection helper moves to `apps/api/src/services/bullmq-connection.ts`, and `workflow-bullmq.ts` and `memory-copy-bullmq.ts` import it. Global concurrency `HUB_CONCURRENCY` (default 16) through `setGlobalConcurrency`. BullMQ `attempts` is 1 on every job, with `removeOnComplete` and `removeOnFail`. Job data is decoded with `Schema`; unreadable data is logged and dropped.
+Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisClient`. The connection helper moves to `apps/api/src/services/bullmq-connection.ts`, and `workflow-bullmq.ts` and `memory-copy-bullmq.ts` import it. Global concurrency `HUB_CONCURRENCY` (default 16) through `setGlobalConcurrency`. BullMQ `attempts` is 1 on every job, with `removeOnComplete` and `removeOnFail`. The worker decodes job data with `Schema`. It logs and drops data that it cannot read.
 
 | Job | Added by | Job id or dedupe | Does |
 |---|---|---|---|
@@ -1025,24 +1295,42 @@ Queue `hub`, prefix `crm:bull`, on Bun's `RedisClient` through `createBunRedisCl
 
 `Hub` is an Effect layer in `apps/api/src/services/hub/Hub.ts`. It opens the queue and the worker with `Effect.acquireRelease`, as `Memory.ts` and `WorkflowEngine.ts` do, and it starts whether or not `AGENT_PROXY_SECRET` is set.
 
+**Every core check is a direct job** (ADR 0054). No core check is a system workflow, and `SYSTEM_PRESETS` is `[]` (section 10). Every row below runs in `apps/api` without the agent, except the drift draft:
+
+| Core check | Job | Queue |
+|---|---|---|
+| Signals, evidence, control state, tasks, risks, trust claims, score history | `deliver` of each listener (8.4) | `hub` |
+| People checks | `deliver` of `signals`, through the `workforce` adapter (9.5) | `hub` |
+| Vendor report reads | `deliver` of `vendor-reports` (9.3) | `hub` |
+| Policy drift detection | `deliver` of `policy-drift` (9.4); the draft in `policy-draft` waits for the agent | `hub` |
+| Times that pass | `clock` (8.9) | `hub` |
+| Rebuilds | `repair`, `reconcile` (8.8) | `hub` |
+| Scheduled and on-demand vendor scans | `scan-tick`, `scan` (9.1.5) | `scans` |
+| Memory copies | `memory-copy`, as now | `memory-copy` |
+
 ### 8.6 Idempotency keys
 
 | Level | Key |
 |---|---|
-| Event (producer retries) | `workflow_event (workspace_id, dedupe_key)`: `scan:<scanId>:issue:<issueId>:<kind>`, `adopt:<frameworkId>`, `overdue:<signalId>:<fixBy>`, `due:<evidenceId>:<kind>:<validUntil>`, `acceptance:<id>:<kind>`, `report:<documentId>:<kind>:<validUntil>`, `review:<policyId>:<nextReviewAt>`, `day:<workspaceId>:<YYYY-MM-DD>` |
+| Event (producer retries) | `workflow_event (workspace_id, dedupe_key)`: `scan:<scanId>:finding:<findingId>:<kind>`, `scan:<scanId>:completed`, `lost:<connectionId>:<updatedAt>`, `adopt:<frameworkId>:<adoptedAt>`, `state:<controlId>:<stateChangedAt>`, `drift:<policyId>:<fact>:<observedHash>` |
+| Clock events | Each key holds the event kind and the time value, so a repeated window emits nothing new: `overdue:<signalId>:<fixBy>`, `due:<evidenceId>:<kind>:<validUntil>`, `check:<personCheckId>:<validUntil>`, `review:<policyId>:<kind>:<nextReviewAt>`, `vendor_review:<vendorId>:<reviewDueAt>`, `report:<documentId>:<kind>:<validUntil>`, `acceptance:<id>:<kind>:<expiresAt>`, `stale:<deviceId>:<lastCheckInAt>`, `day:<workspaceId>:<YYYY-MM-DD>`. A revoke emits `risk_acceptance.expired` with the same key as the clock, so the clock adds nothing later. |
 | Fan-out | `hub_delivery (event_id, listener)`; `workflow_run (event_id, trigger_id)` |
-| BullMQ | the dedupe ids in 8.5 |
+| BullMQ | the dedupe ids in 8.5; `jobId: "scan:<scanId>"` on the `scans` queue |
+| Scan | `vendor_scan (connection_id)` where the scan is active: one active scan per connection |
+| Finding | `vendor_finding (workspace_id, fingerprint)` |
 | Signal | `control_signal (workspace_id, source_kind, source_id, scf_control_id)` |
+| Source link | `source_control_link (workspace_id, source_kind, source_id, scf_control_id)` |
 | Proof | `evidence_proof (evidence_id, origin_key)` |
 | Task | `task (workspace_id, producer, subject_ref)` |
 | Risk | `risk (workspace_id, source_kind, source_id)` for hub risks |
 | Agent session | eve `operationId`: `drift:<policyId>:<fact>:<observedHash>`, `report:<documentId>:<sha256>` |
-| Jev link cache | Redis `crm:jev:link:<releaseId>:<sourceKind>:<checkKey>`, 30 days, no workspace in the key (ADR 0028) |
+| Jev link cache | Redis `comp:jev:link:<releaseId>:<sourceKind>:<checkKey>`, 30 days, no workspace in the key (ADR 0028) |
 
 ### 8.7 Order, retries and dead letters
 
 - **Order.** Per listener and subject key, in `created_at` order of the deliveries. A subject in backoff blocks only its own later deliveries. Nothing is ordered across subjects or listeners.
 - **Retries.** On a `ListenerError` or a defect, the deliveries go back to `pending` with `next_attempt_at = now + min(30 s × 2^(attempts − 1), 1 h)` and the error code. After 8 attempts they are `failed`.
+- **Agent off.** `agent_off` is the one exception. It does not count as an attempt. The deliveries go back to `pending` with `next_attempt_at = now + 10 min`, without limit, until the agent is on. Prune keeps their events, because they are still pending.
 - **Leases.** A running delivery holds a 5-minute lease. `repair` returns rows with an ended lease to `pending`.
 - **Dead letters.** Failed rows stay 30 days. `bun run hub:redrive --listener <id> [--workspace <id>] [--since <date>]` (in `apps/api/scripts`) sets them to `pending` with `attempts = 0`. A listener that the registry no longer lists has its rows failed with `unknown_listener`.
 - **Prune.** Done rows go after 7 days. Events go 7 days after `processed_at` when no delivery for them is pending or running (`pruneEvents` adds that check).
@@ -1054,129 +1342,307 @@ The hub does not replay old events: they are pruned after 7 days. It rebuilds st
 
 - **New listener.** Version 1 has no `hub_listener_state` row in any workspace, so `repair` queues `reconcile` for every workspace. This is the backfill.
 - **Changed rules.** Raise `version`. Every workspace reconciles again.
-- **Daily.** Listeners with `daily: true` (`signals`, `control-state`, `tasks`) reconcile once a day. The daily pass repairs gaps from a clock that was down or a delivery that failed.
+- **Daily.** Listeners with `daily: true` (`signals`, `evidence`, `control-state`, `tasks`) reconcile once a day. The daily pass repairs gaps from a clock that was down or a delivery that failed.
 - **Manual.** `bun run hub:reconcile --listener <id> [--workspace <id>]`.
 - **Signals.** `signals.reconcile` calls every adapter's `sources(tx, workspaceId)`, refreshes each source, and sets `void` on rows whose source is gone.
+- **Evidence.** `evidence.reconcile` reads every signal with outcome `pass` and proof. It writes the proof of the current `source_version` on the items of 8.4 when that proof is missing. It revokes signal proofs whose signal is no longer `pass` or whose `source_version` is old.
 
 ### 8.9 The clock
 
-Every 5 minutes, `clock` reads each time column through a partial index, for rows whose time fell in the last hour. It records the events with their dedupe keys, so a repeated window emits nothing new. The daily reconcile repairs a longer gap.
+Every 5 minutes, `clock` reads each time column through a partial index, for rows whose time fell in the last hour. It records the events with the dedupe keys of 8.6, so a repeated window emits nothing new. The daily reconcile repairs a longer gap.
 
-| Column | Event |
-|---|---|
-| `control_signal.fix_by` (outcome `fail`) | `control_signal.overdue` |
-| `evidence.valid_until` minus the window (yearly 30 days, semi-annual 21, quarterly 14, monthly 7) | `evidence.due { kind: due_soon }` |
-| `evidence.valid_until` | `evidence.due { kind: expired }` |
-| `person_check.valid_until` | `person_check.expired` |
-| `policy.next_review_at` minus 14 days, and the date | `policy.review_due` |
-| `vendor.review_due_at` | `vendor.review_due` |
-| `vendor_document.valid_until` minus 30 days, and the date | `vendor_document.expiring`, `vendor_document.expired` |
-| `risk_acceptance.expires_at` minus 14 days, and the date | `risk_acceptance.expiring`, `risk_acceptance.expired` |
-| 00:05 UTC each day, per workspace with an active framework | `workspace.day_closed` |
+The core rows below live in the clock. A module's rows come from its adapter's `clock` field (8.10), so the clock needs no change for a new module. A test checks that every event with the emitter "clock" has a dedupe key pattern in 8.6.
 
-### 8.10 How a module, scanner or framework plugs in once
+| Column | Event | Lives in |
+|---|---|---|
+| `control_signal.fix_by` (outcome `fail`) | `control_signal.overdue` | clock |
+| `evidence.valid_until` minus the window (7.0) | `evidence.due { kind: due_soon }` | clock |
+| `evidence.valid_until` | `evidence.due { kind: expired }` | clock |
+| `person_check.valid_until` | `person_check.expired` | `workforce` adapter |
+| `policy.next_review_at` minus 14 days, and the date | `policy.review_due { kind: due_soon \| overdue }` | `policy` adapter |
+| `vendor.review_due_at` | `vendor.review_due` | `vendor` adapter |
+| `vendor_document.valid_until` minus 30 days, and the date | `vendor_document.expiring`, `vendor_document.expired` | `vendor` adapter |
+| `risk_acceptance.expires_at` minus 14 days, and the date | `risk_acceptance.expiring`, `risk_acceptance.expired` | clock |
+| `device.last_check_in_at` plus 7 days | `device.stale` | `device` adapter (phase 4) |
+| 00:05 UTC each day, per workspace with an active framework | `workspace.day_closed` | clock |
 
-**A module** (pentests, devices, a background check provider):
+Scan due times are not clock events. The `scan-tick` job reads `connection.next_scan_at` and starts the scans itself (9.1.5).
+
+### 8.10 How a module, scanner or framework connects
+
+**A module** (pentests, devices, a background check provider) touches these places:
 
 1. Its tables in `contract.prisma`, with prefixes.
 2. Its write service emits catalog events through `RecordTx.event` in the same transaction.
-3. Its events in `@crm/core/events`. `EVENTS` is a typed record, so a missing subject, label or payload fails type checks.
-4. One adapter in `packages/compliance/src/adapters/<module>.ts`, registered in `ADAPTERS: { [K in SourceKind]: SignalAdapter<K> }`. The compiler forces an entry for a new source kind.
+3. Its events in `@comp/core/events`. `EVENTS` is a typed record, so a missing subject, label or payload fails type checks.
+4. One adapter in `packages/compliance/src/adapters/<module>.ts`, registered in `ADAPTERS: { [K in SourceKind]: SignalAdapter<K> }`. `SourceKind` lists only the kinds whose module has landed, and a module adds its kind with its adapter. The compiler then forces the entry. The adapter holds the module's signal rules, task rules, clock columns and link text.
+5. A module that must read a file or call a model before it has signals adds one listener for that step. Vendor reports do this (`vendor-reports`).
 
 ```ts
 export interface SignalAdapter<K extends SourceKind> {
   readonly kind: K;
   readonly events: readonly EventType[];
-  /** The source that an event is about. */
-  readonly sourceOf: (event: HubEvent) => string | null;
-  /** How the source reaches controls: a fixed rule list, or Jev links (stored as link rows). */
-  readonly links: { readonly by: "rule"; readonly controls: readonly ScfControlId[] } | { readonly by: "jev"; readonly fallback: ScfControlId };
+  /** The sources that an event changes. A device check-in changes one source per check kind. */
+  readonly sourcesOf: (event: HubEvent, tx: DbTx) => Promise<readonly string[]>;
+  /** How the source reaches controls:
+   *  rule: a fixed control list; jev: rows of source_control_link (9.1);
+   *  source: the source row names its controls (policy_control). */
+  readonly links:
+    | { readonly by: "rule"; readonly controls: readonly ScfControlId[] }
+    | {
+        readonly by: "jev";
+        /** The events that add a source that needs links, such as vendor_finding.found. */
+        readonly linkOn: readonly EventType[];
+        readonly fallback: ScfControlId | null;
+        readonly linkText: (state: SourceState<K>) => string;
+      }
+    | { readonly by: "source" };
   /** Every source of a workspace, for reconcile. */
   readonly sources: (tx: DbTx, workspaceId: string) => Promise<readonly string[]>;
   /** Pure from here: the current source row(s) to signal drafts. */
   readonly read: (tx: DbTx, workspaceId: string, sourceId: string) => Promise<SourceState<K> | null>;
   readonly signals: (state: SourceState<K>, now: Date) => readonly SignalDraft[];
+  /** The module's task rules (8.4.1). The tasks listener adds their events to its own. */
+  readonly tasks?: readonly TaskRule[];
+  /** The module's time columns (8.9). The clock reads them through partial indexes. */
+  readonly clock?: readonly { readonly table: string; readonly column: string; readonly event: EventType; readonly offsetsDays: readonly number[] }[];
 }
 
 export interface SignalDraft {
-  readonly scfControlId?: ScfControlId;      // rule adapters; Jev adapters get their links from the rows
+  readonly scfControlId?: ScfControlId;      // rule and source adapters; Jev adapters get their links from source_control_link
   readonly outcome: "pass" | "fail" | "accepted" | "void";
   readonly severity: Severity | null;
   readonly fixBy: Date | null;
   readonly riskAcceptanceId: string | null;
+  /** The ERL items that this signal proves (8.4). Empty: the link's evidence_code, else the ATT item. */
+  readonly evidenceCodes?: readonly string[];
   readonly proof: { readonly summary: string; readonly details: JsonObject; readonly validUntil: Date | null } | null;
   readonly sourceVersion: string;
 }
 ```
 
-Nothing else changes: `signals`, `evidence`, `control-state`, `tasks`, `risks` and `trust-claims` serve every adapter.
+Nothing else changes. `signals`, `evidence`, `control-state`, `tasks`, `risks`, `trust-claims`, `control-link` and the clock derive their events, task rules, clock columns and link text from `ADAPTERS`. A test checks that the `tasks` listener's events equal its core events plus the events of every adapter's task rules.
 
-**A scanner** is a module whose findings are free text. It uses `links: { by: "jev", fallback }`, adds its events to `control-link`, and gives `control-link` a candidate text (check title, service, resource kind, CWE). Cloud is the template.
+**A scan provider** is one catalog entry with a `scan` capability (9.1.1). Its findings are `vendor_finding` rows, so it uses the `vendor_finding` adapter and adds no adapter, event or table.
+
+**A scanner with its own tables** (pentests) is a module whose findings are free text. It uses `links: { by: "jev", linkOn, fallback, linkText }`. `linkText` returns the candidate text, such as the check title, check id, service, resource kind and CWE. `control-link` reads its events from the adapter, so the scanner does not change `control-link`. Vendor findings are the template.
 
 **A framework** is one `FRAMEWORKS` entry (6.5). Signals, proofs and tasks key on SCF controls, so a framework adopted today shows the effect of signals that exist already. Nothing is replayed.
 
 ## 9. Module integrations
 
-This repo has none of these modules today. comp-neo has cloud, pentests, vendor documents, people, devices and the trust center. Each port keeps comp-neo's module code and adds the events and the adapter below. The hub and its tests land first, with fixture sources.
+This repo has none of these modules today. comp-neo has cloud scans, pentests, vendor documents, people, devices and the trust center. Each port keeps comp-neo's module code and adds the events and the adapter below. The hub and its tests land first, with fixture sources.
 
-### 9.1 Cloud security (the worked case)
+### 9.1 Vendor integrations and scans (the reference case)
+
+Every vendor is one kind of record. A vendor connects through an **integration**: an entry of the `@comp/integrations` catalog (`packages/integrations`). A connection is the same for every integration. Its capabilities come from the entry: `tools` now, `scan` for cloud entries, and more later. There is no cloud security module, page, record kind, source kind or event family.
 
 **What is wrong in comp-neo, and the fix:**
 
 | Gap (comp-neo) | Fix |
 |---|---|
+| Three connection stores (`McpConnection`, `VendorConnection`, `CloudEnvironment`) and a separate cloud module with its own pages | One catalog entry with capabilities, and one `connection` row per vendor account |
 | Evidence matches 11 regexes on `checkId service` and ignores `CloudIssueControl` | Signals use the Jev link rows. No text rules. |
-| No control owner task | `tasks` opens one task per failing issue for the owner of the linked control |
-| One generic monthly "scan pass" proof per code | One fix proof per issue when a scan verifies the fix, with the issue, check, resource, dates and scan |
-| High or critical `wont_fix` blocks until a scan proves absence | `wont_fix` on high or critical needs a risk acceptance with an expiry; outcome `accepted` stops the block until it expires |
-| Suppressed (not applicable) issues still block | Suppressed issues are `void` |
-| Jev classifies once, with candidates from an AWS-only service table | Candidates come from all SCF controls; links key on SCF ids, so later frameworks need no new link |
+| No control owner task | `tasks` opens one task per failing critical, high or medium finding for the owner of the linked control |
+| One generic monthly "scan pass" proof per code | One fix proof per finding when a full scan verifies the fix, with the finding, check, resource, dates and scan |
+| High or critical `wont_fix` blocks until a scan proves absence, and needs no acceptance | `wont_fix` on high or critical needs a risk acceptance with an expiry; outcome `accepted` stops the block until it expires |
+| Suppressed (not applicable) issues still block | Suppressed findings are `void` |
+| Jev picks from 8 candidates that a fixed `SERVICE_DOMAINS` map chooses | Candidates come from all SCF controls; links key on SCF ids, so later frameworks need no new link |
 
-**Tables** (port, phase 2): `cloud_environment` (`cle`), `cloud_scan` (`cls`) and `cloud_issue` (`cli`): `environment_id`, `check_id`, `check_title`, `service`, `resource_id`, `severity`, `status` (`open | in_progress | resolved | false_positive | wont_fix`), `suppressed`, `suppression_reason`, `verified_absent`, `verified_at`, `verified_scan_id`, `first_found_at`, `last_seen_at`, `risk_id`. Fix events (`fix_applied`, `fix_verified`) come from comp-neo's `CloudIssueEvent`.
+#### 9.1.1 The catalog entry
 
-**Links.** `control-link` handles `cloud_issue.found`:
+`packages/integrations/src/catalog.ts` (`@comp/integrations`). The catalog stays client-safe: it holds no secret, and the API config holds every client id and secret.
 
-1. Build candidates. Rank SCF controls by word overlap with the check title, service and resource kind, as comp-neo's `rankCandidates` does. Rank all 1,591 controls, and keep the top 8.
-2. Ask Jev once per check key `<provider>:<check_id>`, with the 8 candidates. Jev may pick up to 3 controls, each at confidence 0.6 or more (comp-neo's `LINK_FROM`). Cache the answer in Redis without a workspace (8.6).
-3. Write link rows (`linked_by = jev`). With no link, or when Jev fails, link the fallback `VPM-06` ("Vulnerability Remediation Process", weight 10) with `linked_by = rule`. An open critical issue always counts against a real control.
-4. A member can add or remove links on the issue (`linked_by = member`). A member link wins over Jev.
+```ts
+export interface Integration {
+  readonly id: string;            // also the default connection key and tool prefix
+  readonly name: string;
+  readonly domain: string;        // the vendor match (9.1.2), the logo and the integrations.sh entry
+  readonly summary: string;
+  readonly description: string;
+  /** workspace: one account of the company, made by owners and admins (AWS, Google Workspace).
+   *  personal: one member's own account, seen only by that member (Granola, Superhuman). */
+  readonly audience: "workspace" | "personal";
+  readonly connect: ConnectMethod;
+  readonly capabilities: readonly Capability[];
+}
 
-**Adapter** `adapters/cloud-issue.ts`, `signals(issue, now)`:
+export type ConnectMethod =
+  | { readonly kind: "mcp-oauth"; readonly mcpUrl: string }        // today's discovered MCP OAuth
+  | { readonly kind: "oauth"; readonly client: OAuthClientKey; readonly authorizeUrl: string;
+      readonly tokenUrl: string; readonly scopes: readonly string[] }   // client id and secret from API config
+  | { readonly kind: "aws-role" }                                   // a role ARN and an external id that the API makes
+  | { readonly kind: "api-key"; readonly fields: readonly { key: string; label: string; secret: boolean }[] };
 
-| Issue state | Outcome | Severity | Fix-by | Proof |
+export type Capability =
+  | { readonly kind: "tools"; readonly source: "mcp" }                           // proxied through the gateway
+  | { readonly kind: "tools"; readonly source: "native"; readonly module: NativeToolModule }  // API LocalTools
+  | { readonly kind: "scan"; readonly scanner: "prowler"; readonly provider: ScanProvider;
+      readonly defaultIntervalMinutes: number };                                 // 1440 for every provider
+
+export type ScanProvider = "aws" | "gcp" | "azure" | "github" | "m365" | "googleworkspace";
+```
+
+- `vendor` (the "by <vendor>" string) goes. The vendor record is the vendor.
+- An `mcp-oauth` entry has no scopes and no tool list, as now (ADR 0013). An `oauth` entry names its scopes on purpose.
+- `offersMcpOAuth` stays the check for custom MCP connectors. A custom connector is an `mcp-oauth` entry with `tools`. The owner or admin who adds it picks its audience.
+- Slack (`apps/api/src/http/slack.ts`) becomes a `workspace` entry: `oauth` with client `slack`, and `tools`. An owner or admin installs it once for each Slack team. `account_key` is the team id, and the credentials hold the bot token. Workflow steps post through this connection.
+- A member's Slack user is not a connection. Each member links their own Slack user once with **Link Slack** in Personal settings → Connections. The Slack sign-in returns `team.id` and `authed_user.id`, and the API writes a `slack_member` row (5.2). The chat channel finds the member through that row and uses the bot token of the team's connection.
+- The fake ids `@native/slack` and `google-mail` go. Google Mail stays a personal mailbox on the sign-in account (ADR 0041). It is not a vendor connection.
+- Today's MCP entries (Granola, Superhuman and the others) get `audience: "personal"`, `connect: mcp-oauth` and `tools` from MCP.
+- Phase 2 adds two entries. `aws`: `workspace`, `aws-role`, `scan` with provider `aws`. `google-workspace`: `workspace`, `oauth` with client `google-admin` and admin read scopes, and native `tools` (users, 2-step verification state, admin roles). Later entries add GitHub, Okta and the other scan providers.
+
+#### 9.1.2 The vendor link
+
+- `vendor.integration` names the entry of a vendor. `Vendors.create` fills it when the vendor's domain equals a catalog `domain` or the domain of a workspace custom connector. A member can change it on the vendor sheet.
+- A vendor with `integration = null` has no Connect. T3 Code is an example. It is still a full vendor: reports, risks, requirements, review dates and signals work as for any vendor.
+- Connect on a vendor of a `personal` entry needs the vendor row. Connect in Personal settings → Connections (`POST /api/connections`) adds the vendor (`status = in_review`) when the workspace has none.
+
+#### 9.1.3 Connections
+
+`connection` (5.2) is the existing table with new columns. A connection belongs to the workspace and to one vendor. `user_id` is set only for a personal connection. Keep the `cnx_` id.
+
+| Action | Workspace entry | Personal entry |
+|---|---|---|
+| Connect, reconnect, disconnect | owners and admins | the member, for their own connection |
+| Change access, scan interval, pause | owners and admins | the member (access only) |
+| Scan now | any member | — |
+| See status | any member | the member |
+| Add or remove a custom connector | owners and admins | owners and admins |
+
+**Connect methods** (`Connections.start` and `Connections.complete`):
+
+- `mcp-oauth`: today's flow (`oauth.ts`), unchanged.
+- `oauth`: the API sends the browser to `authorizeUrl` with the entry's scopes. `state` is single-use and lives 10 minutes in KV, as now.
+- `aws-role`: `start` makes an external id from 32 random bytes (base64url). A person never chooses it. The API keeps it sealed in KV for 1 hour and returns a CloudFormation quick-create link and a CloudShell script. The role `CompAI-VendorAccess-<sha256(externalId)[0:32]>` trusts the API's AWS principal with `sts:ExternalId`, with `MaxSessionDuration` 3600. It has `SecurityAudit`, `ViewOnlyAccess` and the Prowler 5.44.0 additions policy. The member pastes the role ARN. Before it saves, `complete` assumes the role with the external id and calls `GetCallerIdentity`. It also tries a random external id, which must fail, and it refuses the platform's own accounts. `account_key` is the AWS account id.
+- `api-key`: `complete` makes one read call with the values before it saves.
+
+After a save, the status is `active` and `Connections.complete` emits `vendor.connected`. For an entry with `scan`, it sets `scan_interval_minutes` to the entry default and starts the first scan (`trigger = connect`).
+
+**Failures.** A failed token refresh, role assume or upstream sign-in sets `status = needs_reconnect` and `last_error`, and emits `vendor.connection_lost` (dedupe `lost:<connectionId>:<updatedAt>`). Tools and scans of that connection stop until a reconnect. The Reconnect task rule (8.4.1) opens a task for the member of a personal connection, or else for the vendor owner. This replaces `ReconnectRequired` for vendor connections.
+
+**Disconnect** deletes the connection row and its credentials and emits `vendor.disconnected`. Findings stay with `connection_id = null`. A new connection to the same `account_key` takes them again by fingerprint.
+
+**Credentials.**
+
+- `credentials` holds sealed JSON, a tagged union on the connect method: `mcp-oauth` and `oauth` (client, tokens, discovery), `aws-role` (`roleArn`, `externalId`) and `api-key` (the values).
+- The API seals them with AES-256-GCM. The key comes through HKDF from `BETTER_AUTH_SECRET` with the purpose `connection-credential`, and the associated data is `connection:<workspaceId>:<connectionId>`. This is a port of comp-neo's `CredentialStore` (`packages/cloud-scans/src/credential-store.ts`).
+- Only API code opens them: `gatewayConnections` and `scanSession`. They never go into a shape, a job, a log, a tool result, the agent or a step token. Pending values in KV are sealed and expire.
+- The migration of phase 2 re-seals today's rows. Slack's team id moves to `account_key`, and each member's Slack user moves to `slack_member`. No plaintext prefix stays in `credentials`.
+
+**Migration of today's rows** (phase 2):
+
+- Each row gets the vendor of its integration. The migration finds the workspace vendor whose domain equals the catalog `domain` or the custom connector's domain. When there is none, it adds one with `status = in_review`.
+- Granola, Superhuman and the other MCP rows stay personal rows of their member.
+- The Slack rows of one workspace and one team become one workspace connection with the newest bot token. Each Slack row also gives one `slack_member` row.
+
+#### 9.1.4 Tools for the agent and workflows
+
+- **Gateway.** `gatewayConnections(principal)` returns the workspace's active connections with a `tools` capability, plus the caller's own personal connections. The gateway checks membership on every request, as now.
+- **Tool names.** The prefix is `connection.key`, not the integration id: `<key>__<tool>`. The key is the integration id, or `<integration>-<n>` for a second account. The agent sees `connections__<key>__<tool>`.
+- **Native tools** are `LocalTool`s that the API builds from the connection's credentials, as `calendarTool` does. Google Workspace user and admin role reads have `readOnlyHint: true`.
+- **Access.** `connection.access` caps every user of the connection. The chat permission modes still ask before writes (ADR 0019, 0033).
+- **Workflows.** A grant is `{ kind: "app", connectionId: "cnx_…", access }` with the real connection id. The editor lists the workspace connections with tools (`gatewayAppTools`, keyed by connection id). `step-tool` opens that connection, not a connection of the publisher. Personal connections are not grantable. A step with a write grant needs an owner or admin to publish. Previews stub every tool without `readOnlyHint: true`, as now. The phase 2 migration maps each stored slug to the workspace connection of that integration.
+- **Example.** "When a person becomes `leaving`, post their Google Workspace admin roles in #it." The trigger is `person.updated`. The steps use the `google-workspace` connection with a read grant and the `slack` connection with a write grant.
+- **Cache.** `tools/list` reads Redis `comp:connection:tools:<connectionId>` (10 minutes). `step-tool` looks up one connection, not every app. A reconnect or an access change deletes the key.
+
+#### 9.1.5 Scans
+
+A scan is not a tool of the upstream. It is a Comp AI write: Prowler runs against the account, and the API imports the result.
+
+- **Interval.** `connection.scan_interval_minutes`: default 1440 (`defaultIntervalMinutes`), and a check of 60 to 43,200. The sheet offers 1 h, 6 h, 12 h, 24 h and 7 d. `next_scan_at = max(now, last_scan_at + interval)`. A `paused` connection gets no scheduled scan.
+- **On demand.** `POST /api/connections/:id/scan` and `comp__scan_vendor` insert a `vendor_scan` (`trigger = manual`) and add a `scan` job. During an active scan, they return the active scan.
+- **Queue.** `scans`, prefix `comp:bull`, on the shared `bullmq-connection.ts`. Concurrency `SCAN_CONCURRENCY` (default 4). BullMQ `attempts` is 1. The `Scans` layer opens it with `Effect.acquireRelease` and starts without `AGENT_PROXY_SECRET`.
+
+| Job | Added by | Job id | Does |
+|---|---|---|---|
+| `scan-tick` | 5-minute scheduler | scheduler | Reads active connections with `next_scan_at <= now` through the partial index, 50 per page. Inserts a `vendor_scan` (`trigger = schedule`) for each and adds `scan`. Fails scans whose lease ended. |
+| `scan` | `scan-tick`, Scan now, connect | `scan:<scanId>` | The steps below |
+
+**Steps of a `scan` job:**
+
+1. Set the scan `running` with a lease. `Connections.scanSession(connectionId)` checks that the connection is `active` and has `scan`.
+2. Get short-lived credentials. For `aws-role`, assume the role with the API's own AWS principal and the external id, for 3600 s, with a read-only session policy and the session name `comp-vendor-scan`. Check again that the external id is required, and refuse platform accounts. For `oauth` and `api-key` providers, use a token that was just refreshed, or the key, for this job only.
+3. Run Prowler through `ScanRunner` (below). The job data holds only `{ scanId }`. Credentials go only into the environment of the sandbox command: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`. Nothing goes to disk, a log or the job.
+4. Set the scan `importing`. Import the result in one transaction (9.1.6). Set `coverage`, the counts, `finished_at`, `connection.last_scan_at` and `next_scan_at`. Emit `vendor_scan.completed`.
+5. On a credential failure, set the connection to `needs_reconnect` (9.1.3). On another failure, set the scan `failed` with a fixed code. Every failed scan, also one whose lease ended, sets `next_scan_at` to now plus the interval. The next scan starts at the normal interval.
+
+**Where Prowler runs.** Prowler must reach the provider's API hosts. The eve sandboxes cannot run it: they start from `deny-all` and reach only the API host (ADR 0038, `apps/agent/agents/workflows/agent/sandbox.ts`). So `ScanRunner` is a separate service in `apps/api`:
+
+- **Production.** One Vercel Sandbox per scan (`@vercel/sandbox` `Sandbox.create({ networkPolicy, persistent: false, timeout })`), with 2 vCPUs and a timeout of 60 minutes. It starts from a snapshot base: `prowler==5.44.0` in a root-owned venv on Python 3.13. The snapshot name is a hash of the Prowler version, the runtime, the region and the setup steps.
+- **Network policy.** Only the snapshot build reaches PyPI (`pypi.org`, `files.pythonhosted.org`), and it has no credential. A scan sandbox starts from the snapshot. During the scan, it reaches only the provider's hosts. For AWS, these are the exact service and region hosts of the reviewed operation manifest, with no wildcard. After the scan, the sandbox reaches no host. The worker reads the output files out of the sandbox. The sandbox never reaches the Comp AI API.
+- **Limits.** Prowler runs in parallel check groups. It never runs the checks that read secrets (`EXCLUDED_CHECKS`). Output stops at 20,000 findings. The credentials last 1 hour, with a 5-minute reserve.
+- **Tests and dev.** Tests inject a fixture runner that returns stored Prowler output. Without sandbox credentials, the `scan` job fails with `scanner_unavailable`, and the sheet shows the error.
+
+#### 9.1.6 Findings and their signals
+
+**Import** (port of comp-neo's `scan-import.ts`):
+
+- The fingerprint is `sha256(provider|account|region or "global"|check id|resource id)`. `resource_id` falls back to the resource uid, then the name, then `check:account:region`.
+- A new fingerprint inserts an `open` finding and emits `vendor_finding.found`. An `info` finding imports with `suppressed = true`.
+- A finding that a person or a fix closed (`resolved`, `false_positive`, or `wont_fix`, with `resolved_by` not `not_found`) is closed for good. A scan updates only its `last_seen_at`.
+- A finding that a scan closed (`resolved_by = not_found`) and that a scan finds again reopens. The import emits `vendor_finding.reopened`.
+- **Fix verification.** Only a scan with `coverage = full` resolves missing findings. It sets `verified_absent`, `verified_at` and `verified_scan_id` only when two conditions are true. First, the finding's `last_seen_at` is before the start of this scan. Second, this scan saw an explicit PASS for the same check, account, region and resource. Then it emits `vendor_finding.fix_verified`. A partial scan never verifies.
+- Event dedupe keys are `scan:<scanId>:finding:<findingId>:<kind>` (8.6).
+
+**Links.** `control-link` handles `vendor_finding.found` (the adapter's `linkOn`):
+
+1. Build candidates. Rank SCF controls by word overlap between the check title and check id and each control's name and description, as comp-neo's `rankCandidates` does. Add the service and the resource kind as extra words. Rank all 1,591 controls, and keep the top 8. The ranking only picks candidates. Jev decides the link.
+2. Ask Jev once per check key `<provider>:<check_id>`, with the 8 candidates and the ERL items of each candidate. Jev may pick up to 3 controls, each at confidence 0.6 or more (comp-neo's `LINK_FROM`). For each control, Jev also picks the one ERL item that a fix proves, or none. Cache the answer in Redis without a workspace (8.6).
+3. `LinkWriter` writes `source_control_link` rows (`linked_by = jev`, with `evidence_code`). With no link, or when Jev fails, it links the fallback `VPM-06` ("Vulnerability Remediation Process", weight 10) with `linked_by = rule` and `evidence_code = E-VPM-09` ("Flaw Remediation Actions"). An open critical finding always counts against a real control.
+4. A member can add or remove links on the finding, and change the evidence item, through `PATCH /api/control-links` (`Controls.updateLinks`). The service calls `LinkWriter` (`linked_by = member`) and emits `control_link.changed`, and `signals` refreshes the source. A member link wins over Jev. A removed link keeps its row with `removed_at`, so Jev never adds it again.
+
+**Adapter.** The vendor module has three adapters in `adapters/vendor.ts`: `vendor` (9.3), `vendor_requirement` (9.3) and `vendor_finding`. A finding's signals are signals of its vendor, and the findings tab shows them (4.7). `vendor_finding` uses `links: { by: "jev", linkOn: ["vendor_finding.found"], fallback: "VPM-06", linkText }`, and `signals(finding, now)`:
+
+| Finding state | Outcome | Severity | Fix-by | Proof |
 |---|---|---|---|---|
 | `suppressed` or `false_positive` | `void` | — | — | — |
-| open, in progress, or resolved by a person but not `verified_absent` | `fail` | issue severity | `first_found_at` + SLA | — |
+| open, in progress, or resolved by a person but not `verified_absent` | `fail` | finding severity | `first_found_at` + SLA | — |
 | `verified_absent` after a fail | `pass` | — | — | fix proof |
-| `wont_fix`, medium or low | `accepted` | issue severity | — | — |
-| `wont_fix`, high or critical, acceptance active | `accepted` | issue severity | — | — |
-| `wont_fix`, high or critical, acceptance expired or revoked | `fail` | issue severity | the expiry + 7 days | — |
+| `wont_fix`, medium or low | `accepted` | finding severity | — | — |
+| `wont_fix`, high or critical, acceptance active | `accepted` | finding severity | — | — |
+| `wont_fix`, high or critical, acceptance expired or revoked | `fail` | finding severity | the expiry + 7 days | — |
 
 The rule "a person's close is not proof" from comp-neo (`cloud-evidence.ts`) stays: only a scan sets `verified_absent`.
 
-**Fix proof.** `sourceVersion = "verified:<verified_at>"`, so a fix that a later scan undoes and a new fix give two proofs. Summary: "AWS check s3_bucket_public_access_block failed on arn:aws:s3:::invoices from 2 Nov 2026. A full scan on 20 Nov 2026 confirms the fix." Details: `{ issueId, checkId, resourceId, firstFoundAt, fixAppliedAt, verifiedAt, scanId, before: "FAIL", after: "PASS" }`. `validUntil` = `verified_at` plus the control's cadence. When the issue reopens, the outcome becomes `fail` and `evidence` revokes the proof with reason "Found again by scan <id>".
+**Fix proof.** `sourceVersion = "verified:<verified_at>"`, so a fix that a later scan undoes and a new fix give two proofs. Summary: "AWS check s3_bucket_public_access_block failed on arn:aws:s3:::invoices from 2 Nov 2026. A full scan on 20 Nov 2026 confirms the fix." Details: `{ findingId, checkId, resourceId, firstFoundAt, fixAppliedAt, verifiedAt, scanId, before: "FAIL", after: "PASS" }`. `validUntil` = `verified_at` plus the control's cadence. The proof goes to the link's `evidence_code` (8.4). When the finding reopens, the outcome becomes `fail`, and `evidence` revokes the proof with the reason "Found again by scan <id>".
 
-**`wont_fix`.** `crm__set_cloud_issue_status({ issue_id, status: "wont_fix", acceptance })` and `PATCH /api/cloud/issues/:id`:
+**`wont_fix`.** `comp__set_vendor_finding_status({ finding_id, status: "wont_fix", acceptance })` and `PATCH /api/vendor-findings/:id`:
 
 - High or critical without `acceptance` fails with `AcceptanceRequired`. Only owners and admins can send `acceptance`.
 - One `transactWithTxid` does five things:
-  1. Find or create the `risk` with `source_kind = cloud_issue` and `source_id`.
-  2. Link the issue's controls (`risk_control`, `source = hub`).
+  1. `RiskWriter.ensureForSource` finds or creates the `risk` with `source_kind = vendor_finding` and `source_id` (5.6).
+  2. The same call links the finding's controls (`risk_control`, `source = hub`).
   3. Insert `risk_acceptance`, with `expires_at` at most 365 days ahead.
-  4. Set the issue status and `risk_id`.
-  5. Emit `cloud_issue.status_changed` and `risk.accepted`.
+  4. Set the finding status and `risk_id`.
+  5. Emit `vendor_finding.status_changed` and `risk.accepted`.
 - `signals` sets `accepted` with `risk_acceptance_id`. `control-state` drops the block and sets `accepted_until`. `tasks` closes the fix task.
-- 14 days before expiry, `tasks` opens "Renew or fix: <check> on <resource>" for the risk owner. At expiry the outcome goes back to `fail` and the fix task opens again.
-- The acceptance itself is proof of exception management: the `risk-acceptance` rule adapter writes a `pass` signal on `GOV-04.2` ("Exception Management") with the acceptance as proof.
+- 14 days before expiry, `tasks` opens "Renew or fix: <check> on <resource>" for the risk owner. At expiry the outcome goes back to `fail`, and the fix task opens again.
+- The acceptance itself is proof of exception management. The `risk_acceptance` rule adapter writes a `pass` signal on `GOV-04.2` ("Exception Management") with the acceptance as proof (9.9).
 
-**Scans.** `cloud_scan.completed` makes `signals` refresh every issue of the environment. A partial scan never sets `verified_absent`, as in comp-neo.
+**Scans.** `vendor_scan.completed` makes `signals` refresh every finding of the connection.
+
+#### 9.1.7 What is ported from comp-neo
+
+| comp-neo | Port |
+|---|---|
+| `packages/vendor/src/aws-template.ts`, `aws-role-script.ts` | The CloudFormation template and the CloudShell script, with the API's principal and the role name of 9.1.3 |
+| `packages/cloud-scans/src/aws-roles.ts`, the external id check in `packages/contracts/src/workspace/cloud-scanning.ts` | Role assume, the check that the external id is required, the refusal of platform accounts, session names |
+| `packages/security/src/cloud-scan/runner-scripts.ts`, `scan-targets.ts` | The Prowler 5.44.0 pin, the setup, the command, `EXCLUDED_CHECKS`, the output caps and `PROVIDER_HOSTS` |
+| `packages/cloud-scans/src/full-sandboxes.ts`, `packages/security/src/cloud-scan/aws-full-profile.ts` | Sandbox creation, the network policy per step, and the exact AWS host list (`awsFullNetwork`) |
+| `packages/cloud-scans/src/credential-store.ts` | Credential sealing with associated data |
+| `packages/security/src/cloud-scan/findings.ts`, `apps/trigger/src/cloud-scans/scan-import.ts` | The fingerprint, the import, closed for good, reopen, `resolveMissing` and the `verifiedAbsent` rule |
+| `apps/trigger/src/cloud-scans/classification.ts` | The Jev question and the 0.6 link threshold, in `control-link` |
+| `packages/vendor-scans/src/registry.ts` | The time limits per scan |
+
+Not ported: the Trigger.dev tasks (the `scans` queue replaces them), `CloudEnvironment` and its standalone pages, the `VendorScanBinding`, `VendorScanCapability`, `VendorScanTarget`, `VendorScanCycle` and `VendorScanAttempt` tables, `SERVICE_DOMAINS` as a link rule, the 11 evidence regexes, and the separate MCP and vendor catalogs. The Azure and Microsoft 365 PowerShell base comes with those providers, later.
 
 ### 9.2 Pentests and retests
 
 | Source | Links | Signals |
 |---|---|---|
-| `pentest_run` (a finished report) | rule: `VPM-18` ("Penetration Testing"), `TDA-17.4` ("Application Penetration Testing") | `pass` with the report as proof, valid 365 days. The test took place; its findings are separate signals. |
-| `pentest_finding` | Jev, from title, CWE, endpoint and remediation; fallback `VPM-06` | open → `fail` with SLA; `resolved` by a retest or rerun → `pass` with fix proof (`retest:<runId>`); `accepted` → needs a risk acceptance, as cloud `wont_fix`; reopened → `fail`, and the fix proof is revoked |
+| `pentest_run` (a finished report) | rule: `VPM-18` ("Penetration Testing"), `TDA-17.4` ("Application Penetration Testing") | `pass` with the report as proof, valid 365 days, on `E-VPM-02` ("Penetration Testing - Application"). The test took place; its findings are separate signals. |
+| `pentest_finding` | Jev, from title, CWE, endpoint and remediation; fallback `VPM-06` | open → `fail` with SLA; `resolved` by a retest or rerun → `pass` with fix proof (`retest:<runId>`); `accepted` → needs a risk acceptance, as a vendor finding `wont_fix` does; reopened → `fail`, and the fix proof is revoked |
 
 - comp-neo's pentest module emits nothing on resolve or reopen (`apps/trigger/src/pentests/store.ts`). The port emits `pentest_finding.resolved` and `pentest_finding.reopened` there.
 - comp-neo's finding tasks have no assignee (`delivery.ts`). Here `tasks` assigns the control owner.
@@ -1185,50 +1651,73 @@ The rule "a person's close is not proof" from comp-neo (`cloud-evidence.ts`) sta
 ### 9.3 Vendor security reports
 
 1. A member uploads a report (vendor sheet, Documents) or the agent attaches one. `Vendors.uploadDocument` stores the file (section 12) and emits `vendor_document.added`.
-2. `vendor-reports.prepare` reads the file and asks the model for a structured result through the AI Gateway (`AI_GATEWAY_API_KEY`), checked by an Effect `Schema`: kind, audit period, opinion, exceptions (text and affected criteria), carve-outs, certificate expiry, scope, and the list of customer requirements (CUECs). It needs no `AGENT_PROXY_SECRET`.
+2. `vendor-reports.prepare` reads the file. It asks the model for a structured result through the AI Gateway (`AI_GATEWAY_API_KEY`), and an Effect `Schema` checks the result. The result holds the kind, the audit period, the opinion, the exceptions (text and affected criteria) and the carve-outs. It also holds the certificate expiry, the scope, `scopeCoversService` (`yes | no | unknown`) and the list of customer requirements (CUECs). The listener calls no agent and needs no `AGENT_PROXY_SECRET`.
 3. `apply` writes `period_start`, `period_end`, `valid_until`, `opinion`, `exception_count` and `extracted`, and one `vendor_requirement` per CUEC. A value that a member typed stays, as `factOutcome` rules do (ADR 0025). The event `vendor_document.analyzed` follows.
-4. `control-link` links each CUEC to an SCF control with Jev (no fallback; an unlinked CUEC asks a member).
+4. `control-link` links each CUEC to an SCF control with Jev, as `source_control_link` rows (`linkOn: vendor_document.analyzed`). It has no fallback. An unlinked CUEC asks a member for a link.
 5. Signals, through two adapters:
-   - `vendor` (rule: `TPM-15` "Review of Third-Party Services", `TPM-10` "Third-Party Risk Assessments & Approvals"): `pass` when the vendor is approved, its review is not due, and a critical or high vendor has a current report with an unqualified opinion; `fail` (medium) when its report expired or the opinion is qualified or adverse. Proof names the report and its period.
-   - `vendor_requirement` (Jev link): `open` → `fail` (medium, no fix-by, so it never blocks); `met` → `pass` with the member's decision as proof; `not_applicable` → `void`.
+   - `vendor` (rule: `TPM-15` "Review of Third-Party Services" with `E-TPM-03`, and `TPM-10` "Third-Party Risk Assessments & Approvals" with `E-TPM-02`). An **acceptable current report** depends on its kind:
+
+     | Kind | Acceptable when |
+     |---|---|
+     | `soc2_type2`, `soc2_type1` | `valid_until > now` and `opinion = unqualified` |
+     | `iso27001` | `valid_until > now` (the certificate expiry) and `scopeCoversService = yes`. A member can set `scopeCoversService` on the document. |
+     | `pentest_letter`, `dpa`, `other` | never alone |
+
+     The outcome is the first row that matches:
+
+     | Vendor state | Outcome | Proof |
+     |---|---|---|
+     | `archived` | `void` | — |
+     | `in_review` | `fail` (medium, no fix-by) | — |
+     | `review_due_at` passed | `fail` (medium, no fix-by) | — |
+     | critical or high, with an acceptable current report | `pass` | the report, its kind and its period; valid until the earlier of its `valid_until` and `review_due_at` |
+     | critical or high, without an acceptable current report (none, expired, a qualified or adverse opinion, an ISO scope that does not cover the service, or letters only) | `fail` (medium, no fix-by) | — |
+     | medium or low | `pass` | the approval and the review date; valid until `review_due_at` |
+
+   - `vendor_requirement` (Jev link, no fallback): `open` → `fail` (medium, no fix-by, so it never blocks); `met` → `pass` with the member's decision as proof; `not_applicable` → `void`. The proof goes to the link's `evidence_code`.
 6. `risks` creates a vendor risk for a report with exceptions (`source_kind = vendor_document`), linked to `TPM-18` ("Third-Party Deficiency Remediation").
 7. The clock emits `vendor_document.expiring` 30 days before `valid_until`. `tasks` opens "Request a new SOC 2 report from <vendor>" for the vendor owner.
 
 ### 9.4 Policy drift
 
-- **Facts.** `packages/compliance/src/policy-facts.ts` defines `PolicyFacts`: `identity_provider`, `device_management`, `cloud_provider`, `code_host`, `ticketing`, each a tool key or `none`. A policy stores the facts that its text uses (`policy.facts`). The `draft-policy` skill writes them with each draft.
+- **Facts.** `packages/compliance/src/policy-facts.ts` defines `PolicyFacts`: `identity_provider`, `device_management`, `cloud_provider`, `code_host`, `ticketing`, each a tool key or `none`. A fact is a policy value, not a vendor type: the vendor has no type field. A policy stores the facts that its text uses (`policy.facts`). The `draft-policy` skill writes them with each draft.
 - **Observed tools.** `observedTools(tx, workspaceId)` reads three sources:
-  - active vendors with a `tool` key (`TOOL_DOMAINS` maps `okta.com` → `okta`, `workspace.google.com` → `google-workspace`, and so on);
-  - connections by integration id (`@crm/integrations` catalog);
+  - active vendors by `vendor.integration`. `TOOL_OF_INTEGRATION` in `policy-facts.ts` maps a catalog id to a fact and a tool key, such as `okta` → `identity_provider: okta` and `google-workspace` → `identity_provider: google-workspace`;
+  - active workspace connections by integration id (`@comp/integrations` catalog);
   - the members' sign-in provider (better-auth `account.provider_id`) for addresses on the workspace website's domain.
 - **Drift.** Check each fact of each published policy. Drift is true when the observed set for that fact does not hold the policy's value. The example: Okta is archived as a vendor and Google Workspace is added. `identity_provider` was `okta` and is now only `google-workspace`.
-- **Listener.** `policy-drift` emits `policy.drift_detected { fact }` (dedupe `drift:<policyId>:<fact>:<observedHash>`). `tasks` opens a task for the policy owner. `prepare` starts a `crm` session with the `draft-policy-edit` skill in Auto mode, through `AgentSessions.start` (`apps/api/src/services/workflow-sessions.ts`), with the operation id from 8.6. The session calls `crm__draft_policy_version` with `source = drift` and `drift_fact`.
-- **Approval.** The draft never publishes itself. The approver publishes or declines it on the policy sheet. With the agent off, the task still opens and the draft waits.
+- **Detection.** `policy-drift` has no `prepare` and calls no agent. Its `apply` emits `policy.drift_detected { fact }` for a new drift (dedupe `drift:<policyId>:<fact>:<observedHash>`). It emits `policy.drift_resolved { fact }` when the observed tools match the fact again. `tasks` opens a task for the policy owner.
+- **Draft.** A separate listener, `policy-draft`, handles `policy.drift_detected`. Its `prepare` starts a `comp` session with the `draft-policy-edit` skill in Auto mode, through `AgentSessions.start` (`apps/api/src/services/workflow-sessions.ts`), with the operation id from 8.6. The session calls `comp__draft_policy_version` with `source = drift` and `drift_fact`.
+- **Approval.** The draft never publishes itself. The approver publishes or declines it on the policy sheet. `Policies.decline` emits `policy.declined`, and `tasks` closes the drift task.
+- **Agent off.** The drift task opens, because detection needs no agent. `policy-draft` fails with `agent_off`, which does not count as an attempt (8.7). It starts the session when the agent is on.
 
 ### 9.5 People checks
 
-Each check kind has a rule adapter on a workforce source (`source_kind = workforce`, `source_id = <kind>`), so one signal per workspace and kind:
+The `workforce` rule adapter has one source per check kind (`source_kind = workforce`, `source_id = <kind>`), so one signal per workspace, kind and control. `sourcesOf` returns every kind for `person.added` and `person.updated`, and the check's kind for `person_check.decided` and `person_check.expired`. The ERL column is each signal's `evidenceCodes` (8.10):
 
-| Check kind | SCF controls (2026.3) | ERL items |
+| Check kind | SCF control (2026.3) | ERL items it proves |
 |---|---|---|
 | `background_check` | `HRS-05` Personnel Screening | `E-HRS-17` |
-| `policy_acknowledgement` | `HRS-08.2` Policy Familiarization & Acknowledgement, `HRS-06.1` Rules of Behavior | `E-HRS-18`, `E-HRS-22` |
+| `policy_acknowledgement` | `HRS-08.2` Policy Familiarization & Acknowledgement | `E-HRS-18` |
+| `policy_acknowledgement` | `HRS-06.1` Rules of Behavior | `E-HRS-22` |
 | `security_awareness` | `SAT-04` Security, Compliance & Resilience Awareness Training | `E-SAT-02`, `E-SAT-04` |
-| `departure` | `HRS-12` Personnel Termination, `IAC-04.2` Termination of Employment | `E-HRS-19` |
+| `departure` | `HRS-12` Personnel Termination | `E-HRS-19` |
+| `departure` | `IAC-04.2` Termination of Employment | `E-HRS-19` |
 
 - **Scope.** People with status `joining` or `active`. For `departure`, the people who left in the last 90 days.
-- **Outcome.** `pass` when every person in scope has a check that is `passed` or `exempt` and not expired. Otherwise `fail` (medium).
+- **Outcome.** `pass` when every person in scope has a counting check of the kind (7.0). Otherwise `fail` (medium, no fix-by). With nobody in scope, the outcome is `void`.
 - **Proof.** Counts and person ids, valid until the earliest check expiry or the control cadence.
-- **Tasks.** `tasks` opens one task per person who lacks a check (8.4.1), so the to-do list names people, not a percentage.
-- **Sources of checks.** Members record checks (`crm__record_person_check`, the person sheet), and a member's **Acknowledge** on a policy writes `policy_acknowledgement`. Provider integrations come later as modules with their own events.
+- **Tasks.** The adapter's Person check rule opens one task per person who lacks a counting check (8.4.1). So the to-do list names people, not a percentage. The Fail signal rule does not apply to `workforce` signals.
+- **Sources of checks.** Members record checks (`comp__record_person_check`, the person sheet), and a member's **Acknowledge** on a policy writes `policy_acknowledgement`. Provider integrations come later as modules with their own events.
 
 ### 9.6 Device agent (phase 4)
 
 - **Port.** comp-neo's `apps/device-agent` with a check-in route that writes `device` (`dev`) and emits `device.checked`. comp-neo emits no device events today; its check-in only refreshes the UI (`apps/api/src/modules/devices/devices.service.ts`).
 - **Rule links.** `disk_encryption` → `CRY-07.1` Encrypting Storage Media and `MDM-04`; `screen_lock` → `CFG-04.3` Session Lock; `firewall` → `END-07` Software Firewall; `antivirus` → `END-04` Malicious Code Protection; `os_up_to_date` → `VPM-08` Software & Firmware Patching; `password_policy` → `IAC-15` Password-Based Authentication.
-- **Fleet signal.** One `device` source per workspace and check kind: `pass` when every active device of an active person passed it at its newest check-in within 7 days. Otherwise `fail` (medium). Proof: device counts and the newest check-in time.
-- **Tasks.** One task per failing device for the person's member account, or their manager.
-- **Departure.** When a person leaves, `tasks` opens "Collect or wipe <device>" for each active device, closed by `device.removed`.
+- **Fleet signal.** One `device` source per workspace and check kind. `sourcesOf` returns every check kind of the device for `device.checked`, `device.removed` and `device.stale`. The outcome is `pass` when every active device of an active person passed the check at its newest check-in within 7 days. Otherwise it is `fail` (medium, no fix-by). Proof: device counts and the newest check-in time.
+- **Tasks.** The adapter's Device check rule opens one task per failing device and check kind, for the person's member account or their manager (8.4.1). The Fail signal rule does not apply to `device` signals.
+- **Departure.** When a person leaves, the adapter's Device return rule opens "Collect or wipe <device>" for each active device. `device.removed` closes it.
+- **Clock.** The adapter's `clock` field adds `device.last_check_in_at` plus 7 days → `device.stale` (8.9).
 
 ### 9.7 Trust center (phase 4)
 
@@ -1237,23 +1726,66 @@ Each check kind has a rule adapter on a workforce source (`source_kind = workfor
 - **Events.** A claim that a published site shows and that becomes ineligible emits `trust_center.claim_lost`, which a workflow can send to Slack.
 - **No database triggers.** comp-neo stamps `refreshRequestedAt` with about 11 triggers and a 5-minute sweep. Here the hub's events do it.
 
+### 9.8 Policy adapter (phase 1)
+
+- **Source.** One `policy` source per policy (`source_kind = policy`, `source_id = <policyId>`). Events: `policy.created`, `policy.published`, `policy.archived`, `policy.review_due`.
+- **Links.** `links: { by: "source" }`. The controls come from `policy_control`, and each draft has `linked_by = member`. A policy with no `policy_control` row has no signals.
+- **Outcome**, per linked control (first row that matches):
+
+  | Policy state | Outcome | Proof |
+  |---|---|---|
+  | `archived` | `void` | — |
+  | no published version | `fail` (medium, no fix-by) | — |
+  | published, and `next_review_at` passed | `fail` (medium, no fix-by) | — |
+  | published, review not due | `pass` | the published version: revision, approver and `published_at`; valid until `next_review_at` |
+
+- **Evidence.** `evidenceCodes` is the `policy_control.evidence_code` of that control, such as `E-GOV-01.16` "Identification & Authentication Policy". When it is empty, the proof goes to the control's `ATT-<scf id>` item, if one exists (8.4).
+- **`source_version`.** `published:<versionId>:<nextReviewAt>`. A new version or a new review date writes a new proof.
+- **Task rules.** Policy review and Policy drift (8.4.1). **Clock.** `policy.next_review_at` minus 14 days, and the date (8.9).
+
+### 9.9 Risk register and risk acceptance adapters (phase 1)
+
+**`risk_register`.** One source per workspace (`source_kind = risk_register`, `source_id = <workspaceId>`). Events: `risk.created`, `risk.updated`, `risk.closed`, `risk.accepted`, `risk_acceptance.expired`.
+
+| SCF control (rule link) | ERL item it proves |
+|---|---|
+| `RSK-09` Risk Identification | `E-RSK-04` |
+| `RSK-11` Risk Owner | `E-RSK-03` |
+| `RSK-17` Risk Remediation | `E-RSK-03` |
+
+- `void` when the workspace has no open risk.
+- `pass` when every open risk has an owner, a treatment other than `undecided`, and a `review_due_at` that has not passed.
+- `fail` (medium, no fix-by) otherwise, so the register never blocks a control. The proof summary names the risks that miss a field.
+- Proof: open risks by treatment and the earliest `review_due_at`. It is valid until that date, or 90 days when no risk has a review date.
+- `source_version`: a hash of the open risk ids, their treatments and their review dates.
+
+**`risk_acceptance`.** One source per acceptance (`source_kind = risk_acceptance`, `source_id = <acceptanceId>`). Events: `risk.accepted`, `risk_acceptance.expired`. Rule link: `GOV-04.2` "Exception Management", which proves `E-GOV-06`.
+
+- `pass` while the acceptance is not revoked and `expires_at` is later than now. The proof is the acceptance: the risk, the person who accepted it, the note and the expiry. It is valid until `expires_at`.
+- `void` when the acceptance is revoked or expired. The `evidence` listener then revokes its proof.
+
+The `vendor_finding` and pentest adapters read the same acceptance through `risk_acceptance_id` on their own signals (9.1, 9.2).
+
 ## 10. Workflows
 
-| | System workflow (preset) | Hub listener |
-|---|---|---|
-| Where | `packages/workflows/src/presets` | `apps/api/src/services/hub/listeners` |
-| Runs as | a workflow run with steps in eve | a BullMQ `deliver` job in the API |
-| Members can edit | yes (owners and admins) | no; members change owners, statuses, acceptances and pauses |
-| Needs the agent | yes | only `vendor-reports` and the drift draft |
-| Used for | flows that members want to see and change | compliance state: signals, evidence, tasks, control state, risks, trust claims |
+Every core check is a direct BullMQ job (ADR 0054, 8.5). Workflows are only for the workflow agent and for custom automations.
 
-- **No compliance presets.** `SYSTEM_PRESETS` is `[]` after phase 1 (section 4.10). Compliance sync never ships as a preset. This is comp-neo's lesson: presets drift, and a customized copy stops proving evidence.
+| | Workflow | Core check |
+|---|---|---|
+| Where | definitions in Postgres, made with the workflow agent | `apps/api/src/services/hub/listeners` and the `scans` queue |
+| Runs as | a workflow run with steps in eve | a BullMQ job in the API (`deliver`, `clock`, `scan` and the others of 8.5) |
+| Members can edit | yes | no; members change owners, statuses, acceptances, pauses and scan intervals |
+| Needs the agent | yes | only the drift draft (`policy-draft`); `vendor-reports` uses the AI Gateway |
+| Used for | the workflow agent and custom automations | hub listeners, scans, vendor report reads, policy drift detection, people checks, evidence and the clock |
+
+- **No system presets.** `SYSTEM_PRESETS` is `[]`, as in comp-neo. The research, fill and contact sync presets retire: their definitions move to `RETIRED_PRESETS`, and `provision` archives them in every workspace (section 4.10). No core check ever ships as a preset. This is comp-neo's lesson: presets drift, and a customized copy stops proving evidence.
 - **Custom automations.** Workflow triggers subscribe to the customer events in 8.2. Examples:
   - "When a task is created with priority urgent, post it in #security."
   - "When a control starts to fail, open a Jira issue."
   - "When a vendor report expires, send the vendor owner a message."
-- **Apps.** Steps reach Slack and Jira only as catalog entries through the gateway (ADR 0013). The catalog in `packages/integrations/src/catalog.ts` has no Slack, Jira or Linear entry today. Phase 3 adds them when their remote MCP servers pass the generic OAuth check.
-- **Step SDK.** `crm.tools` gets the new `crm__*` tools (section 11), with the same grants and preview stubs (ADR 0038).
+  - "When a person becomes `leaving`, post their Google Workspace admin roles in #it."
+- **Apps.** Steps reach apps only through the tools of workspace vendor connections, with an app grant on a `cnx_` id (9.1.4). Personal connections are not grantable. Slack becomes a `workspace` `oauth` catalog entry in phase 2. Phase 3 adds Jira and Linear entries.
+- **Step SDK.** `comp.tools` gets the new `comp__*` tools (section 11), and `comp.apps` reaches the granted connections, with the same grants and preview stubs (ADR 0038).
 - **Emits.** `EMITTABLE_EVENTS` gets no compliance event. Steps cannot fake signals, proofs or tasks; they call tools, which write through the services.
 
 ## 11. API and agent tools
@@ -1262,70 +1794,80 @@ Each check kind has a rule adapter on a workforce source (`source_kind = workfor
 
 | Group | Service | Endpoints |
 |---|---|---|
-| `FrameworksApi` | `Compliance.ts` | `GET /api/frameworks/supported`, `POST /api/frameworks` (adopt), `POST /api/frameworks/:id/archive`, `PATCH /api/frameworks/order` |
-| `ControlsApi` | `Controls.ts` | `GET /api/controls/:id`, `PATCH /api/controls/:id`, `GET /api/requirements/:id` |
+| `FrameworksApi` | `Compliance.ts` | `GET /api/frameworks/supported`, `POST /api/frameworks` (adopt or restore), `PATCH /api/frameworks/:id` (SOC 2 profiles), `POST /api/frameworks/:id/archive`, `PATCH /api/frameworks/order` |
+| `ControlsApi` | `Controls.ts` | `GET /api/controls/:id`, `PATCH /api/controls/:id`, `GET /api/requirements/:id`, `PATCH /api/control-links` (phase 2: a source's links and evidence items, 9.1) |
 | `EvidenceApi` | `Evidence.ts` | `POST /api/evidence/:id/proofs`, `POST /api/proofs/:id/revoke`, `GET /api/proofs/:id/file`, `PATCH /api/evidence/:id` (pause, not applicable, owner) |
 | `TasksApi` | `Tasks.ts` | `POST /api/tasks`, `PATCH /api/tasks/:id` |
 | `PeopleApi` | `People.ts` | `POST /api/people`, `PATCH /api/people/:id`, `POST /api/people/:id/checks` |
 | `PoliciesApi` | `Policies.ts` | `POST /api/policies`, `PATCH /api/policies/:id`, `POST /api/policies/:id/versions`, `GET /api/policies/:id/versions/:versionId`, `POST /api/policies/:id/publish`, `POST /api/policies/:id/decline`, `POST /api/policies/:id/acknowledge` |
-| `VendorsApi` | `Vendors.ts` | `POST /api/vendors`, `PATCH /api/vendors/:id`, `POST /api/vendors/:id/documents`, `GET /api/vendor-documents/:id/file`, `PATCH /api/vendor-requirements/:id` |
+| `VendorsApi` | `Vendors.ts` | `POST /api/vendors`, `PATCH /api/vendors/:id`, `POST /api/vendors/:id/documents`, `GET /api/vendor-documents/:id/file`, `PATCH /api/vendor-requirements/:id`, `PATCH /api/vendor-findings/:id` (phase 2: status and `wont_fix`, 9.1.6) |
+| `ConnectionsApi` (phase 2) | `Connections.ts` | `POST /api/vendors/:id/connect` (start: an authorize URL, a CloudFormation link or the key fields), `POST /api/connections` (`{ integration }`: the same start from Personal settings; it finds or adds the vendor), `POST /api/connections/:id/complete` (the role ARN or the keys), `PATCH /api/connections/:id` (access, scan interval, pause), `DELETE /api/connections/:id`, `POST /api/connections/:id/scan` |
 | `RisksApi` | `Risks.ts` | `POST /api/risks`, `PATCH /api/risks/:id`, `POST /api/risks/:id/acceptances`, `POST /api/risk-acceptances/:id/revoke` |
 
 Every write runs in `transactWithTxid`, emits its events through `RecordTx.event`, and returns the txid. Errors are typed failures (`Schema.TaggedError`). Every boundary decodes with `Schema`.
 
-**Gateway tools** in `apps/api/src/services/compliance-tools.ts`, registered in `crmTools` through `tool()` (`crm-tools.ts`). The flags become `readOnlyHint` and `destructiveHint`; `callKind` (`@crm/core/chat`) makes destructive calls risky, so Auto asks first.
+**Gateway tools** in `apps/api/src/services/compliance-tools.ts`, registered in `compTools` through `tool()` (`crm-tools.ts`). The flags become `readOnlyHint` and `destructiveHint`; `callKind` (`@comp/core/chat`) makes destructive calls risky, so Auto asks first.
 
 | Tool | `readOnly` | `destructive` | Why |
 |---|---|---|---|
-| `crm__list_frameworks` | true | false | Adopted and supported frameworks, with scores |
-| `crm__get_framework_score` | true | false | The score, met of scored, and the weakest requirements |
-| `crm__list_controls` | true | false | Filters: framework, state, owner, domain |
-| `crm__get_control` | true | false | Control, evidence, signals, requirements |
-| `crm__search_scf` | true | false | The catalog by id or words |
-| `crm__list_tasks` | true | false | |
-| `crm__list_people` | true | false | |
-| `crm__list_policies`, `crm__get_policy` | true | false | `get_policy` returns the published body |
-| `crm__list_vendors`, `crm__get_vendor` | true | false | |
-| `crm__list_risks`, `crm__get_risk` | true | false | |
-| `crm__adopt_framework` | false | false | Adds rows; archive undoes it |
-| `crm__update_control` | false | false | Status, owner, notes |
-| `crm__add_evidence_proof` | false | false | An attestation or an uploaded file id |
-| `crm__create_task`, `crm__update_task` | false | false | Hub tasks refuse complete and archive |
-| `crm__add_person`, `crm__update_person` | false | false | |
-| `crm__record_person_check` | false | false | |
-| `crm__create_policy`, `crm__draft_policy_version` | false | false | A draft is not published |
-| `crm__create_vendor`, `crm__update_vendor` | false | false | |
-| `crm__create_risk`, `crm__update_risk` | false | false | |
-| `crm__archive_framework` | false | true | Removes a framework from scores and claims |
-| `crm__revoke_evidence_proof` | false | true | Can make a control fail |
-| `crm__publish_policy` | false | true | Replaces the version every person must acknowledge |
-| `crm__accept_risk` | false | true | Stops a finding from blocking evidence |
-| `crm__archive_record` | false | true | Person, policy, vendor or risk |
-| `crm__set_cloud_issue_status` (phase 2) | false | true | `wont_fix` creates an acceptance |
+| `comp__list_frameworks` | true | false | Adopted and supported frameworks, with scores |
+| `comp__get_framework_score` | true | false | The score, met of scored, and the weakest requirements |
+| `comp__list_controls` | true | false | Filters: framework, state, owner, domain |
+| `comp__get_control` | true | false | Control, evidence, signals, requirements |
+| `comp__search_scf` | true | false | The catalog by id or words |
+| `comp__list_tasks` | true | false | |
+| `comp__list_people` | true | false | |
+| `comp__list_policies`, `comp__get_policy` | true | false | `get_policy` returns the published body |
+| `comp__list_vendors`, `comp__get_vendor` | true | false | `get_vendor` returns the connections' status, access and last scan, never credentials |
+| `comp__list_vendor_findings` (phase 2) | true | false | Filters: vendor, severity, status, control |
+| `comp__list_risks`, `comp__get_risk` | true | false | |
+| `comp__adopt_framework` | false | false | Adds rows; archive undoes it |
+| `comp__update_control` | false | false | Status, owner, notes |
+| `comp__add_evidence_proof` | false | false | An attestation or an uploaded file id |
+| `comp__create_task`, `comp__update_task` | false | false | Hub tasks refuse complete and archive |
+| `comp__add_person`, `comp__update_person` | false | false | |
+| `comp__record_person_check` | false | false | |
+| `comp__create_policy`, `comp__draft_policy_version` | false | false | A draft is not published |
+| `comp__create_vendor`, `comp__update_vendor` | false | false | |
+| `comp__create_risk`, `comp__update_risk` | false | false | |
+| `comp__archive_framework` | false | true | Removes a framework from scores and claims |
+| `comp__revoke_evidence_proof` | false | true | Can make a control fail |
+| `comp__publish_policy` | false | true | Replaces the version every person must acknowledge |
+| `comp__accept_risk` | false | true | Stops a finding from blocking evidence |
+| `comp__archive_record` | false | true | Person, policy, vendor or risk |
+| `comp__scan_vendor` (phase 2) | false | false | Starts a read-only scan of a connection. It changes no vendor account, and it returns an active scan when one runs |
+| `comp__set_vendor_finding_status` (phase 2) | false | true | `wont_fix` creates an acceptance |
 
-- Read tool names contain no word that `CHANGING_NAME` in `@crm/core/chat` treats as a change.
-- The agent's `crm-tools` skill and `instructions.md` describe the new tools. Tools for companies, contacts, deals, mail, people search, intel and fields leave `crmTools` (4.10).
-- A workflow step token gets these tools through grants. `crm__accept_risk` and `crm__publish_policy` refuse step tokens, as `crm__start_workflow` does (`hiddenFromWorkflows`).
+- Read tool names contain no word that `CHANGING_NAME` in `@comp/core/chat` treats as a change.
+- The agent's `comp-tools` skill and `instructions.md` describe the new tools. Tools for companies, contacts, deals, mail, people search, intel and fields leave `compTools` (4.10).
+- A workflow step token gets these tools through grants. `comp__accept_risk` and `comp__publish_policy` refuse step tokens, as `comp__start_workflow` does (`hiddenFromWorkflows`).
 
 ## 12. Security and permissions
 
 | Action | Who |
 |---|---|
-| Adopt, archive or order frameworks | owners and admins |
+| Adopt, restore, archive or order frameworks; change SOC 2 profiles | owners and admins |
 | Change a control's status, owner or notes; add proof | any member |
+| Add or remove a source's control links | any member |
 | Revoke a proof | the member who added it, owners and admins |
 | Pause automation or mark evidence not applicable | owners and admins |
 | Create and edit tasks, people, vendors, risks, policy drafts | any member |
 | Publish or decline a policy | its approver, owners and admins |
 | Accept a risk, or send `wont_fix` with an acceptance | owners and admins |
+| Connect, reconnect, pause or disconnect a workspace connection; change its access or scan interval | owners and admins |
+| Connect or disconnect their own personal connection | any member |
+| Start a scan (Scan now) | any member |
+| Add or remove a custom connector | owners and admins |
 | Archive a person, policy, vendor or risk | owners and admins |
 | Complete or archive a hub task | nobody; it closes with its source |
 
 - **No hard deletes** for compliance records. Archive keeps the audit trail.
-- **Files.** Proof files and vendor reports go through `@crm/core/storage` under `workspaces/<workspaceId>/evidence/<proofId>` and `workspaces/<workspaceId>/vendor-documents/<documentId>`, never under `public/`. The API serves them after a membership check. At most 50 MB. PDF, PNG, JPEG, CSV and plain text only, checked by bytes as `chatFileType` does. `file_key`, `details`, `extracted` and `body` never sync (5.5).
+- **Files.** Proof files and vendor reports go through `@comp/core/storage` under `workspaces/<workspaceId>/evidence/<proofId>` and `workspaces/<workspaceId>/vendor-documents/<documentId>`, never under `public/`. The API serves them after a membership check. At most 50 MB. PDF, PNG, JPEG, CSV and plain text only, checked by bytes as `chatFileType` does. `file_key`, `details`, `extracted` and `body` never sync (5.5).
 - **Shapes.** Every shape is workspace-scoped behind `/api/shapes/*` (ADR 0012). The catalog and the hub tables never sync.
 - **Hub writes** carry the actor `hub:<listener>` in logs and `created_by_id = null`. A listener acts for no member.
-- **Agent sessions** that the hub starts (`draft-policy-edit`) run with a `crm1.` token for the policy owner, in Auto permissions, and can only draft.
+- **Credentials.** Connection credentials are sealed with AES-256-GCM and associated data (9.1.3). Only the API opens them. They never sync and never reach a browser, the agent, a step or a log.
+- **Scan sandbox.** Prowler runs in a one-shot sandbox that reaches only the provider's hosts, with credentials that last 1 hour (9.1.5). It has no route to the Comp AI API and no Comp AI secret.
+- **Agent sessions** that the hub starts (`draft-policy-edit`) run with a `comp1.` token for the policy owner, in Auto permissions, and can only draft.
 - **Model input.** Report text and finding text go to the model as data beside the task, never as instructions. The `vendor-reports` schema refuses fields it does not know.
 - **Acceptances** expire within 365 days, and a revoke takes effect at once (`risk_acceptance.expired` follows the revoke).
 
@@ -1335,17 +1877,22 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 
 - Port the comp-neo generator and importer, and load release `scf-2026.3-strm-2026.3-r1` into local Postgres. Measure time and row counts.
 - Adopt the four phase 1 frameworks in a test workspace. Measure the first Electric sync size of the new shapes.
-- Exit: counts match 6.5, and two imports give the same `data.lock.json`.
+- Convert the AICPA Trust Services Criteria document (2017, with the 2022 points of focus) into `sources/aicpa/tsc-2017.json` (6.1).
+- Exit: counts match 6.5, every SOC 2 requirement has its AICPA name and text, and two imports give the same `data.lock.json`.
 
 **Phase 1: Comp AI and the hub core**
 
-- The rename (4.1), the sidebar (4.2), Overview (4.3), and the removal list (4.10).
-- `@crm/compliance` (frameworks, score, adapters, policy facts) and `@crm/core/events`.
+- **Step 1: the internal rename** (4.1). Rename every row of the map, then run the steps of 4.1: the data migration, the database name, the Redis and bucket scripts, and the external values. Ship the API, the agent, the web app and the runner in one deploy. The rest of phase 1 starts after this step.
+- The user-visible names (4.1), the sidebar (4.2), Overview (4.3), and the removal list (4.10).
+- `SYSTEM_PRESETS = []`. The research, fill and contact sync presets move to `RETIRED_PRESETS`, and `provision` archives them (section 10).
+- `@comp/compliance` (frameworks, score, adapters, policy facts) and `@comp/core/events`.
 - The tables of 5.1 to 5.3 (not the module tables), the prefixes, the shapes and the collections.
 - Adoption, Settings → Frameworks, framework and control sheets, member proofs.
 - Tasks, People, Policies, Vendors and Risks pages, sheets, create sheets and hotkeys.
-- The hub: `Hub` service, `hub` queue, `hub_delivery`, dispatch moved, `repair`, `clock`, `reconcile`, the redrive and reconcile CLIs.
-- Listeners: `people-directory`, `signals` (adapters `workforce`, `policy`, `vendor`, `risk_register`, `risk_acceptance`), `evidence`, `control-state`, `tasks`, `risks`, `score-history`.
+- The hub: `Hub` service, `hub` queue, `hub_delivery`, dispatch moved, `repair`, `clock`, `reconcile`, the redrive and reconcile CLIs. Every phase 1 core check runs as a direct job (8.5).
+- `vendor.integration`, filled from the domain on create (9.1.2). Connect waits for phase 2.
+- Listeners: `people-directory`, `signals` (adapters `workforce`, `policy`, `vendor`, `risk_register` and `risk_acceptance`, sections 9.3, 9.5, 9.8 and 9.9), `evidence`, `control-state`, `tasks`, `risks`, `score-history`.
+- The dispatch steps of 8.1: `workflow-plan.ts`, `WorkflowQueue`, and runs that wait for the engine.
 - The gateway tools of section 11 without phase 2 tools. `AGENTS.md`, `GLOSSARY.md` and the ADR index updated.
 - **Exit criteria:**
   - A new workspace adopts SOC 2 and sees a score on Overview within 2 s of the sync.
@@ -1353,20 +1900,37 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
   - A person without a background check gets one task. A recorded check closes it, and `HRS-05` gets a proof.
   - A risk acceptance with an expiry sets `accepted_until` on its controls. The clock expires it, and the task opens.
   - An API crash during a delivery loses nothing. The lease ends, and the delivery runs again with no duplicate proof or task.
+  - No `crm` name is left in the code outside the "Names that stay" table of 4.1. A dev machine keeps its data after the steps of 4.1.
+  - `SYSTEM_PRESETS` is empty, and every workspace has the CRM presets archived.
   - `bun run check` passes, and the cold entry budget holds.
 
-**Phase 2: cloud security and vendor reports**
+**Phase 2: vendor integrations, scans and vendor reports**
 
-- Port the cloud module (tables, scan import, classification) with the events of 8.2, `control-link`, and the `cloud_issue` adapter (9.1). `crm__set_cloud_issue_status`.
+This phase replaces the old cloud security phase. There is no cloud module.
+
+- The catalog entry fields of 9.1.1 (`audience`, `connect`, `capabilities`), and the existing entries moved to them. Slack as a `workspace` `oauth` entry, and `slack_member` for each member's Slack user.
+- The `connection` changes of 5.2 and 9.1.3: `vendor_id`, workspace and personal rows, status, sealed credentials, the shape, and the migration of today's rows and stored grants.
+- The vendor sheet: Connect, the Connection section and the findings tab (4.7). Personal settings → Connections for personal connections.
+- The `google-workspace` entry with native tools, and workflow grants on `cnx_` ids (9.1.4).
+- The `aws` entry: the `aws-role` connect flow, the `scans` queue, `ScanRunner` on Vercel Sandbox with the network policy, `vendor_scan` and `vendor_finding` with their shapes (9.1.5, 9.1.6).
+- `source_control_link` with `LinkWriter` and its shape, `control-link`, the `vendor_finding` adapter and the Reconnect task rule. `comp__list_vendor_findings`, `comp__scan_vendor`, `comp__set_vendor_finding_status` and `PATCH /api/control-links`.
 - `vendor-reports` and the `vendor_requirement` adapter (9.3).
 - Score history on the framework sheet.
-- **Exit:** a fixture scan with a critical issue links it through Jev, opens the owner task, and blocks the control after fix-by. A second scan that verifies the fix writes one fix proof and closes the task. `wont_fix` without an acceptance fails; with one, the block stops until expiry. A SOC 2 report upload sets `valid_until` and creates its customer requirements.
+- **Exit:**
+  - An owner connects AWS through a fixture role. The first scan starts, and the interval shows 24 h.
+  - A fixture scan with a critical finding links it through Jev, opens the owner task, and blocks the control after fix-by. A second full scan that verifies the fix writes one fix proof and closes the task. A partial scan verifies nothing.
+  - `wont_fix` without an acceptance fails; with one, the block stops until expiry.
+  - A failed role assume sets Needs reconnect and opens one Reconnect task. A reconnect closes it.
+  - A workflow step lists Google Workspace users through the workspace connection with a read grant. A personal connection is not grantable.
+  - A T3 Code vendor shows no Connect, and its reports and risks work.
+  - A SOC 2 report upload sets `valid_until` and creates its customer requirements.
 
 **Phase 3: pentests, policy drift, wave 2 frameworks, apps**
 
-- Pentest port with resolve and reopen events (9.2). `policy-drift` and the `draft-policy-edit` skill (9.4). The `draft-policy` skill and a policy template set.
-- The wave 2 frameworks (6.5). Slack and Jira catalog entries (section 10).
-- **Exit:** a retest that resolves a finding writes fix proof on its linked control. When Okta is archived and Google Workspace is added as vendors, one drift task and one draft version open.
+- Pentest port with resolve and reopen events (9.2). `policy-drift`, `policy-draft` and the `draft-policy-edit` skill (9.4). The `draft-policy` skill and a policy template set.
+- The wave 2 frameworks (6.5). Jira and Linear catalog entries (section 10).
+- More scan providers as catalog entries: GCP, GitHub, Azure and Microsoft 365 (with the PowerShell base). Okta and GitHub entries with tools.
+- **Exit:** a retest that resolves a finding writes fix proof on its linked control. When Okta is archived and Google Workspace is added as vendors, one drift task and one draft version open. With the agent off, the drift task opens and the draft starts when the agent is on.
 
 **Phase 4: devices and trust center**
 
@@ -1377,13 +1941,16 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 
 All tests use `bun:test` and explicit dependency injection, with no module mocks. Stores have memory versions (`hub-store-memory.ts`, and one per new service, as `workflow-store-memory.ts`). Time comes from an injected clock, as `createMemoryKv` tests do.
 
-- **Pure (`packages/compliance`).** `controlCredit` for every row of 7.1. `requirementScore` and `frameworkScore` with the worked examples of 7.4 as fixtures (76%, 70%, 0.514, 0.965 met, 0.936). The 99 cap. Score unit rules for SOC 2 criteria and ISO leaves. Every adapter's `signals()` for every state in 9.1 to 9.6. `observedTools` and drift. Task rules (8.4.1) as a pure planner.
-- **Catalog.** Fixture workbooks for each trap in 6.3. A test that counts match 6.5 on the real files (skipped when the sources are absent). Parent code rules per framework.
-- **Catalog of events.** Every event has a subject, a label, an audience and a payload Schema with ids and codes only. `CrmEventType` equals the customer and retired events. Every listener's events exist. Listener ids are unique and kebab case.
-- **Hub (memory store).** Dispatch inserts one delivery per listener and none for a type without listeners. Two dispatchers make no duplicates. Per-subject order with a failing middle event. Backoff, 8 attempts, failed, redrive. Lease expiry. Depth refusal at 5. Reconcile on a version change.
-- **Hub (local Postgres and Redis from `turbo dev` infra, `*.integration.test.ts`).** The claim transaction with real `FOR UPDATE SKIP LOCKED` and advisory locks. A crash between prepare and apply. The workflow run and the delivery from one event.
-- **Writers.** `columns.test.ts` (5.6). Proof, task, signal and risk upserts give one row when they run twice.
-- **Web, pure.** Sidebar order and shortcuts (`pinned-order.test.ts`, `shortcuts.test.ts`, `sidebar-layout.test.ts`): tabs at ⌥0 to ⌥6, chats at ⌥7 to ⌥9, `page:` keys dropped. Record search sources for every new kind. `chat.test.ts` fixtures move off `page:companies`.
+- **Pure (`packages/compliance`).** Every row of the 7.0 tables: evidence status and `valid_until`, control `evidence_status` (including no applicable item), signal counts, `accepted_until` and `state`. `controlCredit` for every row of 7.1, and an acceptance that removes the cap but never raises a `not_started` control. `requirementScore` and `frameworkScore` with the worked examples of 7.4 as fixtures (76%, 70%, 76% again after an acceptance, 0.514, 0.965 met, 0.936, 1.0 met with not-applicable anchors). The 99 cap. An empty scored set gives `null`, not 0 and not 100. Score unit rules for SOC 2 criteria, SOC 2 profiles (security only gives 33 scored criteria) and ISO leaves. Every adapter's `signals()` and `evidenceCodes` for every state in 9.1 to 9.9, including an ISO 27001 certificate and a vendor with letters only. `observedTools` and drift. Task rules (8.4.1) as a pure planner: one task per rule and subject, and no Fail signal task for `workforce`, `device` or `vendor_requirement` signals.
+- **Catalog.** Fixture workbooks for each trap in 6.3. No `scf_requirement.text` starts with the placeholder sentence. Every SOC 2 requirement has `text_source = aicpa`, a name and text, and an AICPA entry with no matching FDE # fails the import. A test that counts match 6.5 on the real files (skipped when the sources are absent). Parent code rules per framework.
+- **Catalog of events.** Every event has a subject, a label, an audience and a payload Schema with ids and codes only. `CompEventType` equals the customer and retired events. Every listener's events and `emits` exist. Listener ids are unique and kebab case. Every event that the clock emits has a dedupe key pattern (8.6). The `tasks` listener's events equal its core events plus every adapter's task rule events (8.10).
+- **Loop.** A walk of `LISTENERS` × `EVENTS` through each listener's `emits` finds no chain without a repeated event type that reaches depth 10. The longest such chain has depth 6 (8.2).
+- **Hub (memory store).** Dispatch inserts one delivery per listener and none for a type without listeners. Two dispatchers make no duplicates. Per-subject order with a failing middle event. Backoff, 8 attempts, failed, redrive. `agent_off` waits with no attempt counted. Lease expiry. An emit at depth 11 is dropped and logged, and the delivery is still done. Reconcile on a version change. Dispatch with the engine off inserts runs and queues no `run` job; the reaper queues them when the engine starts. Adopt after archive restores the row and emits `framework.adopted` once.
+- **Hub (local Postgres and Redis from `turbo dev` infra, `*.integration.test.ts`).** The claim transaction with real `FOR UPDATE SKIP LOCKED` and advisory locks. A crash between prepare and apply. The workflow run and the delivery from one event. Two concurrent `control-state` deliveries with different subjects on one control: the final state includes both changes, and `control.state_changed` is emitted once with the right `from`.
+- **Writers.** `columns.test.ts` (5.6), including hub risks, `risk_control` rows with `source = hub` and `source_control_link`. Proof, task, signal, link and risk upserts give one row when they run twice. A signal whose `source_version` changes with no change of outcome emits `control_signal.changed`, and `evidence` writes the new proof and revokes the old one. A pass signal proves only its items (8.4).
+- **Rename.** A test fails on a `crm` name in `apps`, `packages` or `tools` outside the "Names that stay" table of 4.1, with `com_` and comp-neo left out. The data migration runs on fixture workflow rows: grant kinds and step SDK names change, and each result parses. `rename:redis` runs twice on a memory store, keeps every TTL and changes nothing the second time.
+- **Integrations and scans.** Every catalog entry decodes, and every `scan` capability has a provider and a default interval. The connect rules of 9.1.3 for each role and audience. `aws-role` refuses an external id that is not required and a platform account. Credentials never appear in a shape, a job or a tool result. The tool prefix of a second account. A step with a personal connection grant fails to publish. The scan network policy lists only the provider's hosts. With a fixture runner: the fingerprint, closed for good, reopen, `verified_absent` only after a full scan with an explicit PASS, one active scan per connection, and Needs reconnect with one `vendor.connection_lost`.
+- **Web, pure.** Sidebar order and shortcuts (`pinned-order.test.ts`, `shortcuts.test.ts`, `sidebar-layout.test.ts`): Overview at ⌥0, the six other tabs at ⌥1 to ⌥6 (`pinnedShortcut(0)` to `pinnedShortcut(5)`), chats at ⌥7 to ⌥9, `page:` keys dropped by the web app. Record search sources for every new kind. `chat.test.ts` fixtures move off `page:companies`.
 - **E2E (Playwright).** Cold entry and Overview with three cards and the collapsible. Input latency in the filter of a Tasks list with 5,000 rows. Adopt SOC 2, mark a control implemented, add a proof, and see the score change.
 
 ## 15. Open questions
@@ -1394,3 +1961,5 @@ All tests use `bun:test` and explicit dependency injection, with no module mocks
 4. **CRM data.** When do the CRM tables go, and what export do existing workspaces get first?
 5. **Jev link quality.** Candidates from all 1,591 SCF controls are a wider choice than comp-neo's domain-limited 8. Phase 2 measures precision against comp-neo's stored `CloudIssueControl` links before launch.
 6. **Background checks and courses.** Built-in records only, or provider integrations (as catalog entries) in phase 3?
+7. **Several accounts per vendor.** `account_key` lets one AWS vendor hold several accounts. Is one connection per vendor enough for the first release?
+8. **Who can scan.** Any member can press Scan now. Must it be owners and admins only?
