@@ -1,0 +1,499 @@
+import { addMonths } from "@comp/compliance/state";
+import { type ReviewFrequency, type PolicyVersionSource } from "@comp/core/compliance";
+import { ID_PREFIXES } from "@comp/core/ids";
+import { Context, Effect, Layer } from "effect";
+import { ComplianceKit } from "./compliance/ComplianceKit.ts";
+import {
+  type Caller,
+  type ComplianceDeps,
+  type ComplianceError,
+  complianceRead,
+  complianceWrite,
+  forbidden,
+  invalid,
+  isManager,
+  notFound,
+  optionalText,
+  parseTime,
+  requiredText,
+  requireId,
+  requireManager,
+  requireMember,
+  txidOf,
+  type WriteCtx,
+} from "./compliance/context.ts";
+import { pgSourceReaders } from "./hub/sources.ts";
+import { refreshSource } from "./hub/writers/signals.ts";
+import { upsertCheck } from "./People.ts";
+import type { Actor } from "./record-writes.ts";
+
+/**
+ * Policies and their versions (spec 4.6, 9.8, 12). Any member drafts; the approver, owners and
+ * admins publish or decline; a draft never publishes itself. Publishing supersedes the old
+ * version and sets the next review date. A member acknowledges the published versions as a
+ * `policy_acknowledgement` check on their person.
+ */
+
+export interface CreatePolicyInput {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string | null | undefined;
+  readonly owner_user_id?: string | null | undefined;
+  readonly approver_user_id?: string | null | undefined;
+  readonly review_frequency?: ReviewFrequency | undefined;
+}
+
+export interface UpdatePolicyInput {
+  readonly name?: string | undefined;
+  readonly description?: string | null | undefined;
+  readonly owner_user_id?: string | null | undefined;
+  readonly approver_user_id?: string | null | undefined;
+  readonly review_frequency?: ReviewFrequency | undefined;
+  readonly next_review_at?: string | null | undefined;
+  readonly controls?:
+    | readonly { readonly control_id: string; readonly evidence_code?: string | null | undefined }[]
+    | undefined;
+  readonly archived?: boolean | undefined;
+}
+
+export interface PolicyVersionDetail {
+  readonly id: string;
+  readonly policy_id: string;
+  readonly revision: number;
+  readonly status: string;
+  readonly body: string;
+}
+
+type Written = Effect.Effect<{ readonly txid: number }, ComplianceError>;
+
+export interface PoliciesService {
+  readonly create: (actor: Actor, input: CreatePolicyInput) => Written;
+  readonly update: (actor: Actor, id: string, input: UpdatePolicyInput) => Written;
+  readonly draftVersion: (
+    actor: Actor,
+    policyId: string,
+    input: { readonly id: string; readonly body: string },
+    source?: PolicyVersionSource,
+  ) => Written;
+  readonly getVersion: (
+    actor: Actor,
+    policyId: string,
+    versionId: string,
+  ) => Effect.Effect<PolicyVersionDetail, ComplianceError>;
+  readonly publish: (actor: Actor, policyId: string, versionId: string) => Written;
+  readonly decline: (actor: Actor, policyId: string, versionId: string) => Written;
+  readonly acknowledge: (actor: Actor, policyId: string) => Written;
+}
+
+const REVIEW_MONTHS: Readonly<Record<ReviewFrequency, number>> = {
+  quarterly: 3,
+  semi_annual: 6,
+  yearly: 12,
+};
+
+const reviewFrequency = (value: string): ReviewFrequency =>
+  value === "quarterly" || value === "semi_annual" ? value : "yearly";
+
+/** The approver, owners and admins decide a policy's drafts. */
+function requireDecider(caller: Caller, approverUserId: string | null) {
+  if (caller.userId !== approverUserId && !isManager(caller.role)) {
+    throw forbidden("Only the policy's approver, owners and admins can publish or decline it.");
+  }
+}
+
+/** A policy change that its signals read, recomputed here as a `SignalWriter` library call. */
+async function refreshPolicySignals(ctx: WriteCtx, policyId: string) {
+  await refreshSource(
+    ctx.tx,
+    { workspaceId: ctx.caller.workspaceId, now: ctx.now, emit: ctx.event },
+    pgSourceReaders(() => ctx.now),
+    "policy",
+    policyId,
+  );
+}
+
+/** The caller's workspace's policy, or a refusal. */
+async function policyOf(ctx: Pick<WriteCtx, "tx" | "caller">, id: string) {
+  const policy = await ctx.tx.orm.public.Policy.where({
+    workspaceId: ctx.caller.workspaceId,
+    id,
+  }).first();
+
+  if (!policy) throw notFound("policy");
+
+  return policy;
+}
+
+/** One version of the policy, or a refusal. */
+async function versionOf(ctx: Pick<WriteCtx, "tx" | "caller">, policyId: string, id: string) {
+  const version = await ctx.tx.orm.public.PolicyVersion.where({
+    workspaceId: ctx.caller.workspaceId,
+    policyId,
+    id,
+  }).first();
+
+  if (!version) throw notFound("policy version");
+
+  return version;
+}
+
+export function makePolicies(deps: ComplianceDeps): PoliciesService {
+  const write = complianceWrite(deps);
+  const read = complianceRead(deps);
+
+  return {
+    create: (actor, input) =>
+      write(actor, "create policy", async ({ tx, caller, event }) => {
+        const { workspaceId } = caller;
+        const id = requireId(ID_PREFIXES.policy, input.id, "policy");
+        const known = await tx.orm.public.Policy.where({ id }).first();
+
+        if (known) {
+          if (known.workspaceId !== workspaceId) throw invalid("That policy id is taken.");
+
+          return;
+        }
+
+        await tx.orm.public.Policy.create({
+          id,
+          workspaceId,
+          name: requiredText(input.name, "The name", 200),
+          description: optionalText(input.description, "The description", 2000) ?? null,
+          status: "draft",
+          ownerUserId: await requireMember(tx, workspaceId, input.owner_user_id ?? caller.userId),
+          approverUserId: await requireMember(tx, workspaceId, input.approver_user_id ?? null),
+          reviewFrequency: input.review_frequency ?? "yearly",
+          facts: {},
+        });
+
+        await event({ type: "policy.created", subjectId: id, payload: {} });
+      }).pipe(Effect.map(txidOf)),
+
+    update: (actor, id, input) =>
+      write(actor, "update policy", async (ctx) => {
+        const { tx, caller, now, event } = ctx;
+        const { workspaceId } = caller;
+        const policy = await policyOf(ctx, id);
+
+        if (input.archived !== undefined) requireManager(caller, "archive policies");
+
+        const archiving = input.archived === true && policy.status !== "archived";
+        const restoring = input.archived === false && policy.status === "archived";
+
+        const nextReviewAt =
+          input.next_review_at === undefined
+            ? policy.nextReviewAt
+            : (parseTime(input.next_review_at, "The review date") ?? null);
+
+        await tx.orm.public.Policy.where({ id }).update({
+          name: input.name === undefined ? policy.name : requiredText(input.name, "The name", 200),
+          description:
+            input.description === undefined
+              ? policy.description
+              : (optionalText(input.description, "The description", 2000) ?? null),
+          ownerUserId:
+            input.owner_user_id === undefined
+              ? policy.ownerUserId
+              : await requireMember(tx, workspaceId, input.owner_user_id),
+          approverUserId:
+            input.approver_user_id === undefined
+              ? policy.approverUserId
+              : await requireMember(tx, workspaceId, input.approver_user_id),
+          reviewFrequency: input.review_frequency ?? policy.reviewFrequency,
+          nextReviewAt,
+          status: archiving
+            ? "archived"
+            : restoring
+              ? policy.publishedVersionId
+                ? "published"
+                : "draft"
+              : policy.status,
+          updatedAt: now,
+        });
+
+        let linksChanged = false;
+
+        if (input.controls !== undefined) {
+          const wanted = new Map<string, string | null>();
+
+          for (const link of input.controls) {
+            // oxlint-disable-next-line no-await-in-loop -- a few links, each checked in turn.
+            const control = await tx.orm.public.Control.where({
+              workspaceId,
+              id: link.control_id,
+            }).first();
+
+            if (!control) throw notFound("control");
+
+            const code = optionalText(link.evidence_code, "The evidence code", 100) ?? null;
+
+            if (code) {
+              // oxlint-disable-next-line no-await-in-loop -- as above.
+              const item = await tx.orm.public.Evidence.where({ workspaceId, code }).first();
+
+              const served = item
+                ? // oxlint-disable-next-line no-await-in-loop -- as above.
+                  await tx.orm.public.EvidenceControl.where({
+                    workspaceId,
+                    evidenceId: item.id,
+                    controlId: control.id,
+                  }).first()
+                : null;
+
+              if (!served) throw invalid(`${code} is not an evidence item of ${control.scfId}.`);
+            }
+
+            wanted.set(control.id, code);
+          }
+
+          const current = await tx.orm.public.PolicyControl.where({
+            workspaceId,
+            policyId: id,
+          }).all();
+
+          for (const link of current) {
+            if (wanted.get(link.controlId) === link.evidenceCode) continue;
+
+            linksChanged = true;
+
+            // oxlint-disable-next-line no-await-in-loop -- a few links, in order.
+            await tx.orm.public.PolicyControl.where({
+              policyId: id,
+              controlId: link.controlId,
+            }).delete();
+          }
+
+          for (const [controlId, evidenceCode] of wanted) {
+            if (
+              current.some(
+                (link) => link.controlId === controlId && link.evidenceCode === evidenceCode,
+              )
+            ) {
+              continue;
+            }
+
+            linksChanged = true;
+
+            // oxlint-disable-next-line no-await-in-loop -- a few links, in order.
+            await tx.orm.public.PolicyControl.create({
+              workspaceId,
+              policyId: id,
+              controlId,
+              evidenceCode,
+            });
+          }
+        }
+
+        if (archiving) {
+          await event({ type: "policy.archived", subjectId: id, payload: {} });
+
+          return;
+        }
+
+        const reviewChanged =
+          (nextReviewAt?.getTime() ?? null) !== (policy.nextReviewAt?.getTime() ?? null);
+
+        if (linksChanged || reviewChanged || restoring) await refreshPolicySignals(ctx, id);
+      }).pipe(Effect.map(txidOf)),
+
+    draftVersion: (actor, policyId, input, source = "member") =>
+      write(actor, "draft policy version", async (ctx) => {
+        const { tx, caller } = ctx;
+        const { workspaceId } = caller;
+        const id = requireId(ID_PREFIXES.policy_version, input.id, "version");
+        const known = await tx.orm.public.PolicyVersion.where({ id }).first();
+
+        if (known) {
+          if (known.workspaceId !== workspaceId || known.policyId !== policyId) {
+            throw invalid("That version id is taken.");
+          }
+
+          return;
+        }
+
+        const policy = await policyOf(ctx, policyId);
+
+        if (policy.status === "archived") throw invalid("This policy is archived.");
+
+        const body = input.body.trim();
+
+        if (body === "") throw invalid("The policy text cannot be empty.");
+
+        const last = await tx.orm.public.PolicyVersion.where({ workspaceId, policyId })
+          .orderBy((row) => row.revision.desc())
+          .first();
+
+        await tx.orm.public.PolicyVersion.create({
+          id,
+          workspaceId,
+          policyId,
+          revision: (last?.revision ?? 0) + 1,
+          body,
+          source,
+          status: "draft",
+          createdById: caller.userId,
+        });
+
+        if (policy.status === "draft") {
+          await tx.orm.public.Policy.where({ id: policyId }).update({
+            status: "in_review",
+            updatedAt: ctx.now,
+          });
+        }
+      }).pipe(Effect.map(txidOf)),
+
+    getVersion: (actor, policyId, versionId) =>
+      read(actor, "read policy version", async (ctx) => {
+        const version = await versionOf(ctx, policyId, versionId);
+
+        return {
+          id: version.id,
+          policy_id: version.policyId,
+          revision: version.revision,
+          status: version.status,
+          body: version.body,
+        };
+      }),
+
+    publish: (actor, policyId, versionId) =>
+      write(actor, "publish policy", async (ctx) => {
+        const { tx, caller, now, event } = ctx;
+        const policy = await policyOf(ctx, policyId);
+
+        requireDecider(caller, policy.approverUserId);
+
+        if (policy.status === "archived") throw invalid("This policy is archived.");
+
+        const version = await versionOf(ctx, policyId, versionId);
+
+        if (version.status === "published") return;
+
+        if (version.status !== "draft" && version.status !== "approved") {
+          throw invalid("Only a draft can be published.");
+        }
+
+        if (policy.publishedVersionId) {
+          await tx.orm.public.PolicyVersion.where({ id: policy.publishedVersionId }).update({
+            status: "superseded",
+          });
+        }
+
+        await tx.orm.public.PolicyVersion.where({ id: versionId }).update({
+          status: "published",
+          approvedById: caller.userId,
+          publishedAt: now,
+        });
+
+        await tx.orm.public.Policy.where({ id: policyId }).update({
+          status: "published",
+          publishedVersionId: versionId,
+          nextReviewAt: addMonths(now, REVIEW_MONTHS[reviewFrequency(policy.reviewFrequency)]),
+          updatedAt: now,
+        });
+
+        await event({ type: "policy.published", subjectId: policyId, payload: { versionId } });
+      }).pipe(Effect.map(txidOf)),
+
+    decline: (actor, policyId, versionId) =>
+      write(actor, "decline policy", async (ctx) => {
+        const { tx, caller, now, event } = ctx;
+        const policy = await policyOf(ctx, policyId);
+
+        requireDecider(caller, policy.approverUserId);
+
+        const version = await versionOf(ctx, policyId, versionId);
+
+        if (version.status === "declined") return;
+
+        if (version.status !== "draft" && version.status !== "approved") {
+          throw invalid("Only a draft can be declined.");
+        }
+
+        await tx.orm.public.PolicyVersion.where({ id: versionId }).update({ status: "declined" });
+
+        const pending = await tx.orm.public.PolicyVersion.where({
+          workspaceId: caller.workspaceId,
+          policyId,
+          status: "draft",
+        }).first();
+
+        if (policy.status === "in_review" && !pending) {
+          await tx.orm.public.Policy.where({ id: policyId }).update({
+            status: "draft",
+            updatedAt: now,
+          });
+        }
+
+        await event({ type: "policy.declined", subjectId: policyId, payload: { versionId } });
+      }).pipe(Effect.map(txidOf)),
+
+    acknowledge: (actor, policyId) =>
+      write(actor, "acknowledge policy", async (ctx) => {
+        const { tx, caller, now, event } = ctx;
+        const { workspaceId } = caller;
+        const policy = await policyOf(ctx, policyId);
+
+        if (policy.status !== "published" || !policy.publishedVersionId) {
+          throw invalid("Only a published policy can be acknowledged.");
+        }
+
+        let person = await tx.orm.public.Person.where({
+          workspaceId,
+          userId: caller.userId,
+        }).first();
+
+        if (!person) {
+          const user = await tx.orm.public.User.where({ id: caller.userId }).first();
+
+          if (!user) throw notFound("member");
+
+          const email = user.email.trim().toLowerCase();
+
+          person = (await tx.orm.public.Person.where({ workspaceId, email }).first()) ?? null;
+
+          if (person) {
+            await tx.orm.public.Person.where({ id: person.id }).update({
+              userId: caller.userId,
+              updatedAt: now,
+            });
+          } else {
+            const id = deps.newId(ID_PREFIXES.person);
+
+            person = await tx.orm.public.Person.create({
+              id,
+              workspaceId,
+              userId: caller.userId,
+              name: user.name.trim() || email,
+              email,
+              source: "member",
+              status: "active",
+            });
+
+            await event({ type: "person.added", subjectId: id, payload: { source: "member" } });
+          }
+        }
+
+        await upsertCheck(ctx, {
+          id: deps.newId(ID_PREFIXES.person_check),
+          personId: person.id,
+          kind: "policy_acknowledgement",
+          subjectId: policy.publishedVersionId,
+          status: "passed",
+          decidedAt: now,
+          validUntil: null,
+          fileKey: null,
+        });
+      }).pipe(Effect.map(txidOf)),
+  };
+}
+
+export class Policies extends Context.Service<Policies, PoliciesService>()(
+  "@comp/api/services/Policies",
+) {
+  static readonly layer = Layer.effect(
+    Policies,
+    Effect.gen(function* () {
+      return makePolicies(yield* ComplianceKit);
+    }),
+  ).pipe(Layer.provide(ComplianceKit.layer));
+}

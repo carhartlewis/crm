@@ -2,15 +2,24 @@ import { useSidebar } from "@comp/ui/components/sidebar";
 import { useRouter } from "@tanstack/react-router";
 import { useHotkeys } from "react-hotkeys-hook";
 import { parsePinKey } from "@comp/core/chat";
-import { isPageId, pageById } from "../../lib/pages.ts";
+import { type CreateKind, useCreateSheet } from "../../lib/create-sheet.ts";
+import { pages } from "../../lib/pages.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
-import { useCreateSheet } from "../../lib/create-sheet.ts";
-import { pinnedShortcut, shortcuts, toHotkey } from "../../lib/shortcuts.ts";
+import { pinnedChatShortcut, type Shortcut, shortcuts, toHotkey } from "../../lib/shortcuts.ts";
 
 // ⌘ shortcuts work everywhere, text fields included. The ⌥ ones (the library's default) stay
 // out of text fields, where Option types characters.
 const EVERYWHERE = { enableOnFormTags: true, enableOnContentEditable: true, preventDefault: true };
 const OUTSIDE_TEXT = { preventDefault: true };
+
+/** Each create sheet's hotkey (spec 4.4 to 4.8). */
+const createEntries: readonly (readonly [CreateKind, Shortcut])[] = [
+  ["task", shortcuts.newTask],
+  ["person", shortcuts.newPerson],
+  ["policy", shortcuts.newPolicy],
+  ["vendor", shortcuts.newVendor],
+  ["risk", shortcuts.newRisk],
+];
 
 /** The shell's global keys. Never animated. */
 export function Shortcuts({
@@ -22,40 +31,28 @@ export function Shortcuts({
 }) {
   const router = useRouter();
   const { toggleSidebar } = useSidebar();
-  // ⌥1–⌥9 follow the sidebar: Pinned's pages, then Pinned chats.
-  const pins = usePinnedOrder(userId);
-
-  const order = [
-    ...pins.filter((key) => key.startsWith("page:")),
-    ...pins.filter((key) => key.startsWith("chat:")),
-  ];
-
+  // ⌥7–⌥9 open the first three pinned chats, in the order the sidebar shows them.
+  const chats = usePinnedOrder(userId).slice(0, 3);
   const [, setCreate] = useCreateSheet();
-
-  const pinned = order.flatMap((_, index) => {
-    const shortcut = pinnedShortcut(index);
-
-    return shortcut ? [toHotkey(shortcut)] : [];
-  });
 
   useHotkeys(toHotkey(shortcuts.palette), togglePalette, EVERYWHERE, [togglePalette]);
   useHotkeys(toHotkey(shortcuts.sidebar), toggleSidebar, EVERYWHERE, [toggleSidebar]);
   useHotkeys(toHotkey(shortcuts.back), () => router.history.back(), EVERYWHERE, [router]);
   useHotkeys(toHotkey(shortcuts.forward), () => router.history.forward(), EVERYWHERE, [router]);
 
-  // Create sheets open from any page, but not while typing: in a field, ⌥⇧C/P/D still type
-  // their characters (Ç, ∏, Î). Held keys repeat, so one press opens one sheet.
-  const create = (kind: "company" | "contact" | "deal" | "email") => (event: KeyboardEvent) => {
-    if (!event.repeat) void setCreate(kind);
-  };
+  // Create sheets open from any page, but not while typing: in a field, ⌥⇧ letters still type
+  // their characters. Held keys repeat, so one press opens one sheet.
+  useHotkeys(
+    createEntries.map(([, shortcut]) => toHotkey(shortcut)),
+    (event) => {
+      const kind = createEntries.find(([, shortcut]) => shortcut.code === event.code)?.[0];
 
-  useHotkeys(toHotkey(shortcuts.newCompany), create("company"), OUTSIDE_TEXT, [setCreate]);
-  useHotkeys(toHotkey(shortcuts.newContact), create("contact"), OUTSIDE_TEXT, [setCreate]);
-  useHotkeys(toHotkey(shortcuts.newEmail), create("email"), OUTSIDE_TEXT, [setCreate]);
-  useHotkeys(toHotkey(shortcuts.newDeal), create("deal"), OUTSIDE_TEXT, [setCreate]);
-  useHotkeys(toHotkey(shortcuts.newChat), () => void router.navigate({ to: "/" }), OUTSIDE_TEXT, [
-    router,
-  ]);
+      if (kind && !event.repeat) void setCreate(kind);
+    },
+    OUTSIDE_TEXT,
+    [setCreate],
+  );
+
   useHotkeys(
     toHotkey(shortcuts.newWorkflow),
     (event) => {
@@ -64,19 +61,35 @@ export function Shortcuts({
     OUTSIDE_TEXT,
     [router],
   );
+
+  // ⌥0 to ⌥6: the tabs.
   useHotkeys(
-    pinned,
+    pages.map((page) => toHotkey(page.shortcut)),
     (event) => {
-      const pin = parsePinKey(order[Number(event.code.replace("Digit", "")) - 1] ?? "");
+      const page = pages.find((entry) => entry.shortcut.code === event.code);
+
+      if (page) void router.navigate({ to: page.to });
+    },
+    OUTSIDE_TEXT,
+    [router],
+  );
+
+  useHotkeys(
+    chats.flatMap((_, index) => {
+      const shortcut = pinnedChatShortcut(index);
+
+      return shortcut ? [toHotkey(shortcut)] : [];
+    }),
+    (event) => {
+      const index = chats.findIndex((_, at) => pinnedChatShortcut(at)?.code === event.code);
+      const pin = parsePinKey(chats[index] ?? "");
 
       if (pin?.kind === "chat") {
         void router.navigate({ to: "/chats/$chatId", params: { chatId: pin.id } });
-      } else if (pin && isPageId(pin.id)) {
-        void router.navigate({ to: pageById(pin.id).to });
       }
     },
     OUTSIDE_TEXT,
-    [order, router],
+    [chats, router],
   );
 
   return null;

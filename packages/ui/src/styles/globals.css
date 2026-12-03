@@ -843,7 +843,8 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
  * A key opened or closed it, so it snaps: shortcuts run many times a day, and motion makes them
  * feel delayed. `data-modality` comes from `@comp/ui/lib/input-modality`. ⌘B and the sidebar
  * rail's arrow keys resize the sidebar at once; overlays and sheets open and close at once. The
- * workflow canvas, its step detail panel, the logs dock's chevron and each log line's chevron snap too (spec 8.5, 8.6).
+ * workflow canvas, its step detail panel, the logs dock's chevron and each log line's chevron snap too (spec 8.5, 8.6),
+ * and so do Overview's "Show more frameworks" and its chevron (spec 4.3).
  */
 :root[data-modality="keyboard"]
   :is(
@@ -862,7 +863,9 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     [data-slot="workflow-canvas"],
     [data-slot="workflow-step-detail"],
     [data-slot="workflow-logs-chevron"],
-    [data-slot="workflow-log-chevron"]
+    [data-slot="workflow-log-chevron"],
+    [data-slot="framework-scores-more"],
+    [data-slot="framework-scores-chevron"]
   ) {
   transition-duration: 0ms !important;
 }

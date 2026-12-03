@@ -1,4 +1,5 @@
 import { MailMessages } from "../services/mail-messages.ts";
+import { ComplianceUnavailable } from "../services/compliance/testing.ts";
 import { MailSender } from "../services/mail-send.ts";
 import { MailDrafts } from "../services/mail-drafts.ts";
 import { noCopies } from "../services/memory-copy.ts";
@@ -204,6 +205,7 @@ const presetRuns: unknown[] = [];
 const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
+      ComplianceUnavailable,
       FakeAuth,
       Layer.succeed(
         MailMessages,

@@ -1,0 +1,323 @@
+/**
+ * Compliance rows exactly as Electric syncs them (spec 5.2 and 5.5): snake_case, timestamps as
+ * ISO strings, the columns each shape leaves out absent. Type aliases, not interfaces: TanStack
+ * DB rows need an implicit index signature.
+ */
+
+export type Framework = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly release_id: string;
+  readonly key: string;
+  readonly fdis: readonly string[];
+  readonly name: string;
+  readonly score_unit: string;
+  readonly profiles: readonly string[];
+  readonly status: string;
+  readonly sort: number;
+  readonly adopted_by_id: string | null;
+  readonly adopted_at: string;
+  readonly archived_at: string | null;
+};
+
+/** Without `text`, which loads through `GET /api/requirements/:id`. */
+export type Requirement = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly framework_id: string;
+  readonly catalog_id: string;
+  readonly code: string;
+  readonly name: string | null;
+  readonly parent_code: string | null;
+  readonly sort: number;
+  readonly mapped: boolean;
+  readonly scored: boolean;
+};
+
+export type RequirementControl = {
+  readonly workspace_id: string;
+  readonly requirement_id: string;
+  readonly control_id: string;
+  readonly relationship: string;
+  readonly strength: number;
+};
+
+/** Without `description` and `question`, which load through `GET /api/controls/:id`. */
+export type Control = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly release_id: string;
+  readonly scf_id: string;
+  readonly domain_code: string;
+  readonly name: string;
+  readonly weight: number;
+  readonly cadence: string | null;
+  readonly status: string;
+  readonly not_applicable_reason: string | null;
+  readonly owner_user_id: string | null;
+  readonly notes: string | null;
+  readonly in_scope: boolean;
+  readonly state: string;
+  readonly evidence_status: string;
+  readonly evidence_due_at: string | null;
+  readonly open_signals: number;
+  readonly blocking_signals: number;
+  readonly accepted_until: string | null;
+  readonly state_changed_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type Evidence = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly frequency: string;
+  readonly owner_user_id: string | null;
+  readonly automation_paused_at: string | null;
+  readonly not_applicable_reason: string | null;
+  readonly status: string;
+  readonly valid_until: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type EvidenceControl = {
+  readonly workspace_id: string;
+  readonly evidence_id: string;
+  readonly control_id: string;
+};
+
+export type EvidenceProof = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly evidence_id: string;
+  readonly origin_kind: string;
+  readonly origin_key: string;
+  readonly source_kind: string | null;
+  readonly source_id: string | null;
+  readonly summary: string;
+  readonly collected_at: string;
+  readonly valid_until: string | null;
+  readonly revoked_at: string | null;
+  readonly revoked_reason: string | null;
+  readonly created_by_id: string | null;
+  readonly created_at: string;
+};
+
+export type ControlSignal = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly scf_control_id: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly linked_by: string;
+  readonly link_confidence: number | null;
+  readonly outcome: string;
+  readonly severity: string | null;
+  readonly fix_by: string | null;
+  readonly risk_acceptance_id: string | null;
+  readonly proof_summary: string | null;
+  readonly source_version: string;
+  readonly observed_at: string;
+  readonly updated_at: string;
+};
+
+export type Task = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly status: string;
+  readonly priority: string;
+  readonly assignee_user_id: string | null;
+  readonly due_at: string | null;
+  readonly producer: string;
+  readonly subject_ref: string | null;
+  readonly closes_when: string | null;
+  readonly control_id: string | null;
+  readonly evidence_id: string | null;
+  readonly risk_id: string | null;
+  readonly person_id: string | null;
+  readonly vendor_id: string | null;
+  readonly policy_id: string | null;
+  readonly created_by_id: string | null;
+  readonly completed_at: string | null;
+  readonly completed_by_id: string | null;
+  readonly archived_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type Person = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly user_id: string | null;
+  readonly name: string;
+  readonly email: string;
+  readonly title: string | null;
+  readonly department: string | null;
+  readonly manager_person_id: string | null;
+  readonly employment: string;
+  readonly status: string;
+  readonly started_at: string | null;
+  readonly left_at: string | null;
+  readonly source: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly archived_at: string | null;
+};
+
+/** Without `details` and `file_key`. */
+export type PersonCheck = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly person_id: string;
+  readonly kind: string;
+  readonly subject_id: string | null;
+  readonly status: string;
+  readonly decided_at: string | null;
+  readonly valid_until: string | null;
+  readonly decided_by_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type Policy = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly status: string;
+  readonly owner_user_id: string | null;
+  readonly approver_user_id: string | null;
+  readonly review_frequency: string;
+  readonly next_review_at: string | null;
+  readonly published_version_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+/** Without `body`, which loads through `GET /api/policies/:id/versions/:versionId`. */
+export type PolicyVersion = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly policy_id: string;
+  readonly revision: number;
+  readonly source: string;
+  readonly drift_fact: string | null;
+  readonly status: string;
+  readonly approved_by_id: string | null;
+  readonly published_at: string | null;
+  readonly created_by_id: string | null;
+  readonly created_at: string;
+};
+
+export type PolicyControl = {
+  readonly workspace_id: string;
+  readonly policy_id: string;
+  readonly control_id: string;
+  readonly evidence_code: string | null;
+};
+
+export type Vendor = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly name: string;
+  readonly domain: string | null;
+  readonly logo: string | null;
+  readonly integration: string | null;
+  readonly criticality: string;
+  readonly status: string;
+  readonly owner_user_id: string | null;
+  readonly data_shared: readonly string[];
+  readonly is_subprocessor: boolean;
+  readonly inherent_score: number | null;
+  readonly residual_score: number | null;
+  readonly review_due_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+/** Without `file_key`, `sha256` and `extracted`. */
+export type VendorDocument = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly vendor_id: string;
+  readonly kind: string;
+  readonly period_start: string | null;
+  readonly period_end: string | null;
+  readonly valid_until: string | null;
+  readonly opinion: string | null;
+  readonly exception_count: number | null;
+  readonly status: string;
+  readonly analyzed_at: string | null;
+  readonly created_by_id: string | null;
+  readonly created_at: string;
+};
+
+export type VendorRequirement = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly vendor_id: string;
+  readonly vendor_document_id: string;
+  readonly text: string;
+  readonly status: string;
+  readonly decided_by_id: string | null;
+  readonly decided_at: string | null;
+  readonly created_at: string;
+};
+
+export type Risk = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly scf_risk_id: string | null;
+  readonly category: string | null;
+  readonly source_kind: string;
+  readonly source_id: string | null;
+  readonly owner_user_id: string | null;
+  readonly inherent_likelihood: number | null;
+  readonly inherent_impact: number | null;
+  readonly residual_likelihood: number | null;
+  readonly residual_impact: number | null;
+  readonly treatment: string;
+  readonly treatment_note: string | null;
+  readonly status: string;
+  readonly review_due_at: string | null;
+  readonly archived_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type RiskControl = {
+  readonly workspace_id: string;
+  readonly risk_id: string;
+  readonly control_id: string;
+  readonly source: string;
+};
+
+export type RiskAcceptance = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly risk_id: string;
+  readonly accepted_by_id: string | null;
+  readonly note: string | null;
+  readonly residual_likelihood: number;
+  readonly residual_impact: number;
+  readonly expires_at: string;
+  readonly revoked_at: string | null;
+  readonly revoked_by_id: string | null;
+  readonly created_at: string;
+};
+
+export type FrameworkScoreDay = {
+  readonly workspace_id: string;
+  readonly framework_id: string;
+  readonly day: string;
+  readonly percent: number | null;
+  readonly met: number;
+  readonly scored: number;
+};

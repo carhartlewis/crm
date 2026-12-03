@@ -1,16 +1,16 @@
-import { createBunRedisClient, type Job, Queue, Worker } from "bullmq";
-import { RedisClient } from "bun";
+import { type Job, Queue, Worker } from "bullmq";
 import { Option, Schema } from "effect";
-import type { EngineJobs } from "./workflow-engine.ts";
+import { BULL_PREFIX, bullConnection as connection } from "./bullmq-connection.ts";
 
 /**
  * The workflow engine's one BullMQ queue (spec 5), through Bun's native Redis client
  * (`createBunRedisClient`). Jobs are wake-ups only: every state change is in Postgres, so a job
  * may run twice or be lost, and the minute schedulers and the reaper pick up what was missed.
+ * Dispatch is the hub's (`hub/hub-bullmq.ts`, ADR 0054): it plans event runs and queues their
+ * `run` jobs here.
  *
  * | job            | what it does                                                    |
  * | -------------- | --------------------------------------------------------------- |
- * | `dispatch`     | claims new events and starts their runs                         |
  * | `schedule-tick`| starts runs of schedule triggers that are due                   |
  * | `run`          | advances one run (`jobId` `run:<runId>:<seq>`)                  |
  * | `reaper`       | lost leases and jobs, stalled steps, old events, runs, previews |
@@ -19,7 +19,7 @@ import type { EngineJobs } from "./workflow-engine.ts";
 
 /** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
 export const WORKFLOWS_QUEUE = "workflows";
-const PREFIX = "comp:bull";
+const PREFIX = BULL_PREFIX;
 
 /** The minute schedulers' repeat. */
 const EVERY_MINUTE_MS = 60_000;
@@ -29,7 +29,6 @@ const PROVISION_ATTEMPTS = 5;
 const PROVISION_BACKOFF_MS = 5000;
 
 const Data = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("dispatch") }),
   Schema.Struct({ kind: Schema.Literal("schedule-tick") }),
   Schema.Struct({ kind: Schema.Literal("reaper") }),
   Schema.Struct({ kind: Schema.Literal("run"), runId: Schema.String }),
@@ -42,21 +41,24 @@ const decodeJob = Schema.decodeUnknownOption(Data);
 
 /** What the worker calls for each job; `busy` means the engine queued the run's retry itself. */
 export interface WorkflowJobHandlers {
-  readonly dispatch: () => Promise<void>;
   readonly scheduleTick: () => Promise<void>;
   readonly reap: () => Promise<void>;
   readonly advance: (runId: string) => Promise<"busy" | "done">;
   readonly provision: (workspaceId: string) => Promise<void>;
 }
 
-/** A Bun Redis connection for BullMQ; BullMQ duplicates it for the worker's blocking reads. */
-const connection = (redisUrl: string) => createBunRedisClient(new RedisClient(redisUrl));
+/** The `workflows` queue's jobs: a run's next pass, and a workspace's provisioning. */
+export interface WorkflowQueueJobs {
+  /** Adds a `run` job, delayed until `at` when given. */
+  readonly run: (runId: string, at?: number) => Promise<void>;
+  readonly provision: (workspaceId: string) => Promise<void>;
+}
 
 export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
   const queue = new Queue(WORKFLOWS_QUEUE, { connection: connection(redisUrl), prefix });
   let sequence = 0;
 
-  const jobs: EngineJobs & { readonly provision: (workspaceId: string) => Promise<void> } = {
+  const jobs: WorkflowQueueJobs = {
     run: async (runId, at) => {
       sequence += 1;
 
@@ -67,20 +69,6 @@ export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
         {
           jobId: `run:${runId}:${Date.now().toString(36)}${sequence.toString(36)}`,
           delay: at === undefined ? 0 : Math.max(0, at - Date.now()),
-          removeOnComplete: true,
-          removeOnFail: true,
-        },
-      );
-    },
-    wake: async () => {
-      await queue.add(
-        "dispatch",
-        { kind: "dispatch" },
-        {
-          // At most one waiting dispatch beside the one that runs: a wake while a dispatch runs
-          // queues one more, so an event committed after its claim never waits for the minute
-          // scheduler.
-          deduplication: { id: "dispatch", keepLastIfActive: true },
           removeOnComplete: true,
           removeOnFail: true,
         },
@@ -104,16 +92,15 @@ export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
   return { queue, jobs };
 }
 
-/** The minute schedulers: dispatch (the recovery path for `wake()`), the schedule tick, the reaper. */
+/**
+ * The minute schedulers: the schedule tick and the reaper. Dispatch moved to the hub's queue, so
+ * its old scheduler here goes.
+ */
 export async function upsertSchedulers(queue: Queue) {
   const minute = { every: EVERY_MINUTE_MS };
   const done = { removeOnComplete: true, removeOnFail: true };
 
-  await queue.upsertJobScheduler("dispatch", minute, {
-    name: "dispatch",
-    data: { kind: "dispatch" },
-    opts: done,
-  });
+  await queue.removeJobScheduler("dispatch");
   await queue.upsertJobScheduler("schedule-tick", minute, {
     name: "schedule-tick",
     data: { kind: "schedule-tick" },
@@ -137,8 +124,7 @@ export async function handleWorkflowJob(
 
   if (job.kind === "run") return handlers.advance(job.runId);
 
-  if (job.kind === "dispatch") await handlers.dispatch();
-  else if (job.kind === "schedule-tick") await handlers.scheduleTick();
+  if (job.kind === "schedule-tick") await handlers.scheduleTick();
   else if (job.kind === "reaper") await handlers.reap();
   else await handlers.provision(job.workspaceId);
 

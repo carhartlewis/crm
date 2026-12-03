@@ -9,7 +9,7 @@ import { Skeleton } from "@comp/ui/components/skeleton";
 import { preloadable } from "@comp/ui/lib/preloadable";
 import { ForesightManager, useForesight } from "@foresightjs/react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { type ReactNode, Suspense, useState, useSyncExternalStore } from "react";
 import type { Page } from "../../lib/pages.ts";
 import { ariaKeyShortcuts, type Shortcut } from "../../lib/shortcuts.ts";
 import { RowShortcut } from "./row-shortcut.tsx";
@@ -27,14 +27,26 @@ export interface NavLinkProps {
   readonly shortcut: Shortcut | undefined;
   readonly userId: string;
   readonly workspaceId: string;
+  /** Shown before the hotkey, such as the Tasks tab's count of open tasks. */
+  readonly trailing?: ReactNode;
+  /** More warm-up on hover and focus, such as Overview's chat session. */
+  readonly onWarm?: () => void;
 }
 
 /**
- * A pinned page in the sidebar. ForesightJS predicts the click from pointer velocity and
+ * A tab in the sidebar. ForesightJS predicts the click from pointer velocity and
  * preloads the route before it lands; hover or focus also warms the peek's chunk and the
  * workspace data, so the peek opens complete.
  */
-export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLinkProps) {
+export function NavLink({
+  page,
+  active,
+  shortcut,
+  userId,
+  workspaceId,
+  trailing,
+  onWarm,
+}: NavLinkProps) {
   const router = useRouter();
 
   const { elementRef } = useForesight<HTMLAnchorElement>({
@@ -55,6 +67,7 @@ export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLink
   const warm = () => {
     void PeekContent.preload();
     void preloadDirectory(workspaceId);
+    onWarm?.();
   };
 
   return (
@@ -73,6 +86,7 @@ export function NavLink({ page, active, shortcut, userId, workspaceId }: NavLink
       >
         <PageIcon />
         <span>{page.label}</span>
+        {trailing}
         <RowShortcut shortcut={shortcut} />
       </SidebarMenuButton>
       {/* The rail's icons sit about 12px from its edge, so the peek clears the edge by as much. */}

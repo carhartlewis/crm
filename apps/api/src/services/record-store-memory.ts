@@ -5,7 +5,7 @@ import type {
   RecordTable,
   RecordTx,
 } from "./record-store.ts";
-import type { WorkflowEventInput } from "./workflow-events.ts";
+import type { HubRecordInput } from "./hub/hub-store.ts";
 
 type Tables = Record<RecordTable, Map<string, RecordRow>>;
 
@@ -38,7 +38,7 @@ export function createMemoryRecordStore(
   let tables = emptyTables();
   let dealContacts = new Map<string, DealContactRow>();
   // Workflow events recorded by committed transactions only (spec 4.5).
-  let workflowEvents: WorkflowEventInput[] = [];
+  let workflowEvents: HubRecordInput[] = [];
   let txid = 1000;
   // Transactions run one at a time, as if each held every lock.
   let queue: Promise<unknown> = Promise.resolve();

@@ -124,7 +124,7 @@ describe("workflow tools", () => {
     ).toEqual({ ok: false, code: "tool_error", message: "list_events failed: socket closed" });
   });
 
-  test("try never runs a read that sends its input outside the CRM", async () => {
+  test("try never runs a read that sends its input outside Comp AI", async () => {
     const fetched: string[] = [];
 
     const tools = makeWorkflowTools({

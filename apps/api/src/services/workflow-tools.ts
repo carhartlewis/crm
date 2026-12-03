@@ -194,7 +194,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
           return {
             ok: false,
             code: "unknown_tool",
-            message: `There is no CRM tool ${request.tool}.`,
+            message: `There is no Comp AI tool ${request.tool}.`,
           };
 
         if (entry.tool.annotations?.readOnlyHint !== true)
@@ -208,7 +208,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
           return {
             ok: false,
             code: "approval_required",
-            message: `${bare(request.tool)} sends its input outside the CRM, so it is not tried. Use it in a step: a preview records it as "would do", and published runs call it.`,
+            message: `${bare(request.tool)} sends its input outside Comp AI, so it is not tried. Use it in a step: a preview records it as "would do", and published runs call it.`,
           };
 
         const called = await entry.call(input).then(

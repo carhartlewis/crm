@@ -3,24 +3,26 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 import { compCaller } from "../lib/comp-caller.ts";
 
 const READ_TOOL: Record<ChatRecordKind, string> = {
-  company: "connections__comp__get_company",
-  contact: "connections__comp__get_contact",
-  deal: "connections__comp__get_deal",
+  policy: "connections__comp__get_policy",
+  vendor: "connections__comp__get_vendor",
+  risk: "connections__comp__get_risk",
+  control: "connections__comp__get_control",
 };
 
 /** What the read already includes, so the agent doesn't list it again. */
 const RELATED: Record<ChatRecordKind, string> = {
-  company: "its people and its deals",
-  contact: "their company and the deals they are on",
-  deal: "its company and the people on it",
+  policy: "its published text, its versions and the controls it proves",
+  vendor: "its security reports and their validity",
+  risk: "its scores, its treatment, its linked controls and its acceptances",
+  control: "its evidence items, its live signals and the requirements it serves",
 };
 
-/** The list filter that keeps a list call to this record. */
-const FILTER: Record<ChatRecordKind, (id: string) => string> = {
-  company: (id) => `\`companyId: "${id}"\` on \`…list_contacts\` and \`…list_deals\``,
-  contact: (id) =>
-    `\`contactId: "${id}"\` on \`…list_deals\`, and their \`companyId\` on \`…list_contacts\` for their colleagues`,
-  deal: (id) => `\`dealId: "${id}"\` on \`…list_contacts\``,
+/** The next read that keeps a follow-up question on this record. */
+const NEXT_READ: Record<ChatRecordKind, string> = {
+  policy: "`…get_control` for one of the controls it proves",
+  vendor: "`…list_risks` for the risks that name it",
+  risk: "`…get_control` for one of its linked controls",
+  control: "`…list_tasks` for the tasks open on it",
 };
 
 /**
@@ -33,7 +35,7 @@ export function recordInstructions(kind: ChatRecordKind, id: string) {
 
 The person started this chat from the ${kind}'s own page in Comp AI: ${kind} id \`${id}\`. "This ${kind}", "they", "them" and "here" mean it. Read it with \`${READ_TOOL[kind]}\` before you answer, unless you already did in this chat, and work on it without asking which ${kind} they mean.
 
-The read includes ${RELATED[kind]}. Answer from it; don't list them again. When a question about this ${kind} needs a list call (a search, a stage, more than the read holds), filter it to this ${kind}: ${FILTER[kind](id)}. Leave the filter off only when the person asks about the wider Comp AI, such as other companies or the whole pipeline.`;
+The read includes ${RELATED[kind]}. Answer from it; don't list them again. When a question about this ${kind} needs more than the read holds, stay on this ${kind} with ${NEXT_READ[kind]}. Look wider only when the person asks about the rest of the workspace.`;
 }
 
 export default defineDynamic((ctx) => {

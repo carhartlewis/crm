@@ -20,7 +20,7 @@ import {
 import { Database } from "./Database.ts";
 import { Images } from "./Images.ts";
 import { Memory } from "./Memory.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
 import { Postgres } from "./Postgres.ts";
 import {
   prismaRecordStore,
@@ -231,6 +231,7 @@ export function makeCompanies(store: RecordStore, events: CompanyEvents = {}): C
         });
         await tx.event({
           type: "company.created",
+          payload: {},
           workspaceId,
           subjectId: id,
           actorUserId: actor.userId,
@@ -471,7 +472,7 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
     Effect.gen(function* () {
       const memory = yield* Memory;
       const images = yield* Images;
-      const workflowEvents = yield* WorkflowEvents;
+      const hub = yield* Hub;
       const store = prismaRecordStore(yield* Database);
       const pool = yield* Postgres;
 
@@ -504,20 +505,12 @@ export class Companies extends Context.Service<Companies, CompaniesService>()(
       );
 
       return makeCompanies(store, {
-        created: () => workflowEvents.wake(),
+        created: () => hub.wake(),
         researched: (workspaceId, id) => void memory.researchCompany(workspaceId, id),
         domainChanged: (workspaceId, id, domain) =>
           void copyCompanyLogo(store, images.logo, workspaceId, id, domain),
         removed: (workspaceId, id) => void memory.companyRemoved(workspaceId, id),
       });
     }),
-  ).pipe(
-    Layer.provide([
-      Database.layer,
-      Memory.layer,
-      Images.layer,
-      Postgres.layer,
-      WorkflowEvents.layer,
-    ]),
-  );
+  ).pipe(Layer.provide([Database.layer, Memory.layer, Images.layer, Postgres.layer, Hub.layer]));
 }

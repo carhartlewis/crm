@@ -1,14 +1,13 @@
 import { parsePinKey, type PinKey, pinKey } from "@comp/core/chat";
 import { useSyncExternalStore } from "react";
-import { isPageId, pages } from "./pages.ts";
 
 /**
- * The order of the Pinned sidebar group, per user: pages and chats (ADR 0018). The
- * synced `sidebar` row is the source; this localStorage copy lets the shell and ⌥1–⌥9 read the
- * order synchronously, before the chats chunk loads. Read through `useSyncExternalStore`, so
- * other tabs follow along.
+ * The order of Pinned chats, per user (ADR 0018, spec 4.2). Tabs are fixed and not in this
+ * order. The synced `sidebar` row is the source; this localStorage copy lets the shell and
+ * ⌥7–⌥9 read the order synchronously, before the chats chunk loads. Read through
+ * `useSyncExternalStore`, so other tabs follow along.
  */
-const DEFAULT_ORDER: readonly PinKey[] = pages.map((page) => pinKey("page", page.id));
+const DEFAULT_ORDER: readonly PinKey[] = [];
 const storageKey = (userId: string) => `comp:pinned:${userId}`;
 const listeners = new Set<() => void>();
 const cache = new Map<string, { raw: string | null; order: readonly PinKey[] }>();
@@ -26,28 +25,14 @@ export function parseStoredOrder(raw: string | null): readonly string[] {
   }
 }
 
-/**
- * A stored entry as a pin key; bare page ids are the format from before chats. Only pages and
- * chats are kept: pins of other kinds, saved before ADR 0034, are dropped.
- */
+/** A stored entry as a pin key: chats only. Pages, now fixed tabs, and older kinds are dropped. */
 function toPinKey(entry: string): PinKey | undefined {
-  if (isPageId(entry)) return pinKey("page", entry);
-
   const pin = parsePinKey(entry);
 
-  if (!pin || (pin.kind !== "chat" && !(pin.kind === "page" && isPageId(pin.id)))) {
-    return undefined;
-  }
-
-  return pinKey(pin.kind, pin.id);
+  return pin?.kind === "chat" ? pinKey(pin.kind, pin.id) : undefined;
 }
 
-/**
- * Known keys in the saved order, plus any page added since, so nothing is lost or duplicated.
- * A new page goes right after the page before it in the default order (Deals after Contacts, so
- * above Workflows), or at the end when that page isn't saved. Pages are always pinned; chats
- * only when the user pinned them.
- */
+/** The pinned chats in the saved order, without duplicates or keys of other kinds. */
 export function normalizeOrder(saved: readonly string[]): readonly PinKey[] {
   const keys = new Set<PinKey>();
 
@@ -57,18 +42,7 @@ export function normalizeOrder(saved: readonly string[]): readonly PinKey[] {
     if (key) keys.add(key);
   }
 
-  const order = [...keys];
-
-  for (const [index, key] of DEFAULT_ORDER.entries()) {
-    if (keys.has(key)) continue;
-
-    const previous = DEFAULT_ORDER[index - 1];
-    const at = previous && order.includes(previous) ? order.indexOf(previous) + 1 : order.length;
-
-    order.splice(at, 0, key);
-  }
-
-  return order;
+  return [...keys];
 }
 
 /** Moves the item at `from` to `to`, shifting the items between. */

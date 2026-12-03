@@ -27,7 +27,17 @@ export interface WorkflowPreset {
   readonly definition: WorkflowDefinition;
 }
 
-export const SYSTEM_PRESETS: readonly WorkflowPreset[] = [
+/**
+ * No system workflows (ADR 0054): every core check is a direct job in the API, as in comp-neo.
+ * The mechanism stays for a later need.
+ */
+export const SYSTEM_PRESETS: readonly WorkflowPreset[] = [];
+
+/**
+ * The CRM's research, fill and contact sync presets (ADR 0053). Provisioning archives their
+ * workflows in every workspace; stored workflows and versions still name them.
+ */
+export const RETIRED_PRESETS: readonly WorkflowPreset[] = [
   researchCompany,
   researchContact,
   researchDeal,
@@ -37,8 +47,18 @@ export const SYSTEM_PRESETS: readonly WorkflowPreset[] = [
   syncGoogleMail,
 ];
 
+/** A preset in code, current or retired: stored workflows still name retired ones. */
 export function presetByKey(key: string): WorkflowPreset | null {
-  return SYSTEM_PRESETS.find((preset) => preset.key === key) ?? null;
+  return (
+    SYSTEM_PRESETS.find((preset) => preset.key === key) ??
+    RETIRED_PRESETS.find((preset) => preset.key === key) ??
+    null
+  );
+}
+
+/** Whether a preset key belongs to a retired preset, whose workflows provisioning archives. */
+export function isRetiredPreset(key: string) {
+  return RETIRED_PRESETS.some((preset) => preset.key === key);
 }
 
 /** The kind of ID the caller makes with `createId(ID_PREFIXES.<kind>)`. */

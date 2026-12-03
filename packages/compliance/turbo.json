@@ -4,6 +4,11 @@
   "tasks": {
     "sources:manifest": {
       "cache": false
+    },
+    "catalog:load": {
+      "dependsOn": ["@comp/core#db:migrate"],
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "ALLOW_REMOTE_MIGRATE"]
     }
   }
 }

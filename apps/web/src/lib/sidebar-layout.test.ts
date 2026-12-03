@@ -15,10 +15,11 @@ const row = (id: string, by: string, at: string) => ({
 describe("sidebar layout", () => {
   test("pinning adds a chat at the end; pinning again unpins it", () => {
     const id = chat();
-    const pinned = togglePin([pinKey("page", "companies")], pinKey("chat", id));
+    const other = chat();
+    const pinned = togglePin([pinKey("chat", other)], pinKey("chat", id));
 
-    expect(pinned).toEqual(["page:companies", `chat:${id}`]);
-    expect(togglePin(pinned, pinKey("chat", id))).toEqual(["page:companies"]);
+    expect(pinned).toEqual([`chat:${other}`, `chat:${id}`]);
+    expect(togglePin(pinned, pinKey("chat", id))).toEqual([`chat:${other}`]);
   });
 
   test("a chat moves into one folder at a time, at the top", () => {
@@ -89,20 +90,11 @@ describe("sidebar layout", () => {
   });
 
   test("a chat dropped between pins lands in that slot, and moves if already pinned", () => {
-    const order = [pinKey("page", "companies"), pinKey("page", "contacts"), pinKey("chat", "a")];
+    const order = [pinKey("chat", "x"), pinKey("chat", "y"), pinKey("chat", "a")];
 
-    expect(pinAt(order, pinKey("chat", "b"), 1)).toEqual([
-      "page:companies",
-      "chat:b",
-      "page:contacts",
-      "chat:a",
-    ]);
+    expect(pinAt(order, pinKey("chat", "b"), 1)).toEqual(["chat:x", "chat:b", "chat:y", "chat:a"]);
     expect(pinAt(order, pinKey("chat", "b"), 3)).toEqual([...order, "chat:b"]);
-    expect(pinAt(order, pinKey("chat", "a"), 0)).toEqual([
-      "chat:a",
-      "page:companies",
-      "page:contacts",
-    ]);
+    expect(pinAt(order, pinKey("chat", "a"), 0)).toEqual(["chat:a", "chat:x", "chat:y"]);
   });
 
   test("Recents keep a dragged order; chats newer than the drag go above it", () => {

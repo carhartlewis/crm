@@ -5,12 +5,20 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./adapters": "./src/adapters/index.ts",
     "./frameworks": "./src/frameworks.ts",
-    "./sources": "./src/sources.ts"
+    "./score": "./src/score.ts",
+    "./sources": "./src/sources.ts",
+    "./state": "./src/state.ts",
+    "./tasks": "./src/tasks.ts"
   },
   "scripts": {
+    "catalog:check": "bun catalog/cli.ts check",
+    "catalog:generate": "bun catalog/cli.ts generate",
+    "catalog:load": "bun catalog/cli.ts load",
     "check-types": "bun check --no-script --project tsconfig.json",
-    "sources:manifest": "bun scripts/write-manifest.ts"
+    "sources:manifest": "bun scripts/write-manifest.ts",
+    "test": "bun test"
   },
   "dependencies": {
     "@comp/core": "workspace:*",

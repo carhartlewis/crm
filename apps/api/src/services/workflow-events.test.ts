@@ -36,7 +36,13 @@ describe("workflow events from record writes (spec 4.5)", () => {
     await run(env.companies.create(alice, { id, name: "Acme", domain: null }));
 
     expect(env.workflowEvents()).toEqual([
-      { type: "company.created", workspaceId: "ws_a", subjectId: id, actorUserId: "user_alice" },
+      {
+        type: "company.created",
+        workspaceId: "ws_a",
+        subjectId: id,
+        actorUserId: "user_alice",
+        payload: {},
+      },
     ]);
     expect(env.woken).toEqual(["company"]);
   });

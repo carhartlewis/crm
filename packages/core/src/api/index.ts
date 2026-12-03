@@ -1669,29 +1669,6 @@ export class MailApi extends HttpApiGroup.make("mail")
   .middleware(Authentication)
   .prefix("/mail") {}
 
-export class CompApi extends HttpApi.make("comp")
-  .add(MailApi)
-  .add(UsageApi)
-  .add(IntelApi)
-  .add(FieldsApi)
-  .add(SystemApi)
-  .add(AccountApi)
-  .add(CompaniesApi)
-  .add(ContactsApi)
-  .add(DealsApi)
-  .add(ActivitiesApi)
-  .add(ConnectionsApi)
-  .add(SkillsApi)
-  .add(MemoryApi)
-  .add(ChatsApi)
-  .add(SidebarApi)
-  .add(WorkspaceSettingsApi)
-  .add(ExchangeRatesApi)
-  .add(SavedViewsApi)
-  .add(TrackingApi)
-  .add(WorkflowsApi)
-  .prefix("/api") {}
-
 /**
  * Electric shape proxy for companies (a raw route in apps/api, not part of `CompApi`). Call it
  * with `?workspace=<active workspace id>` plus Electric's protocol params; the workspace keeps
@@ -2379,6 +2356,37 @@ export const COMPLIANCE_GROUPS = [
   VendorsApi,
   RisksApi,
 ] as const;
+
+export class CompApi extends HttpApi.make("comp")
+  .add(MailApi)
+  .add(UsageApi)
+  .add(IntelApi)
+  .add(FieldsApi)
+  .add(SystemApi)
+  .add(AccountApi)
+  .add(CompaniesApi)
+  .add(ContactsApi)
+  .add(DealsApi)
+  .add(ActivitiesApi)
+  .add(ConnectionsApi)
+  .add(SkillsApi)
+  .add(MemoryApi)
+  .add(ChatsApi)
+  .add(SidebarApi)
+  .add(WorkspaceSettingsApi)
+  .add(ExchangeRatesApi)
+  .add(SavedViewsApi)
+  .add(TrackingApi)
+  .add(WorkflowsApi)
+  .add(FrameworksApi)
+  .add(ControlsApi)
+  .add(EvidenceApi)
+  .add(TasksApi)
+  .add(PeopleApi)
+  .add(PoliciesApi)
+  .add(VendorsApi)
+  .add(RisksApi)
+  .prefix("/api") {}
 
 // Electric shapes of the compliance tables (spec 5.5). Each takes `?workspace=<active workspace
 // id>` plus Electric's protocol params, as the CRM shapes do. Text that a shape leaves out loads

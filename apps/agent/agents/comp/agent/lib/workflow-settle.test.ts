@@ -6,7 +6,7 @@ const step: CompCaller = {
   userId: "user_1",
   workspaceId: "ws_1",
   permissionMode: "auto",
-  record: { kind: "company", id: "com_1" },
+  record: { kind: "vendor", id: "vnd_1" },
   origin: "workflow",
   workflowStep: { runId: "wfr_1", nodeKey: "research", itemIndex: null },
 };

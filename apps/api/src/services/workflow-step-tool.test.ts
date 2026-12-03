@@ -352,9 +352,6 @@ describe("workflow jobs", () => {
     const calls: string[] = [];
 
     const handlers = {
-      dispatch: async () => {
-        calls.push("dispatch");
-      },
       scheduleTick: async () => {
         calls.push("tick");
       },
@@ -374,11 +371,12 @@ describe("workflow jobs", () => {
     expect(await handleWorkflowJob({ data: { kind: "run", runId: "wfr_1" } }, handlers)).toBe(
       "busy",
     );
-    await handleWorkflowJob({ data: { kind: "dispatch" } }, handlers);
+    // Dispatch moved to the hub's queue (ADR 0054): a stale job here is dropped.
+    expect(await handleWorkflowJob({ data: { kind: "dispatch" } }, handlers)).toBe("dropped");
     await handleWorkflowJob({ data: { kind: "schedule-tick" } }, handlers);
     await handleWorkflowJob({ data: { kind: "reaper" } }, handlers);
     await handleWorkflowJob({ data: { kind: "provision", workspaceId: "ws_1" } }, handlers);
     expect(await handleWorkflowJob({ data: { kind: "nope" } }, handlers)).toBe("dropped");
-    expect(calls).toEqual(["run:wfr_1", "dispatch", "tick", "reap", "provision:ws_1"]);
+    expect(calls).toEqual(["run:wfr_1", "tick", "reap", "provision:ws_1"]);
   });
 });

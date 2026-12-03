@@ -44,6 +44,7 @@
     "./patterns/entity-sheet": "./src/patterns/entity-sheet.tsx",
     "./patterns/empty-cell": "./src/patterns/empty-cell.tsx",
     "./patterns/formatted-date": "./src/patterns/formatted-date.tsx",
+    "./patterns/framework-scores": "./src/patterns/framework-scores.tsx",
     "./patterns/page-shell": "./src/patterns/page-shell.tsx",
     "./patterns/question-card": "./src/patterns/question-card.tsx",
     "./patterns/record-list": "./src/patterns/record-list.tsx",

@@ -1,6 +1,8 @@
 import { Option, Schema } from "effect";
-import type { RecordKind } from "./records.ts";
 import { type ToolCallResult, toolPayload } from "./tool-results.ts";
+
+/** The CRM kinds older tool calls name (spec 4.10: they left the app). */
+type RecordKind = "company" | "contact" | "deal";
 
 /**
  * The CRM records a turn's tool calls touched, read from the calls themselves rather than from

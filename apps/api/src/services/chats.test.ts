@@ -623,33 +623,34 @@ describe("record chats", () => {
   test("a chat about a record tells the agent which record, on every message", async () => {
     const { chats, rows, records } = setup();
     const id = chatId();
-    const companyId = createId(ID_PREFIXES.company);
+    const vendorId = createId(ID_PREFIXES.vendor);
 
     await run(
       chats.create(alice, {
         id,
         title: "Research",
-        recordKind: "company",
-        recordId: companyId,
+        recordKind: "vendor",
+        recordId: vendorId,
       }),
     );
 
-    expect(rows().chats.get(id)).toMatchObject({ recordKind: "company", recordId: companyId });
+    expect(rows().chats.get(id)).toMatchObject({ recordKind: "vendor", recordId: vendorId });
 
     await run(chats.forward(alice, id, "/eve/v1/session/ses_1", get()));
 
-    expect(records.at(-1)).toBe(`company ${companyId}`);
+    expect(records.at(-1)).toBe(`vendor ${vendorId}`);
   });
 
   test("refuses an unknown kind, a mismatched id, or half a record", async () => {
     const { chats } = setup();
     const base = { title: "Research" };
-    const contactId = createId(ID_PREFIXES.contact);
+    const riskId = createId(ID_PREFIXES.risk);
 
     for (const record of [
-      { recordKind: "invoice", recordId: contactId },
-      { recordKind: "company", recordId: contactId },
-      { recordKind: "contact", recordId: null },
+      { recordKind: "invoice", recordId: riskId },
+      { recordKind: "policy", recordId: riskId },
+      { recordKind: "company", recordId: createId(ID_PREFIXES.company) },
+      { recordKind: "risk", recordId: null },
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- each case runs alone.
       expect(await outcome(chats.create(alice, { ...base, ...record, id: chatId() }))).toBe(

@@ -124,7 +124,7 @@ export function makeStepTool(deps: StepToolDependencies) {
           `This step may not call ${body.tool}. Add it to the step's tools.`,
         );
 
-      if (!tool) return refuse("unknown_tool", `The CRM has no tool named ${body.tool}.`);
+      if (!tool) return refuse("unknown_tool", `Comp AI has no tool named ${body.tool}.`);
 
       // A preview runs without a member's approval: writes, and reads that send their input to a
       // third party (a URL, a lookup), are only recorded.

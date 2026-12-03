@@ -1,0 +1,237 @@
+import type { EventType, HubEventInput, StoredEvent } from "@comp/core/events";
+import type { CreatedRun, EventRow, ListeningTrigger, NewRun } from "../workflow-store.ts";
+
+/**
+ * What the hub reads and writes (ADR 0054, spec 8): the `workflow_event` outbox, `hub_delivery`
+ * and `hub_listener_state`. Postgres in the API (`hub-store-pg.ts`); `createMemoryHubStore` in
+ * tests. `Tx` is the transaction a listener's `apply` runs in: a Prisma transaction in the API.
+ */
+
+/** An event to record: an API write's, the clock's, or a listener's through `ctx.emit`. */
+export type HubRecordInput<T extends EventType = EventType> = HubEventInput<T> & {
+  readonly workspaceId: string;
+};
+
+/** A row for the outbox, its payload already encoded by the catalog schema. */
+export interface OutboxRow {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly type: string;
+  readonly subjectId: string | null;
+  readonly actorUserId: string | null;
+  readonly payload: unknown;
+  readonly dedupeKey: string | null;
+  readonly depth: number;
+  readonly causeEventId: string | null;
+}
+
+/** The deliveries of one listener, workspace and subject key: one order, one advisory lock. */
+export interface DeliveryKey {
+  readonly listener: string;
+  readonly workspaceId: string;
+  readonly subjectKey: string;
+}
+
+/** Which listeners an event goes to, and under which subject key. */
+export interface DeliveryRoute {
+  readonly listener: string;
+  readonly subjectKey: string;
+}
+
+/** What one dispatch page claimed and wrote in its transaction. */
+export interface ClaimedPage {
+  readonly events: readonly StoredEvent[];
+  readonly runs: readonly CreatedRun[];
+  /** The keys that got a new delivery, once each. */
+  readonly deliveries: readonly DeliveryKey[];
+}
+
+/** A claimed delivery with its event, which stays until no delivery for it is open. */
+export interface ClaimedDelivery {
+  readonly id: string;
+  readonly attempts: number;
+  readonly event: StoredEvent;
+}
+
+export type DeliveryClaim =
+  /** Rows now `running` under `lease`, oldest first. */
+  | {
+      readonly kind: "claimed";
+      readonly lease: Date;
+      readonly rows: readonly ClaimedDelivery[];
+    }
+  /** A row of the key runs with a live lease; its job queues what follows. */
+  | { readonly kind: "busy" }
+  /** Nothing due: `nextAt` is the first row in backoff, or null when nothing is open. */
+  | { readonly kind: "idle"; readonly nextAt: Date | null };
+
+/** How one claimed delivery ends when its job fails. */
+export interface DeliveryRelease {
+  readonly id: string;
+  readonly status: "pending" | "failed";
+  readonly attempts: number;
+  readonly nextAttemptAt: Date;
+  readonly errorCode: string;
+  readonly error: string;
+}
+
+/** A listener whose output every workspace below `version` must rebuild (spec 8.8). */
+export interface ListenerVersion {
+  readonly listener: string;
+  readonly version: number;
+}
+
+export interface StaleListenerState {
+  readonly listener: string;
+  readonly workspaceId: string;
+  readonly version: number;
+}
+
+/** Which failed rows a redrive sets back to `pending` (spec 8.7). */
+export interface RedriveFilter {
+  readonly listener: string;
+  readonly workspaceId?: string | null;
+  readonly since?: Date | null;
+}
+
+/** What one prune removed (spec 8.7). */
+export interface Pruned {
+  readonly deliveries: number;
+  readonly events: number;
+}
+
+/** One time column value the clock may turn into events (spec 8.9). */
+export type ClockRow =
+  | {
+      readonly kind: "signal_fix_by";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+      readonly severity: string | null;
+    }
+  | {
+      readonly kind: "evidence_valid_until";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+      readonly frequency: string;
+    }
+  | {
+      readonly kind: "person_check_valid_until";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+      readonly checkKind: string;
+    }
+  | {
+      readonly kind: "policy_next_review";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+    }
+  | {
+      readonly kind: "vendor_review_due";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+    }
+  | {
+      readonly kind: "risk_acceptance_expires";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+      readonly riskId: string;
+    };
+
+export interface HubStore<Tx> {
+  // The outbox.
+
+  /** Inserts events outside any write (`recordNow`, the clock); a known dedupe key is skipped. */
+  insertEvents(rows: readonly OutboxRow[]): Promise<number>;
+  /** Inserts one event in the caller's transaction; a known dedupe key is skipped. */
+  insertEventIn(tx: Tx, row: OutboxRow): Promise<void>;
+  /** The event and the events that caused it, newest first, for the loop guard's log. */
+  causeChain(eventId: string, limit: number): Promise<readonly { id: string; type: string }[]>;
+
+  // Dispatch (spec 8.1).
+
+  /**
+   * In one transaction: locks up to `limit` unprocessed events in `occurred_at` order (`FOR
+   * UPDATE SKIP LOCKED`), inserts the runs `plan` gives (ON CONFLICT on `(event_id,
+   * trigger_id)`) and one delivery per route (ON CONFLICT on `(event_id, listener)`), and marks
+   * the events processed.
+   */
+  claimEvents(
+    limit: number,
+    plan: (event: EventRow, listening: readonly ListeningTrigger[]) => readonly NewRun[],
+    route: (event: StoredEvent) => readonly DeliveryRoute[],
+  ): Promise<ClaimedPage>;
+
+  // Delivery (spec 8.1, 8.7).
+
+  /**
+   * The claim transaction: under the key's advisory lock, takes up to `limit` open rows oldest
+   * first, stops at the first row in backoff, and skips the key while a row runs with a live
+   * lease. The rows become `running` with `lease` and one more attempt.
+   */
+  claimDeliveries(key: DeliveryKey, limit: number, now: Date, lease: Date): Promise<DeliveryClaim>;
+  /**
+   * Runs `apply` and marks the rows `done` in one transaction. `lost` (and nothing written) when
+   * a row no longer holds `lease`: its lease ended and another job took it.
+   */
+  completeDeliveries(
+    ids: readonly string[],
+    lease: Date,
+    apply: (tx: Tx) => Promise<void>,
+  ): Promise<"done" | "lost">;
+  /** Ends rows that failed, while they still hold `lease`. */
+  releaseDeliveries(lease: Date, releases: readonly DeliveryRelease[]): Promise<void>;
+  /** The first `next_attempt_at` of the key's pending rows, or null when none is pending. */
+  nextAttempt(key: DeliveryKey): Promise<Date | null>;
+
+  // Repair (spec 8.5, 8.7).
+
+  /** Rows whose lease ended go back to `pending`, due now. The number moved. */
+  expireLeases(now: Date): Promise<number>;
+  /** Open rows of listeners the registry no longer lists become `failed` (`unknown_listener`). */
+  failUnknownListeners(known: readonly string[], now: Date): Promise<number>;
+  /** Keys with a pending row that is due, oldest first. */
+  dueKeys(now: Date, limit: number): Promise<readonly DeliveryKey[]>;
+  /**
+   * Done rows finished before `doneBefore`, failed rows finished before `failedBefore`, and
+   * events processed before `eventsBefore` with no pending or running delivery.
+   */
+  prune(doneBefore: Date, failedBefore: Date, eventsBefore: Date): Promise<Pruned>;
+  /** Failed rows go back to `pending` with no attempts. The number moved. */
+  redrive(filter: RedriveFilter, now: Date): Promise<number>;
+
+  // Reconcile (spec 8.8).
+
+  /** Workspaces whose state for a listener is missing or below its version. */
+  staleListenerStates(
+    listeners: readonly ListenerVersion[],
+    limit: number,
+  ): Promise<readonly StaleListenerState[]>;
+  /**
+   * Runs `rebuild` in one transaction and sets the workspace's `hub_listener_state` to `version`
+   * (and `daily_at` for a daily pass).
+   */
+  reconcileIn(
+    state: StaleListenerState,
+    daily: boolean,
+    now: Date,
+    rebuild: (tx: Tx) => Promise<void>,
+  ): Promise<void>;
+  workspaces(): Promise<readonly string[]>;
+
+  // The clock (spec 8.9).
+
+  /**
+   * Time column values with a moment in `(from, to]`: the value itself, or the value less one of
+   * its offsets (an evidence item's window, 14 days before a review or an acceptance's expiry).
+   * Read through their partial indexes; `planClock` picks the moments.
+   */
+  clockRows(from: Date, to: Date): Promise<readonly ClockRow[]>;
+  /** Workspaces with an active framework, for `workspace.day_closed`. */
+  dayWorkspaces(): Promise<readonly string[]>;
+}

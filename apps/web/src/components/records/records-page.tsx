@@ -8,35 +8,34 @@ import {
 } from "@comp/ui/patterns/page-shell";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useOpenCreate } from "../../lib/create-sheet.ts";
+import { type CreateKind, useOpenCreate } from "../../lib/create-sheet.ts";
 import { sessionQuery } from "../../lib/session.ts";
-import { shortcuts } from "../../lib/shortcuts.ts";
+import { type Shortcut, shortcuts } from "../../lib/shortcuts.ts";
 import { HotkeyTooltip } from "../hotkey-tooltip.tsx";
 import { WorkspacePageHeader } from "../shell/page-header.tsx";
-import { ResearchActivity } from "./research-indicator.tsx";
 
 const CREATE_SHORTCUTS = {
-  company: shortcuts.newCompany,
-  contact: shortcuts.newContact,
-  deal: shortcuts.newDeal,
-} as const;
+  task: shortcuts.newTask,
+  person: shortcuts.newPerson,
+  policy: shortcuts.newPolicy,
+  vendor: shortcuts.newVendor,
+  risk: shortcuts.newRisk,
+} as const satisfies Record<CreateKind, Shortcut>;
 
 /**
- * A record list page (Companies, Contacts, Deals): the title, the New button with its hotkey and the table, keyed by workspace so a switch starts fresh.
+ * A record list page (Tasks, People, Policies, Vendors, Risks): the title, the New button with
+ * its hotkey and the table, keyed by workspace so a switch starts fresh.
  */
 export function RecordsPage({
   title,
   create,
   createLabel,
-  research = false,
   children,
 }: {
   title: string;
-  create: "company" | "contact" | "deal";
+  create: CreateKind;
   createLabel: string;
-  /** Shows the workspace's research beside the New button (companies and contacts). */
-  research?: boolean;
-  children: (workspaceId: string) => ReactNode;
+  children: (workspaceId: string, userId: string) => ReactNode;
 }) {
   const { data: current } = useSuspenseQuery(sessionQuery);
   const workspaceId = current?.session.activeOrganizationId;
@@ -49,7 +48,6 @@ export function RecordsPage({
           <PageShellTitle>{title}</PageShellTitle>
         </PageShellHeading>
         <PageShellActions>
-          {workspaceId && research ? <ResearchActivity workspaceId={workspaceId} /> : null}
           <HotkeyTooltip shortcut={CREATE_SHORTCUTS[create]} side="left">
             <Button onClick={() => void openCreate(create)} size="sm">
               {createLabel}
@@ -57,7 +55,13 @@ export function RecordsPage({
           </HotkeyTooltip>
         </PageShellActions>
       </WorkspacePageHeader>
-      <PageShellContent>{workspaceId ? children(workspaceId) : null}</PageShellContent>
+      <PageShellContent>
+        {workspaceId && current ? (
+          <div className="animate-enter flex min-h-0 flex-1 flex-col" key={workspaceId}>
+            {children(workspaceId, current.user.id)}
+          </div>
+        ) : null}
+      </PageShellContent>
     </PageShell>
   );
 }

@@ -1,0 +1,204 @@
+import { CompApi, CurrentSession, CurrentUser } from "@comp/core/api";
+import { Effect, Layer } from "effect";
+import { HttpServerResponse } from "effect/http";
+import { HttpApiBuilder } from "effect/http-api";
+import { Compliance } from "../services/Compliance.ts";
+import type { StoredFile } from "../services/compliance/files.ts";
+import { Controls } from "../services/Controls.ts";
+import { Evidence } from "../services/Evidence.ts";
+import { People } from "../services/People.ts";
+import { Policies } from "../services/Policies.ts";
+import type { Actor } from "../services/record-writes.ts";
+import { Risks } from "../services/Risks.ts";
+import { Tasks } from "../services/Tasks.ts";
+import { Vendors } from "../services/Vendors.ts";
+
+/**
+ * The compliance endpoints (spec 11): the phase 1 groups of `CompApi`. Every write returns its
+ * txid; files are served after a membership check with `no-store` and as attachments.
+ */
+
+const actor = Effect.gen(function* () {
+  const user = yield* CurrentUser;
+  const session = yield* CurrentSession;
+
+  return { userId: user.id, activeWorkspaceId: session.activeWorkspaceId } satisfies Actor;
+});
+
+const as = <A, E, R>(fn: (who: Actor) => Effect.Effect<A, E, R>) => Effect.flatMap(actor, fn);
+
+/** A stored file, never cached and never rendered in the app's origin. */
+export const fileResponse = (file: StoredFile) =>
+  HttpServerResponse.uint8Array(file.bytes, {
+    contentType: file.contentType,
+    headers: {
+      "cache-control": "private, no-store",
+      "content-disposition": "attachment",
+      "x-content-type-options": "nosniff",
+    },
+  });
+
+const FrameworksHandlers = HttpApiBuilder.group(
+  CompApi,
+  "frameworks",
+  Effect.fn(function* (handlers) {
+    const compliance = yield* Compliance;
+
+    return handlers
+      .handle("supported", () => as(compliance.supported))
+      .handle("adopt", ({ payload }) => as((who) => compliance.adopt(who, payload)))
+      .handle("order", ({ payload }) => as((who) => compliance.order(who, payload.ids)))
+      .handle("updateProfiles", ({ params, payload }) =>
+        as((who) => compliance.updateProfiles(who, params.id, payload.profiles)),
+      )
+      .handle("archive", ({ params }) => as((who) => compliance.archive(who, params.id)));
+  }),
+);
+
+const ControlsHandlers = HttpApiBuilder.group(
+  CompApi,
+  "controls",
+  Effect.fn(function* (handlers) {
+    const controls = yield* Controls;
+
+    return handlers
+      .handle("getControl", ({ params }) => as((who) => controls.getControl(who, params.id)))
+      .handle("updateControl", ({ params, payload }) =>
+        as((who) => controls.updateControl(who, params.id, payload)),
+      )
+      .handle("getRequirement", ({ params }) =>
+        as((who) => controls.getRequirement(who, params.id)),
+      );
+  }),
+);
+
+const EvidenceHandlers = HttpApiBuilder.group(
+  CompApi,
+  "evidence",
+  Effect.fn(function* (handlers) {
+    const evidence = yield* Evidence;
+
+    return handlers
+      .handle("addProof", ({ params, payload }) =>
+        as((who) => evidence.addProof(who, params.id, payload)),
+      )
+      .handle("updateEvidence", ({ params, payload }) =>
+        as((who) => evidence.updateEvidence(who, params.id, payload)),
+      )
+      .handle("revokeProof", ({ params, payload }) =>
+        as((who) => evidence.revokeProof(who, params.id, payload.reason)),
+      )
+      .handle("proofFile", ({ params }) =>
+        as((who) => evidence.proofFile(who, params.id)).pipe(Effect.map(fileResponse)),
+      );
+  }),
+);
+
+const TasksHandlers = HttpApiBuilder.group(
+  CompApi,
+  "tasks",
+  Effect.fn(function* (handlers) {
+    const tasks = yield* Tasks;
+
+    return handlers
+      .handle("create", ({ payload }) => as((who) => tasks.create(who, payload)))
+      .handle("update", ({ params, payload }) =>
+        as((who) => tasks.update(who, params.id, payload)),
+      );
+  }),
+);
+
+const PeopleHandlers = HttpApiBuilder.group(
+  CompApi,
+  "people",
+  Effect.fn(function* (handlers) {
+    const people = yield* People;
+
+    return handlers
+      .handle("create", ({ payload }) => as((who) => people.create(who, payload)))
+      .handle("update", ({ params, payload }) =>
+        as((who) => people.update(who, params.id, payload)),
+      )
+      .handle("recordCheck", ({ params, payload }) =>
+        as((who) => people.recordCheck(who, params.id, payload)),
+      );
+  }),
+);
+
+const PoliciesHandlers = HttpApiBuilder.group(
+  CompApi,
+  "policies",
+  Effect.fn(function* (handlers) {
+    const policies = yield* Policies;
+
+    return handlers
+      .handle("create", ({ payload }) => as((who) => policies.create(who, payload)))
+      .handle("update", ({ params, payload }) =>
+        as((who) => policies.update(who, params.id, payload)),
+      )
+      .handle("draftVersion", ({ params, payload }) =>
+        as((who) => policies.draftVersion(who, params.id, payload)),
+      )
+      .handle("getVersion", ({ params }) =>
+        as((who) => policies.getVersion(who, params.id, params.versionId)),
+      )
+      .handle("publish", ({ params, payload }) =>
+        as((who) => policies.publish(who, params.id, payload.version_id)),
+      )
+      .handle("decline", ({ params, payload }) =>
+        as((who) => policies.decline(who, params.id, payload.version_id)),
+      )
+      .handle("acknowledge", ({ params }) => as((who) => policies.acknowledge(who, params.id)));
+  }),
+);
+
+const VendorsHandlers = HttpApiBuilder.group(
+  CompApi,
+  "vendors",
+  Effect.fn(function* (handlers) {
+    const vendors = yield* Vendors;
+
+    return handlers
+      .handle("create", ({ payload }) => as((who) => vendors.create(who, payload)))
+      .handle("update", ({ params, payload }) =>
+        as((who) => vendors.update(who, params.id, payload)),
+      )
+      .handle("uploadDocument", ({ params, payload }) =>
+        as((who) => vendors.uploadDocument(who, params.id, payload)),
+      )
+      .handle("documentFile", ({ params }) =>
+        as((who) => vendors.documentFile(who, params.id)).pipe(Effect.map(fileResponse)),
+      )
+      .handle("decideRequirement", ({ params, payload }) =>
+        as((who) => vendors.decideRequirement(who, params.id, payload.status)),
+      );
+  }),
+);
+
+const RisksHandlers = HttpApiBuilder.group(
+  CompApi,
+  "risks",
+  Effect.fn(function* (handlers) {
+    const risks = yield* Risks;
+
+    return handlers
+      .handle("create", ({ payload }) => as((who) => risks.create(who, payload)))
+      .handle("update", ({ params, payload }) => as((who) => risks.update(who, params.id, payload)))
+      .handle("accept", ({ params, payload }) => as((who) => risks.accept(who, params.id, payload)))
+      .handle("revokeAcceptance", ({ params }) =>
+        as((who) => risks.revokeAcceptance(who, params.id)),
+      );
+  }),
+);
+
+/** The handlers of the compliance groups, provided to `CompApi`'s layer in routes.ts. */
+export const ComplianceHandlers = Layer.mergeAll(
+  FrameworksHandlers,
+  ControlsHandlers,
+  EvidenceHandlers,
+  TasksHandlers,
+  PeopleHandlers,
+  PoliciesHandlers,
+  VendorsHandlers,
+  RisksHandlers,
+);

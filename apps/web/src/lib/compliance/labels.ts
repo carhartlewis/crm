@@ -1,0 +1,252 @@
+/**
+ * The words people read for each fixed value of the compliance tables. State shows as an icon
+ * and one of these words, never a hue (spec 4.9).
+ */
+
+export const CONTROL_STATE_LABELS = {
+  passing: "Passing",
+  failing: "Failing",
+  incomplete: "Incomplete",
+  accepted: "Accepted",
+  not_applicable: "Not applicable",
+} satisfies Record<string, string>;
+
+export const CONTROL_STATUS_LABELS = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  implemented: "Implemented",
+  inherited: "Inherited",
+  not_applicable: "Not applicable",
+} satisfies Record<string, string>;
+
+export const EVIDENCE_STATUS_LABELS = {
+  current: "Current",
+  due_soon: "Due soon",
+  expired: "Expired",
+  incomplete: "Incomplete",
+  none: "No proof",
+} satisfies Record<string, string>;
+
+export const FREQUENCY_LABELS = {
+  once: "Once",
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+  semi_annual: "Every 6 months",
+  yearly: "Yearly",
+} satisfies Record<string, string>;
+
+export const RELATIONSHIP_LABELS = {
+  equal: "Equal",
+  subset_of: "Subset of",
+  intersects_with: "Intersects with",
+} satisfies Record<string, string>;
+
+export const SIGNAL_OUTCOME_LABELS = {
+  pass: "Pass",
+  fail: "Fail",
+  accepted: "Accepted",
+  void: "Void",
+} satisfies Record<string, string>;
+
+export const SEVERITY_LABELS = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  info: "Info",
+} satisfies Record<string, string>;
+
+export const TASK_STATUS_LABELS = {
+  open: "Open",
+  in_progress: "In progress",
+  done: "Done",
+  canceled: "Canceled",
+} satisfies Record<string, string>;
+
+export const TASK_PRIORITY_LABELS = {
+  urgent: "Urgent",
+  high: "High",
+  normal: "Normal",
+  low: "Low",
+} satisfies Record<string, string>;
+
+/** Where a task came from (spec 4.4), by producer and hub listener. */
+export function taskSourceLabel(producer: string, subjectRef: string | null) {
+  if (producer === "member") return "Member";
+
+  if (producer === "agent") return "Agent";
+
+  if (producer === "workflow") return "Workflow";
+
+  const rule = subjectRef?.split(":")[0] ?? "";
+
+  const byRule = labelOf(TASK_SOURCE_BY_RULE, rule);
+
+  if (byRule !== rule) return byRule;
+
+  const listener = producer.slice(4);
+  const byListener = labelOf(TASK_SOURCE_BY_LISTENER, listener);
+
+  return byListener === listener ? "Comp AI" : byListener;
+}
+
+const TASK_SOURCE_BY_RULE = {
+  vendor_finding: "Vendor scan",
+  "vendor-finding": "Vendor scan",
+  pentest: "Pentest",
+  pentest_finding: "Pentest",
+  vendor_document: "Vendor report",
+  vendor_requirement: "Vendor report",
+  policy: "Policy",
+  person: "People",
+  workforce: "People",
+  evidence: "Evidence",
+  risk: "Risk",
+  risk_acceptance: "Risk",
+} satisfies Record<string, string>;
+
+const TASK_SOURCE_BY_LISTENER = {
+  evidence: "Evidence",
+  "people-directory": "People",
+  risks: "Risk",
+} satisfies Record<string, string>;
+
+export const TASK_SOURCES = [
+  "Member",
+  "Vendor scan",
+  "Pentest",
+  "Vendor report",
+  "Policy",
+  "People",
+  "Evidence",
+  "Risk",
+  "Workflow",
+  "Agent",
+] as const;
+
+export const EMPLOYMENT_LABELS = {
+  employee: "Employee",
+  contractor: "Contractor",
+} satisfies Record<string, string>;
+
+export const PERSON_STATUS_LABELS = {
+  joining: "Joining",
+  active: "Active",
+  leaving: "Leaving",
+  left: "Left",
+} satisfies Record<string, string>;
+
+export const CHECK_KIND_LABELS = {
+  background_check: "Background check",
+  policy_acknowledgement: "Policy acknowledgement",
+  security_awareness: "Security awareness",
+  departure: "Departure",
+  device: "Device",
+} satisfies Record<string, string>;
+
+export const CHECK_STATUS_LABELS = {
+  pending: "Pending",
+  passed: "Passed",
+  failed: "Failed",
+  exempt: "Exempt",
+  expired: "Expired",
+} satisfies Record<string, string>;
+
+export const POLICY_STATUS_LABELS = {
+  draft: "Draft",
+  in_review: "In review",
+  published: "Published",
+  archived: "Archived",
+} satisfies Record<string, string>;
+
+export const VERSION_STATUS_LABELS = {
+  draft: "Draft",
+  approved: "Approved",
+  published: "Published",
+  declined: "Declined",
+  superseded: "Superseded",
+} satisfies Record<string, string>;
+
+export const REVIEW_FREQUENCY_LABELS = {
+  quarterly: "Quarterly",
+  semi_annual: "Every 6 months",
+  yearly: "Yearly",
+} satisfies Record<string, string>;
+
+export const CRITICALITY_LABELS = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+} satisfies Record<string, string>;
+
+export const VENDOR_STATUS_LABELS = {
+  in_review: "In review",
+  approved: "Approved",
+  active: "Active",
+  archived: "Archived",
+} satisfies Record<string, string>;
+
+export const DOCUMENT_KIND_LABELS = {
+  soc2_type2: "SOC 2 Type 2",
+  soc2_type1: "SOC 2 Type 1",
+  iso27001: "ISO 27001",
+  pentest_letter: "Pentest letter",
+  dpa: "DPA",
+  other: "Other",
+} satisfies Record<string, string>;
+
+export const OPINION_LABELS = {
+  unqualified: "Unqualified",
+  qualified: "Qualified",
+  adverse: "Adverse",
+} satisfies Record<string, string>;
+
+export const REQUIREMENT_STATUS_LABELS = {
+  open: "Open",
+  met: "Met",
+  not_applicable: "Not applicable",
+} satisfies Record<string, string>;
+
+export const TREATMENT_LABELS = {
+  undecided: "Undecided",
+  mitigate: "Mitigate",
+  accept: "Accept",
+  transfer: "Transfer",
+  avoid: "Avoid",
+} satisfies Record<string, string>;
+
+export const RISK_STATUS_LABELS = {
+  open: "Open",
+  closed: "Closed",
+} satisfies Record<string, string>;
+
+export const RISK_SOURCE_LABELS = {
+  member: "Member",
+  vendor_finding: "Vendor scan",
+  pentest_finding: "Pentest",
+  vendor_document: "Vendor report",
+  control_gap: "Control gap",
+} satisfies Record<string, string>;
+
+export const SOC2_PROFILE_LABELS = {
+  security: "Security",
+  availability: "Availability",
+  confidentiality: "Confidentiality",
+  processing_integrity: "Processing integrity",
+  privacy: "Privacy",
+} satisfies Record<string, string>;
+
+/** A label from a map, or the raw value when the map doesn't know it. */
+export function labelOf(labels: Readonly<Record<string, string>>, value: string): string;
+export function labelOf(
+  labels: Readonly<Record<string, string>>,
+  value: string | null,
+): string | null;
+export function labelOf(labels: Readonly<Record<string, string>>, value: string | null) {
+  return value === null ? null : (labels[value] ?? value);
+}
+
+/** Options for a picker or facet, in the map's order. */
+export const optionsOf = (labels: Readonly<Record<string, string>>) =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));

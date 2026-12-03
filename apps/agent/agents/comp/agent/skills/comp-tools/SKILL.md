@@ -11,26 +11,19 @@ string, and `name` stays outside `input`.
 ## Rules
 
 - Use the parameter names below exactly. A name the tool doesn't take is dropped, so the call
-  fails as if you left it out. Never guess `contactId`, `fullName`, `company_domain` or
-  `factType` from another tool.
-- The names are not consistent between tools. Check each one:
-  - Reads take the record as `id`: `get_contact({ id })`, never `contactId`.
-  - List and memory filters are camelCase: `companyId`, `contactId`, `dealId`.
-  - Writes and research tools are snake_case: `contact_id`, `company_id`, `deal_id`.
-  - `find_people` takes `company_domain`; every other people tool takes `domain`.
-- `domain` is a bare domain such as `acme.com`, never a company name or a URL with a path. When you
-  have only the name, read the company (`get_company`) for its domain first.
-- A people lookup needs one of: `email`, `linkedin_url` (a `linkedin.com/in/…` profile URL), or
-  `full_name` together with `domain`. A name alone always fails. Check you have one before you call.
+  fails as if you left it out. Never guess `controlId` or `personId` from another tool.
+- Compliance tools are snake_case: `control_id`, `person_id`, `policy_id`, `owner_user_id`.
+  Reads take the record as `id`: `get_control({ id })`. Memory tools stay camelCase.
+- `get_control` takes a control id (`ctl_…`) or an SCF id such as `IAC-02`.
+- Owners and assignees are member user ids from `list_members`, never names or emails.
+- Times are ISO dates or times, such as `2027-03-31`.
+- A task whose producer starts with `hub:` closes by itself when its source is resolved. Never
+  try to complete or cancel it; do the work it names instead.
+- Signals, a control's state, evidence status and scores are derived by the hub. Change a
+  control's status, add proof, or fix the source; never try to set them.
 - When a call fails, read the error. It names the parameters the tool takes. Fix the input once;
   never send the same input again. If it fails twice, go on without that tool.
-- "That address bounces; it was not saved" and "dead line" are answers, not errors: Comp AI checked
-  the value and refused it. Don't record it again, and don't say you saved it.
-- In `record_contact_fact`, `field` is one of `email`, `phone`, `title`, `image_url`, `seniority`,
-  `function`, `linkedin_url`, `twitter_url`, `github_url`. Record one field per call. `evidence` is
-  a list of short quotes, such as `["CEO & Co-founder"]`. `score` is required.
-- Don't record an `email` whose `find_email` status is `invalid`, or one whose `sameDomain` is
-  false. Don't record a `phone` whose `find_phone` status is `dead`.
+- "Only owners and admins can …" is an answer, not an error: tell the member who can do it.
 
 ## Signatures
 
@@ -39,59 +32,55 @@ string, and `name` stays outside `input`.
 ```text
 R connections__comp__lookup_company(includeStyleguide?, domain?, name?, email?)
 R connections__comp__read_web_page(url)
-R connections__comp__find_people(q?, company_domain?, title?, full_name?, country?, location?, keywords?, limit?, cursor?)
-R connections__comp__find_email(full_name?, domain?, linkedin_url?)
-R connections__comp__verify_email(email)
-R connections__comp__find_phone(email?, linkedin_url?, full_name?, domain?)
-R connections__comp__enrich_person(email?, linkedin_url?, full_name?, domain?)
-R connections__comp__linkedin_profile(linkedin_url)
-R connections__comp__find_photo(email?, linkedin_url?, full_name?, domain?)
-R connections__comp__enrich_company(domain?, name?, linkedin_url?)
-R connections__comp__find_companies(q?, name?, industry?, technology?, domain?, country?, limit?)
-R connections__comp__similar_companies(domain)
-R connections__comp__list_companies(query?, limit?, order?, after?)
-R connections__comp__get_company(id)
-W connections__comp__create_company(name, domain?)
-W connections__comp__update_company(id, name?, domain?, website?, description?, industry?, employee_count?, founded_year?, city?, country?, phone?, email?, linkedin_url?, twitter_url?, github_url?, owner_id?, primary_contact_id?, archived?)
-R connections__comp__list_contacts(query?, companyId?, dealId?, limit?, order?, after?)
-R connections__comp__get_contact(id)
-W connections__comp__create_contact(first_name, last_name?, title?, email?, phone?, linkedin_url?, company_id, found_by_search?)
-W connections__comp__update_contact(id, first_name?, last_name?, title?, email?, phone?, linkedin_url?, twitter_url?, github_url?, seniority?, function?, company_id?, owner_id?, archived?)
-R connections__comp__list_deals(query?, companyId?, contactId?, stage?, limit?, order?, after?)
-R connections__comp__get_deal(id)
-W connections__comp__create_deal(name, company_id, stage?, amount?, currency?, expected_close_date?)
-W connections__comp__update_deal(id, name?, stage?, closed_reason?, amount?, currency?, expected_close_date?, description?, owner_id?, archived?)
-W connections__comp__add_deal_contact(deal_id, contact_id, role?)
-W connections__comp__log_activity(type, subject?, body?, due_at?, company_id?, contact_id?, deal_id?)
 R connections__comp__list_members()
 R connections__comp__get_brand_guidelines(companyId?)
 R connections__comp__search_memory(query, companyId?, contactId?, dealId?)
 W connections__comp__remember(text, companyId?, contactId?, dealId?, replaces?)
 W connections__comp__forget(factId, companyId?, contactId?, dealId?)
-W connections__comp__record_contact_fact(contact_id, field, value, score, band?, evidence?, source_url?, phone_type?)
-W connections__comp__write_contact_brief(contact_id, narrative, current_role?, tenure?, previous_roles?, seniority?, function?, location?, source_url?)
-W connections__comp__write_deal_brief(deal_id, narrative, why_now?, needs?, buying_group?, competitors?, risks?, open_questions?, next_steps?, sources?)
-W connections__comp__log_email(thread_id, subject, summary?, occurred_at, messages?, last_reply_at?, contact_id?, company_id?, deal_id?, external_url?)
-W connections__comp__log_meeting(event_id, subject, summary?, occurred_at, duration_minutes?, attendees?, contact_id?, company_id?, deal_id?, external_url?)
 R connections__comp__list_calendar_events(start, end, pageToken?)
-W connections__comp__sync_google_mail(owner?)
-R connections__comp__get_email_thread(threadId)
-W connections__comp__send_email(draftId)
-W connections__comp__reply_email(draftId)
-R connections__comp__search_email(query?, recordId?, limit?)
-W connections__comp__draft_email(to, cc?, subject, text, record?, replyToId?)
-R connections__comp__list_fields(entity, record_id?, country?, city_query?)
-W connections__comp__set_field_value(entity?, field, record_id, value, replace_member_value?)
+R connections__comp__list_frameworks()
+R connections__comp__get_framework_score(framework)
+R connections__comp__list_controls(framework?, state?, owner_user_id?, domain?, limit?)
+R connections__comp__get_control(id)
+R connections__comp__search_scf(query, limit?)
+R connections__comp__list_tasks(status?, assignee_user_id?, limit?)
+R connections__comp__list_people(status?, limit?)
+R connections__comp__list_policies()
+R connections__comp__get_policy(id)
+R connections__comp__list_vendors()
+R connections__comp__get_vendor(id)
+R connections__comp__list_risks(status?)
+R connections__comp__get_risk(id)
+W connections__comp__adopt_framework(key, profiles?)
+W connections__comp__update_control(id, status?, not_applicable_reason?, owner_user_id?, notes?)
+W connections__comp__add_evidence_proof(evidence_id, summary, collected_at?)
+W connections__comp__create_task(title, description?, priority?, assignee_user_id?, due_at?, control_id?, evidence_id?, risk_id?, person_id?, vendor_id?, policy_id?)
+W connections__comp__update_task(id, title?, description?, status?, priority?, assignee_user_id?, due_at?)
+W connections__comp__add_person(name, email, title?, department?, manager_person_id?, employment?, status?, started_at?)
+W connections__comp__update_person(id, name?, email?, title?, department?, manager_person_id?, employment?, status?, started_at?, left_at?)
+W connections__comp__record_person_check(person_id, kind, status, subject_id?, valid_until?)
+W connections__comp__create_policy(name, description?, owner_user_id?, approver_user_id?, review_frequency?)
+W connections__comp__draft_policy_version(policy_id, body)
+W connections__comp__create_vendor(name, domain?, criticality?, owner_user_id?, data_shared?, is_subprocessor?)
+W connections__comp__update_vendor(id, name?, domain?, criticality?, status?, owner_user_id?, data_shared?, is_subprocessor?, review_due_at?)
+W connections__comp__create_risk(title, description?, category?, scf_risk_id?, owner_user_id?, treatment?, treatment_note?, review_due_at?, control_ids?, inherent_likelihood?, inherent_impact?, residual_likelihood?, residual_impact?)
+W connections__comp__update_risk(id, title?, description?, category?, owner_user_id?, treatment?, treatment_note?, status?, review_due_at?, control_ids?, inherent_likelihood?, inherent_impact?, residual_likelihood?, residual_impact?)
+W connections__comp__archive_framework(id)
+W connections__comp__revoke_evidence_proof(id, reason)
+W connections__comp__archive_record(kind, id)
+W connections__comp__publish_policy(policy_id, version_id)
+W connections__comp__accept_risk(risk_id, expires_at, residual_likelihood, residual_impact, note?)
+W connections__comp__start_workflow(name, request)
 ```
 
-For a parameter's allowed values (a stage, an activity type, a status), call `eve__search` with the
+For a parameter's allowed values (a status, a priority, a check kind), call `eve__search` with the
 tool's full name. Its result gives the full signature with descriptions.
 
 ## Examples
 
 ```json
-{ "name": "connections__comp__get_contact", "input": { "id": "ctc_…" } }
-{ "name": "connections__comp__enrich_person", "input": { "full_name": "Scott Bujeya", "domain": "arthur.health" } }
-{ "name": "connections__comp__find_email", "input": { "full_name": "Camila Noordeloos", "domain": "grandvcp.com" } }
-{ "name": "connections__comp__record_contact_fact", "input": { "contact_id": "ctc_…", "field": "title", "value": "General Partner", "score": 0.9, "source_url": "https://grandvcp.com/the-team", "evidence": ["James Hill, General Partner"] } }
+{ "name": "connections__comp__get_control", "input": { "id": "IAC-02" } }
+{ "name": "connections__comp__update_control", "input": { "id": "ctl_…", "status": "implemented" } }
+{ "name": "connections__comp__add_evidence_proof", "input": { "evidence_id": "evd_…", "summary": "Reviewed the access list on 3 December; every account has an owner." } }
+{ "name": "connections__comp__record_person_check", "input": { "person_id": "psn_…", "kind": "background_check", "status": "passed" } }
 ```

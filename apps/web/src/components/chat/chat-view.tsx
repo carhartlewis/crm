@@ -58,16 +58,8 @@ import { type SlashCommand, skillCommandName, skillMessage } from "../../lib/sla
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PermissionModeMenu } from "./permission-mode-menu.tsx";
 import { ReplyResponse } from "./reply-islands.tsx";
-import { ToolResultTable } from "./tool-results.tsx";
-import {
-  callUsage,
-  listResult,
-  startedWorkflow,
-  peopleResult,
-  withoutRepeatedTable,
-} from "../../lib/tool-results.ts";
+import { callUsage, startedWorkflow } from "../../lib/tool-results.ts";
 import { formatUsage, totalUsage } from "@comp/core/usage";
-import { PeopleResults } from "./people-results.tsx";
 import {
   earlierRecords,
   mergeRecords,
@@ -615,7 +607,6 @@ export function ChatMessage({
   workspace,
   message: original,
   onAnswer,
-  onAsk,
   actions,
   attachment,
   earlier = NO_RECORDS,
@@ -639,22 +630,6 @@ export function ChatMessage({
   // The records this message's calls touched, then earlier turns': the reply's names open them.
   const touched = mergeRecords(turnRecords(toolCalls(message)), earlier);
 
-  // Only the turn's latest call keeps its result open: a table an earlier call showed is out
-  // of date once another call runs, so it stays available under Earlier results.
-  const lastCalls = blocks.findLast((block) => block.kind === "calls");
-  const latestCallId = lastCalls?.kind === "calls" ? lastCalls.calls.at(-1)?.callId : undefined;
-
-  // A list shown open as a result table: the reply's own copy of it, after that call, is dropped.
-  const tableAt = blocks.findIndex(
-    (block) =>
-      block.kind === "calls" &&
-      block.calls.some(
-        (call) =>
-          call.callId === latestCallId &&
-          (listResult(call) !== null || peopleResult(call) !== null),
-      ),
-  );
-
   // A branch's first message holds the earlier conversation: it shows as one line.
   if (branchedFrom !== null) {
     return (
@@ -666,25 +641,16 @@ export function ChatMessage({
     );
   }
 
-  const content = blocks.flatMap((block, index) => {
+  const content = blocks.flatMap((block) => {
     if (block.kind === "calls") {
       return block.calls.flatMap((part) => {
-        const output = renderToolOutput(
-          part,
-          part.callId === latestCallId,
-          onAnswer,
-          onAsk,
-          workspace,
-        );
+        const output = renderToolOutput(part, onAnswer, workspace);
 
         return output ? [output] : [];
       });
     }
 
-    const part =
-      tableAt !== -1 && index > tableAt && block.part.type === "text"
-        ? { ...block.part, text: withoutRepeatedTable(block.part.text) }
-        : block.part;
+    const part = block.part;
 
     if (part.type === "reasoning" || (part.type === "text" && !part.text.trim())) return [];
 
@@ -815,9 +781,7 @@ const fileKind = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toUpperCas
 /** Only user-facing output goes into the transcript. Live call labels belong to the composer. */
 function renderToolOutput(
   part: ToolPart,
-  latest: boolean,
   onAnswer: (interactionId: string, optionId: string) => void,
-  onAsk: (text: string) => void,
   workspace: WorkflowBrand | undefined,
 ) {
   const workflowId = startedWorkflow(part);
@@ -859,25 +823,7 @@ function renderToolOutput(
   )
     return <InteractionPrompt key={part.callId} interaction={interaction} onAnswer={onAnswer} />;
 
-  const people = peopleResult(part);
-  const result = listResult(part);
-
-  const table = people ? (
-    <PeopleResults rows={people} onAsk={onAsk} />
-  ) : result ? (
-    <ToolResultTable result={result} />
-  ) : null;
-
-  if (!table) return null;
-
-  if (latest) return <div key={part.callId}>{table}</div>;
-
-  return (
-    <details key={part.callId}>
-      <summary className="cursor-pointer text-xs text-muted-foreground">Earlier results</summary>
-      {table}
-    </details>
-  );
+  return null;
 }
 
 /** An approval, question or sign-in the agent waits on; settled ones show their outcome. */

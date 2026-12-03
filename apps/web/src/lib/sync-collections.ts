@@ -19,7 +19,14 @@ export function isoTimestamp(value: string) {
 export type WriteBody = Readonly<
   Record<
     string,
-    string | Readonly<Record<string, string>> | readonly string[] | boolean | null | undefined
+    | string
+    | number
+    | Readonly<Record<string, string>>
+    | readonly string[]
+    | readonly Readonly<Record<string, string | null>>[]
+    | boolean
+    | null
+    | undefined
   >
 >;
 

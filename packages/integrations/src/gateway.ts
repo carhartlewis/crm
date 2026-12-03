@@ -132,7 +132,7 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
       {
         capabilities: { tools: {} },
         instructions:
-          "The CRM's own tools (comp__…: companies, members, memory) and tools from the apps this user connected to the CRM, named <app>__<tool>. Each app is read-only or read-write, as the user chose.",
+          "Comp AI's own tools (comp__…: frameworks, controls, tasks, people, policies, vendors, risks and memory) and tools from the apps this user connected to Comp AI, named <app>__<tool>. Each app is read-only or read-write, as the user chose.",
       },
     );
 

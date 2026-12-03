@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
+    "hub:reconcile": "bun scripts/hub-reconcile.ts",
+    "hub:redrive": "bun scripts/hub-redrive.ts",
     "rename:redis": "bun scripts/rename-redis.ts",
     "rename:storage": "bun scripts/rename-storage.ts",
     "check-types": "bun check --no-script --project tsconfig.json"

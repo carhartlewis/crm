@@ -3,6 +3,10 @@
   "strmVersion": "2026.3",
   "files": [
     {
+      "file": "aicpa/tsc-2017.json",
+      "sha256": "25bf3a7715f3889f1c39b28b1fa6118340aaece203a14402904c0b5c3278168f"
+    },
+    {
       "file": "scf/2026.3/scf-2026-3.xlsx",
       "sha256": "5a89bf2d3c106a9a87d4b6e3d62dd3e147d0e960d4c07473045a10aa8a7df697"
     },

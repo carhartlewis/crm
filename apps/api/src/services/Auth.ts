@@ -20,7 +20,8 @@ import { Images } from "./Images.ts";
 import { Kv } from "./Kv.ts";
 import { Memory, supermemoryKey } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
+import { WorkflowQueue } from "./WorkflowQueue.ts";
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect(),
@@ -123,7 +124,8 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
       const kv = yield* Kv;
       const images = yield* Images;
       const memory = yield* Memory;
-      const workflowEvents = yield* WorkflowEvents;
+      const hub = yield* Hub;
+      const workflowQueue = yield* WorkflowQueue;
 
       const gateway = new URL("/api/mcp", config.authUrl).href;
 
@@ -171,7 +173,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
         onWorkspaceCreated: (workspaceId) => {
           void memory.researchWorkspace(workspaceId);
           // The workspace's system workflows (spec 5.4), on the engine's queue.
-          workflowEvents.jobs
+          workflowQueue
             .provision(workspaceId)
             .catch((cause: unknown) =>
               Effect.runFork(Effect.logWarning("workflows: provision failed", cause)),
@@ -179,9 +181,15 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
         },
         // `member.joined` (spec 4.5): better-auth writes the member outside our transactions.
         onMemberJoined: (workspaceId, userId) => {
-          workflowEvents
+          hub
             .recordNow([
-              { type: "member.joined", workspaceId, subjectId: userId, actorUserId: userId },
+              {
+                type: "member.joined",
+                workspaceId,
+                subjectId: userId,
+                actorUserId: userId,
+                payload: {},
+              },
             ])
             .catch((cause: unknown) =>
               Effect.runFork(Effect.logWarning("workflows: member.joined failed", cause)),
@@ -337,6 +345,13 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
       });
     }),
   ).pipe(
-    Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer, WorkflowEvents.layer]),
+    Layer.provide([
+      Postgres.layer,
+      Kv.layer,
+      Images.layer,
+      Memory.layer,
+      Hub.layer,
+      WorkflowQueue.layer,
+    ]),
   );
 }

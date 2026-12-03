@@ -3,29 +3,28 @@ import { useQueryStates, parseAsString, parseAsStringLiteral } from "nuqs";
 import { Suspense } from "react";
 import { CREATE_KINDS } from "../../lib/create-sheet.ts";
 
-export const CreateCompanySheet = preloadable(
-  () => import("../companies/create-company-sheet.tsx"),
-);
+export const CreateTaskSheet = preloadable(() => import("../tasks/create-task-sheet.tsx"));
 
-export const CreateContactSheet = preloadable(() => import("../contacts/create-contact-sheet.tsx"));
+export const CreatePersonSheet = preloadable(() => import("../people/create-person-sheet.tsx"));
 
-export const CreateDealSheet = preloadable(() => import("../deals/create-deal-sheet.tsx"));
+export const CreatePolicySheet = preloadable(() => import("../policies/create-policy-sheet.tsx"));
 
-const MailComposer = preloadable(() => import("../mail/composer.tsx"));
+export const CreateVendorSheet = preloadable(() => import("../vendors/create-vendor-sheet.tsx"));
+
+export const CreateRiskSheet = preloadable(() => import("../risks/create-risk-sheet.tsx"));
 
 /** Every create sheet, mounted once in the shell so hotkeys open them from any page. */
 export function CreateSheets({ userId, workspaceId }: { userId: string; workspaceId: string }) {
-  const [{ create: kind, draft, createFor }, set] = useQueryStates({
+  const [{ create: kind }, set] = useQueryStates({
     create: parseAsStringLiteral(CREATE_KINDS),
     createFor: parseAsString,
-    draft: parseAsString,
   });
 
-  // Closing clears the record a new contact or deal was for, too.
+  // Closing clears the record a new task was for, too.
   const sheet = (open: boolean) => ({
     open,
     onOpenChange: (next: boolean) => {
-      if (!next) void set({ create: null, createFor: null, draft: null });
+      if (!next) void set({ create: null, createFor: null });
     },
     userId,
     workspaceId,
@@ -34,18 +33,11 @@ export function CreateSheets({ userId, workspaceId }: { userId: string; workspac
   // Kept mounted (closed) so a sheet animates out instead of vanishing.
   return (
     <Suspense fallback={null}>
-      {kind === "email" && (
-        <MailComposer
-          workspaceId={workspaceId}
-          userId={userId}
-          draftId={draft}
-          createFor={createFor}
-          onClose={() => void set({ create: null, draft: null, createFor: null })}
-        />
-      )}
-      <CreateCompanySheet {...sheet(kind === "company")} />
-      <CreateContactSheet {...sheet(kind === "contact")} />
-      <CreateDealSheet {...sheet(kind === "deal")} />
+      <CreateTaskSheet {...sheet(kind === "task")} />
+      <CreatePersonSheet {...sheet(kind === "person")} />
+      <CreatePolicySheet {...sheet(kind === "policy")} />
+      <CreateVendorSheet {...sheet(kind === "vendor")} />
+      <CreateRiskSheet {...sheet(kind === "risk")} />
     </Suspense>
   );
 }

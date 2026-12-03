@@ -79,16 +79,16 @@ describe("compCaller", () => {
   });
 
   test("a chat from a record sheet names its record; a malformed one is dropped", () => {
-    expect(recordFrom("company", "com_0123456789abcdefghijklmn")).toEqual({
-      kind: "company",
-      id: "com_0123456789abcdefghijklmn",
+    expect(recordFrom("policy", "pol_0123456789abcdefghijklmn")).toEqual({
+      kind: "policy",
+      id: "pol_0123456789abcdefghijklmn",
     });
-    expect(recordFrom("company", "ctc_0123456789abcdefghijklmn")).toBeNull();
-    expect(recordFrom("invoice", "com_0123456789abcdefghijklmn")).toBeNull();
+    expect(recordFrom("policy", "vnd_0123456789abcdefghijklmn")).toBeNull();
+    expect(recordFrom("company", "com_0123456789abcdefghijklmn")).toBeNull();
   });
 
   test("what runs the turn: a workflow session, a record's chat, or a chat", () => {
-    const record = { recordKind: "contact", recordId: "ctc_0123456789abcdefghijklmn" };
+    const record = { recordKind: "risk", recordId: "rsk_0123456789abcdefghijklmn" };
 
     expect(originOf({ ...record, origin: "workflow" })).toBe("workflow");
     expect(originOf({ ...record, origin: "research" })).toBe("sheet");

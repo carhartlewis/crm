@@ -9,7 +9,7 @@ import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
  */
 
 /** The record kinds a chat can be about (a record sheet's Agent tab). */
-export const CHAT_RECORD_KINDS = ["company", "contact", "deal"] as const;
+export const CHAT_RECORD_KINDS = ["policy", "vendor", "risk", "control"] as const;
 
 export type ChatRecordKind = (typeof CHAT_RECORD_KINDS)[number];
 
@@ -20,7 +20,7 @@ export function isChatRecordKind(value: string): value is ChatRecordKind {
 }
 
 /** Whether `id` is a valid id for a record of `kind`. */
-export function isRecordOfKind(kind: ChatRecordKind, id: string) {
+export function isRecordOfKind(kind: keyof typeof ID_PREFIXES, id: string) {
   return isRecordId(ID_PREFIXES[kind], id);
 }
 

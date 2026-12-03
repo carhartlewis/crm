@@ -68,12 +68,15 @@ export interface HubListener<Tx, Writers, P = void> {
     events: readonly HubEvent[],
     ctx: PrepareCtx,
   ) => Effect.Effect<P, ListenerError>;
-  /** Inside the transaction that also marks the deliveries done. */
-  readonly apply: (
+  /**
+   * Inside the transaction that also marks the deliveries done. A method, so the registry can
+   * hold listeners of every `P` side by side; the hub passes `prepare`'s result straight on.
+   */
+  apply(
     events: readonly HubEvent[],
     prepared: P,
     ctx: ApplyCtx<Tx, Writers>,
-  ) => Effect.Effect<void, ListenerError>;
+  ): Effect.Effect<void, ListenerError>;
   /** Rebuilds this listener's output for one workspace from current rows. */
   readonly reconcile?: (
     workspaceId: string,

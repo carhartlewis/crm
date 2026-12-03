@@ -1,45 +1,41 @@
 import { codeStorage } from "@comp/core/code-storage";
-import { Auth, type AuthService } from "./Auth.ts";
-import { calendarTool } from "./google-calendar.ts";
-import { MailSync, type makeMailSync } from "./mail-sync.ts";
-import { MailMessages, type mailMessages } from "./mail-messages.ts";
-import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { DEAL_STAGES, LOGGED_ACTIVITY_TYPES } from "@comp/core/records";
-import type { LocalTool } from "@comp/integrations/gateway";
 import type { WebReader } from "@comp/core/brand";
+import { createId, ID_PREFIXES } from "@comp/core/ids";
+import type { LocalTool } from "@comp/integrations/gateway";
 import type { JevClient } from "@comp/memory/jev";
 import { gatewayJev } from "@comp/memory/jev-gateway";
 import { Context, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
-import { Brand } from "./Brand.ts";
-import { Enrichment } from "./Enrichment.ts";
-import {
-  type EnrichmentToolCaller,
-  type EnrichmentToolDeps,
-  enrichmentTools,
-  pgContactMatches,
-} from "./enrichment-tools.ts";
-import { AppConfig } from "../config.ts";
-import { Companies, type CompaniesService } from "./Companies.ts";
-import { postgresDirectory } from "./comp-directory.ts";
-import { factSubject } from "./fact-subject.ts";
-import { Fields, type FieldsService } from "./Fields.ts";
-import { fieldTools } from "./field-tools.ts";
-import { Intel, type IntelService } from "./Intel.ts";
-import { MailSender, type makeMailSender } from "./mail-send.ts";
-import { mailTools } from "./mail-tools.ts";
 import type { Pool } from "pg";
-import { intelTools } from "./intel-tools.ts";
+import { AppConfig } from "../config.ts";
+import { Auth, type AuthService } from "./Auth.ts";
+import { Brand } from "./Brand.ts";
+import { Compliance } from "./Compliance.ts";
+import { ComplianceKit } from "./compliance/ComplianceKit.ts";
+import { makeComplianceReads } from "./compliance/reads.ts";
+import { type ComplianceToolDeps, complianceTools } from "./compliance-tools.ts";
+import { Controls } from "./Controls.ts";
+import { postgresDirectory } from "./comp-directory.ts";
+import type { EnrichmentToolCaller } from "./enrichment-tools.ts";
+import { Evidence } from "./Evidence.ts";
+import { factSubject } from "./fact-subject.ts";
+import { calendarTool } from "./google-calendar.ts";
 import { type AgentResult, Memory, type MemoryService } from "./Memory.ts";
+import { People } from "./People.ts";
+import { Policies } from "./Policies.ts";
 import { Postgres } from "./Postgres.ts";
-import { Records, type RecordsService } from "./Records.ts";
+import { Risks } from "./Risks.ts";
+import { Tasks } from "./Tasks.ts";
+import { Vendors } from "./Vendors.ts";
 import { createWorkflowDraft } from "./workflow-create.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { eveWorkflowEditorAgent } from "./workflow-editor-agent.ts";
 
 /**
- * The CRM's own tools on the MCP gateway (ADR 0018): the agent reaches companies, members and
- * memory the same way as connected apps, as `comp__<tool>`. Each runs as the caller in the
- * workspace their token names. Reads carry `readOnlyHint`; the agent asks before any other.
+ * Comp AI's own tools on the MCP gateway (ADR 0018): the agent reaches members, memory and the
+ * compliance records the same way as connected apps, as `comp__<tool>`. Each runs as the caller
+ * in the workspace their token names. Reads carry `readOnlyHint`; the agent asks before any
+ * other. The CRM's tools (companies, contacts, deals, activity, mail, people search, intel and
+ * fields) are no longer listed (spec 4.10).
  */
 
 export interface DirectoryCompany {
@@ -187,13 +183,8 @@ export async function agentContext(
 
 export interface CompToolDeps {
   readonly calendarTokens?: AuthService["googleTokens"];
-  readonly syncMail?: ReturnType<typeof makeMailSync>;
-  readonly readMail?: ReturnType<typeof mailMessages>;
-  readonly sendMail?: ReturnType<typeof makeMailSender>;
   readonly mailDb?: Pick<Pool, "query">;
   readonly directory: CompDirectory;
-  readonly companies: CompaniesService;
-  readonly records: RecordsService;
   readonly memory: Pick<
     MemoryService["agent"],
     "brandGuidelines" | "knowledge" | "search" | "remember" | "forget" | "research"
@@ -203,12 +194,8 @@ export interface CompToolDeps {
   /** Jev, to file a fact under the company it is about; without it facts the agent gives no
    * company for stay with the workspace unless they name one. */
   readonly jev: JevClient | null;
-  /** What the agent learns about records (ADR 0024); without it those tools aren't listed. */
-  readonly intel?: IntelService;
-  /** Custom fields; without it `comp__list_fields` and `comp__set_field_value` aren't listed. */
-  readonly fields?: FieldsService;
-  /** People and company enrichment (ADR 0027); without a treg token those tools aren't listed. */
-  readonly enrichment?: Omit<EnrichmentToolDeps, "web"> | null;
+  /** The compliance records and the hub (spec 11); without it those tools aren't listed. */
+  readonly compliance?: ComplianceToolDeps;
   /**
    * Starts a workflow draft whose editor chat opens with the member's request (spec 6); without
    * it `comp__start_workflow` isn't listed. Answers the draft's id, or why it could not start.
@@ -284,80 +271,22 @@ export async function run<A>(effect: Effect.Effect<A, { readonly message: string
   if (Exit.isSuccess(exit)) return answer(exit.value);
 
   return Option.match(Exit.findErrorOption(exit), {
-    onNone: () => refuse("The CRM could not do that. Try again later."),
+    onNone: () => refuse("Comp AI could not do that. Try again later."),
     onSome: (error) => refuse(error.message),
   });
 }
 
 const CompanyId = Schema.String.annotate({
-  description: "A company id from comp__list_companies, such as com_…",
+  description: "A company id, such as com_…",
 });
 
 const ContactId = Schema.String.annotate({
-  description: "A contact id from comp__list_contacts, such as ctc_…",
+  description: "A contact id, such as ctc_…",
 });
 
 const DealId = Schema.String.annotate({
-  description: "A deal id from comp__list_deals, such as del_…",
+  description: "A deal id, such as del_…",
 });
-
-const OwnerId = Schema.optional(Schema.NullOr(Schema.String)).annotate({
-  description: "A member's user id from comp__list_members; null leaves it unassigned.",
-});
-
-/** How many related records a `get_…` read includes: a company's people and deals, and so on. */
-const RELATED_LIMIT = 100;
-
-const Limit = Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })));
-
-/** `order` and `after`: the list tools page through every record in creation order. */
-const Order = Schema.optional(Schema.Literals(["name", "oldest"])).annotate({
-  description:
-    "name (the default) or oldest: creation order, oldest first. Use oldest with after to read every record page by page.",
-});
-
-const After = Schema.optional(Schema.String).annotate({
-  description:
-    "Only with order oldest: the `next` value of the previous page, as it was given. The list goes on after that record, even when it was deleted since.",
-});
-
-/** The page to read, or why the input is wrong. */
-function pageOf(input: {
-  readonly order?: "name" | "oldest" | undefined;
-  readonly after?: string | undefined;
-}):
-  | { readonly ok: true; readonly page: ListPage }
-  | { readonly ok: false; readonly message: string } {
-  if (input.order === "oldest")
-    return { ok: true, page: { order: "oldest", after: input.after ?? null } };
-
-  return input.after === undefined
-    ? { ok: true, page: { order: "name" } }
-    : { ok: false, message: "Pass order oldest with after." };
-}
-
-/**
- * A list tool's answer. In creation order it adds `next`: the cursor to pass as `after` for the
- * next page, or null when this page is the last one.
- */
-function listAnswer<
-  K extends string,
-  R extends { readonly id: string; readonly cursor?: string | undefined },
->(key: K, rows: readonly R[], page: ListPage, limit: number) {
-  const shown = rows.map(({ cursor: _cursor, ...row }) => row);
-
-  if (page.order === "name") return answer({ [key]: shown });
-
-  const last = rows.at(-1);
-  const next = rows.length === limit && last ? (last.cursor ?? last.id) : null;
-
-  return answer({ [key]: shown, next });
-}
-
-const Text = (description: string) =>
-  Schema.optional(Schema.NullOr(Schema.String)).annotate({ description });
-
-const STAGE_HELP = `One of: ${DEAL_STAGES.map((stage) => `${stage.id} (${stage.label})`).join(", ")}.`;
 
 type ToolArguments = Parameters<LocalTool["call"]>[0];
 
@@ -504,427 +433,13 @@ function webTools(web: WebReader): readonly LocalTool[] {
 }
 
 export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): readonly LocalTool[] {
-  const actor = { userId: caller.userId, activeWorkspaceId: caller.workspaceId };
-
   return [
     ...(deps.web ? webTools(deps.web) : []),
-    ...(deps.enrichment ? enrichmentTools({ ...deps.enrichment, web: deps.web }, caller) : []),
-    tool(
-      {
-        name: "list_companies",
-        description:
-          "List the companies in the CRM (not archived), by name. Pass `query` to match part of a name or domain. To read every company, pass order oldest and follow `next` with after.",
-        readOnly: true,
-        input: Schema.Struct({
-          query: Schema.optional(Schema.String),
-          limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
-          order: Order,
-          after: After,
-        }),
-      },
-      async (input) => {
-        const asked = pageOf(input);
-
-        if (!asked.ok) return refuse(asked.message);
-
-        const { page } = asked;
-
-        const limit = input.limit ?? 50;
-
-        return listAnswer(
-          "companies",
-          await deps.directory.companies(
-            caller.workspaceId,
-            input.query?.trim() ?? "",
-            limit,
-            page,
-          ),
-          page,
-          limit,
-        );
-      },
-    ),
-    tool(
-      {
-        name: "get_company",
-        description:
-          "One company in the CRM: name, domain, industry, location, about and owner, with its people (`contacts`) and its deals. `archivedAt` is set when it is archived, and `enrichedAt` is when research last finished. Read this to answer who we know at a company or what we have with them; no list call is needed.",
-        readOnly: true,
-        input: Schema.Struct({ id: CompanyId }),
-      },
-      async (input) => {
-        const company = await deps.directory.company(caller.workspaceId, input.id);
-
-        if (!company) return refuse("No company with that id in this workspace.");
-
-        const { contacts: contactCount, openDeals: openDealCount, ...rest } = company;
-
-        const [contacts, deals] = await Promise.all([
-          deps.directory.contacts(
-            caller.workspaceId,
-            "",
-            { companyId: company.id, dealId: "" },
-            RELATED_LIMIT,
-          ),
-          deps.directory.deals(
-            caller.workspaceId,
-            "",
-            { companyId: company.id, contactId: "", stage: "" },
-            RELATED_LIMIT,
-          ),
-        ]);
-
-        return answer({ ...rest, contactCount, openDealCount, contacts, deals });
-      },
-    ),
-    tool(
-      {
-        name: "create_company",
-        description: "Add a company to the CRM. The caller becomes its owner.",
-        readOnly: false,
-        input: Schema.Struct({
-          name: Schema.String,
-          domain: Schema.optional(Schema.NullOr(Schema.String)).annotate({
-            description: "The company's website domain, such as acme.com.",
-          }),
-        }),
-      },
-      (input) => {
-        const id = createId(ID_PREFIXES.company);
-
-        return run(
-          deps.companies
-            .create(actor, { id, name: input.name, domain: input.domain ?? null })
-            .pipe(Effect.as({ id, created: true })),
-        );
-      },
-    ),
-    tool(
-      {
-        name: "update_company",
-        description:
-          "Change a company's details. Leave out what stays the same; null clears a field. `archived: true` hides it from lists.",
-        readOnly: false,
-        input: Schema.Struct({
-          id: CompanyId,
-          name: Schema.optional(Schema.String),
-          domain: Text("Website domain, such as acme.com."),
-          website: Text("Full website URL."),
-          description: Text("What the company does, in a few sentences."),
-          industry: Text("One of the industry options from comp__list_fields."),
-          employee_count: Text("Headcount as a source states it, such as 15 or 51-200."),
-          founded_year: Text("The year it was founded, such as 2019."),
-          city: Text(
-            "Headquarters city in the selected country. Use comp__list_fields with country and city_query.",
-          ),
-          country: Text("Headquarters country code from comp__list_fields."),
-          phone: Text("Main phone number."),
-          email: Text("General contact email."),
-          linkedin_url: Text("LinkedIn page URL."),
-          twitter_url: Text("X (Twitter) URL."),
-          github_url: Text("GitHub URL."),
-          owner_id: OwnerId,
-          primary_contact_id: Text("A contact at this company to mark as primary."),
-          archived: Schema.optional(Schema.Boolean),
-        }),
-      },
-      ({ id, ...patch }) =>
-        run(deps.companies.update(actor, id, patch).pipe(Effect.as({ id, updated: true }))),
-    ),
-    tool(
-      {
-        name: "list_contacts",
-        description:
-          "List people across the CRM (not archived). Pass `query` to match a name, email or title, `companyId` for one company's people, and `dealId` for the people on one deal. To read every contact, pass order oldest and follow `next` with after.",
-        readOnly: true,
-        input: Schema.Struct({
-          query: Schema.optional(Schema.String),
-          companyId: Schema.optional(CompanyId),
-          dealId: Schema.optional(DealId),
-          limit: Limit,
-          order: Order,
-          after: After,
-        }),
-      },
-      async (input) => {
-        const asked = pageOf(input);
-
-        if (!asked.ok) return refuse(asked.message);
-
-        const { page } = asked;
-
-        const limit = input.limit ?? 50;
-
-        return listAnswer(
-          "contacts",
-          await deps.directory.contacts(
-            caller.workspaceId,
-            input.query?.trim() ?? "",
-            { companyId: input.companyId ?? "", dealId: input.dealId ?? "" },
-            limit,
-            page,
-          ),
-          page,
-          limit,
-        );
-      },
-    ),
-    tool(
-      {
-        name: "get_contact",
-        description:
-          "One contact: name, title, email, phone, company, owner, the deals they are on (`deals`) and saved memory (profile, facts and source status). `archivedAt` is set when they are archived, and `enrichedAt` is when research last finished. Read this before answering who someone is or what we know about them. A memory error means unavailable, not empty.",
-        readOnly: true,
-        input: Schema.Struct({ id: ContactId }),
-      },
-      async (input) => {
-        const contact = await deps.directory.contact(caller.workspaceId, input.id);
-
-        if (!contact) return refuse("No contact with that id in this workspace.");
-
-        const [deals, memory] = await Promise.all([
-          deps.directory.deals(
-            caller.workspaceId,
-            "",
-            { companyId: "", contactId: contact.id, stage: "" },
-            RELATED_LIMIT,
-          ),
-          deps.memory.knowledge(caller, { contactId: contact.id }),
-        ]);
-
-        return answer({ ...contact, deals, memory });
-      },
-    ),
-    tool(
-      {
-        name: "create_contact",
-        description:
-          "Add a person to the CRM at their company. Every contact needs one: find it with comp__list_companies, or add it with comp__create_company first (for a founder or angel, the company they run or work at). The caller becomes the owner, and the CRM then researches them in the background (email, phone, photo, background). Nobody is added twice: when the person is already in the CRM (the same LinkedIn profile, the same email, or the same name at the same company), the CRM keeps the existing contact, fills its empty fields from yours, and returns `created: false` with its `id` and why it matched; use that id. Set `found_by_search` when the person came from comp__find_people.",
-        readOnly: false,
-        input: Schema.Struct({
-          first_name: Schema.String,
-          last_name: Text("Last name."),
-          title: Text("Job title, such as Head of Security."),
-          email: Text("Work email."),
-          phone: Text("Phone number."),
-          linkedin_url: Text("Their LinkedIn profile URL."),
-          company_id: CompanyId,
-          found_by_search: Schema.optional(Schema.Boolean),
-        }),
-      },
-      (input) => {
-        const id = createId(ID_PREFIXES.contact);
-        const { found_by_search: searched, ...fields } = input;
-
-        return run(
-          deps.records.contacts
-            .create(
-              actor,
-              { ...fields, id, source: searched ? "search" : "manual" },
-              { onDuplicate: "merge" },
-            )
-            .pipe(
-              Effect.map(({ txid: _txid, ...result }) =>
-                result.created
-                  ? { id: result.id, created: true }
-                  : {
-                      ...result,
-                      note: result.archived
-                        ? "Already in the CRM, archived. A member archived them; don't restore them unless asked."
-                        : "Already in the CRM; nothing new was added.",
-                    },
-              ),
-            ),
-        );
-      },
-    ),
-    tool(
-      {
-        name: "update_contact",
-        description:
-          "Change a contact's details. Leave out what stays the same; null clears a field. `archived: true` hides them from lists.",
-        readOnly: false,
-        input: Schema.Struct({
-          id: ContactId,
-          first_name: Schema.optional(Schema.String),
-          last_name: Text("Last name."),
-          title: Text("Job title."),
-          email: Text("Work email."),
-          phone: Text("Phone number."),
-          linkedin_url: Text("LinkedIn profile URL."),
-          twitter_url: Text("X (Twitter) URL."),
-          github_url: Text("GitHub URL."),
-          seniority: Text("Seniority, such as Executive or Manager."),
-          function: Text("Function, such as Engineering or Finance."),
-          company_id: Schema.optional(CompanyId).annotate({
-            description: "Move them to another company. A contact always keeps one.",
-          }),
-          owner_id: OwnerId,
-          archived: Schema.optional(Schema.Boolean),
-        }),
-      },
-      ({ id, ...patch }) =>
-        run(deps.records.contacts.update(actor, id, patch).pipe(Effect.as({ id, updated: true }))),
-    ),
-    tool(
-      {
-        name: "list_deals",
-        description:
-          "List deals across the CRM (not archived) with their company, stage, amount and close date. Filter by `query` (deal or company name), `companyId`, `contactId` (deals that person is on), or `stage` (a stage id, `open` or `closed`). To read every deal, pass order oldest and follow `next` with after.",
-        readOnly: true,
-        input: Schema.Struct({
-          query: Schema.optional(Schema.String),
-          companyId: Schema.optional(CompanyId),
-          contactId: Schema.optional(ContactId),
-          stage: Schema.optional(Schema.String),
-          limit: Limit,
-          order: Order,
-          after: After,
-        }),
-      },
-      async (input) => {
-        const asked = pageOf(input);
-
-        if (!asked.ok) return refuse(asked.message);
-
-        const { page } = asked;
-
-        const limit = input.limit ?? 50;
-
-        return listAnswer(
-          "deals",
-          await deps.directory.deals(
-            caller.workspaceId,
-            input.query?.trim() ?? "",
-            {
-              companyId: input.companyId ?? "",
-              contactId: input.contactId ?? "",
-              stage: input.stage ?? "",
-            },
-            limit,
-            page,
-          ),
-          page,
-          limit,
-        );
-      },
-    ),
-    tool(
-      {
-        name: "get_deal",
-        description:
-          "One deal: stage, amount, currency, close date, company, owner, description, the people on it (`contacts`) and saved memory (profile, facts and source status). Read this before answering what we know about a deal. A memory error means unavailable, not empty.",
-        readOnly: true,
-        input: Schema.Struct({ id: DealId }),
-      },
-      async (input) => {
-        const deal = await deps.directory.deal(caller.workspaceId, input.id);
-
-        if (!deal) return refuse("No deal with that id in this workspace.");
-
-        const [contacts, memory] = await Promise.all([
-          deps.directory.contacts(
-            caller.workspaceId,
-            "",
-            { companyId: "", dealId: deal.id },
-            RELATED_LIMIT,
-          ),
-          deps.memory.knowledge(caller, { dealId: deal.id }),
-        ]);
-
-        return answer({ ...deal, contacts, memory });
-      },
-    ),
-    tool(
-      {
-        name: "create_deal",
-        description: "Open a deal with a company. The caller becomes the owner.",
-        readOnly: false,
-        input: Schema.Struct({
-          name: Schema.String,
-          company_id: CompanyId,
-          stage: Schema.optional(Schema.String).annotate({ description: STAGE_HELP }),
-          amount: Text("Amount, such as 186000."),
-          currency: Schema.optional(Schema.String).annotate({
-            description: "ISO code; USD by default.",
-          }),
-          expected_close_date: Text("Expected close date, YYYY-MM-DD."),
-        }),
-      },
-      (input) => {
-        const id = createId(ID_PREFIXES.deal);
-
-        return run(
-          deps.records.deals.create(actor, { ...input, id }).pipe(Effect.as({ id, created: true })),
-        );
-      },
-    ),
-    tool(
-      {
-        name: "update_deal",
-        description:
-          "Change a deal: its stage, amount, close date, owner or description. Moving to closed_lost or unqualified_to_buy needs `closed_reason`.",
-        readOnly: false,
-        input: Schema.Struct({
-          id: DealId,
-          name: Schema.optional(Schema.String),
-          stage: Schema.optional(Schema.String).annotate({ description: STAGE_HELP }),
-          closed_reason: Text("Why the deal was lost or unqualified."),
-          amount: Text("Amount, such as 186000."),
-          currency: Text("ISO currency code."),
-          expected_close_date: Text("Expected close date, YYYY-MM-DD."),
-          description: Text("Where the deal stands, in a few sentences."),
-          owner_id: OwnerId,
-          archived: Schema.optional(Schema.Boolean),
-        }),
-      },
-      ({ id, ...patch }) =>
-        run(deps.records.deals.update(actor, id, patch).pipe(Effect.as({ id, updated: true }))),
-    ),
-    tool(
-      {
-        name: "add_deal_contact",
-        description: "Put a contact on a deal, with their role such as Champion or Economic buyer.",
-        readOnly: false,
-        input: Schema.Struct({ deal_id: DealId, contact_id: ContactId, role: Text("Their role.") }),
-      },
-      (input) =>
-        run(
-          deps.records.deals
-            .attachContact(actor, input.deal_id, input.contact_id, input.role)
-            .pipe(Effect.as({ added: true })),
-        ),
-    ),
-    tool(
-      {
-        name: "log_activity",
-        description: `Log a ${LOGGED_ACTIVITY_TYPES.join(", ")} on a company, contact or deal. Tasks can have a due time.`,
-        readOnly: false,
-        input: Schema.Struct({
-          type: Schema.String.annotate({ description: LOGGED_ACTIVITY_TYPES.join(", ") }),
-          subject: Text("Short title."),
-          body: Text("The note or summary, in the member's words."),
-          due_at: Text("Tasks: ISO due time."),
-          company_id: Schema.optional(Schema.NullOr(CompanyId)),
-          contact_id: Schema.optional(Schema.NullOr(ContactId)),
-          deal_id: Schema.optional(Schema.NullOr(DealId)),
-        }),
-      },
-      (input) => {
-        const id = createId(ID_PREFIXES.activity);
-
-        return run(
-          deps.records.activities
-            .create(actor, { ...input, id })
-            .pipe(Effect.as({ id, logged: true })),
-        );
-      },
-    ),
     tool(
       {
         name: "list_members",
         description:
-          "The people in this CRM workspace: user id, name, email and role. Use the id as an owner.",
+          "The members of this workspace: user id, name, email and role. Use the id as an owner or assignee.",
         readOnly: true,
         input: Schema.Struct({}),
       },
@@ -944,7 +459,7 @@ export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): rea
       {
         name: "search_memory",
         description:
-          "Search what the CRM remembers: research, members' notes, past chats and sent emails. Pass contactId, dealId or companyId to search that record. Without an id this searches only workspace memory, not all records; a name in the query does not choose a record. No matches does not mean the record has no facts: get_contact and get_deal include saved knowledge without a relevance filter.",
+          "Search what Comp AI remembers: research, members' notes, past chats and sent emails. Pass contactId, dealId or companyId to search that record. Without an id this searches only workspace memory, not all records; a name in the query does not choose a record. No matches does not mean the record has no facts: get_contact and get_deal include saved knowledge without a relevance filter.",
         readOnly: true,
         input: Schema.Struct({ query: Schema.String, ...MemoryTarget }),
       },
@@ -1014,14 +529,10 @@ export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): rea
       },
       async (input) => fromAgent(await deps.memory.forget(caller, input), { forgotten: true }),
     ),
-    ...(deps.intel ? intelTools(deps.intel, caller, deps.memory) : []),
     ...(deps.calendarTokens && deps.mailDb
       ? [calendarTool(deps.mailDb, caller, deps.calendarTokens)]
       : []),
-    ...(deps.mailDb
-      ? mailTools(deps.mailDb, caller, deps.sendMail, deps.readMail, deps.syncMail)
-      : []),
-    ...(deps.fields ? fieldTools(deps.fields, caller, deps.companies.profileRules) : []),
+    ...(deps.compliance ? complianceTools(deps.compliance, caller) : []),
     // A workflow's own steps and agent sessions never start other workflows.
     ...(deps.startWorkflow && caller.origin !== "workflow"
       ? workflowTools(deps.startWorkflow, caller)
@@ -1046,7 +557,6 @@ export class CompTools extends Context.Service<
     Effect.gen(function* () {
       const config = yield* AppConfig;
       const pool = yield* Postgres;
-      const enrichment = yield* Enrichment;
 
       const directory = postgresDirectory(pool);
 
@@ -1057,9 +567,6 @@ export class CompTools extends Context.Service<
       const deps: CompToolDeps = {
         mailDb: pool,
         calendarTokens: (yield* Auth).googleTokens,
-        sendMail: yield* MailSender,
-        readMail: yield* MailMessages,
-        syncMail: yield* MailSync,
         directory,
         startWorkflow: Option.isSome(editor)
           ? async (caller, input) => {
@@ -1094,19 +601,20 @@ export class CompTools extends Context.Service<
                   });
             }
           : undefined,
-        companies: yield* Companies,
-        records: yield* Records,
         memory: (yield* Memory).agent,
         web: yield* Brand,
         jev: Option.isSome(config.aiGatewayApiKey) ? gatewayJev() : null,
-        intel: yield* Intel,
-        fields: yield* Fields,
-        enrichment: enrichment
-          ? {
-              enrichment,
-              matches: pgContactMatches((sql, params) => pool.query(sql, [...params])),
-            }
-          : null,
+        compliance: {
+          reads: makeComplianceReads(yield* ComplianceKit),
+          compliance: yield* Compliance,
+          controls: yield* Controls,
+          evidence: yield* Evidence,
+          tasks: yield* Tasks,
+          people: yield* People,
+          policies: yield* Policies,
+          vendors: yield* Vendors,
+          risks: yield* Risks,
+        },
       };
 
       return {
@@ -1117,17 +625,18 @@ export class CompTools extends Context.Service<
   ).pipe(
     Layer.provide([
       Postgres.layer,
-      MailSender.layer,
-      MailMessages.layer,
-      MailSync.layer,
       Auth.layer,
-      Companies.layer,
-      Records.layer,
       Memory.layer,
-      Intel.layer,
-      Fields.layer,
-      Enrichment.layer,
       Brand.layer,
+      ComplianceKit.layer,
+      Compliance.layer,
+      Controls.layer,
+      Evidence.layer,
+      Tasks.layer,
+      People.layer,
+      Policies.layer,
+      Vendors.layer,
+      Risks.layer,
     ]),
   );
 }

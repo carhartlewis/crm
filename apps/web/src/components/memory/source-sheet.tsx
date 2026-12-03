@@ -21,18 +21,9 @@ import {
   type MemoryTarget,
   memorySourceQuery,
 } from "../../lib/memory.ts";
-import { RecordMentions, MentionText } from "../records/record-mentions.tsx";
-import { useCompanies, useContacts } from "../records/use-comp.ts";
 import { sourceKindLabel } from "./memory-copy.ts";
 
 type Source = MemoryGraph["documents"][number];
-
-/** The company or contact a memory is about, which its facts never chip. */
-function memorySubject(target: MemoryTarget) {
-  if ("companyId" in target) return target.companyId;
-
-  return "contactId" in target ? target.contactId : undefined;
-}
 
 type Fact = Source["memories"][number];
 
@@ -57,11 +48,7 @@ const FACT_COLUMNS: DataTableColumn<Fact, FactColumn>[] = [
     sortable: true,
     hideable: false,
     // Facts are sentences: they wrap instead of truncating.
-    cell: (fact) => (
-      <span className="block py-1 text-pretty select-text">
-        <MentionText text={fact.memory} />
-      </span>
-    ),
+    cell: (fact) => <span className="block py-1 text-pretty select-text">{fact.memory}</span>,
   },
   {
     id: "learned",
@@ -134,8 +121,6 @@ export default function SourceSheet({
     },
   });
 
-  const { companies } = useCompanies(workspaceId);
-  const { contacts } = useContacts(workspaceId);
   const facts = (source?.memories ?? []).filter((fact) => fact.isLatest && !fact.isForgotten);
   const status = row ? STATUS[row.status] : null;
 
@@ -158,7 +143,7 @@ export default function SourceSheet({
   });
 
   return (
-    <RecordMentions companies={companies} contacts={contacts} self={memorySubject(target)}>
+    <>
       <RecordSheet
         open={source !== null}
         onClose={() => {
@@ -243,6 +228,6 @@ export default function SourceSheet({
           ) : null
         }
       />
-    </RecordMentions>
+    </>
   );
 }

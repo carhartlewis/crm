@@ -35,7 +35,7 @@ export interface JsonSchema {
 
 /** A gateway tool as the SDK generator needs it. */
 export interface SdkTool {
-  /** Without the `comp__` prefix, such as `get_company`. */
+  /** Without the `comp__` prefix, such as `get_control`. */
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonSchema;

@@ -31,15 +31,11 @@ import {
   EntityValue,
 } from "@comp/ui/patterns/entity-sheet";
 import { type ReactNode, useState } from "react";
-import { MentionText } from "./record-mentions.tsx";
 
 const CheckIcon = carbonIcon(checkmark16);
 
 /** Focuses a click-to-edit field when it replaces its value button. */
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
-
-/** Free text, where a company's or contact's name shows as its chip; emails, links and numbers stay as typed. */
-const MENTION_KINDS: ReadonlySet<FieldSpec["kind"]> = new Set(["title", "text", "prose"]);
 
 /**
  * A record's details as label/value rows. `columns={2}` lays two rows side by side (contact and
@@ -92,8 +88,7 @@ export function TextDetail({
   };
 
   if (draft === null) {
-    const shown =
-      display ?? (value && MENTION_KINDS.has(spec.kind) ? <MentionText text={value} /> : value);
+    const shown = display ?? value;
 
     return (
       <EntityEditableValue
@@ -182,7 +177,7 @@ export function ProseDetail({
         onEdit={() => setDraft(value ?? "")}
         prose
       >
-        {value ? <MentionText text={value} /> : placeholder}
+        {value ?? placeholder}
       </EntityEditableValue>
     );
   }
@@ -418,7 +413,7 @@ export function CheckboxDetail({
   );
 }
 
-/** A read-only value, or a dash. Pass text through `MentionText` to chip the records it names. */
+/** A read-only value, or a dash. */
 export function StaticDetail({
   children,
   muted = false,

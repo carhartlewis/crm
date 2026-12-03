@@ -2,9 +2,9 @@ import { useSyncExternalStore } from "react";
 import type { RecordKind } from "./records.ts";
 
 /**
- * A record sheet's Agent tab (ADR 0024): chats about one company, contact or deal. The agent
- * reads the record before each turn; this module holds the tab's words, the fixed prompts the
- * sheet's buttons send, and which conversation each record's tab shows.
+ * A record sheet's Agent tab (ADR 0024): chats about one policy, vendor, risk or control. The
+ * agent reads the record before each turn; this module holds the tab's words, the fixed prompts
+ * the sheet's buttons send, and which conversation each record's tab shows.
  */
 
 export interface AgentTabCopy {
@@ -14,33 +14,65 @@ export interface AgentTabCopy {
   readonly placeholder: string;
 }
 
-/** The empty tab, as in the Paper designs ("Company agent tab" and friends). */
+/** The empty tab of each kind. */
 export const AGENT_TAB_COPY: Record<RecordKind, AgentTabCopy> = {
-  company: {
-    title: "Ask about this company",
-    description: "It reads their site and our own history with them, and shows its working.",
-    suggestions: ["What do they do?", "Who do we know here?", "What has changed recently?"],
-    placeholder: "What do they sell?",
+  task: {
+    title: "Ask about this task",
+    description: "It reads the task, its control and its source, and shows its working.",
+    suggestions: ["What does this need?", "Why was this opened?", "What closes it?"],
+    placeholder: "What does this need?",
   },
-  contact: {
+  person: {
     title: "Ask about this person",
-    description: "Every step is shown as it happens, including the leads it throws away.",
+    description: "It reads their checks and the policies they have signed.",
     suggestions: [
-      "Who is this person?",
-      "Are they still there?",
-      "What should I know before a call?",
+      "Which checks are missing?",
+      "What is due soon?",
+      "What happens when they leave?",
     ],
-    placeholder: "Are they still there?",
+    placeholder: "Which checks are missing?",
   },
-  deal: {
-    title: "Ask about this deal",
-    description: "It can read the thread, the meetings and the people on both sides of it.",
+  policy: {
+    title: "Ask about this policy",
+    description: "It reads the policy, the controls it proves and who has signed it.",
     suggestions: [
-      "Where does this stand?",
-      "Who else should be involved?",
-      "What is the risk here?",
+      "What does this policy cover?",
+      "Which controls does it prove?",
+      "What should change at the next review?",
     ],
-    placeholder: "Where has this stalled?",
+    placeholder: "What should change at the next review?",
+  },
+  vendor: {
+    title: "Ask about this vendor",
+    description: "It reads their reports, the data they hold and the risks linked to them.",
+    suggestions: [
+      "Is their report current?",
+      "What data do they hold?",
+      "What should we ask them?",
+    ],
+    placeholder: "Is their report current?",
+  },
+  risk: {
+    title: "Ask about this risk",
+    description: "It reads the risk, its controls and its acceptances.",
+    suggestions: ["How do we reduce this?", "Which controls cover it?", "Should we accept it?"],
+    placeholder: "How do we reduce this?",
+  },
+  framework: {
+    title: "Ask about this framework",
+    description: "It reads the requirements, their controls and the score.",
+    suggestions: ["What should we do first?", "Which requirements fail?", "How is the score made?"],
+    placeholder: "What should we do first?",
+  },
+  control: {
+    title: "Ask about this control",
+    description: "It reads the control, its evidence and its findings, and shows its working.",
+    suggestions: [
+      "What does this control need?",
+      "What evidence proves it?",
+      "Why is it not passing?",
+    ],
+    placeholder: "What evidence proves it?",
   },
 };
 
@@ -50,43 +82,10 @@ export interface AgentPrompt {
   readonly text: string;
 }
 
-/** Research on the company sheet: the agent fills the profile and adds its key people. */
-export const researchCompanyPrompt = (name: string): AgentPrompt => ({
-  title: `Research ${name}`,
-  text: "Research this company and fill in its profile: description, industry, headcount, founded year, city, country, phone, email and social links, plus any custom fields that have agent briefs. Then add its key people as contacts, following your research-company skill. Mark the research as running while you work, then complete.",
-});
-
-/** Re-enrich on the contact sheet: the agent fills their details and writes their background. */
-export const enrichContactPrompt = (name: string): AgentPrompt => ({
-  title: `Re-enrich ${name}`,
-  text: "Re-enrich this contact: find their work email, phone number, title, seniority, function, LinkedIn, X and GitHub, photo, where they are based and their career so far. Save each value you are sure of and write their background. Mark the research as running while you work, then complete.",
-});
-
-/** Record actions (ADR 0027): one lookup on this record, saved when it checks out. */
-export const findEmailPrompt = (name: string): AgentPrompt => ({
-  title: `Find email: ${name}`,
-  text: "Find this contact's work email with comp__find_email and record it as an email fact. Tell me the address and whether it is verified.",
-});
-
-export const verifyEmailPrompt = (name: string): AgentPrompt => ({
-  title: `Verify email: ${name}`,
-  text: "Check this contact's email address with comp__verify_email and record it again as an email fact so Comp AI keeps its status. Tell me the result in one sentence.",
-});
-
-export const findPhonePrompt = (name: string): AgentPrompt => ({
-  title: `Find phone: ${name}`,
-  text: "Find this contact's phone number with comp__find_phone and record it as a phone fact with its line type. Tell me the number and whether the line is live.",
-});
-
-export const findPeoplePrompt = (name: string): AgentPrompt => ({
-  title: `Find people at ${name}`,
-  text: "Find the key people at this company with comp__find_people by its domain: founders, executives and heads of department who work there now. Show me who you found; don't add them until I pick.",
-});
-
-/** Sync email & calendar from a record's Activity tab. */
-export const syncActivityPrompt = (kind: RecordKind, name: string): AgentPrompt => ({
-  title: `Sync email & calendar: ${name}`,
-  text: `Sync email & calendar for this ${kind}: find my threads and meetings with ${kind === "contact" ? "them" : "its contacts"} in my connected mail and calendar, and log each one.`,
+/** "Draft it for me" on a new policy: a chat with the `draft-policy` skill (spec 4.6). */
+export const draftPolicyPrompt = (name: string): AgentPrompt => ({
+  title: `Draft ${name}`,
+  text: `Draft the "${name}" policy for this workspace with your draft-policy skill. Save it as a draft version for review; don't publish it.`,
 });
 
 /** Each record's open conversation: a chat id, or absent for New conversation. */

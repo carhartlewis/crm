@@ -8,7 +8,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Active workspace**: The workspace a session acts in (`session.activeOrganizationId`). Set at sign-in to the most recently joined workspace. Not proof of membership on its own.
 
-**Company**: A CRM record for an organisation a workspace deals with (table `company`): name, optional domain (bare hostname), owner, profile fields, a logo and a primary contact (ADR 0023). Belongs to one workspace; synced to the client through a workspace-scoped shape (ADR 0012).
+**Company**: A CRM record (its pages left the app with ADR 0053; the rows stay) for an organisation a workspace deals with (table `company`): name, optional domain (bare hostname), owner, profile fields, a logo and a primary contact (ADR 0023). Belongs to one workspace; synced to the client through a workspace-scoped shape (ADR 0012).
 
 **Contact**: A person in Comp AI (table `contact`), at one company or none, with an owner. Shown as "Contacts" in the UI.
 
@@ -90,7 +90,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it (ADR 0018, ADR 0048).
 
-**New chat**: The page at `/`: the composer. It replaced Home. New chats are private.
+**New chat**: The composer on Overview (`/`), below the framework scores. New chats are private.
 
 **Folder**: A personal group of chats in the sidebar. Kept in the user's `sidebar` row; teammates never see it.
 

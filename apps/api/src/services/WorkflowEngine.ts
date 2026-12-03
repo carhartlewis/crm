@@ -16,7 +16,8 @@ import {
   type SettleResult,
   type StartRunInput,
 } from "./workflow-engine.ts";
-import { WorkflowEvents } from "./WorkflowEvents.ts";
+import { Hub } from "./hub/Hub.ts";
+import { WorkflowQueue } from "./WorkflowQueue.ts";
 import { eveAgentSessions } from "./workflow-sessions.ts";
 import { createRedisSlots } from "./workflow-slots.ts";
 import { httpRunStep } from "./workflow-step-client.ts";
@@ -24,11 +25,13 @@ import { pgWorkflowStore } from "./workflow-store-pg.ts";
 
 /**
  * The workflow engine as an Effect service (spec 5). It runs in the API process where the
- * research worker ran: one BullMQ queue (`workflows`, owned by `WorkflowEvents`), a worker with
- * the global limit, and minute schedulers for dispatch, the schedule tick and the reaper. At
- * startup it provisions system workflows (once per preset version) and runs the research
- * cut-over once. Without `AGENT_PROXY_SECRET` there is no agent to run steps, so the engine is
- * off: events still wait in the outbox, and starting a run is refused.
+ * research worker ran: one BullMQ queue (`workflows`, owned by `WorkflowQueue`), a worker with
+ * the global limit, and minute schedulers for the schedule tick and the reaper. The hub
+ * dispatches events and plans their runs (ADR 0054). At startup it provisions system workflows
+ * (once per preset version), archives retired presets, and runs the research cut-over once.
+ * Without `AGENT_PROXY_SECRET` there is no agent to run steps, so the engine is off: the hub still
+ * plans event runs, which wait `queued` until the reaper here queues them, and starting a run is
+ * refused.
  */
 
 export class WorkflowRunRefused extends Schema.TaggedError<WorkflowRunRefused>()(
@@ -106,7 +109,8 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
       const config = yield* AppConfig;
       const pool = yield* Postgres;
       const kv = yield* Kv;
-      const events = yield* WorkflowEvents;
+      const hub = yield* Hub;
+      const workflowQueue = yield* WorkflowQueue;
       const compTools = yield* CompTools;
 
       if (Option.isNone(config.agentProxySecret)) return off;
@@ -133,7 +137,11 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         store,
         slots: createRedisSlots(redis),
         kv,
-        jobs: events.jobs,
+        jobs: {
+          run: workflowQueue.run,
+          provision: workflowQueue.provision,
+          wake: async () => hub.wake(),
+        },
         runStep: httpRunStep(config.workflowsAgentUrl, secret),
         sessions: eveAgentSessions(config.agentUrl, secret),
         mintToken: (claims, ttlMs) => mintAgentToken(secret, claims, Date.now(), ttlMs),
@@ -150,12 +158,9 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         Effect.promise(() =>
           startWorkflowWorker(
             redisUrl,
-            events.queue,
+            workflowQueue.queue,
             config.workflowsConcurrency,
             {
-              dispatch: async () => {
-                await engine.dispatch();
-              },
               scheduleTick: async () => {
                 await engine.scheduleTick();
 
@@ -172,12 +177,13 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
                   [readableScopes],
                 );
 
-                await events.recordNow(
+                await hub.recordNow(
                   rows.map(({ workspaceId, owner }) => ({
                     workspaceId,
                     type: "mailbox.sync_due",
                     subjectId: owner,
                     actorUserId: owner,
+                    payload: {},
                   })),
                 );
               },
@@ -195,7 +201,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         (worker) => Effect.promise(() => worker.close()),
       );
 
-      yield* Effect.promise(() => upsertSchedulers(events.queue));
+      yield* Effect.promise(() => upsertSchedulers(workflowQueue.queue));
 
       // System workflows for every workspace, then the one-off research cut-over.
       // Each part on its own: a failed preset update must not skip the cut-over.
@@ -250,7 +256,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
           }),
         cancelRun: (runId, workspaceId) =>
           Effect.promise(() => engine.cancelRun(runId, workspaceId)),
-        wake: () => Effect.sync(() => events.wake()),
+        wake: () => Effect.sync(() => hub.wake()),
         provisionWorkspace: (workspaceId) =>
           Effect.promise(() => engine.provisionWorkspace(workspaceId)).pipe(Effect.asVoid),
         settle: engine.settle,
@@ -261,5 +267,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         },
       });
     }),
-  ).pipe(Layer.provide([Postgres.layer, Kv.layer, WorkflowEvents.layer, CompTools.layer]));
+  ).pipe(
+    Layer.provide([Postgres.layer, Kv.layer, Hub.layer, WorkflowQueue.layer, CompTools.layer]),
+  );
 }

@@ -211,9 +211,9 @@ export type InsertRunResult =
   | { readonly kind: "existing"; readonly run: CreatedRun };
 
 export interface WorkflowStore {
-  // Events and dispatch (spec 4.5, 5).
+  // Events and schedules (spec 4.5, 5). Dispatch is the hub's (ADR 0054, `hub/hub-store.ts`).
 
-  /** Inserts events into the outbox, outside any record write (emits and `member.joined`). */
+  /** Inserts a step's emits into the outbox, outside any record write. */
   recordEvents(
     events: readonly {
       readonly workspaceId: string;
@@ -222,20 +222,6 @@ export interface WorkflowStore {
       readonly actorUserId: string | null;
     }[],
   ): Promise<void>;
-  /**
-   * In one transaction: locks up to `limit` unprocessed events (`FOR UPDATE SKIP LOCKED`), asks
-   * `plan` which runs each starts, inserts them with ON CONFLICT DO NOTHING on
-   * `(event_id, trigger_id)`, and marks the events processed. Returns the runs that are new, and
-   * the workflows of the triggers that listened.
-   */
-  claimEvents(
-    limit: number,
-    plan: (event: EventRow, listening: readonly ListeningTrigger[]) => readonly NewRun[],
-  ): Promise<{
-    readonly events: readonly EventRow[];
-    readonly runs: readonly CreatedRun[];
-    readonly workflows: readonly WorkflowRow[];
-  }>;
   /**
    * In one transaction: locks schedule triggers due at `now`, asks `plan` for the run of each
    * (null for none) and its next due time, inserts the runs (unique on `(trigger_id,
@@ -250,8 +236,6 @@ export interface WorkflowStore {
       version: VersionRow | null,
     ) => { readonly run: NewRun | null; readonly nextRunAt: Date | null },
   ): Promise<readonly CreatedRun[]>;
-  /** Pruned after 7 days: processed events that occurred before `before`. */
-  pruneEvents(before: Date): Promise<number>;
   /**
    * One retention batch: reads the next `window` finished runs (`succeeded`, `failed`,
    * `canceled`) in finish order after `after` that finished before `before`, and deletes up to
@@ -385,6 +369,14 @@ export interface WorkflowStore {
   // Presets (spec 5.4).
 
   workspaces(): Promise<readonly string[]>;
+  /**
+   * Archives the system workflows made from these preset keys, in one workspace or in every one
+   * (null). Archived ones stay as they are. The number archived.
+   */
+  archivePresetWorkflows(
+    presetKeys: readonly string[],
+    workspaceId: string | null,
+  ): Promise<number>;
   /** Writes the plan in one transaction; false when the workspace already has the preset key. */
   materialize(plan: MaterializePlan): Promise<boolean>;
   /** System workflows from this preset whose preset version is below `version`. */

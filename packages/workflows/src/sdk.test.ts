@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { STEP_EVENTS } from "./events.ts";
-import { SYSTEM_PRESETS } from "./presets.ts";
+import { RETIRED_PRESETS } from "./presets.ts";
 import { type JsonSchema, type SdkTool, schemaToType, sdkTypes, SDK_TYPES } from "./sdk.ts";
 
 /** A JSON Schema the way the gateway makes one, from an Effect Schema. */
@@ -192,7 +192,7 @@ describe("sdkTypes", () => {
     test("every preset step's code typechecks against the generated SDK", async () => {
       const files: Record<string, string> = {};
 
-      for (const preset of SYSTEM_PRESETS)
+      for (const preset of RETIRED_PRESETS)
         for (const node of preset.definition.nodes)
           if (node.code !== null) files[`${preset.key}-${node.key}.ts`] = node.code;
 

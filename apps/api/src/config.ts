@@ -75,6 +75,9 @@ export const AppConfig = Config.all({
   // Workflow jobs that run at once across every API instance (BullMQ's global concurrency). Each
   // workflow also has its own limit per workspace (`workflow.concurrency`).
   workflowsConcurrency: Config.Int("WORKFLOWS_CONCURRENCY").pipe(Config.withDefault(1000)),
+  // Hub jobs (deliveries, repair, the clock, reconciles) that run at once across every API
+  // instance (ADR 0054).
+  hubConcurrency: Config.Int("HUB_CONCURRENCY").pipe(Config.withDefault(16)),
   // Shared with the agent: it accepts chat requests only with this secret (ADR 0018). Optional;
   // without it, chats are off.
   agentProxySecret: Config.option(

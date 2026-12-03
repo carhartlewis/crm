@@ -1,6 +1,6 @@
-import { createBunRedisClient, DelayedError, Queue, Worker } from "bullmq";
-import { RedisClient } from "bun";
+import { DelayedError, Queue, Worker } from "bullmq";
 import { Option } from "effect";
+import { BULL_PREFIX, bullConnection as connection } from "./bullmq-connection.ts";
 import {
   COPY_CONCURRENCY,
   type CopyAgain,
@@ -17,10 +17,7 @@ import {
 
 /** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
 export const MEMORY_COPY_QUEUE = "memory-copy";
-const PREFIX = "comp:bull";
-
-/** A Bun Redis connection for BullMQ; BullMQ duplicates it for the worker's blocking reads. */
-const connection = (redisUrl: string) => createBunRedisClient(new RedisClient(redisUrl));
+const PREFIX = BULL_PREFIX;
 
 export function createCopyQueue(redisUrl: string, prefix = PREFIX) {
   const queue = new Queue(MEMORY_COPY_QUEUE, { connection: connection(redisUrl), prefix });
