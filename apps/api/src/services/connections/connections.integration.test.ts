@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createDb } from "@comp/core/db";
 import type { HubEventInput } from "@comp/core/events";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
@@ -65,10 +65,13 @@ describe.skipIf(!infra)("connections on Postgres", () => {
     },
   });
 
-  const ready = seedWorkspace(pool, workspaceId, [
-    { userId: owner, role: "owner", name: "Olive", email: `olive-${run}@example.com` },
-    { userId: member, role: "member", name: "Mo", email: `mo-${run}@example.com` },
-  ]);
+  // Seeds in beforeAll: the suite body also runs when the suite is skipped.
+  beforeAll(() =>
+    seedWorkspace(pool, workspaceId, [
+      { userId: owner, role: "owner", name: "Olive", email: `olive-${run}@example.com` },
+      { userId: member, role: "member", name: "Mo", email: `mo-${run}@example.com` },
+    ]),
+  );
 
   afterAll(async () => {
     await dropFixtures(pool, {
@@ -80,8 +83,6 @@ describe.skipIf(!infra)("connections on Postgres", () => {
   });
 
   test("connects AWS through the store: one sealed workspace row, its vendor and the event", async () => {
-    await ready;
-
     const roles: FakeRole[] = [];
     const { service } = memoryConnections({}, { store, sts: fakeSts(roles) });
     const actor = { userId: owner, activeWorkspaceId: workspaceId };
@@ -149,8 +150,6 @@ describe.skipIf(!infra)("connections on Postgres", () => {
   });
 
   test("the partial unique indexes: one workspace key, one personal row per member and entry", async () => {
-    await ready;
-
     const vendorId = createId(ID_PREFIXES.vendor);
     const now = new Date();
 
@@ -214,8 +213,6 @@ describe.skipIf(!infra)("connections on Postgres", () => {
   });
 
   test("slack_member keeps one member per Slack user", async () => {
-    await ready;
-
     const team = `T${run.toUpperCase().replaceAll(/[^A-Z0-9]/g, "")}`;
     const createdAt = new Date();
 
