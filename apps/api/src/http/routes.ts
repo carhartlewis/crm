@@ -85,6 +85,7 @@ import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
 import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { ComplianceHandlers } from "./compliance-routes.ts";
+import { PentestsHandlers } from "./pentest-routes.ts";
 import { ConnectionsHandlers } from "./connections.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
@@ -658,6 +659,7 @@ const ApiRoutes = HttpApiBuilder.layer(CompApi).pipe(
     TrackingHandlers,
     WorkflowsHandlers,
     ComplianceHandlers,
+    PentestsHandlers,
   ]),
   Layer.provide(AuthenticationLive),
 );

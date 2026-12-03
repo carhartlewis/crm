@@ -20,6 +20,11 @@ const LISTENERS = hubListeners({
     reader: null,
     cache: { get: async () => null, set: async () => {} },
   },
+  policyDraft: {
+    // SAFETY: never reached, as above.
+    db: {} as never,
+    sessions: null,
+  },
 });
 
 describe("the listener registry (spec 8.3)", () => {
@@ -29,6 +34,8 @@ describe("the listener registry (spec 8.3)", () => {
       "control-state",
       "evidence",
       "people-directory",
+      "policy-draft",
+      "policy-drift",
       "risks",
       "score-history",
       "signals",

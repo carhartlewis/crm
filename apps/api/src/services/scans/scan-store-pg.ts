@@ -230,7 +230,7 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
       });
     },
 
-    complete: async ({ scanId, result, provider, regions, now }): Promise<ImportCounts> => {
+    complete: async ({ scanId, result, provider, scope, now }): Promise<ImportCounts> => {
       let recorded = 0;
 
       const counts = await db.transaction(async (tx) => {
@@ -255,7 +255,7 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
         const connectionId = scan.connection_id;
 
         const connection = await tx.orm.public.Connection.where({ id: connectionId })
-          .select("accountKey")
+          .select("id")
           .first();
 
         if (!connection) throw new Error("The scan's connection is gone.");
@@ -279,9 +279,9 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
                 await tx.orm.public.VendorFinding.where({
                   workspaceId,
                   provider,
-                  accountKey: connection.accountKey,
                   verifiedAbsent: false,
                 })
+                  .where((row) => row.accountKey.in([...scope.accounts]))
                   .where((row) => row.status.in(["open", "in_progress", "resolved"]))
                   .select(...KNOWN_COLUMNS)
                   .all()
@@ -292,8 +292,8 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
           scan: {
             id: scanId,
             provider,
-            accountKey: connection.accountKey,
-            regions,
+            accounts: scope.accounts,
+            regions: scope.regions,
             startedAt: scan.started_at,
             coverage: result.coverage,
           },

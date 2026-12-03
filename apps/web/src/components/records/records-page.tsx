@@ -24,17 +24,23 @@ const CREATE_SHORTCUTS = {
 
 /**
  * A record list page (Tasks, People, Policies, Vendors, Risks): the title, the New button with
- * its hotkey and the table, keyed by workspace so a switch starts fresh.
+ * its hotkey and the table, keyed by workspace so a switch starts fresh. A page with views
+ * (Risks and its Pentests) puts their tabs over the table, and a view may show its own actions
+ * in place of New; the hotkey still creates.
  */
 export function RecordsPage({
   title,
   create,
   createLabel,
+  views,
+  actions,
   children,
 }: {
   title: string;
   create: CreateKind;
   createLabel: string;
+  views?: ReactNode;
+  actions?: (workspaceId: string, userId: string) => ReactNode;
   children: (workspaceId: string, userId: string) => ReactNode;
 }) {
   const { data: current } = useSuspenseQuery(sessionQuery);
@@ -48,16 +54,21 @@ export function RecordsPage({
           <PageShellTitle>{title}</PageShellTitle>
         </PageShellHeading>
         <PageShellActions>
-          <HotkeyTooltip shortcut={CREATE_SHORTCUTS[create]} side="left">
-            <Button onClick={() => void openCreate(create)} size="sm">
-              {createLabel}
-            </Button>
-          </HotkeyTooltip>
+          {actions && workspaceId && current ? (
+            actions(workspaceId, current.user.id)
+          ) : (
+            <HotkeyTooltip shortcut={CREATE_SHORTCUTS[create]} side="left">
+              <Button onClick={() => void openCreate(create)} size="sm">
+                {createLabel}
+              </Button>
+            </HotkeyTooltip>
+          )}
         </PageShellActions>
       </WorkspacePageHeader>
       <PageShellContent>
         {workspaceId && current ? (
-          <div className="animate-enter flex min-h-0 flex-1 flex-col" key={workspaceId}>
+          <div className="animate-enter flex min-h-0 flex-1 flex-col gap-4" key={workspaceId}>
+            {views}
             {children(workspaceId, current.user.id)}
           </div>
         ) : null}

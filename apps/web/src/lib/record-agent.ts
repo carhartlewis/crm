@@ -74,6 +74,18 @@ export const AGENT_TAB_COPY: Record<RecordKind, AgentTabCopy> = {
     ],
     placeholder: "What evidence proves it?",
   },
+  pentest: {
+    title: "Ask about this pentest",
+    description: "It reads the run, its app and what it found.",
+    suggestions: ["What should we fix first?", "What did it test?", "Why did it fail?"],
+    placeholder: "What should we fix first?",
+  },
+  pentest_finding: {
+    title: "Ask about this finding",
+    description: "It reads the finding, how to reproduce it and the controls it affects.",
+    suggestions: ["How do we fix this?", "How bad is it?", "Which controls does it affect?"],
+    placeholder: "How do we fix this?",
+  },
 };
 
 /** A message a sheet button sends, and the title of the chat it starts. */
@@ -82,10 +94,15 @@ export interface AgentPrompt {
   readonly text: string;
 }
 
-/** "Draft it for me" on a new policy: a chat with the `draft-policy` skill (spec 4.6). */
-export const draftPolicyPrompt = (name: string): AgentPrompt => ({
+/**
+ * "Draft it for me" on a new policy: a chat with the `draft-policy` skill (spec 4.6), from the
+ * template's ERL item when one was picked.
+ */
+export const draftPolicyPrompt = (name: string, template: string | null = null): AgentPrompt => ({
   title: `Draft ${name}`,
-  text: `Draft the "${name}" policy for this workspace with your draft-policy skill. Save it as a draft version for review; don't publish it.`,
+  text: template
+    ? `Draft the "${name}" policy for this workspace with your draft-policy skill, from the ${template} template. Save it as a draft version for review; don't publish it.`
+    : `Draft the "${name}" policy for this workspace with your draft-policy skill. Save it as a draft version for review; don't publish it.`,
 });
 
 /** Each record's open conversation: a chat id, or absent for New conversation. */

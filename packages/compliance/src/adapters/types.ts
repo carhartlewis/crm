@@ -89,7 +89,9 @@ export type SourceLookup =
   /** Every finding of the subject `vendor_scan`'s connection. */
   | "scan_findings"
   /** The findings whose risk is the event payload's `riskId`. */
-  | "risk_findings";
+  | "risk_findings"
+  /** The pentest findings whose risk is the event payload's `riskId`. */
+  | "risk_pentest_findings";
 
 /** A time column the clock reads through a partial index (8.9). */
 export interface ClockColumn {

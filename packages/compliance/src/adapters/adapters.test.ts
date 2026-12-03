@@ -68,6 +68,7 @@ describe("the adapter registry (8.10)", () => {
     expect(ADAPTER_TASK_RULES.map((rule) => rule.id).toSorted()).toEqual([
       "customer_requirement",
       "person_check",
+      "policy_drift",
       "policy_review",
       "reconnect",
       "vendor_review",

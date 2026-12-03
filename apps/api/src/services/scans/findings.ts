@@ -49,6 +49,8 @@ export interface ScanResult {
   readonly findings: readonly ScanFinding[];
   /** Keys of explicit PASS results (`passKey`). */
   readonly passes: ReadonlySet<string>;
+  /** The accounts (projects, subscriptions, tenants, organizations) its findings and passes name. */
+  readonly accounts: ReadonlySet<string>;
 }
 
 /** Why a scan's output cannot be imported. */
@@ -195,6 +197,8 @@ export function parseScanOutput(raw: RawScanOutput): ScanResult {
     return finding ? [finding] : [];
   });
 
+  const accounts = new Set(findings.map((finding) => finding.accountId.trim()));
+
   const passes = new Set(
     lines(raw.passes).flatMap((line) => {
       const pass = Option.getOrNull(decodePass(line));
@@ -202,6 +206,8 @@ export function parseScanOutput(raw: RawScanOutput): ScanResult {
       if (!pass) return [];
 
       const [checkId, accountId, region, resourceId] = pass;
+
+      accounts.add(accountId.trim());
 
       return [passKey({ checkId, accountId, region, resourceId })];
     }),
@@ -214,5 +220,5 @@ export function parseScanOutput(raw: RawScanOutput): ScanResult {
     !summary.truncated &&
     !summary.passesTruncated;
 
-  return { coverage: full ? "full" : "partial", findings, passes };
+  return { coverage: full ? "full" : "partial", findings, passes, accounts };
 }

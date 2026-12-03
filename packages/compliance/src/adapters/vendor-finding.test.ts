@@ -202,6 +202,7 @@ describe("vendor_finding links", () => {
 
   test("the control-link listener's events come from the adapters' linkOn", () => {
     expect([...LINK_ON_EVENTS].toSorted()).toEqual([
+      "pentest_finding.found",
       "vendor_document.analyzed",
       "vendor_finding.found",
     ]);

@@ -10,7 +10,7 @@ import type { ScanJobs } from "./scan-core.ts";
  * | job         | added by                          | job id         | does                          |
  * | ----------- | --------------------------------- | -------------- | ----------------------------- |
  * | `scan-tick` | every 5 minutes                   | scheduler      | due scans, ended leases       |
- * | `scan`      | `scan-tick`, Scan now, a connect  | `scan:<scanId>`| one scan, steps 1 to 5        |
+ * | `scan`      | `scan-tick`, Scan now, a connect  | `scan.<scanId>`| one scan, steps 1 to 5        |
  */
 
 export const SCANS_QUEUE = "scans";
@@ -32,7 +32,8 @@ export interface ScanJobHandlers {
   readonly scan: (scanId: string) => Promise<void>;
 }
 
-export const scanJobId = (scanId: string) => `scan:${scanId}`;
+/** BullMQ refuses a custom job id with a colon. */
+export const scanJobId = (scanId: string) => `scan.${scanId}`;
 
 export function createScansQueue(redisUrl: string, prefix = BULL_PREFIX) {
   const queue = new Queue(SCANS_QUEUE, { connection: bullConnection(redisUrl), prefix });

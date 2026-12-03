@@ -39,6 +39,7 @@ import { Tasks } from "./services/Tasks.ts";
 import { Vendors } from "./services/Vendors.ts";
 import { VendorDocuments } from "./services/vendor-documents.ts";
 import { VendorFindings } from "./services/vendor-findings.ts";
+import { Pentests } from "./services/pentests/Pentests.ts";
 import { Scans } from "./services/scans/Scans.ts";
 
 // `Connections` queues a connect's first scan through `Scans.port`; the scans open their sessions
@@ -74,6 +75,7 @@ const Server = Layer.unwrap(
         Electric.layer,
         ConnectionsLive,
         Scans.live,
+        Pentests.live,
         Skills.layer,
         Memory.layer,
         Money.layer,

@@ -31,7 +31,8 @@
       "!bun.lock",
       "!skills-lock.json",
       "!AGENTS.md",
-      "!apps/agent/agents/*/agent/skills/**/*.md"
+      "!apps/agent/agents/*/agent/skills/**/*.md",
+      "!packages/compliance/policy-templates/**/*.md"
     ]
   },
   "formatter": {

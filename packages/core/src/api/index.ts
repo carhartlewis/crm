@@ -2951,9 +2951,6 @@ export class PentestsApi extends HttpApiGroup.make("pentests")
   )
   .middleware(Authentication) {}
 
-/** The phase 3 groups, to join `CompApi` once their handlers land. */
-export const PHASE_3_GROUPS = [PentestsApi] as const;
-
 // Pentest shapes (spec 5.5).
 
 /** Without `sandbox_id` and `report_file_key`. */
@@ -2994,4 +2991,5 @@ export class CompApi extends HttpApi.make("comp")
   .add(VendorFindingsApi)
   .add(ControlLinksApi)
   .add(VendorDocumentsApi)
+  .add(PentestsApi)
   .prefix("/api") {}

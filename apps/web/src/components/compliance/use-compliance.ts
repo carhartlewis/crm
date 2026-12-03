@@ -34,6 +34,7 @@ import {
   vendorFindingsCollection,
   vendorScansCollection,
 } from "../../lib/compliance/vendor-connections.ts";
+import { pentestFindingsCollection, pentestRunsCollection } from "../../lib/compliance/pentests.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
 import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 
@@ -238,6 +239,22 @@ export function useVendorFindings(workspaceId: string) {
 export function useSourceControlLinks(workspaceId: string) {
   const { data = [], isLoading } = useLiveQuery((q) =>
     q.from({ row: sourceControlLinksCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function usePentestRuns(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: pentestRunsCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function usePentestFindings(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: pentestFindingsCollection(workspaceId) }),
   );
 
   return { rows: data, loading: isLoading };

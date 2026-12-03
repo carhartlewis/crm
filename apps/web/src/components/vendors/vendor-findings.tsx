@@ -10,6 +10,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  acceptanceEnd,
   activeLinks,
   DIRECT_FINDING_STATUSES,
   type FindingFacet,
@@ -45,20 +46,6 @@ import { DueDate, RecordLink, Word } from "../compliance/visuals.tsx";
 import { ChoiceDetail, DetailList, DetailRow, StaticDetail } from "../records/detail-fields.tsx";
 
 const WontFixDialog = preloadable(() => import("./wont-fix-dialog.tsx"));
-
-/**
- * When a finding's acceptance stops holding: its latest acceptance's revoke, else its expiry.
- * Null when the finding has no risk or no acceptance.
- */
-function acceptanceEnd(acceptances: readonly RiskAcceptance[], riskId: string | null) {
-  if (!riskId) return null;
-
-  const latest = acceptances
-    .filter((acceptance) => acceptance.risk_id === riskId)
-    .toSorted((left, right) => right.created_at.localeCompare(left.created_at))[0];
-
-  return latest ? (latest.revoked_at ?? latest.expires_at) : null;
-}
 
 /** A finding's status as a word: suppressed findings say so, muted. */
 function FindingStatus({ finding }: { finding: VendorFinding }) {

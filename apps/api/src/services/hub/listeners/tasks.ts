@@ -35,6 +35,7 @@ import {
 import { DUE_SOON_DAYS } from "../clock.ts";
 import { advisoryLock, sharedAdvisoryLock } from "../writers/columns.ts";
 import type { Listener, ListenerCtx } from "../listener.ts";
+import { policyDriftReconcileOps, policyDriftTaskOps } from "./policy-drift-tasks.ts";
 import { step, unique } from "./run.ts";
 
 /**
@@ -478,15 +479,24 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
     case "policy.archived":
       await lockSubject(ctx, `policy:${event.subjectId}`);
 
-      return policyReviewOps(
-        ctx,
-        event.subjectId,
-        event.type === "policy.review_due"
-          ? "review_due"
-          : event.type === "policy.published"
-            ? "published"
-            : "archived",
-      );
+      return [
+        ...(await policyReviewOps(
+          ctx,
+          event.subjectId,
+          event.type === "policy.review_due"
+            ? "review_due"
+            : event.type === "policy.published"
+              ? "published"
+              : "archived",
+        )),
+        ...(await policyDriftTaskOps(ctx, event)),
+      ];
+    case "policy.drift_detected":
+    case "policy.drift_resolved":
+    case "policy.declined":
+      await lockSubject(ctx, `policy:${event.subjectId}`);
+
+      return policyDriftTaskOps(ctx, event);
     case "vendor.review_due":
     case "vendor.updated":
     case "vendor.archived":
@@ -617,6 +627,8 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
     ops.push(...(await policyReviewOps(ctx, policy.id, "review_due")));
   }
 
+  ops.push(...(await policyDriftReconcileOps(ctx)));
+
   const vendors = await tx.orm.public.Vendor.where({ workspaceId }).select("id").all();
 
   for (const vendor of vendors) {
@@ -669,7 +681,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 3,
+  version: 4,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed"],
   daily: true,

@@ -499,7 +499,7 @@ export function makeComplianceReads(deps: ComplianceDeps) {
         if (!policy) throw notFound("policy");
 
         const versions = await tx.orm.public.PolicyVersion.where({ workspaceId, policyId: id })
-          .select("id", "revision", "status", "source", "publishedAt", "body")
+          .select("id", "revision", "status", "source", "driftFact", "publishedAt", "body")
           .orderBy((row) => row.revision.desc())
           .all();
 
@@ -524,6 +524,7 @@ export function makeComplianceReads(deps: ComplianceDeps) {
           approver_user_id: policy.approverUserId,
           review_frequency: policy.reviewFrequency,
           next_review_at: iso(policy.nextReviewAt),
+          facts: policy.facts,
           published: published
             ? {
                 id: published.id,
@@ -537,6 +538,7 @@ export function makeComplianceReads(deps: ComplianceDeps) {
             revision: version.revision,
             status: version.status,
             source: version.source,
+            drift_fact: version.driftFact,
           })),
           controls: links.map((link) => ({
             control_id: link.controlId,

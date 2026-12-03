@@ -7,6 +7,7 @@ import { Database } from "../Database.ts";
 import { Kv } from "../Kv.ts";
 import { Postgres } from "../Postgres.ts";
 import type { DbTx } from "../txid.ts";
+import { eveAgentSessions } from "../workflow-sessions.ts";
 import { WorkflowQueue } from "../WorkflowQueue.ts";
 import { createHubQueue, startHubWorker, upsertHubSchedulers } from "./hub-bullmq.ts";
 import { pgHubStore } from "./hub-store-pg.ts";
@@ -71,6 +72,14 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
             onNone: () => null,
           }),
           cache: kv,
+        },
+        // Without the agent secret drift drafts wait with `agent_off`, and start once it is set.
+        policyDraft: {
+          db,
+          sessions: Option.match(config.agentProxySecret, {
+            onSome: (secret) => eveAgentSessions(config.agentUrl, Redacted.value(secret)),
+            onNone: () => null,
+          }),
         },
       });
 

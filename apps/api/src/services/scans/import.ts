@@ -37,14 +37,35 @@ export interface KnownFinding {
   readonly lastScanId: string | null;
 }
 
-export interface ImportScan {
+/**
+ * What a scan covered: the accounts, and the regions (`global` findings count for every scan).
+ * An AWS scan covers its account in the regions it scanned. Another provider's scan covers every
+ * project, subscription or organization its credential reads, in every region: its accounts are
+ * the connection's and the ones its output names, so a project it no longer reads keeps its
+ * findings.
+ */
+export interface ScanScope {
+  readonly accounts: readonly string[];
+  /** Null: every region. */
+  readonly regions: readonly string[] | null;
+}
+
+export interface ImportScan extends ScanScope {
   readonly id: string;
   readonly provider: string;
-  readonly accountKey: string;
-  /** The regions the scan covered; `global` findings count for every scan. */
-  readonly regions: readonly string[];
   readonly startedAt: Date;
   readonly coverage: ScanCoverage;
+}
+
+/** The scope of a scan of one connection (`accountKey`) with its result's accounts. */
+export function scanScope(
+  target: { readonly provider: string; readonly regions?: readonly string[] },
+  accountKey: string,
+  seen: ReadonlySet<string>,
+): ScanScope {
+  if (target.provider === "aws") return { accounts: [accountKey], regions: target.regions ?? [] };
+
+  return { accounts: [...new Set([accountKey, ...seen])].toSorted(), regions: null };
 }
 
 /** What a finding's row holds from its newest sighting. */
@@ -161,18 +182,18 @@ export function byFingerprint(provider: string, findings: readonly ScanFinding[]
 const isGlobalResource = (finding: Pick<KnownFinding, "checkId" | "region">) =>
   finding.region === "global" || finding.checkId.startsWith("iam_");
 
-/** Whether a finding is in the scope a scan covered: its account and a region it scanned. */
+/** Whether a finding is in the scope a scan covered: an account and a region it scanned. */
 export function inScanScope(scan: ImportScan, finding: KnownFinding) {
   return (
     finding.provider === scan.provider &&
-    finding.accountKey === scan.accountKey &&
-    (isGlobalResource(finding) || scan.regions.includes(finding.region))
+    scan.accounts.includes(finding.accountKey) &&
+    (scan.regions === null || isGlobalResource(finding) || scan.regions.includes(finding.region))
   );
 }
 
 /**
  * The plan of one import. `known` holds the workspace's findings of the scan's fingerprints;
- * `candidates` its unverified findings of the scan's account that a full scan could resolve.
+ * `candidates` its unverified findings of the scan's accounts that a full scan could resolve.
  */
 export function planImport(input: {
   readonly scan: ImportScan;

@@ -1,5 +1,6 @@
 import type { ConnectionLostCode, ScanErrorCode, ScanTrigger } from "@comp/core/compliance";
 import type { ScanResult } from "./findings.ts";
+import type { ScanScope } from "./import.ts";
 
 /**
  * What the scans read and write (spec 9.1.5, 9.1.6): `vendor_scan`, `vendor_finding` and the
@@ -65,9 +66,9 @@ export interface ScanStore {
   readonly complete: (input: {
     readonly scanId: string;
     readonly result: ScanResult;
-    /** The scanner provider and the regions the scan covered. */
+    /** The scanner provider, and the accounts and regions the scan covered. */
     readonly provider: string;
-    readonly regions: readonly string[];
+    readonly scope: ScanScope;
     readonly now: Date;
   }) => Promise<ImportCounts>;
   /** The scan `failed` with a fixed code; the next scan comes one interval from now. */

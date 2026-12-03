@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  acceptanceEnd,
   type FindingFacet,
   findingFacets,
   findingRank,
@@ -127,6 +128,41 @@ describe("fix-by (spec 9.1.6)", () => {
     expect(wontFixNeedsAcceptance("critical")).toBe(true);
     expect(wontFixNeedsAcceptance("high")).toBe(true);
     expect(wontFixNeedsAcceptance("medium")).toBe(false);
+  });
+});
+
+/** An acceptance of `rsk_1`. */
+const acceptance = (created_at: string, expires_at: string, revoked_at: string | null = null) => ({
+  risk_id: "rsk_1",
+  created_at,
+  expires_at,
+  revoked_at,
+});
+
+describe("acceptance end", () => {
+  test("the latest acceptance of the finding's risk ends at its revoke, else its expiry", () => {
+    const acceptances = [
+      acceptance("2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z"),
+      acceptance("2026-07-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+    ];
+
+    expect(acceptanceEnd(acceptances, "rsk_1")).toBe("2027-01-01T00:00:00Z");
+    expect(
+      acceptanceEnd(
+        [
+          ...acceptances,
+          acceptance("2026-08-01T00:00:00Z", "2027-02-01T00:00:00Z", "2026-09-01T00:00:00Z"),
+        ],
+        "rsk_1",
+      ),
+    ).toBe("2026-09-01T00:00:00Z");
+  });
+
+  test("no risk or no acceptance gives none", () => {
+    expect(acceptanceEnd([], "rsk_1")).toBeNull();
+    expect(
+      acceptanceEnd([acceptance("2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z")], null),
+    ).toBeNull();
   });
 });
 

@@ -31,6 +31,7 @@ import {
 import { workspaceRelease } from "./hub/listeners/control-link.ts";
 import { activeLinks, writeMemberLinks } from "./hub/writers/links.ts";
 import { ensureRiskForSource } from "./hub/writers/risks.ts";
+import { pentestFindingExists } from "./pentests/sources.ts";
 import type { Actor } from "./record-writes.ts";
 import type { DbTx } from "./txid.ts";
 
@@ -293,8 +294,16 @@ async function sourceExists(tx: DbTx, workspaceId: string, kind: LinkSourceKind,
       return (await tx.orm.public.VendorFinding.where({ workspaceId, id }).first()) !== null;
     case "vendor_requirement":
       return (await tx.orm.public.VendorRequirement.where({ workspaceId, id }).first()) !== null;
+    case "pentest_finding":
+      return pentestFindingExists(tx, workspaceId, id);
   }
 }
+
+const LINK_SOURCE_NAMES = {
+  vendor_finding: "finding",
+  vendor_requirement: "requirement",
+  pentest_finding: "pentest finding",
+} as const satisfies Record<LinkSourceKind, string>;
 
 export function makeVendorFindings(deps: ComplianceDeps): VendorFindingsService {
   const write = complianceWrite(deps);
@@ -527,7 +536,7 @@ export function makeVendorFindings(deps: ComplianceDeps): VendorFindingsService 
       const { workspaceId } = caller;
 
       if (!(await sourceExists(tx, workspaceId, input.source_kind, input.source_id))) {
-        throw notFound(input.source_kind === "vendor_finding" ? "finding" : "requirement");
+        throw notFound(LINK_SOURCE_NAMES[input.source_kind]);
       }
 
       await checkLinkTargets(tx, workspaceId, input);

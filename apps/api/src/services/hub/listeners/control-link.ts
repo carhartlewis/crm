@@ -13,7 +13,7 @@ import { step } from "./run.ts";
 /**
  * `control-link` (spec 8.4, 9.1.6, 9.3 step 4): links a new source of a Jev adapter to SCF
  * controls. Its events are the adapters' `linkOn` events (`vendor_finding.found`,
- * `vendor_document.analyzed`).
+ * `vendor_document.analyzed`, `pentest_finding.found`).
  *
  * `prepare` (no transaction): reads each source, ranks every SCF control of the workspace's
  * release by the words it shares with the source's link text, and asks Jev once per link key
@@ -21,8 +21,8 @@ import { step } from "./run.ts";
  * 0.6 or more (comp-neo's `LINK_FROM`), and for each the one ERL item a fix proves. The answer is
  * cached in Redis with no workspace in its key (spec 8.6, ADR 0028).
  *
- * `apply`: `LinkWriter` writes the links (a finding falls back to `VPM-06` with `E-VPM-09`; a
- * requirement has no fallback), then `SignalWriter` refreshes the source.
+ * `apply`: `LinkWriter` writes the links (a vendor or pentest finding falls back to `VPM-06` with
+ * `E-VPM-09`; a requirement has no fallback), then `SignalWriter` refreshes the source.
  */
 
 /** At or above this chance a control is linked (comp-neo `classification.ts`). */
@@ -255,6 +255,15 @@ async function linkInput(
     case "vendor_requirement": {
       const { links } = LINK_ADAPTERS.vendor_requirement;
       const state = await linkSourceReaders.vendor_requirement.read(tx, workspaceId, sourceId);
+
+      return state && links.by === "jev"
+        ? { key: links.linkKey(state), text: links.linkText(state) }
+        : null;
+    }
+
+    case "pentest_finding": {
+      const { links } = LINK_ADAPTERS.pentest_finding;
+      const state = await linkSourceReaders.pentest_finding.read(tx, workspaceId, sourceId);
 
       return state && links.by === "jev"
         ? { key: links.linkKey(state), text: links.linkText(state) }

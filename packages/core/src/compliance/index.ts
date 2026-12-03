@@ -112,8 +112,7 @@ export type Severity = typeof Severity.Type;
 
 /**
  * The kinds of source that produce signals, one per signal adapter (spec 8.10). Only the kinds
- * whose module has landed: a module adds its kind with its adapter (phase 3: `pentest_run` and
- * `pentest_finding`, `PENTEST_SOURCE_KINDS`).
+ * whose module has landed: a module adds its kind with its adapter.
  */
 export const SOURCE_KINDS = [
   "workforce",
@@ -123,6 +122,8 @@ export const SOURCE_KINDS = [
   "vendor_requirement",
   "risk_register",
   "risk_acceptance",
+  "pentest_run",
+  "pentest_finding",
 ] as const;
 
 export const SourceKind = Schema.Literals(SOURCE_KINDS);
@@ -131,10 +132,14 @@ export type SourceKind = typeof SourceKind.Type;
 
 /**
  * The source kinds whose control links Jev picks, kept in `source_control_link` (spec 5.2), each
- * named after its table. Members edit these links through `PATCH /api/control-links`. Phase 3
- * adds `pentest_finding` with its adapter.
+ * named after its table. Members edit these links through `PATCH /api/control-links`.
  */
-export const LINK_SOURCE_KINDS = ["vendor_finding", "vendor_requirement"] as const;
+export const LINK_SOURCE_KINDS = [
+  "vendor_finding",
+  "vendor_requirement",
+  "pentest_finding",
+] as const;
+
 export const LinkSourceKind = Schema.Literals(LINK_SOURCE_KINDS);
 
 export type LinkSourceKind = typeof LinkSourceKind.Type;
@@ -352,8 +357,7 @@ export type FindingResolvedBy = typeof FindingResolvedBy.Type;
 
 /**
  * The pentest source kinds, each named after its table: a finished run proves the test took
- * place (`VPM-18`, `TDA-17.4`), and each finding is its own signal. Each joins `SOURCE_KINDS`
- * with its signal adapter, and `pentest_finding` joins `LINK_SOURCE_KINDS`.
+ * place (`VPM-18`, `TDA-17.4`), and each finding is its own signal.
  */
 export const PENTEST_SOURCE_KINDS = ["pentest_run", "pentest_finding"] as const;
 export const PentestSourceKind = Schema.Literals(PENTEST_SOURCE_KINDS);

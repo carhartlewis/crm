@@ -17,6 +17,7 @@ import {
   frameworksCollection,
   supportedFrameworksQuery,
 } from "../../lib/compliance/frameworks.ts";
+import { frameworkChoices } from "../../lib/compliance/framework-choices.ts";
 import { labelOf, SOC2_PROFILE_LABELS } from "../../lib/compliance/labels.ts";
 import type { Framework } from "../../lib/compliance/rows.ts";
 import { haptic } from "../../lib/haptics.ts";
@@ -96,9 +97,8 @@ export function FrameworksSettings({
     [collection, saveOrder],
   );
 
-  const adoptedKeys = new Set(all.map((framework) => framework.key));
   const archived = all.filter((framework) => framework.status === "archived");
-  const available = supported.filter((entry) => !adoptedKeys.has(entry.key));
+  const available = frameworkChoices(supported, all);
 
   return (
     <div className="flex flex-col gap-6">

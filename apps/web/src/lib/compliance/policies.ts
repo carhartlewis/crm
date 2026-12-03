@@ -85,9 +85,16 @@ export function newPolicy(workspaceId: string, input: PolicyInput): Policy {
     review_frequency: input.review_frequency,
     next_review_at: null,
     published_version_id: null,
+    facts: {},
     created_at: now,
     updated_at: now,
   };
+}
+
+/** A control a policy proves, and the ERL item it proves there when a template names one. */
+export interface PolicyControlInput {
+  readonly control_id: string;
+  readonly evidence_code: string | null;
 }
 
 /** Creates a policy, then links its controls once it exists. */
@@ -97,14 +104,14 @@ export const createPolicyMutation = mutationOptions({
     collection: PoliciesCollection;
     workspaceId: string;
     input: PolicyInput;
-    controlIds: readonly string[];
+    controls: readonly PolicyControlInput[];
   }) => {
     const row = newPolicy(args.workspaceId, args.input);
 
     await args.collection.insert(row).when("settled");
 
-    if (args.controlIds.length > 0) {
-      await setPolicyControls(args.workspaceId, row.id, args.controlIds);
+    if (args.controls.length > 0) {
+      await setPolicyControls(args.workspaceId, row.id, args.controls);
     }
 
     return row.id;
@@ -115,20 +122,43 @@ export const createPolicyMutation = mutationOptions({
 export function setPolicyControls(
   workspaceId: string,
   policyId: string,
-  controlIds: readonly string[],
+  controls: readonly PolicyControlInput[],
 ) {
   return writeAndAwait(
     policyControlsCollection(workspaceId),
     `/api/policies/${encodeURIComponent(policyId)}`,
     "PATCH",
-    { controls: controlIds.map((control_id) => ({ control_id })) },
+    {
+      controls: controls.map((control) =>
+        control.evidence_code === null
+          ? { control_id: control.control_id }
+          : { control_id: control.control_id, evidence_code: control.evidence_code },
+      ),
+    },
   );
+}
+
+/**
+ * The picker's controls as links: a control the policy already proves keeps its ERL item, a new
+ * one has none.
+ */
+export function pickedPolicyControls(
+  current: readonly PolicyControl[],
+  picked: readonly string[],
+): readonly PolicyControlInput[] {
+  return picked.map((control_id) => ({
+    control_id,
+    evidence_code: current.find((link) => link.control_id === control_id)?.evidence_code ?? null,
+  }));
 }
 
 export const policyControlsMutation = mutationOptions({
   mutationKey: ["policies", "controls"],
-  mutationFn: (args: { workspaceId: string; policyId: string; controlIds: readonly string[] }) =>
-    setPolicyControls(args.workspaceId, args.policyId, args.controlIds),
+  mutationFn: (args: {
+    workspaceId: string;
+    policyId: string;
+    controls: readonly PolicyControlInput[];
+  }) => setPolicyControls(args.workspaceId, args.policyId, args.controls),
 });
 
 /** Submits a draft version of a policy's text for review by its approver. */

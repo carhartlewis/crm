@@ -275,6 +275,44 @@ export const SCAN_ERROR_LABELS = {
   internal: "Something went wrong",
 } satisfies Record<string, string>;
 
+export const PENTEST_RUN_STATUS_LABELS = {
+  queued: "Queued",
+  running: "Running",
+  reporting: "Writing the report",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+} satisfies Record<string, string>;
+
+export const PENTEST_TRIGGER_LABELS = {
+  manual: "Manual",
+  schedule: "Schedule",
+  retest: "Retest",
+} satisfies Record<string, string>;
+
+/** Why a run failed, as the sheet says it (spec 9.2). */
+export const PENTEST_ERROR_LABELS = {
+  runner_unavailable: "The pentest runner isn't available",
+  target_not_owned: "The app isn't on the workspace's domain",
+  target_unreachable: "The app couldn't be reached",
+  lease_expired: "The run stopped responding",
+  timeout: "The run took too long",
+  output_invalid: "The run's output couldn't be read",
+  import_failed: "The results couldn't be saved",
+  internal: "Something went wrong",
+} satisfies Record<string, string>;
+
+export const PENTEST_FINDING_STATUS_LABELS = {
+  open: "Open",
+  accepted: "Accepted",
+  resolved: "Resolved",
+} satisfies Record<string, string>;
+
+export const PENTEST_RESOLVED_BY_LABELS = {
+  retest: "A retest confirmed the fix",
+  rerun: "A later run no longer found it",
+} satisfies Record<string, string>;
+
 export const LINKED_BY_LABELS = {
   jev: "Comp AI",
   rule: "Rule",

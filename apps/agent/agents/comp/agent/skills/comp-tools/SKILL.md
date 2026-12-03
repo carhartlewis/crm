@@ -28,6 +28,12 @@ string, and `name` stays outside `input`.
   `resolved` is not proof. `scan_vendor` takes a connection id (`cnx_…`) from `get_vendor`.
 - `wont_fix` on a high or critical finding needs `acceptance`: `{ expires_at, residual_likelihood,
   residual_impact, note? }`, with `expires_at` at most 365 days away. Only owners and admins send it.
+- A pentest finding resolves only when a retest or a later pentest no longer finds it. Setting
+  `accepted` on a high or critical one needs the same `acceptance`. `retest_pentest_finding` sends
+  test traffic to the workspace's app, so ask before it; only owners and admins start one.
+- `draft_policy_version` takes the tool facts its text names (`identity_provider`,
+  `device_management`, `cloud_provider`, `code_host`, `ticketing`: a tool key or `none`). Load
+  `draft-policy` before you write policy text.
 
 ## Signatures
 
@@ -51,6 +57,8 @@ R connections__comp__list_tasks(status?, assignee_user_id?, limit?)
 R connections__comp__list_people(status?, limit?)
 R connections__comp__list_policies()
 R connections__comp__get_policy(id)
+R connections__comp__list_policy_templates()
+R connections__comp__get_policy_template(key)
 R connections__comp__list_vendors()
 R connections__comp__get_vendor(id)
 R connections__comp__list_risks(status?)
@@ -64,7 +72,7 @@ W connections__comp__add_person(name, email, title?, department?, manager_person
 W connections__comp__update_person(id, name?, email?, title?, department?, manager_person_id?, employment?, status?, started_at?, left_at?)
 W connections__comp__record_person_check(person_id, kind, status, subject_id?, valid_until?)
 W connections__comp__create_policy(name, description?, owner_user_id?, approver_user_id?, review_frequency?)
-W connections__comp__draft_policy_version(policy_id, body)
+W connections__comp__draft_policy_version(policy_id, body, facts?, drift_fact?)
 W connections__comp__create_vendor(name, domain?, criticality?, owner_user_id?, data_shared?, is_subprocessor?)
 W connections__comp__update_vendor(id, name?, domain?, criticality?, status?, owner_user_id?, data_shared?, is_subprocessor?, review_due_at?)
 W connections__comp__create_risk(title, description?, category?, scf_risk_id?, owner_user_id?, treatment?, treatment_note?, review_due_at?, control_ids?, inherent_likelihood?, inherent_impact?, residual_likelihood?, residual_impact?)
@@ -77,6 +85,10 @@ W connections__comp__accept_risk(risk_id, expires_at, residual_likelihood, resid
 R connections__comp__list_vendor_findings(vendor_id?, severity?, status?, control?)
 W connections__comp__scan_vendor(connection_id)
 W connections__comp__set_vendor_finding_status(finding_id, status, acceptance?)
+R connections__comp__list_pentests(target?, status?)
+R connections__comp__list_pentest_findings(target?, run_id?, severity?, status?, control?)
+W connections__comp__retest_pentest_finding(finding_id)
+W connections__comp__set_pentest_finding_status(finding_id, status, acceptance?)
 W connections__comp__start_workflow(name, request)
 ```
 
