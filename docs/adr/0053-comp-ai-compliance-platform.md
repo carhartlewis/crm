@@ -8,8 +8,8 @@
 [0025](0025-records-fill-themselves.md), [0026](0026-research-is-the-graph-core.md) (record
 research cores), [0027](0027-enrichment-through-treg.md),
 [0029](0029-contact-and-deal-research-is-memory.md), [0032](0032-one-contact-per-person.md),
-[0038](0038-workflows.md) (the research and contact sync presets, and the meaning of an app
-grant), [0040](0040-gmail-sync-behind-the-api.md) (mail sync runs) and
+[0038](0038-workflows.md) (the research and contact sync presets, the meaning of an app grant,
+and who publishes a write grant), [0040](0040-gmail-sync-behind-the-api.md) (mail sync runs) and
 [0041](0041-one-mailbox-per-google-sign-in.md) (the Google Mail card in Connections). Amends
 [0035](0035-sidebar-closes-to-an-icon-rail.md) (what the rail shows). The hub is
 [0054](0054-compliance-hub.md). Spec: `.scratch/compliance-hub/spec.md`.
@@ -136,7 +136,8 @@ security is a separate module with its own pages (`packages/cloud-scans`, `packa
     names its scopes, and the API config holds its client.
   - "Connections belong to a user in a workspace." A connection belongs to a workspace and a
     vendor. Only a connection of a `personal` entry belongs to one member.
-  - "`<app>__<tool>`." The tool prefix is the connection key, so two AWS accounts do not collide.
+  - "`<app>__<tool>`." The tool prefix is the connection key, so two Google Workspace
+    accounts do not collide.
   - Custom connectors: only owners and admins add or remove one.
   - These rules stay: tokens sealed in the API, the one `/api/mcp` gateway, `comp-agent` as its
     only client, and the `read` or `write` tool filter.
@@ -155,7 +156,8 @@ security is a separate module with its own pages (`packages/cloud-scans`, `packa
   in a workspace.
 - **0038:** the research, fill and contact sync presets. An app grant's `connectionId` holds the
   `cnx_` id of a workspace connection. The member that a run acts as no longer decides which
-  credentials a step uses. Workflows, the engine and the editor stay.
+  credentials a step uses. A step with a write app grant needs an owner or admin to publish.
+  Workflows, the engine and the editor stay.
 - **0040:** mail sync runs on a schedule. The mailbox tables and code stay, without a schedule.
 - **0041:** the Google Mail card leaves the Connections list. The mailbox rules stay. A Google
   Workspace vendor connection is a separate admin connection.

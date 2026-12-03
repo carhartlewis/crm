@@ -88,7 +88,7 @@ Workflows are only for the workflow agent and for custom automations, such as a 
 **User-visible strings.** Change these strings. Web: `apps/web/index.html` (`<title>Comp AI</title>`), `components/shell/app-sidebar.tsx`, `routes/_guest/sign-in.tsx`, `components/route-states.tsx`, `components/workflows/panel-boundary.tsx`, `components/memory/memory-view.tsx`, the settings pages, `components/connections/slack-card.tsx`, `lib/record-agent.ts` and `packages/ui/src/patterns/workflow/copy.ts`. Desktop and API: `apps/desktop/package.ts` (description), `apps/desktop/src/loopback.ts`, `apps/api/src/http/routes.ts` (the OAuth result page), `apps/api/src/http/slack.ts`, `apps/api/src/services/desktop-handoff.ts`, `apps/api/src/services/Connections.ts` (`clientName`), `packages/core/src/auth/mcp.ts` (client name), and the runner strings in `packages/workflows/src/runner`.
 
 - Run `bun run generate:runner-source` in `packages/workflows` after the runner strings change.
-- The agent prompts change from "CRM" to "Comp AI, a compliance platform": `apps/agent/agents/comp/agent/instructions.md`, `instructions/record.ts`, `lib/agent-context.ts`, `channels/slack.ts` (`botName: "Comp AI"`), `lib/gateway-auth.ts`, `lib/crm-memory.ts`, `hooks/chat-title.ts`, `hooks/workflow-settle.ts`, the memory prompts in `apps/api/src/services/Memory.ts`, `fact-judge.ts`, `fact-subject.ts`, and `packages/memory/src/recall.ts` and `jev.ts`.
+- The agent prompts change from "CRM" to "Comp AI, a compliance platform": `apps/agent/agents/crm/agent/instructions.md`, `instructions/record.ts`, `lib/agent-context.ts`, `channels/slack.ts` (`botName: "Comp AI"`), `lib/gateway-auth.ts`, `lib/crm-memory.ts`, `hooks/chat-title.ts`, `hooks/workflow-settle.ts`, the memory prompts in `apps/api/src/services/Memory.ts`, `fact-judge.ts`, `fact-subject.ts`, and `packages/memory/src/recall.ts` and `jev.ts`.
 - `packages/core/src/auth/server.ts` `appName` changes to "Comp AI" only after a check that no passkey or authenticator issuer reads it.
 - `packages/integrations/src/catalog.ts` keeps "Attio CRM", "Close CRM" and "Streak CRM": those are other products.
 
@@ -110,23 +110,23 @@ Workflows are only for the workflow agent and for custom automations, such as a 
 | 12 | BullMQ prefix `crm:bull` | `comp:bull` | `apps/api/src/services/workflow-bullmq.ts`, `memory-copy-bullmq.ts` |
 | 13 | Raw Redis keys `crm:workflow:slots:*`, `crm:mail:sent:*`, `crm:browser:*` | `comp:…` | `workflow-slots.ts`, `mail-send.ts`, `apps/agent/shared/browser/{broker,bus,relay}.ts`, `apps/agent/scripts/browser-perf.ts` |
 | 14 | Local bucket and credentials `crm`, `crm-local`, `crm-local-secret` | `comp`, `comp-local`, `comp-local-secret` | `apps/api/src/config.ts`; `compose.yaml`; `apps/api/.env.example` |
-| 15 | Compose project, database and Electric secret: `name: crm`, `POSTGRES_DB: crm`, `DATABASE_URL …/crm`, `crm-local-…`, container `crm-redis-1` | `comp`, `comp-local-…`, `comp-redis-1` | `compose.yaml`; `apps/api/.env.example`; `packages/core/.env.example`; `apps/agent/scripts/browser-perf.ts` |
-| 16 | Browser storage keys `crm:pinned:*`, `crm:sidebar-sections:*`, `crm:permission-mode:*`, `crm:chat-snapshot:*`, `crm:table-columns:*`, `crm:memory-layout:v1:*`, `crm:browser-display`, `crm:browser-cookie-import`, `crm:workspace-change`, `crm.artifact.chat-width` | `comp:…`, `comp.artifact.chat-width` | `apps/web/src/lib/{pinned-order,sidebar-sections,permission-mode,chat-snapshot,memory-layout,browser,session}.ts`; `packages/ui/src/patterns/data-table/stored-columns.ts`; `apps/web/src/components/chat/artifact-divider.tsx` |
-| 17 | 19 env vars `CRM_*` (`CRM_WEB_URL`, `CRM_API_URL`, `CRM_PACKAGED_*`, `CRM_DESKTOP_*`, `CRM_BROWSER_*`, `CRM_STEP_STDIO`, `CRM_HARNESS_RELAY`, `CRM_EVAL_BROWSER`, `CRM_NATIVE_BROWSER_TRACE`) | `COMP_*` | `apps/desktop/build.ts`, `main.ts`, `dev.ts` (`startsWith("CRM_")`); `apps/agent/agents/crm/agent/lib/gateway.ts`, `editor-api.ts`; `apps/agent/turbo.json`; `.github/**`; GitHub repo variables and deployed envs |
-| 18 | 16 HTTP headers `x-crm-*` | `x-comp-*` | `apps/agent/shared/crm-auth.ts`; `apps/api/src/http/client-ip.ts`; `packages/core/src/auth/server.ts`; `packages/workflows/src/runner/constants.ts`; `chat-agent.ts`; `workflow-editor-agent.ts`; `workflows/agent/lib/caller.ts` |
-| 19 | Eve auth names: authenticator `crm-proxy`, principal `crm-api`, connection instance key `crm-sign-in` | `comp-proxy`, `comp-api`, `comp-sign-in` | `apps/agent/shared/crm-auth.ts`; `workflows/agent/lib/steps-route.ts`; `agents/crm/agent/connections/connections.ts` |
+| 15 | Compose project, database and Electric secret: `name: crm`, `POSTGRES_DB: crm`, `DATABASE_URL …/crm`, `crm-local-…`, container `crm-redis-1`; test databases `crm_workflows_engine_test` and `crm_index_test`; probe container `crm-browser-probe` | `comp`, `comp-local-…`, `comp-redis-1`, `comp_workflows_engine_test`, `comp_index_test`, `comp-browser-probe` | `compose.yaml`; `apps/api/.env.example`; `packages/core/.env.example`; `apps/agent/scripts/browser-perf.ts`; `apps/api/src/services/workflow-engine.integration.test.ts`, `memory-mirror.integration.test.ts` |
+| 16 | Browser storage keys `crm:pinned:*`, `crm:sidebar-sections:*`, `crm:permission-mode:*`, `crm:chat-snapshot:*`, `crm:table-columns:*`, `crm:memory-layout:v1:*`, `crm:browser-display`, `crm:browser-cookie-import`, `crm:workspace-change`, `crm.artifact.chat-width`; the cookie `crm_desktop_handoff` | `comp:…`, `comp.artifact.chat-width`, `comp_desktop_handoff` | `apps/web/src/lib/{pinned-order,sidebar-sections,permission-mode,chat-snapshot,memory-layout,browser,session}.ts`; `packages/ui/src/patterns/data-table/stored-columns.ts`; `apps/web/src/components/chat/artifact-divider.tsx`; `packages/core/src/auth/desktop-handoff.ts` (`HANDOFF_COOKIE`) |
+| 17 | 18 env vars `CRM_*` (`CRM_WEB_URL`, `CRM_API_URL`, `CRM_PACKAGED_*`, `CRM_DESKTOP_*`, `CRM_BROWSER_*`, `CRM_STEP_STDIO`, `CRM_HARNESS_RELAY`, `CRM_EVAL_BROWSER`, `CRM_NATIVE_BROWSER_TRACE`) | `COMP_*` | `apps/desktop/build.ts`, `main.ts`, `dev.ts` (`startsWith("CRM_")`); `apps/agent/agents/crm/agent/lib/gateway.ts`, `editor-api.ts`; `apps/agent/turbo.json`; `.github/**`; GitHub repo variables and deployed envs |
+| 18 | 14 HTTP headers `x-crm-*` | `x-comp-*` | `apps/agent/shared/crm-auth.ts`; `apps/api/src/http/client-ip.ts`; `packages/core/src/auth/server.ts`; `packages/workflows/src/runner/constants.ts`; `chat-agent.ts`; `workflow-editor-agent.ts`; `workflows/agent/lib/caller.ts` |
+| 19 | Eve auth names: authenticator `crm-proxy`, principal `crm-api` (constant `CRM_API_PRINCIPAL`), connection instance key `crm-sign-in` | `comp-proxy`, `comp-api` (`COMP_API_PRINCIPAL`), `comp-sign-in` | `apps/agent/shared/crm-auth.ts`; `workflows/agent/lib/steps-route.ts`; `agents/crm/agent/connections/connections.ts` |
 | 20 | Desktop bridge `window.crmDesktop` | `window.compDesktop` | `packages/core/src/desktop/index.ts`; `apps/web/scripts/native-host-check-page.tsx` |
 | 21 | Native browser partition `persist:crm-browser-<hex>` and CDP `browserContextId "crm"` | `persist:comp-browser-<hex>`, `"comp"` | `packages/core/src/desktop/index.ts`; `apps/desktop/src/security.ts`; `apps/desktop/src/native-browser/cdp.ts`; scripts |
 | 22 | Desktop dev data folder `appData/@crm/desktop` | `appData/@comp/desktop` | `apps/desktop/src/main.ts` |
-| 23 | Sandbox paths and names `/opt/crm/runner.ts`, `/usr/local/share/crm-browser-runtime`, `crm-browser-sandbox`, session default `"crm"` | `comp` in each | `workflows/agent/lib/run-step.ts`; `workflows/agent/sandbox.ts`; `agents/crm/agent/sandbox/Dockerfile`; `sandbox/workspace/browser/package.json`; `apps/agent/shared/browser/worker.ts` |
-| 24 | code.storage repo `crm-workflow-<id>` and JWT subject `crm-eve` | `comp-workflow-<id>`, `comp-eve` | `apps/api/src/services/workflow-admin-store-pg.ts`; `packages/core/src/code-storage.ts` |
+| 23 | Sandbox paths and names `/opt/crm/runner.ts`, `/usr/local/share/crm-browser-runtime`, `crm-browser-sandbox`, `.crm-browser/owner.json`, `/workspace/.crm-browser/profile`, session default `"crm"` | `comp` in each | `workflows/agent/lib/run-step.ts`; `workflows/agent/sandbox.ts`; `agents/crm/agent/sandbox/Dockerfile`; `sandbox/workspace/browser/package.json`; `apps/agent/shared/browser/worker.ts`, `runtime.ts` |
+| 24 | code.storage repo `crm-workflow-<id>`, JWT subject `crm-eve` and git author `eve@crm.invalid` | `comp-workflow-<id>`, `comp-eve`, `eve@comp.invalid` | `apps/api/src/services/workflow-admin-store-pg.ts`; `packages/core/src/code-storage.ts` |
 | 25 | Gateway MCP client `crm-connections` and `clientId: "crm"` | `comp-connections`, `"comp"` | `packages/integrations/src/gateway.ts` |
 | 26 | HttpApi `CrmApi` and `HttpApi.make("crm")` | `CompApi`, `"comp"` | `packages/core/src/api/index.ts` |
 | 27 | Types `Crm*` (`CrmTools`, `CrmError`, `CrmCaller`, `CrmDirectory`, `CrmMemory`, `CrmEventType` and the others) and names `crm*` (`crmCaller`, `crmTools`, `crmProxy`, `crmToken` and the others) | `Comp*`, `comp*` | Across the packages |
 | 28 | Files and folders `crm-tools.ts`, `crm-directory.ts`, `crm-auth.ts`, `crm-token.ts`, `crm-caller.ts`, `crm-memory.ts`, `use-crm.ts`, the skill folder `skills/crm-tools/` | `comp-…` | Across the packages (eve takes the skill name from the folder) |
 | 29 | Oxlint plugin `crm`, rule `crm/no-direct-effect`, `tools/oxlint/crm-plugin.mts` | `comp`, `comp/no-direct-effect`, `comp-plugin.mts` | `.oxlintrc.json`; every disable comment; `AGENTS.md` |
 | 30 | CSS keyframes `crm-enter`, `crm-fade`, `crm-pop`, `crm-shimmer`, `crm-cursor-*` | `comp-…` | `packages/ui/src/styles/globals.css` |
-| 31 | Temp folder and test prefixes `crm-runner-`, `crm-lint-`, `crm-env-`, `crm-cert-`, `crm-test-`, `crm-cookies-`, `crm-desktop-`, `crm-dmg-` | `comp-…` | Tests and `apps/desktop` |
+| 31 | Temp folder and test prefixes `crm-runner-`, `crm-lint-`, `crm-env-`, `crm-cert-`, `crm-test-`, `crm-cookies-`, `crm-desktop-`, `crm-dmg-`, `crm-site-`, `crm-sdk-check-`; the test MIME content id `logo@crm` | `comp-…`, `logo@comp` | Tests, `apps/desktop` and `apps/agent/shared/save-website-source.ts` |
 | 32 | Names in `AGENTS.md` and `GLOSSARY.md` | the new names | Old ADRs keep their history as written |
 
 **Names that stay**
@@ -137,13 +137,14 @@ Workflows are only for the workflow agent and for custom automations, such as a 
 | Supermemory namespace prefix `crm<hash>` (`memoryPrefix`, `packages/memory/src/namespace.ts`) | Every memory and every `memory_source` and `memory_fact` row keys on it. Supermemory cannot rename a namespace. |
 | Docker volumes `crm_postgres`, `crm_electric`, `crm_storage` | Docker cannot rename a volume. `compose.yaml` sets each volume `name:` to its current name, so the project rename keeps the data. |
 | Update feed repo `carhartlewis/crm` (`apps/desktop/package.ts`) | It is the GitHub repo, not an internal name. |
+| Tracking script globals `window.crm`, `window.crm.identify`, `window.crm.company` and the visitor key `crm_vid` (`apps/api/src/http/tracking-script.ts`, `packages/core/src/tracking`) | Customer sites call these names, and visitor browsers keep the key. A rename breaks those sites and loses every visitor id. |
 | "Attio CRM", "Close CRM" and "Streak CRM" | Other products. |
 | Release `appId` `ai.trycomp.desktop` | It is already correct. |
 | Cookies `sidebar_state`, `sidebar_width`, `workflow_*` | They hold no `crm`. |
 
 The `com_` record id prefix and the name comp-neo are not `crm` names. Keep them out of every search and replace.
 
-**Steps.** One pull request renames the code. One deploy ships the API, the agent, the web app and the runner together, because they share the token prefix, the headers, the grant kind, the tool prefix and the eve auth names. Never reset or drop a database.
+**Steps.** One pull request renames the code. One deploy ships the API, the agent, the web app and the runner together. They share the token prefix, the headers, the grant kind, the tool prefix and the eve auth names. Never reset or drop a database.
 
 1. **Code.** Rename every row of the map. Run `bun install` to write `bun.lock`, then `bun run generate:runner-source` in `packages/workflows`, then `bun run check`. The retired presets need no new `version`, because `SYSTEM_PRESETS` is empty (10).
 2. **Postgres values.** Add one data migration, `<timestamp>_rename_comp`, under `packages/core/migrations/app/`. It changes values only:
@@ -257,7 +258,7 @@ Every vendor is one kind of record. AWS, Google Workspace, GitHub, Okta and T3 C
   Owners and admins change the access and the interval. Any member presses Scan now. `RecordStats` shows "Connected · last scan 2 h ago" when the vendor has a connection.
 - **Findings.** The findings tab is a `DataTable` of the vendor's `vendor_finding` rows: Severity, Check, Resource, Status, First found, Fix by, Control (the linked SCF id). Facets: Severity, Status, Control. A row opens a finding panel with the check text, the resource, the history, the control links, **Edit links** (9.1.6) and **Will not fix** (owners and admins, with the acceptance form of 4.8). The tab shows only when the vendor has a connection with `scan` or has findings.
 - **Create.** ⌥⇧V opens `CreateVendorSheet`: name, website, criticality, owner, data shared, subprocessor. The service fills `integration` from the website domain (9.1.2).
-- **Personal settings → Connections** (`/settings/connections`) lists the viewer's personal connections, each with a link to its vendor sheet. Workspace connections live only on vendor sheets.
+- **Personal settings → Connections** (`/settings/connections`) lists the viewer's personal connections, each with a link to its vendor sheet. It also shows **Link Slack** when the workspace has a Slack connection (9.1.1). Workspace connections live only on vendor sheets.
 
 ### 4.8 Risks (`/risks`)
 
@@ -634,6 +635,12 @@ connection                  prefix cnx; the existing table, changed in phase 2 (
   unique (workspace_id, vendor_id, account_key) where user_id is null
   index  (next_scan_at) where status = 'active' and scan_interval_minutes is not null
 
+slack_member                no prefix (phase 2); never synced
+  workspace_id, user_id     the member; a lookup joins `member`, as now
+  team_id, slack_user_id
+  created_at
+  unique (team_id, slack_user_id)
+
 vendor_scan                 prefix vsc (phase 2)
   id, workspace_id, vendor_id
   connection_id       null fk connection, set null on delete
@@ -745,7 +752,7 @@ cause_event_id      text null
 
 Add to `ID_PREFIXES` in `packages/core/src/ids/index.ts` (keys are table names; none collides): `framework: "frm"`, `requirement: "req"`, `control: "ctl"`, `evidence: "evd"`, `evidence_proof: "prf"`, `control_signal: "sgl"`, `task: "tsk"`, `person: "psn"`, `person_check: "pck"`, `policy: "pol"`, `policy_version: "plv"`, `vendor: "vnd"`, `vendor_document: "vdc"`, `vendor_requirement: "vrq"`, `risk: "rsk"`, `risk_acceptance: "rac"`, `hub_delivery: "hdl"`, `trust_claim: "tcl"`. `connection` keeps `cnx`. Later phases add `vendor_scan: "vsc"`, `vendor_finding: "vfd"`, `pentest_run: "ptr"`, `pentest_finding: "ptf"`, `device: "dev"`.
 
-Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `source_control_link` ("one row per source and SCF control"), `hub_listener_state` ("one row per workspace and listener") and `framework_score_day` ("one row per framework and day").
+Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `source_control_link` ("one row per source and SCF control"), `hub_listener_state` ("one row per workspace and listener"), `slack_member` ("one row per linked Slack user") and `framework_score_day` ("one row per framework and day").
 
 ### 5.5 Electric shapes
 
@@ -1264,7 +1271,7 @@ Workflow triggers are not a listener. Dispatch inserts their runs in the claim t
 | Policy review | `policy` adapter | `policy.review_due` | policy owner | `next_review_at` | `policy.published` with a new review date | `policy_review:<policyId>` |
 | Policy drift | `policy` adapter | `policy.drift_detected` | policy owner | 30 days | `policy.drift_resolved`, or `policy.published` or `policy.declined` of the drift draft | `policy_drift:<policyId>:<fact>` |
 | Vendor review or report | `vendor` adapter | `vendor.review_due`, `vendor_document.expiring`, `vendor_document.expired` | vendor owner | due or expiry date | `vendor.updated` with a new review date, or `vendor_document.analyzed` that gives an acceptable current report (9.3) | `vendor_report:<vendorId>` |
-| Reconnect | `vendor` adapter (phase 2) | `vendor.connection_lost` | vendor owner; else the workspace owner | 7 days | `vendor.connected` for that connection, or `vendor.disconnected` | `connection:<connectionId>` |
+| Reconnect | `vendor` adapter (phase 2) | `vendor.connection_lost` | the member of a personal connection (`connection.user_id`); else the vendor owner; else the workspace owner | 7 days | `vendor.connected` for that connection, or `vendor.disconnected` | `connection:<connectionId>` |
 | Customer requirement | `vendor_requirement` adapter (phase 2) | `vendor_document.analyzed` with open requirements | owner of the linked control | 30 days | `vendor_requirement.decided` to `met` or `not_applicable` | `vendor_requirement:<id>` |
 | Person check | `workforce` adapter | `person.added`, `person.updated` or `person_check.expired` leaves a person in scope without a counting check of a kind (7.0, 9.5) | the person's manager; else the workspace owner | 30 days after start | `person_check.decided` gives a counting check, or the person leaves the scope | `person_check:<personId>:<kind>` |
 | Device check | `device` adapter (phase 4) | `device.checked` with a failed check, or `device.stale` | the person's member account; else their manager | 14 days | `device.checked` that passes, or `device.removed` | `device:<deviceId>:<checkKind>` |
@@ -1436,7 +1443,7 @@ Every vendor is one kind of record. A vendor connects through an **integration**
 |---|---|
 | Three connection stores (`McpConnection`, `VendorConnection`, `CloudEnvironment`) and a separate cloud module with its own pages | One catalog entry with capabilities, and one `connection` row per vendor account |
 | Evidence matches 11 regexes on `checkId service` and ignores `CloudIssueControl` | Signals use the Jev link rows. No text rules. |
-| No control owner task | `tasks` opens one task per failing finding for the owner of the linked control |
+| No control owner task | `tasks` opens one task per failing critical, high or medium finding for the owner of the linked control |
 | One generic monthly "scan pass" proof per code | One fix proof per finding when a full scan verifies the fix, with the finding, check, resource, dates and scan |
 | High or critical `wont_fix` blocks until a scan proves absence, and needs no acceptance | `wont_fix` on high or critical needs a risk acceptance with an expiry; outcome `accepted` stops the block until it expires |
 | Suppressed (not applicable) issues still block | Suppressed findings are `void` |
@@ -1479,7 +1486,9 @@ export type ScanProvider = "aws" | "gcp" | "azure" | "github" | "m365" | "google
 - `vendor` (the "by <vendor>" string) goes. The vendor record is the vendor.
 - An `mcp-oauth` entry has no scopes and no tool list, as now (ADR 0013). An `oauth` entry names its scopes on purpose.
 - `offersMcpOAuth` stays the check for custom MCP connectors. A custom connector is an `mcp-oauth` entry with `tools`. The owner or admin who adds it picks its audience.
-- Slack (`apps/api/src/http/slack.ts`) becomes an `oauth` entry with client `slack` and `tools`. The fake ids `@native/slack` and `google-mail` go. Google Mail stays a personal mailbox on the sign-in account (ADR 0041). It is not a vendor connection.
+- Slack (`apps/api/src/http/slack.ts`) becomes a `workspace` entry: `oauth` with client `slack`, and `tools`. An owner or admin installs it once for each Slack team. `account_key` is the team id, and the credentials hold the bot token. Workflow steps post through this connection.
+- A member's Slack user is not a connection. Each member links their own Slack user once with **Link Slack** in Personal settings → Connections. The Slack sign-in returns `team.id` and `authed_user.id`, and the API writes a `slack_member` row (5.2). The chat channel finds the member through that row and uses the bot token of the team's connection.
+- The fake ids `@native/slack` and `google-mail` go. Google Mail stays a personal mailbox on the sign-in account (ADR 0041). It is not a vendor connection.
 - Today's MCP entries (Granola, Superhuman and the others) get `audience: "personal"`, `connect: mcp-oauth` and `tools` from MCP.
 - Phase 2 adds two entries. `aws`: `workspace`, `aws-role`, `scan` with provider `aws`. `google-workspace`: `workspace`, `oauth` with client `google-admin` and admin read scopes, and native `tools` (users, 2-step verification state, admin roles). Later entries add GitHub, Okta and the other scan providers.
 
@@ -1487,7 +1496,7 @@ export type ScanProvider = "aws" | "gcp" | "azure" | "github" | "m365" | "google
 
 - `vendor.integration` names the entry of a vendor. `Vendors.create` fills it when the vendor's domain equals a catalog `domain` or the domain of a workspace custom connector. A member can change it on the vendor sheet.
 - A vendor with `integration = null` has no Connect. T3 Code is an example. It is still a full vendor: reports, risks, requirements, review dates and signals work as for any vendor.
-- Connect on a vendor of a `personal` entry needs the vendor row. Connect in Personal settings → Connections adds the vendor (`status = in_review`) when the workspace has none.
+- Connect on a vendor of a `personal` entry needs the vendor row. Connect in Personal settings → Connections (`POST /api/connections`) adds the vendor (`status = in_review`) when the workspace has none.
 
 #### 9.1.3 Connections
 
@@ -1510,7 +1519,7 @@ export type ScanProvider = "aws" | "gcp" | "azure" | "github" | "m365" | "google
 
 After a save, the status is `active` and `Connections.complete` emits `vendor.connected`. For an entry with `scan`, it sets `scan_interval_minutes` to the entry default and starts the first scan (`trigger = connect`).
 
-**Failures.** A failed token refresh, role assume or upstream sign-in sets `status = needs_reconnect` and `last_error`, and emits `vendor.connection_lost` (dedupe `lost:<connectionId>:<updatedAt>`). Tools and scans of that connection stop until a reconnect. The Reconnect task rule (8.4.1) opens a task for the vendor owner. This replaces `ReconnectRequired` for vendor connections.
+**Failures.** A failed token refresh, role assume or upstream sign-in sets `status = needs_reconnect` and `last_error`, and emits `vendor.connection_lost` (dedupe `lost:<connectionId>:<updatedAt>`). Tools and scans of that connection stop until a reconnect. The Reconnect task rule (8.4.1) opens a task for the member of a personal connection, or else for the vendor owner. This replaces `ReconnectRequired` for vendor connections.
 
 **Disconnect** deletes the connection row and its credentials and emits `vendor.disconnected`. Findings stay with `connection_id = null`. A new connection to the same `account_key` takes them again by fingerprint.
 
@@ -1519,7 +1528,13 @@ After a save, the status is `active` and `Connections.complete` emits `vendor.co
 - `credentials` holds sealed JSON, a tagged union on the connect method: `mcp-oauth` and `oauth` (client, tokens, discovery), `aws-role` (`roleArn`, `externalId`) and `api-key` (the values).
 - The API seals them with AES-256-GCM. The key comes through HKDF from `BETTER_AUTH_SECRET` with the purpose `connection-credential`, and the associated data is `connection:<workspaceId>:<connectionId>`. This is a port of comp-neo's `CredentialStore` (`packages/cloud-scans/src/credential-store.ts`).
 - Only API code opens them: `gatewayConnections` and `scanSession`. They never go into a shape, a job, a log, a tool result, the agent or a step token. Pending values in KV are sealed and expire.
-- The migration of phase 2 re-seals today's rows. Slack's plaintext `team:user:` prefix stays outside the sealed part for its index.
+- The migration of phase 2 re-seals today's rows. Slack's team id moves to `account_key`, and each member's Slack user moves to `slack_member`. No plaintext prefix stays in `credentials`.
+
+**Migration of today's rows** (phase 2):
+
+- Each row gets the vendor of its integration. The migration finds the workspace vendor whose domain equals the catalog `domain` or the custom connector's domain. When there is none, it adds one with `status = in_review`.
+- Granola, Superhuman and the other MCP rows stay personal rows of their member.
+- The Slack rows of one workspace and one team become one workspace connection with the newest bot token. Each Slack row also gives one `slack_member` row.
 
 #### 9.1.4 Tools for the agent and workflows
 
@@ -1528,7 +1543,7 @@ After a save, the status is `active` and `Connections.complete` emits `vendor.co
 - **Native tools** are `LocalTool`s that the API builds from the connection's credentials, as `calendarTool` does. Google Workspace user and admin role reads have `readOnlyHint: true`.
 - **Access.** `connection.access` caps every user of the connection. The chat permission modes still ask before writes (ADR 0019, 0033).
 - **Workflows.** A grant is `{ kind: "app", connectionId: "cnx_…", access }` with the real connection id. The editor lists the workspace connections with tools (`gatewayAppTools`, keyed by connection id). `step-tool` opens that connection, not a connection of the publisher. Personal connections are not grantable. A step with a write grant needs an owner or admin to publish. Previews stub every tool without `readOnlyHint: true`, as now. The phase 2 migration maps each stored slug to the workspace connection of that integration.
-- **Example.** "When a person becomes `leaving`, suspend their Google Workspace user, then post in #it." The trigger is `person.updated`. The steps use the `google-workspace` connection with a write grant and the `slack` connection.
+- **Example.** "When a person becomes `leaving`, post their Google Workspace admin roles in #it." The trigger is `person.updated`. The steps use the `google-workspace` connection with a read grant and the `slack` connection with a write grant.
 - **Cache.** `tools/list` reads Redis `comp:connection:tools:<connectionId>` (10 minutes). `step-tool` looks up one connection, not every app. A reconnect or an access change deletes the key.
 
 #### 9.1.5 Scans
@@ -1550,12 +1565,12 @@ A scan is not a tool of the upstream. It is a Comp AI write: Prowler runs agains
 2. Get short-lived credentials. For `aws-role`, assume the role with the API's own AWS principal and the external id, for 3600 s, with a read-only session policy and the session name `comp-vendor-scan`. Check again that the external id is required, and refuse platform accounts. For `oauth` and `api-key` providers, use a token that was just refreshed, or the key, for this job only.
 3. Run Prowler through `ScanRunner` (below). The job data holds only `{ scanId }`. Credentials go only into the environment of the sandbox command: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`. Nothing goes to disk, a log or the job.
 4. Set the scan `importing`. Import the result in one transaction (9.1.6). Set `coverage`, the counts, `finished_at`, `connection.last_scan_at` and `next_scan_at`. Emit `vendor_scan.completed`.
-5. On a credential failure, set the connection to `needs_reconnect` (9.1.3). On another failure, set the scan `failed` with a fixed code. The next tick starts the scan again at the normal interval.
+5. On a credential failure, set the connection to `needs_reconnect` (9.1.3). On another failure, set the scan `failed` with a fixed code. Every failed scan, also one whose lease ended, sets `next_scan_at` to now plus the interval. The next scan starts at the normal interval.
 
 **Where Prowler runs.** Prowler must reach the provider's API hosts. The eve sandboxes cannot run it: they start from `deny-all` and reach only the API host (ADR 0038, `apps/agent/agents/workflows/agent/sandbox.ts`). So `ScanRunner` is a separate service in `apps/api`:
 
 - **Production.** One Vercel Sandbox per scan (`@vercel/sandbox` `Sandbox.create({ networkPolicy, persistent: false, timeout })`), with 2 vCPUs and a timeout of 60 minutes. It starts from a snapshot base: `prowler==5.44.0` in a root-owned venv on Python 3.13. The snapshot name is a hash of the Prowler version, the runtime, the region and the setup steps.
-- **Network policy.** Setup reaches only PyPI (`pypi.org`, `files.pythonhosted.org`), before any credential exists. During the scan, the sandbox reaches only the provider's hosts. For AWS, these are the exact service and region hosts of the reviewed operation manifest, with no wildcard. After the scan, the sandbox reaches no host. The worker reads the output files out of the sandbox. The sandbox never reaches the Comp AI API.
+- **Network policy.** Only the snapshot build reaches PyPI (`pypi.org`, `files.pythonhosted.org`), and it has no credential. A scan sandbox starts from the snapshot. During the scan, it reaches only the provider's hosts. For AWS, these are the exact service and region hosts of the reviewed operation manifest, with no wildcard. After the scan, the sandbox reaches no host. The worker reads the output files out of the sandbox. The sandbox never reaches the Comp AI API.
 - **Limits.** Prowler runs in parallel check groups. It never runs the checks that read secrets (`EXCLUDED_CHECKS`). Output stops at 20,000 findings. The credentials last 1 hour, with a 5-minute reserve.
 - **Tests and dev.** Tests inject a fixture runner that returns stored Prowler output. Without sandbox credentials, the `scan` job fails with `scanner_unavailable`, and the sheet shows the error.
 
@@ -1567,7 +1582,7 @@ A scan is not a tool of the upstream. It is a Comp AI write: Prowler runs agains
 - A new fingerprint inserts an `open` finding and emits `vendor_finding.found`. An `info` finding imports with `suppressed = true`.
 - A finding that a person or a fix closed (`resolved`, `false_positive`, or `wont_fix`, with `resolved_by` not `not_found`) is closed for good. A scan updates only its `last_seen_at`.
 - A finding that a scan closed (`resolved_by = not_found`) and that a scan finds again reopens. The import emits `vendor_finding.reopened`.
-- **Fix verification.** Only a scan with `coverage = full` resolves missing findings. It sets `verified_absent`, `verified_at` and `verified_scan_id` only when the finding was last seen before the scan started and the scan saw an explicit PASS for the same check, account, region and resource. Then it emits `vendor_finding.fix_verified`. A partial scan never verifies.
+- **Fix verification.** Only a scan with `coverage = full` resolves missing findings. It sets `verified_absent`, `verified_at` and `verified_scan_id` only when two conditions are true. First, the finding's `last_seen_at` is before the start of this scan. Second, this scan saw an explicit PASS for the same check, account, region and resource. Then it emits `vendor_finding.fix_verified`. A partial scan never verifies.
 - Event dedupe keys are `scan:<scanId>:finding:<findingId>:<kind>` (8.6).
 
 **Links.** `control-link` handles `vendor_finding.found` (the adapter's `linkOn`):
@@ -1612,9 +1627,9 @@ The rule "a person's close is not proof" from comp-neo (`cloud-evidence.ts`) sta
 | comp-neo | Port |
 |---|---|
 | `packages/vendor/src/aws-template.ts`, `aws-role-script.ts` | The CloudFormation template and the CloudShell script, with the API's principal and the role name of 9.1.3 |
-| `packages/cloud-scans/src/aws-roles.ts`, the external id check in `cloud-scanning.ts` | Role assume, the check that the external id is required, the refusal of platform accounts, session names |
+| `packages/cloud-scans/src/aws-roles.ts`, the external id check in `packages/contracts/src/workspace/cloud-scanning.ts` | Role assume, the check that the external id is required, the refusal of platform accounts, session names |
 | `packages/security/src/cloud-scan/runner-scripts.ts`, `scan-targets.ts` | The Prowler 5.44.0 pin, the setup, the command, `EXCLUDED_CHECKS`, the output caps and `PROVIDER_HOSTS` |
-| `packages/cloud-scans/src/full-sandboxes.ts`, `aws-full-profile.ts` | Sandbox creation, the network policy per step, and the exact AWS host list (`awsFullNetwork`) |
+| `packages/cloud-scans/src/full-sandboxes.ts`, `packages/security/src/cloud-scan/aws-full-profile.ts` | Sandbox creation, the network policy per step, and the exact AWS host list (`awsFullNetwork`) |
 | `packages/cloud-scans/src/credential-store.ts` | Credential sealing with associated data |
 | `packages/security/src/cloud-scan/findings.ts`, `apps/trigger/src/cloud-scans/scan-import.ts` | The fingerprint, the import, closed for good, reopen, `resolveMissing` and the `verifiedAbsent` rule |
 | `apps/trigger/src/cloud-scans/classification.ts` | The Jev question and the 0.6 link threshold, in `control-link` |
@@ -1768,8 +1783,8 @@ Every core check is a direct BullMQ job (ADR 0054, 8.5). Workflows are only for 
   - "When a task is created with priority urgent, post it in #security."
   - "When a control starts to fail, open a Jira issue."
   - "When a vendor report expires, send the vendor owner a message."
-  - "When a person becomes `leaving`, suspend their Google Workspace user."
-- **Apps.** Steps reach apps only through the tools of workspace vendor connections, with an app grant on a `cnx_` id (9.1.4). Personal connections are not grantable. Slack becomes an `oauth` catalog entry in phase 2. Phase 3 adds Jira and Linear entries.
+  - "When a person becomes `leaving`, post their Google Workspace admin roles in #it."
+- **Apps.** Steps reach apps only through the tools of workspace vendor connections, with an app grant on a `cnx_` id (9.1.4). Personal connections are not grantable. Slack becomes a `workspace` `oauth` catalog entry in phase 2. Phase 3 adds Jira and Linear entries.
 - **Step SDK.** `comp.tools` gets the new `comp__*` tools (section 11), and `comp.apps` reaches the granted connections, with the same grants and preview stubs (ADR 0038).
 - **Emits.** `EMITTABLE_EVENTS` gets no compliance event. Steps cannot fake signals, proofs or tasks; they call tools, which write through the services.
 
@@ -1786,7 +1801,7 @@ Every core check is a direct BullMQ job (ADR 0054, 8.5). Workflows are only for 
 | `PeopleApi` | `People.ts` | `POST /api/people`, `PATCH /api/people/:id`, `POST /api/people/:id/checks` |
 | `PoliciesApi` | `Policies.ts` | `POST /api/policies`, `PATCH /api/policies/:id`, `POST /api/policies/:id/versions`, `GET /api/policies/:id/versions/:versionId`, `POST /api/policies/:id/publish`, `POST /api/policies/:id/decline`, `POST /api/policies/:id/acknowledge` |
 | `VendorsApi` | `Vendors.ts` | `POST /api/vendors`, `PATCH /api/vendors/:id`, `POST /api/vendors/:id/documents`, `GET /api/vendor-documents/:id/file`, `PATCH /api/vendor-requirements/:id`, `PATCH /api/vendor-findings/:id` (phase 2: status and `wont_fix`, 9.1.6) |
-| `ConnectionsApi` (phase 2) | `Connections.ts` | `POST /api/vendors/:id/connect` (start: an authorize URL, a CloudFormation link or the key fields), `POST /api/connections/:id/complete` (the role ARN or the keys), `PATCH /api/connections/:id` (access, scan interval, pause), `DELETE /api/connections/:id`, `POST /api/connections/:id/scan` |
+| `ConnectionsApi` (phase 2) | `Connections.ts` | `POST /api/vendors/:id/connect` (start: an authorize URL, a CloudFormation link or the key fields), `POST /api/connections` (`{ integration }`: the same start from Personal settings; it finds or adds the vendor), `POST /api/connections/:id/complete` (the role ARN or the keys), `PATCH /api/connections/:id` (access, scan interval, pause), `DELETE /api/connections/:id`, `POST /api/connections/:id/scan` |
 | `RisksApi` | `Risks.ts` | `POST /api/risks`, `PATCH /api/risks/:id`, `POST /api/risks/:id/acceptances`, `POST /api/risk-acceptances/:id/revoke` |
 
 Every write runs in `transactWithTxid`, emits its events through `RecordTx.event`, and returns the txid. Errors are typed failures (`Schema.TaggedError`). Every boundary decodes with `Schema`.
@@ -1893,7 +1908,7 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 
 This phase replaces the old cloud security phase. There is no cloud module.
 
-- The catalog entry fields of 9.1.1 (`audience`, `connect`, `capabilities`), and the existing entries moved to them. Slack as an `oauth` entry.
+- The catalog entry fields of 9.1.1 (`audience`, `connect`, `capabilities`), and the existing entries moved to them. Slack as a `workspace` `oauth` entry, and `slack_member` for each member's Slack user.
 - The `connection` changes of 5.2 and 9.1.3: `vendor_id`, workspace and personal rows, status, sealed credentials, the shape, and the migration of today's rows and stored grants.
 - The vendor sheet: Connect, the Connection section and the findings tab (4.7). Personal settings → Connections for personal connections.
 - The `google-workspace` entry with native tools, and workflow grants on `cnx_` ids (9.1.4).
