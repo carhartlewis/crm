@@ -2,9 +2,9 @@
 import type {
   Contract as End,
   Contract as Start,
-} from '../../snapshots/2797a6af0d8012ffe453d68ae2b35f609455af37189a8faea3b4028edb91c275/contract';
-import endContract from '../../snapshots/2797a6af0d8012ffe453d68ae2b35f609455af37189a8faea3b4028edb91c275/contract.json' with { type: 'json' };
-import startContract from '../../snapshots/2797a6af0d8012ffe453d68ae2b35f609455af37189a8faea3b4028edb91c275/contract.json' with { type: 'json' };
+} from '../../snapshots/f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1/contract';
+import endContract from '../../snapshots/f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1/contract.json' with { type: 'json' };
+import startContract from '../../snapshots/f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1/contract.json' with { type: 'json' };
 import { Migration, MigrationCLI } from '@prisma/orm-postgres/migration';
 import postgres from '@prisma/orm-postgres/runtime';
 import { contractFromJson } from '@prisma/orm-postgres/static';

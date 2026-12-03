@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@carbon/icons": "11.92.0",
+    "@comp/compliance": "workspace:*",
     "@comp/core": "workspace:*",
     "@comp/integrations": "workspace:*",
     "@comp/ui": "workspace:*",

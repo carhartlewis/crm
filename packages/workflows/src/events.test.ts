@@ -3,6 +3,7 @@ import { Result, Schema } from "effect";
 import {
   EMITTABLE_EVENTS,
   EVENT_LABELS,
+  emittersOf,
   EVENT_SUBJECTS,
   EVENT_TYPES,
   isEmittableEvent,
@@ -22,6 +23,12 @@ describe("event catalog", () => {
   test("steps may emit only the research and fill events", () => {
     expect(isEmittableEvent("company.researched")).toBe(true);
     expect(isEmittableEvent("company.created")).toBe(false);
+  });
+
+  test("the emittable list is the catalog's events with emitters", () => {
+    expect(EVENT_TYPES.filter((type) => emittersOf(type).length > 0)).toEqual([
+      ...EMITTABLE_EVENTS,
+    ]);
   });
 
   test("the runner's copy of the emittable list matches", () => {

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@better-auth/mcp": "1.7.28",
+    "@comp/compliance": "workspace:*",
     "@comp/core": "workspace:*",
     "@comp/integrations": "workspace:*",
     "@comp/mail": "workspace:*",

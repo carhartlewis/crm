@@ -91,6 +91,8 @@ import {
   activitiesSync,
   chatsSync,
   companiesSync,
+  COMPLIANCE_SYNCED,
+  complianceSync,
   connectionsSync,
   contactsSync,
   customConnectorsSync,
@@ -846,6 +848,9 @@ const synced: ReadonlyArray<
       return runId ? workflowRunItemsSync(workspaceId, runId) : null;
     },
   ],
+  ...COMPLIANCE_SYNCED.map(
+    (entry) => [entry.path, (workspaceId: string) => complianceSync(entry, workspaceId)] as const,
+  ),
 ];
 
 /**

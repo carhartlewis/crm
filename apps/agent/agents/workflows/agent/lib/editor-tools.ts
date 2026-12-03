@@ -6,7 +6,7 @@ import {
   STEP_KINDS,
   type TriggerSpec,
 } from "@comp/workflows/definition";
-import { EVENT_LABELS, EVENT_TYPES } from "@comp/workflows/events";
+import { CUSTOMER_EVENTS, EVENT_LABELS } from "@comp/workflows/events";
 import { WHAT_CHANGED_MAX } from "@comp/workflows/rules";
 import { SCHEDULE_CADENCES } from "@comp/workflows/schedule";
 import { z } from "zod";
@@ -358,10 +358,10 @@ export async function setSchedule(api: WorkflowApi, input: z.infer<typeof setSch
 
 export const setEventTriggerInput = z.object({
   events: z
-    .array(z.enum(EVENT_TYPES))
-    .max(EVENT_TYPES.length)
+    .array(z.enum(CUSTOMER_EVENTS))
+    .max(CUSTOMER_EVENTS.length)
     .describe(
-      `Every event that should start the workflow; this list replaces the old one, and an empty list removes them. ${EVENT_TYPES.map((type) => `${type}: ${EVENT_LABELS[type].toLowerCase()}`).join("; ")}.`,
+      `Every event that should start the workflow; this list replaces the old one, and an empty list removes them. ${CUSTOMER_EVENTS.map((type) => `${type}: ${EVENT_LABELS[type].toLowerCase()}`).join("; ")}.`,
     ),
 });
 

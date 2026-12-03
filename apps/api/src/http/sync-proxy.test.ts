@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { contract } from "@comp/core/db";
 import {
+  COMPLIANCE_SYNCED,
   companiesSync,
+  complianceSync,
   connectionsSync,
   customConnectorsSync,
   electricRequestHeaders,
@@ -367,5 +370,71 @@ describe("workflow shapes", () => {
 
     expect(url.searchParams.get("run")).toBeNull();
     expect(url.searchParams.get("params[2]")).toBe(run);
+  });
+});
+
+describe("compliance shapes", () => {
+  /** The columns each entry leaves out (spec 5.5). Every other column syncs. */
+  const NEVER_SYNCED = {
+    requirement: ["text"],
+    control: ["description", "question"],
+    evidence: ["description"],
+    evidence_proof: ["details", "file_key"],
+    control_signal: ["proof_details"],
+    person_check: ["details", "file_key"],
+    policy_version: ["body"],
+    vendor_document: ["file_key", "sha256", "extracted"],
+  } satisfies Readonly<Record<string, readonly string[]>>;
+
+  const hiddenOf = (table: string): readonly string[] =>
+    Object.entries(NEVER_SYNCED).find(([name]) => name === table)?.[1] ?? [];
+
+  const tables = contract.storage.namespaces.public.entries.table;
+
+  const columnsOf = (table: string) => {
+    const entry = Object.entries(tables).find(([name]) => name === table)?.[1];
+
+    if (!entry) throw new Error(`no table ${table} in the contract`);
+
+    return Object.keys(entry.columns).toSorted();
+  };
+
+  test("each is one workspace's rows of its table, bound as a parameter", () => {
+    for (const entry of COMPLIANCE_SYNCED) {
+      const spec = complianceSync(entry, "org_1");
+
+      expect(spec.table).toBe(entry.table);
+      expect(spec.where).toBe("workspace_id = $1");
+      expect(spec.params).toEqual(["org_1"]);
+      expect(columnsOf(entry.table)).toContain("workspace_id");
+    }
+  });
+
+  test("send every column except those that never sync", () => {
+    for (const entry of COMPLIANCE_SYNCED) {
+      const hidden = hiddenOf(entry.table);
+      const expected = columnsOf(entry.table).filter((column) => !hidden.includes(column));
+
+      expect(hidden.length > 0).toBe(entry.columns !== undefined);
+      expect([...(entry.columns ?? expected)].toSorted()).toEqual(expected);
+    }
+  });
+
+  test("the catalog and the hub's own tables never sync", () => {
+    const synced = new Set(COMPLIANCE_SYNCED.map((entry) => entry.table));
+
+    for (const table of Object.keys(tables)) {
+      if (table.startsWith("scf_")) expect(synced.has(table)).toBe(false);
+    }
+
+    for (const table of ["hub_delivery", "hub_listener_state", "workflow_event"]) {
+      expect(synced.has(table)).toBe(false);
+    }
+  });
+
+  test("paths are unique", () => {
+    const paths = COMPLIANCE_SYNCED.map((entry) => entry.path);
+
+    expect(new Set(paths).size).toBe(paths.length);
   });
 });

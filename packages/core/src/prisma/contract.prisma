@@ -1186,7 +1186,17 @@ model WorkflowEvent {
   actorUserId String?   @map("actor_user_id")
   occurredAt  DateTime  @default(now()) @map("occurred_at")
   processedAt DateTime? @map("processed_at")
+  // Ids and fixed codes only, decoded per type by the catalog (`@comp/core/events`).
+  payload     Json(storage: jsonb) @default(json`{}`)
+  // A producer's retry key (spec 8.6): a second event with the same key is not recorded.
+  dedupeKey   String?   @map("dedupe_key")
+  // 0 for API writes and the clock; a listener's event is its cause's depth plus 1 (ADR 0054).
+  depth       Int(storage: int2) @default(0)
+  // The event whose listener emitted this one. A plain column: events are pruned.
+  causeEventId String?  @map("cause_event_id")
 
+  // One event per producer key (spec 8.6).
+  @@index([workspaceId, dedupeKey], unique: true, where: sql`dedupe_key IS NOT NULL`, name: "workflow_event_dedupe")
   // Dispatch claims unprocessed rows through this index.
   @@index([occurredAt], where: sql`processed_at IS NULL`, name: "workflow_event_unprocessed")
   // The schedule tick skips mailboxes whose sync event is still waiting.
@@ -1549,4 +1559,948 @@ model EmailNeverLog {
   @@unique([workspaceId, userId, pattern])
   @@index([workspaceId, pattern], unique: true, where: sql`user_id IS NULL`, name: "email_never_log_workspace_pattern")
   @@map("email_never_log")
+}
+
+// ─── Compliance catalog (spec 5.1) ───────────────────────────────────────────────────────────
+// SCF 2026.3 and STRM 2026.3, one set of rows per release, the same for every workspace. Natural
+// keys, no `createId`. Every child row carries `release_id`, and its foreign keys include the
+// release. Rows never change after a release is published, and none of them sync.
+
+model ScfRelease {
+  // Such as `scf-2026.3-strm-2026.3-r1`.
+  id              String    @id
+  scfVersion      String    @map("scf_version")
+  strmVersion     String    @map("strm_version")
+  // The SHA-256 of `sources/manifest.json` (`@comp/compliance/sources`).
+  manifestSha256  String    @map("manifest_sha256")
+  importerVersion Int       @map("importer_version")
+  // `loading` or `published`. Adoption reads only published releases.
+  status          String    @default("loading")
+  importedAt      DateTime  @default(now()) @map("imported_at")
+  publishedAt     DateTime? @map("published_at")
+
+  @@index([publishedAt], where: sql`status = 'published'`, name: "scf_release_published")
+  @@map("scf_release")
+}
+
+model ScfDomain {
+  releaseId String     @map("release_id")
+  release   ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict, index: false)
+  // Such as `GOV`.
+  code      String
+  name      String
+  principle String
+  intent    String
+  sort      Int
+
+  @@id([releaseId, code])
+  @@map("scf_domain")
+}
+
+model ScfControl {
+  releaseId       String    @map("release_id")
+  // Such as `GOV-03.1`.
+  id              String
+  domainCode      String    @map("domain_code")
+  domain          ScfDomain @relation(fields: [releaseId, domainCode], references: [releaseId, code], onDelete: Restrict, index: false)
+  // The control this one refines (`GOV-03` for `GOV-03.1`), or null.
+  parentId        String?   @map("parent_id")
+  name            String
+  description     String
+  question        String?
+  // 1 to 10: the SCF relative weighting.
+  weight          Int
+  // `process`, `technology`, `data`, `people` or `facility`.
+  pptdf           String?
+  // `govern`, `identify`, `protect`, `detect`, `respond` or `recover`.
+  csfFunction     String?   @map("csf_function")
+  // `annual`, `semi_annual` or `quarterly`.
+  cadence         String?
+  scrmTiers       Int[]     @map("scrm_tiers")
+  riskIfMissing   String?   @map("risk_if_missing")
+  compensatingIds String[]  @map("compensating_ids")
+  // The six maturity level texts, 0 to 5.
+  maturity        Json(storage: jsonb)
+  // Such as `core_fundamentals` and `esp_l1`.
+  baselines       String[]
+  orphaned        Boolean   @default(false)
+  legacyIds       String[]  @map("legacy_ids")
+
+  @@id([releaseId, id])
+  @@index([releaseId, domainCode])
+  @@check(expression: sql`weight BETWEEN 1 AND 10`, name: "scf_control_weight")
+  @@map("scf_control")
+}
+
+// Old control ids from `READ THIS`. A move to a new release maps ids only through this table,
+// never by name or by `legacy_ids`.
+
+model ScfControlAlias {
+  releaseId String     @map("release_id")
+  legacyId  String     @map("legacy_id")
+  controlId String     @map("control_id")
+  control   ScfControl @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict)
+  // `renumbered` or `merged`.
+  kind      String
+
+  @@id([releaseId, legacyId, controlId])
+  @@map("scf_control_alias")
+}
+
+model ScfAssessmentObjective {
+  releaseId  String     @map("release_id")
+  // Such as `GOV-01_A01`.
+  id         String
+  controlId  String     @map("control_id")
+  control    ScfControl @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict)
+  text       String
+  parameters String?
+  pptdf      String?
+  // Null when the source names another rigor, such as `NIST 800-171`.
+  rigor      Int(storage: int2)?
+  origins    String[]
+  reciprocal String[]
+
+  @@id([releaseId, id])
+  @@map("scf_assessment_objective")
+}
+
+model ScfEvidenceRequest {
+  releaseId   String     @map("release_id")
+  release     ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict, index: false)
+  // Such as `E-GOV-01`.
+  id          String
+  area        String
+  artifact    String
+  description String
+
+  @@id([releaseId, id])
+  @@map("scf_evidence_request")
+}
+
+model ScfEvidenceRequestControl {
+  releaseId String             @map("release_id")
+  erlId     String             @map("erl_id")
+  request   ScfEvidenceRequest @relation(fields: [releaseId, erlId], references: [releaseId, id], onDelete: Restrict, index: false)
+  controlId String             @map("control_id")
+  control   ScfControl         @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict)
+
+  @@id([releaseId, erlId, controlId])
+  @@map("scf_evidence_request_control")
+}
+
+model ScfRisk {
+  releaseId   String     @map("release_id")
+  release     ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict, index: false)
+  // Such as `R-AC-1`.
+  id          String
+  grouping    String
+  name        String
+  description String
+  csfFunction String?    @map("csf_function")
+
+  @@id([releaseId, id])
+  @@map("scf_risk")
+}
+
+model ScfControlRisk {
+  releaseId  String     @map("release_id")
+  controlId  String     @map("control_id")
+  control    ScfControl @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict, index: false)
+  riskId     String     @map("risk_id")
+  risk       ScfRisk    @relation(fields: [releaseId, riskId], references: [releaseId, id], onDelete: Restrict)
+  // `likely` or `possible`; unlikely links are not imported.
+  likelihood String
+
+  @@id([releaseId, controlId, riskId])
+  @@map("scf_control_risk")
+}
+
+model ScfThreat {
+  releaseId   String     @map("release_id")
+  release     ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict, index: false)
+  // Such as `MT-9`.
+  id          String
+  // `natural` or `man_made`.
+  kind        String
+  grouping    String
+  name        String
+  description String
+
+  @@id([releaseId, id])
+  @@map("scf_threat")
+}
+
+model ScfControlThreat {
+  releaseId  String     @map("release_id")
+  controlId  String     @map("control_id")
+  control    ScfControl @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict, index: false)
+  threatId   String     @map("threat_id")
+  threat     ScfThreat  @relation(fields: [releaseId, threatId], references: [releaseId, id], onDelete: Restrict)
+  // `likely` or `possible`; unlikely links are not imported.
+  likelihood String
+
+  @@id([releaseId, controlId, threatId])
+  @@map("scf_control_threat")
+}
+
+// A focal document: a law, standard or framework that STRM maps to SCF controls.
+
+model ScfFramework {
+  releaseId    String     @map("release_id")
+  release      ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict, index: false)
+  // The FDI, such as `general-aicpa-tsc-2017`.
+  id           String
+  name         String
+  geography    String?
+  source       String?
+  publisherUrl String?    @map("publisher_url")
+  columnHeader String?    @map("column_header")
+
+  @@id([releaseId, id])
+  @@map("scf_framework")
+}
+
+model ScfRequirement {
+  releaseId      String       @map("release_id")
+  // `<fdi>:<source id>`, with `:<occurrence>` for a repeated FDE # (spec 6.3).
+  id             String
+  frameworkId    String       @map("framework_id")
+  framework      ScfFramework @relation(fields: [releaseId, frameworkId], references: [releaseId, id], onDelete: Restrict, index: false)
+  // The FDE #, such as `CC6.1`; null for an unnumbered heading.
+  sourceId       String?      @map("source_id")
+  name           String?
+  // Null where the source holds no licensed text.
+  text           String?
+  parentSourceId String?      @map("parent_source_id")
+  sort           Int
+  // `strm` or `aicpa`: where `name` and `text` come from.
+  textSource     String       @default("strm") @map("text_source")
+  // False when every STRM row of the requirement says No Relationship.
+  mapped         Boolean
+  contentSha256  String       @map("content_sha256")
+
+  @@id([releaseId, id])
+  @@index([releaseId, frameworkId, sort])
+  @@map("scf_requirement")
+}
+
+model ScfRequirementControl {
+  releaseId     String         @map("release_id")
+  requirementId String         @map("requirement_id")
+  requirement   ScfRequirement @relation(fields: [releaseId, requirementId], references: [releaseId, id], onDelete: Restrict, index: false)
+  controlId     String         @map("control_id")
+  control       ScfControl     @relation(fields: [releaseId, controlId], references: [releaseId, id], onDelete: Restrict)
+  // `equal`, `subset_of` or `intersects_with`.
+  relationship  String
+  // 1 to 10, after the clamps of spec 6.3.
+  strength      Int(storage: int2)
+  notes         String?
+
+  @@id([releaseId, requirementId, controlId])
+  @@check(expression: sql`strength BETWEEN 1 AND 10`, name: "scf_requirement_control_strength")
+  @@map("scf_requirement_control")
+}
+
+// ─── Frameworks, requirements and controls (spec 5.2) ─────────────────────────────────────────
+
+// A framework a workspace adopted: a copy of one or two focal documents of a release.
+
+model Framework {
+  // `createId(ID_PREFIXES.framework)`.
+  id          String     @id
+  workspaceId String     @map("workspace_id")
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  releaseId   String     @map("release_id")
+  release     ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  // The product key in `@comp/compliance/frameworks`, such as `soc2`.
+  key         String
+  // The FDIs it copies.
+  fdis        String[]
+  name        String
+  // `leaf` or `criterion` (spec 7.3).
+  scoreUnit   String     @map("score_unit")
+  // SOC 2 trust services criteria in scope; always holds `security`. Empty for other frameworks.
+  profiles    String[]   @default([])
+  // `active` or `archived`. Archived rows stay, so adopting again restores them.
+  status      String     @default("active")
+  sort        Int        @default(0)
+  adoptedById String?    @map("adopted_by_id")
+  adoptedBy   User?      @relation("FrameworkAdoptedBy", fields: [adoptedById], references: [id], onDelete: SetNull)
+  adoptedAt   DateTime   @map("adopted_at")
+  archivedAt  DateTime?  @map("archived_at")
+
+  @@unique([workspaceId, key])
+  @@map("framework")
+}
+
+// One element of a focal document, copied into the workspace.
+
+model Requirement {
+  // `createId(ID_PREFIXES.requirement)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  frameworkId String    @map("framework_id")
+  framework   Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade, index: false)
+  // `scf_requirement.id` in the framework's release.
+  catalogId   String    @map("catalog_id")
+  // The display code, such as `CC6.1` or `A.5.15`.
+  code        String
+  name        String?
+  // Never synced: read through `GET /api/requirements/:id`.
+  text        String?
+  parentCode  String?   @map("parent_code")
+  sort        Int
+  // False when the catalog has no real link for it ("No SCF control").
+  mapped      Boolean
+  // Counts in the score (spec 7.3).
+  scored      Boolean
+
+  @@unique([frameworkId, catalogId])
+  @@map("requirement")
+}
+
+// One STRM row: a requirement, a control, a relation and a strength.
+
+model RequirementControl {
+  workspaceId   String      @map("workspace_id")
+  workspace     Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  requirementId String      @map("requirement_id")
+  requirement   Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade, index: false)
+  controlId     String      @map("control_id")
+  control       Control     @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  // `equal`, `subset_of` or `intersects_with`.
+  relationship  String
+  // 1 to 10, after the clamps of spec 6.3.
+  strength      Int(storage: int2)
+
+  @@id([requirementId, controlId])
+  @@map("requirement_control")
+}
+
+// A workspace's copy of an SCF control in scope, shared by every framework of the workspace.
+// Members write `status`, `owner_user_id` and `notes`; the hub's `ControlStateWriter` alone
+// writes the derived columns (spec 5.6, 7.0).
+
+model Control {
+  // `createId(ID_PREFIXES.control)`.
+  id                  String     @id
+  workspaceId         String     @map("workspace_id")
+  workspace           Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  releaseId           String     @map("release_id")
+  release             ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  // Such as `IAC-02`.
+  scfId               String     @map("scf_id")
+  domainCode          String     @map("domain_code")
+  name                String
+  // Never synced: read through `GET /api/controls/:id`.
+  description         String
+  question            String?
+  weight              Int
+  cadence             String?
+  // `not_started`, `in_progress`, `implemented`, `inherited` or `not_applicable`.
+  status              String     @default("not_started")
+  notApplicableReason String?    @map("not_applicable_reason")
+  ownerUserId         String?    @map("owner_user_id")
+  owner               User?      @relation("ControlOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  notes               String?
+  // The hub's columns (spec 7.0).
+  inScope             Boolean    @default(false) @map("in_scope")
+  // `passing`, `failing`, `incomplete`, `accepted` or `not_applicable`.
+  state               String     @default("incomplete")
+  // `current`, `due_soon`, `incomplete` or `none`.
+  evidenceStatus      String     @default("none") @map("evidence_status")
+  evidenceDueAt       DateTime?  @map("evidence_due_at")
+  openSignals         Int        @default(0) @map("open_signals")
+  blockingSignals     Int        @default(0) @map("blocking_signals")
+  acceptedUntil       DateTime?  @map("accepted_until")
+  stateChangedAt      DateTime?  @map("state_changed_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([workspaceId, scfId])
+  @@map("control")
+}
+
+// ─── Evidence (spec 5.2) ──────────────────────────────────────────────────────────────────────
+
+// What a control needs as proof: an SCF evidence request item, or an `ATT-<scf id>` attestation.
+
+model Evidence {
+  // `createId(ID_PREFIXES.evidence)`.
+  id                  String    @id
+  workspaceId         String    @map("workspace_id")
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // Such as `E-AST-13`, or `ATT-<scf id>`.
+  code                String
+  name                String
+  // Never synced.
+  description         String?
+  // `once`, `monthly`, `quarterly`, `semi_annual` or `yearly`.
+  frequency           String
+  ownerUserId         String?   @map("owner_user_id")
+  owner               User?     @relation("EvidenceOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  automationPausedAt  DateTime? @map("automation_paused_at")
+  notApplicableReason String?   @map("not_applicable_reason")
+  // The hub's columns (spec 7.0): `current`, `due_soon`, `expired` or `none`.
+  status              String    @default("none")
+  validUntil          DateTime? @map("valid_until")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([workspaceId, code])
+  // The clock finds items that fall due through this index.
+  @@index([validUntil], where: sql`valid_until IS NOT NULL AND not_applicable_reason IS NULL`, name: "evidence_due")
+  @@map("evidence")
+}
+
+model EvidenceControl {
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  evidenceId  String    @map("evidence_id")
+  evidence    Evidence  @relation(fields: [evidenceId], references: [id], onDelete: Cascade, index: false)
+  controlId   String    @map("control_id")
+  control     Control   @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@id([evidenceId, controlId])
+  @@map("evidence_control")
+}
+
+// One piece of evidence for an item. Proofs are added or revoked, never edited.
+
+model EvidenceProof {
+  // `createId(ID_PREFIXES.evidence_proof)`.
+  id            String    @id
+  workspaceId   String    @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  evidenceId    String    @map("evidence_id")
+  evidence      Evidence  @relation(fields: [evidenceId], references: [id], onDelete: Cascade, index: false)
+  // `member`, `signal`, `workflow`, `agent` or `system`.
+  originKind    String    @map("origin_kind")
+  // `member:<proofId>` or `signal:<signalId>:<sourceVersion>`: a retry finds the same proof.
+  originKey     String    @map("origin_key")
+  // The source that gave it, as data (a `SourceKind` and its id), or null.
+  sourceKind    String?   @map("source_kind")
+  sourceId      String?   @map("source_id")
+  summary       String
+  // Never synced.
+  details       Json(storage: jsonb)?
+  // A storage key under `workspaces/<workspaceId>/evidence/`. Never synced.
+  fileKey       String?   @map("file_key")
+  collectedAt   DateTime  @map("collected_at")
+  validUntil    DateTime? @map("valid_until")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedReason String?   @map("revoked_reason")
+  // The member who added it; null for the hub.
+  createdById   String?   @map("created_by_id")
+  createdBy     User?     @relation("EvidenceProofAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([evidenceId, originKey])
+  @@check(expression: sql`char_length(summary) <= 300`, name: "evidence_proof_summary_length")
+  @@map("evidence_proof")
+}
+
+// ─── Signals (spec 5.2) ───────────────────────────────────────────────────────────────────────
+
+// One source's state against one SCF control. `SignalWriter` alone writes it.
+
+model ControlSignal {
+  // `createId(ID_PREFIXES.control_signal)`.
+  id               String          @id
+  workspaceId      String          @map("workspace_id")
+  workspace        Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // Such as `IAC-02`; not a control row, so a framework adopted later sees it.
+  scfControlId     String          @map("scf_control_id")
+  // The `SourceKind` of its adapter, such as `policy`.
+  sourceKind       String          @map("source_kind")
+  sourceId         String          @map("source_id")
+  // `jev`, `rule` or `member`.
+  linkedBy         String          @map("linked_by")
+  linkConfidence   Float(storage: float4)? @map("link_confidence")
+  // `pass`, `fail`, `accepted` or `void`.
+  outcome          String
+  // `critical`, `high`, `medium`, `low`, `info`, or null.
+  severity         String?
+  fixBy            DateTime?       @map("fix_by")
+  riskAcceptanceId String?         @map("risk_acceptance_id")
+  riskAcceptance   RiskAcceptance? @relation(fields: [riskAcceptanceId], references: [id], onDelete: SetNull)
+  proofSummary     String?         @map("proof_summary")
+  // Never synced.
+  proofDetails     Json(storage: jsonb)? @map("proof_details")
+  // Changes when the source's proof changes, such as `published:<versionId>:<nextReviewAt>`.
+  sourceVersion    String          @map("source_version")
+  observedAt       DateTime        @map("observed_at")
+  updatedAt        DateTime        @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([workspaceId, sourceKind, sourceId, scfControlId])
+  @@index([workspaceId, scfControlId])
+  // The clock finds fail signals past their fix-by date through this index.
+  @@index([fixBy], where: sql`outcome = 'fail' AND fix_by IS NOT NULL`, name: "control_signal_fix_by")
+  @@check(expression: sql`proof_summary IS NULL OR char_length(proof_summary) <= 300`, name: "control_signal_proof_summary_length")
+  @@map("control_signal")
+}
+
+// A link from a source to an SCF control, from Jev, a rule or a member. `LinkWriter` alone
+// writes it.
+
+model SourceControlLink {
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  sourceKind   String    @map("source_kind")
+  sourceId     String    @map("source_id")
+  scfControlId String    @map("scf_control_id")
+  // `jev`, `rule` or `member`.
+  linkedBy     String    @map("linked_by")
+  confidence   Float(storage: float4)?
+  // The evidence request item of the control that the source proves, or null.
+  evidenceCode String?   @map("evidence_code")
+  // A member removed the link; Jev never adds it again.
+  removedAt    DateTime? @map("removed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@id([workspaceId, sourceKind, sourceId, scfControlId])
+  @@map("source_control_link")
+}
+
+// ─── Tasks (spec 5.2) ─────────────────────────────────────────────────────────────────────────
+
+// Work for a member. Hub tasks (`producer` `hub:<listener>`) open and close with their source.
+
+model Task {
+  // `createId(ID_PREFIXES.task)`.
+  id             String     @id
+  workspaceId    String     @map("workspace_id")
+  workspace      Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  title          String
+  description    String?
+  // `open`, `in_progress`, `done` or `canceled`.
+  status         String     @default("open")
+  // `urgent`, `high`, `normal` or `low`.
+  priority       String     @default("normal")
+  assigneeUserId String?    @map("assignee_user_id")
+  assignee       User?      @relation("TaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  dueAt          DateTime?  @map("due_at")
+  // `member`, `agent`, `workflow` or `hub:<listener>`.
+  producer       String     @default("member")
+  // A rule prefix and ids for hub tasks, such as `evidence:<id>`; null for member tasks.
+  subjectRef     String?    @map("subject_ref")
+  // Shown on the sheet: what closes a hub task.
+  closesWhen     String?    @map("closes_when")
+  controlId      String?    @map("control_id")
+  control        Control?   @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  evidenceId     String?    @map("evidence_id")
+  evidence       Evidence?  @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
+  riskId         String?    @map("risk_id")
+  risk           Risk?      @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  personId       String?    @map("person_id")
+  person         Person?    @relation(fields: [personId], references: [id], onDelete: SetNull)
+  vendorId       String?    @map("vendor_id")
+  vendor         Vendor?    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  policyId       String?    @map("policy_id")
+  policy         Policy?    @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  // Null for the hub.
+  createdById    String?    @map("created_by_id")
+  createdBy      User?      @relation("TaskAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  completedAt    DateTime?  @map("completed_at")
+  completedById  String?    @map("completed_by_id")
+  completedBy    User?      @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  archivedAt     DateTime?  @map("archived_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@index([workspaceId, createdAt, id])
+  // One task per rule and subject (spec 8.4.1); member tasks have no subject.
+  @@index([workspaceId, producer, subjectRef], unique: true, where: sql`subject_ref IS NOT NULL`, name: "task_subject")
+  @@check(expression: sql`description IS NULL OR octet_length(description) <= 4096`, name: "task_description_length")
+  @@map("task")
+}
+
+// ─── People (spec 5.2) ────────────────────────────────────────────────────────────────────────
+
+// Someone who works for the workspace's company, a member or not.
+
+model Person {
+  // `createId(ID_PREFIXES.person)`.
+  id              String    @id
+  workspaceId     String    @map("workspace_id")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // The member's account, when the person is a member.
+  userId          String?   @map("user_id")
+  user            User?     @relation("PersonUser", fields: [userId], references: [id], onDelete: SetNull)
+  name            String
+  // Lowercase.
+  email           String
+  title           String?
+  department      String?
+  managerPersonId String?   @map("manager_person_id")
+  manager         Person?   @relation("PersonManager", fields: [managerPersonId], references: [id], onDelete: SetNull)
+  reports         Person[]  @relation("PersonManager")
+  // `employee` or `contractor`.
+  employment      String    @default("employee")
+  // `joining`, `active`, `leaving` or `left`.
+  status          String    @default("active")
+  startedAt       DateTime? @map("started_at")
+  leftAt          DateTime? @map("left_at")
+  // `manual`, `member` or `directory`.
+  source          String    @default("manual")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+  archivedAt      DateTime? @map("archived_at")
+
+  @@unique([workspaceId, email])
+  @@check(expression: sql`email = lower(email)`, name: "person_email_lowercase")
+  @@map("person")
+}
+
+// One check on a person: a background check, a policy acknowledgement, an awareness course, a
+// device or a departure.
+
+model PersonCheck {
+  // `createId(ID_PREFIXES.person_check)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  personId    String    @map("person_id")
+  person      Person    @relation(fields: [personId], references: [id], onDelete: Cascade, index: false)
+  // `background_check`, `policy_acknowledgement`, `security_awareness`, `departure` or `device`.
+  kind        String
+  // A policy version id, course key or device id, or null.
+  subjectId   String?   @map("subject_id")
+  // `pending`, `passed`, `failed`, `exempt` or `expired`.
+  status      String    @default("pending")
+  decidedAt   DateTime? @map("decided_at")
+  validUntil  DateTime? @map("valid_until")
+  decidedById String?   @map("decided_by_id")
+  decidedBy   User?     @relation("PersonCheckDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  // Never synced.
+  details     Json(storage: jsonb)?
+  // Never synced.
+  fileKey     String?   @map("file_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  // One check per person, kind and subject; a check with no subject counts as one subject.
+  @@index(expression: sql`person_id, kind, coalesce(subject_id, '')`, unique: true, name: "person_check_subject")
+  // The clock finds checks that expire through this index.
+  @@index([validUntil], where: sql`valid_until IS NOT NULL AND status IN ('passed', 'exempt')`, name: "person_check_valid_until")
+  @@map("person_check")
+}
+
+// ─── Policies (spec 5.2) ──────────────────────────────────────────────────────────────────────
+
+model Policy {
+  // `createId(ID_PREFIXES.policy)`.
+  id                 String         @id
+  workspaceId        String         @map("workspace_id")
+  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  // `draft`, `in_review`, `published` or `archived`.
+  status             String         @default("draft")
+  ownerUserId        String?        @map("owner_user_id")
+  owner              User?          @relation("PolicyOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  approverUserId     String?        @map("approver_user_id")
+  approver           User?          @relation("PolicyApprover", fields: [approverUserId], references: [id], onDelete: SetNull)
+  // `quarterly`, `semi_annual` or `yearly`.
+  reviewFrequency    String         @default("yearly") @map("review_frequency")
+  nextReviewAt       DateTime?      @map("next_review_at")
+  publishedVersionId String?        @unique @map("published_version_id")
+  publishedVersion   PolicyVersion? @relation("PolicyPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  versions           PolicyVersion[] @relation("PolicyVersions")
+  // Tool facts the text depends on, such as the identity provider (spec 9.4).
+  facts              Json(storage: jsonb) @default(json`{}`)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @default(now()) @onUpdate(now()) @map("updated_at")
+
+  // The clock finds policies due for review through this index.
+  @@index([nextReviewAt], where: sql`next_review_at IS NOT NULL AND status = 'published'`, name: "policy_next_review")
+  @@map("policy")
+}
+
+model PolicyVersion {
+  // `createId(ID_PREFIXES.policy_version)`.
+  id           String    @id
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  policyId     String    @map("policy_id")
+  policy       Policy    @relation("PolicyVersions", fields: [policyId], references: [id], onDelete: Cascade, index: false)
+  publishedBy  Policy?   @relation("PolicyPublishedVersion")
+  revision     Int
+  // Markdown. Never synced: read through `GET /api/policies/:id/versions/:versionId`.
+  body         String
+  // `member`, `agent` or `drift`.
+  source       String    @default("member")
+  // The fact a drift draft fixes, or null.
+  driftFact    String?   @map("drift_fact")
+  // `draft`, `approved`, `published`, `declined` or `superseded`.
+  status       String    @default("draft")
+  approvedById String?   @map("approved_by_id")
+  approvedBy   User?     @relation("PolicyVersionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  publishedAt  DateTime? @map("published_at")
+  createdById  String?   @map("created_by_id")
+  createdBy    User?     @relation("PolicyVersionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@unique([policyId, revision])
+  @@map("policy_version")
+}
+
+model PolicyControl {
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  policyId     String    @map("policy_id")
+  policy       Policy    @relation(fields: [policyId], references: [id], onDelete: Cascade, index: false)
+  controlId    String    @map("control_id")
+  control      Control   @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  // The evidence request item the published policy proves, such as `E-GOV-01.16`, or null.
+  evidenceCode String?   @map("evidence_code")
+
+  @@id([policyId, controlId])
+  @@map("policy_control")
+}
+
+// ─── Vendors (spec 5.2) ───────────────────────────────────────────────────────────────────────
+
+model Vendor {
+  // `createId(ID_PREFIXES.vendor)`.
+  id             String    @id
+  workspaceId    String    @map("workspace_id")
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  name           String
+  domain         String?
+  // Copied into our storage (`ImageCache.logo`), never hotlinked.
+  logo           String?
+  // Null, a catalog id, or `custom:<connectorId>` from `@comp/integrations` (spec 9.1.2).
+  integration    String?
+  // `critical`, `high`, `medium` or `low`.
+  criticality    String    @default("medium")
+  // `in_review`, `approved`, `active` or `archived`.
+  status         String    @default("in_review")
+  ownerUserId    String?   @map("owner_user_id")
+  owner          User?     @relation("VendorOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  // Codes of the data the vendor holds.
+  dataShared     String[]  @default([]) @map("data_shared")
+  isSubprocessor Boolean   @default(false) @map("is_subprocessor")
+  // 1 to 25: likelihood times impact.
+  inherentScore  Int(storage: int2)? @map("inherent_score")
+  residualScore  Int(storage: int2)? @map("residual_score")
+  reviewDueAt    DateTime? @map("review_due_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@index([workspaceId, domain])
+  // The clock finds vendors due for review through this index.
+  @@index([reviewDueAt], where: sql`review_due_at IS NOT NULL AND status <> 'archived'`, name: "vendor_review_due")
+  @@check(expression: sql`inherent_score BETWEEN 1 AND 25 AND residual_score BETWEEN 1 AND 25`, name: "vendor_score_range")
+  @@map("vendor")
+}
+
+// A vendor's report or agreement, such as a SOC 2 Type 2 report.
+
+model VendorDocument {
+  // `createId(ID_PREFIXES.vendor_document)`.
+  id             String    @id
+  workspaceId    String    @map("workspace_id")
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vendorId       String    @map("vendor_id")
+  vendor         Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  // `soc2_type2`, `soc2_type1`, `iso27001`, `pentest_letter`, `dpa` or `other`.
+  kind           String
+  // A storage key under `workspaces/<workspaceId>/vendor-documents/`. Never synced.
+  fileKey        String    @map("file_key")
+  // Never synced.
+  sha256         String
+  periodStart    Date?     @map("period_start")
+  periodEnd      Date?     @map("period_end")
+  validUntil     DateTime? @map("valid_until")
+  // `unqualified`, `qualified`, `adverse`, or null.
+  opinion        String?
+  exceptionCount Int?      @map("exception_count")
+  // `uploaded`, `analyzing`, `analyzed` or `failed`.
+  status         String    @default("uploaded")
+  // What the report read found. Never synced.
+  extracted      Json(storage: jsonb)?
+  analyzedAt     DateTime? @map("analyzed_at")
+  createdById    String?   @map("created_by_id")
+  createdBy      User?     @relation("VendorDocumentAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  // The clock finds reports that expire through this index.
+  @@index([validUntil], where: sql`valid_until IS NOT NULL`, name: "vendor_document_valid_until")
+  @@map("vendor_document")
+}
+
+// A duty that a vendor's report puts on its customers (a CUEC). Its control link is a
+// `source_control_link` row with `source_kind = vendor_requirement`.
+
+model VendorRequirement {
+  // `createId(ID_PREFIXES.vendor_requirement)`.
+  id               String         @id
+  workspaceId      String         @map("workspace_id")
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vendorId         String         @map("vendor_id")
+  vendor           Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendorDocumentId String         @map("vendor_document_id")
+  vendorDocument   VendorDocument @relation(fields: [vendorDocumentId], references: [id], onDelete: Cascade)
+  text             String
+  // `open`, `met` or `not_applicable`.
+  status           String         @default("open")
+  decidedById      String?        @map("decided_by_id")
+  decidedBy        User?          @relation("VendorRequirementDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt        DateTime?      @map("decided_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  @@map("vendor_requirement")
+}
+
+// ─── Risks (spec 5.2) ─────────────────────────────────────────────────────────────────────────
+
+model Risk {
+  // `createId(ID_PREFIXES.risk)`.
+  id                 String    @id
+  workspaceId        String    @map("workspace_id")
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?
+  // Such as `R-AC-4`, or null.
+  scfRiskId          String?   @map("scf_risk_id")
+  category           String?
+  // `member`, `vendor_finding`, `pentest_finding`, `vendor_document` or `control_gap`.
+  sourceKind         String    @default("member") @map("source_kind")
+  sourceId           String?   @map("source_id")
+  ownerUserId        String?   @map("owner_user_id")
+  owner              User?     @relation("RiskOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  // 1 to 5 each.
+  inherentLikelihood Int(storage: int2)? @map("inherent_likelihood")
+  inherentImpact     Int(storage: int2)? @map("inherent_impact")
+  residualLikelihood Int(storage: int2)? @map("residual_likelihood")
+  residualImpact     Int(storage: int2)? @map("residual_impact")
+  // `undecided`, `mitigate`, `accept`, `transfer` or `avoid`.
+  treatment          String    @default("undecided")
+  treatmentNote      String?   @map("treatment_note")
+  // `open` or `closed`.
+  status             String    @default("open")
+  reviewDueAt        DateTime? @map("review_due_at")
+  archivedAt         DateTime? @map("archived_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  // One hub risk per source (spec 8.6); member risks have no source.
+  @@index([workspaceId, sourceKind, sourceId], unique: true, where: sql`source_kind <> 'member'`, name: "risk_hub_source")
+  @@check(expression: sql`inherent_likelihood BETWEEN 1 AND 5 AND inherent_impact BETWEEN 1 AND 5 AND residual_likelihood BETWEEN 1 AND 5 AND residual_impact BETWEEN 1 AND 5`, name: "risk_score_range")
+  @@map("risk")
+}
+
+model RiskControl {
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  riskId      String    @map("risk_id")
+  risk        Risk      @relation(fields: [riskId], references: [id], onDelete: Cascade, index: false)
+  controlId   String    @map("control_id")
+  control     Control   @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  // `catalog`, `member` or `hub`. `RiskWriter` alone writes `hub` rows.
+  source      String    @default("member")
+
+  @@id([riskId, controlId])
+  @@map("risk_control")
+}
+
+// A dated decision to accept a risk. It stops a linked finding from blocking until it expires.
+
+model RiskAcceptance {
+  // `createId(ID_PREFIXES.risk_acceptance)`.
+  id                 String    @id
+  workspaceId        String    @map("workspace_id")
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  riskId             String    @map("risk_id")
+  risk               Risk      @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  acceptedById       String?   @map("accepted_by_id")
+  acceptedBy         User?     @relation("RiskAcceptanceAuthor", fields: [acceptedById], references: [id], onDelete: SetNull)
+  note               String?
+  residualLikelihood Int(storage: int2) @map("residual_likelihood")
+  residualImpact     Int(storage: int2) @map("residual_impact")
+  // Required, and at most 365 days after `created_at`.
+  expiresAt          DateTime  @map("expires_at")
+  revokedAt          DateTime? @map("revoked_at")
+  revokedById        String?   @map("revoked_by_id")
+  revokedBy          User?     @relation("RiskAcceptanceRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  signals            ControlSignal[]
+
+  // The clock finds acceptances that expire through this index.
+  @@index([expiresAt], where: sql`revoked_at IS NULL`, name: "risk_acceptance_expires")
+  @@check(expression: sql`expires_at > created_at AND expires_at <= created_at + interval '365 days'`, name: "risk_acceptance_expiry")
+  @@check(expression: sql`residual_likelihood BETWEEN 1 AND 5 AND residual_impact BETWEEN 1 AND 5`, name: "risk_acceptance_score_range")
+  @@map("risk_acceptance")
+}
+
+// ─── Hub and history (spec 5.2, ADR 0054) ─────────────────────────────────────────────────────
+
+// One event for one listener. Never synced.
+
+model HubDelivery {
+  // `createId(ID_PREFIXES.hub_delivery)`.
+  id            String    @id
+  workspaceId   String    @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // A plain column: events are pruned.
+  eventId       String    @map("event_id")
+  // The listener's kebab-case id. Never renamed.
+  listener      String
+  // The order and coalesce key, by default the event's subject id.
+  subjectKey    String    @map("subject_key")
+  // `pending`, `running`, `done` or `failed`.
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  leasedUntil   DateTime? @map("leased_until")
+  // A fixed code, such as `upstream` or `unknown_listener`.
+  errorCode     String?   @map("error_code")
+  error         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  finishedAt    DateTime? @map("finished_at")
+
+  @@unique([eventId, listener])
+  // `deliver` claims a subject's open rows in order through this index.
+  @@index([listener, workspaceId, subjectKey, createdAt], where: sql`status IN ('pending', 'running')`, name: "hub_delivery_open")
+  // `repair` finds rows that are due through this index.
+  @@index([nextAttemptAt], where: sql`status = 'pending'`, name: "hub_delivery_due")
+  // Prune finds finished rows through this index.
+  @@index([finishedAt], where: sql`status IN ('done', 'failed')`, name: "hub_delivery_finished")
+  @@check(expression: sql`error IS NULL OR char_length(error) <= 300`, name: "hub_delivery_error_length")
+  @@map("hub_delivery")
+}
+
+// The rules version each listener last reconciled a workspace at (spec 8.8). Never synced.
+
+model HubListenerState {
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  listener     String
+  version      Int
+  reconciledAt DateTime? @map("reconciled_at")
+  dailyAt      DateTime? @map("daily_at")
+
+  @@id([workspaceId, listener])
+  @@map("hub_listener_state")
+}
+
+// One score per framework per day (UTC), written by `ScoreWriter`.
+
+model FrameworkScoreDay {
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  frameworkId String    @map("framework_id")
+  framework   Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade, index: false)
+  day         Date
+  // 0 to 100, or null when the scored set is empty (spec 7.3).
+  percent     Int(storage: int2)?
+  met         Int
+  scored      Int
+
+  @@id([frameworkId, day])
+  @@map("framework_score_day")
 }

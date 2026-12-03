@@ -27,6 +27,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@comp/core": "workspace:*",
     "effect": "4.1.6"
   },
   "devDependencies": {

@@ -1,0 +1,27 @@
+{
+  "name": "@comp/compliance",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./frameworks": "./src/frameworks.ts",
+    "./sources": "./src/sources.ts"
+  },
+  "scripts": {
+    "check-types": "bun check --no-script --project tsconfig.json",
+    "sources:manifest": "bun scripts/write-manifest.ts"
+  },
+  "dependencies": {
+    "@comp/core": "workspace:*",
+    "effect": "4.1.6",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@comp/typescript-config": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
+    "dotenv": "18.0.10",
+    "exceljs": "4.4.0"
+  }
+}

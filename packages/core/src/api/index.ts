@@ -1,5 +1,25 @@
 import { Context, Schema } from "effect";
 import { StoredFolders, StoredPinned, StoredRecent } from "../chat/index.ts";
+import {
+  ControlStatus,
+  Employment,
+  PersonCheckKind,
+  PersonCheckStatus,
+  PersonStatus,
+  PROOF_SUMMARY_MAX,
+  ReviewFrequency,
+  RiskStatus,
+  RiskTreatment,
+  ScoreLevel,
+  ScoreUnit,
+  Soc2Profile,
+  TaskPriority,
+  TaskStatus,
+  VendorCriticality,
+  VendorDocumentKind,
+  VendorRequirementStatus,
+  VendorStatus,
+} from "../compliance/index.ts";
 import { WebsiteActivity } from "../tracking/index.ts";
 import {
   HttpApi,
@@ -1805,3 +1825,614 @@ export const WORKFLOW_RUN_ITEMS_SYNC_PATH = "/api/shapes/workflow-run-items";
 /** The base URL of a workflow's chat with the `workflows` agent, for `useEveAgent`. */
 export const workflowAgentBase = (workflowId: string) =>
   `/api/workflows/${encodeURIComponent(workflowId)}/agent`;
+
+// ─── Compliance (spec 11) ─────────────────────────────────────────────────────────────────────
+//
+// The phase 1 groups. Each needs its handlers in `apps/api` before it joins `CompApi`, so the
+// groups are exported on their own until then. Every write runs in `transactWithTxid`, records
+// its events in the same transaction and returns the txid. Bodies use the snake_case columns of
+// the synced rows; times are ISO strings.
+
+/** Adopting a framework whose row is active already. */
+export class AlreadyAdopted extends Schema.TaggedError<AlreadyAdopted>()(
+  "AlreadyAdopted",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+const ComplianceErrors = [NotFound, NoActiveWorkspace, Invalid, Forbidden];
+
+/** An ISO time, or null to clear it. */
+const Time = Schema.NullOr(Schema.String);
+
+/** A file sent through the API as base64. PDF, PNG, JPEG, CSV or plain text, at most 50 MB. */
+export const ComplianceFile = Schema.Struct({
+  filename: Schema.String,
+  data: Schema.String.check(Schema.isMaxLength(70_000_000)),
+});
+
+/** A stored proof or vendor report, streamed back after a membership check. */
+const FileBody = HttpApiSchema.StreamUint8Array({
+  contentType: ["application/pdf", "image/png", "image/jpeg", "text/csv", "text/plain"],
+});
+
+/** A framework a workspace can adopt (`@comp/compliance/frameworks`). */
+export const SupportedFrameworkInfo = Schema.Struct({
+  key: Schema.String,
+  name: Schema.String,
+  fdis: Schema.Array(Schema.String),
+  scoreUnit: ScoreUnit,
+  /** SOC 2 only: the profiles a workspace can put in scope. */
+  profiles: Schema.optional(Schema.Array(Soc2Profile)),
+});
+
+export const AdoptFramework = Schema.Struct({
+  /** A `FRAMEWORKS` key, such as `soc2`. */
+  key: Schema.String,
+  /** SOC 2 only; `security` is always added. */
+  profiles: Schema.optional(Schema.Array(Soc2Profile)),
+});
+
+/** The adopted (or restored) framework's id and the write's txid. */
+export const FrameworkAdopted = Schema.Struct({ id: Schema.String, txid: Schema.Number });
+
+/** Frameworks (spec 6.6). Owners and admins adopt, archive, order and change profiles. */
+export class FrameworksApi extends HttpApiGroup.make("frameworks")
+  .add(
+    HttpApiEndpoint.get("supported", "/supported", {
+      success: Schema.Array(SupportedFrameworkInfo),
+      error: ComplianceErrors,
+    }),
+    /** Adopts a framework, or restores an archived one with the same key. */
+    HttpApiEndpoint.post("adopt", "/", {
+      payload: AdoptFramework,
+      success: FrameworkAdopted,
+      error: [...ComplianceErrors, AlreadyAdopted],
+    }),
+    /** The order of the workspace's frameworks, first to last. */
+    HttpApiEndpoint.patch("order", "/order", {
+      payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** SOC 2 only: the profiles in scope. Recomputes `requirement.scored`. */
+    HttpApiEndpoint.patch("updateProfiles", "/:id", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({ profiles: Schema.Array(Soc2Profile) }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("archive", "/:id/archive", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/frameworks") {}
+
+/** The text a control row leaves out of its shape, with the catalog's assessment objectives. */
+export const ControlDetail = Schema.Struct({
+  id: Schema.String,
+  scf_id: Schema.String,
+  description: Schema.String,
+  question: Schema.NullOr(Schema.String),
+  objectives: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+});
+
+/** A member's changes to a control. The hub owns every other column. */
+export const UpdateControl = Schema.Struct({
+  status: Schema.optional(ControlStatus),
+  /** Required with `not_applicable`. */
+  not_applicable_reason: Patchable,
+  owner_user_id: Patchable,
+  notes: Patchable,
+});
+
+/** The text a requirement row leaves out of its shape. */
+export const RequirementDetail = Schema.Struct({
+  id: Schema.String,
+  code: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  text: Schema.NullOr(Schema.String),
+});
+
+/** Controls and requirements. Any member changes a control's status, owner and notes. */
+export class ControlsApi extends HttpApiGroup.make("controls")
+  .add(
+    HttpApiEndpoint.get("getControl", "/controls/:id", {
+      params: { id: Schema.String },
+      success: ControlDetail,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("updateControl", "/controls/:id", {
+      params: { id: Schema.String },
+      payload: UpdateControl,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("getRequirement", "/requirements/:id", {
+      params: { id: Schema.String },
+      success: RequirementDetail,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+export const AddProof = Schema.Struct({
+  /** Made in the browser: `createId("prf")`. A retry with the same id finds the same proof. */
+  id: Schema.String,
+  summary: Schema.String.check(Schema.isMaxLength(PROOF_SUMMARY_MAX)),
+  /** When the proof was collected; now when left out. */
+  collected_at: Schema.optional(Schema.String),
+  /** An attestation has no file. */
+  file: Schema.optional(ComplianceFile),
+});
+
+export const UpdateEvidence = Schema.Struct({
+  /** Owners and admins: true pauses the hub's proofs and tasks for the item, false resumes them. */
+  paused: Schema.optional(Schema.Boolean),
+  /** Owners and admins: a reason marks the item not applicable, null makes it applicable. */
+  not_applicable_reason: Patchable,
+  owner_user_id: Patchable,
+});
+
+/** Evidence items and their proofs. Proofs are added or revoked, never edited. */
+export class EvidenceApi extends HttpApiGroup.make("evidence")
+  .add(
+    HttpApiEndpoint.post("addProof", "/evidence/:id/proofs", {
+      params: { id: Schema.String },
+      payload: AddProof,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("updateEvidence", "/evidence/:id", {
+      params: { id: Schema.String },
+      payload: UpdateEvidence,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** The member who added it, owners and admins. */
+    HttpApiEndpoint.post("revokeProof", "/proofs/:id/revoke", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({ reason: Schema.String }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("proofFile", "/proofs/:id/file", {
+      params: { id: Schema.String },
+      success: FileBody,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+const LinkedRecords = {
+  control_id: Schema.optional(Text),
+  evidence_id: Schema.optional(Text),
+  risk_id: Schema.optional(Text),
+  person_id: Schema.optional(Text),
+  vendor_id: Schema.optional(Text),
+  policy_id: Schema.optional(Text),
+};
+
+export const CreateTask = Schema.Struct({
+  /** `createId("tsk")`. */
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optional(Text),
+  priority: Schema.optional(TaskPriority),
+  assignee_user_id: Schema.optional(Text),
+  due_at: Schema.optional(Time),
+  ...LinkedRecords,
+});
+
+export const UpdateTask = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  description: Patchable,
+  /** A hub task refuses `done` and `canceled`: it closes with its source. */
+  status: Schema.optional(TaskStatus),
+  priority: Schema.optional(TaskPriority),
+  assignee_user_id: Patchable,
+  due_at: Schema.optional(Time),
+  /** True archives a member task, false restores it. Hub tasks refuse it. */
+  archived: Schema.optional(Schema.Boolean),
+});
+
+export class TasksApi extends HttpApiGroup.make("tasks")
+  .add(
+    HttpApiEndpoint.post("create", "/", {
+      payload: CreateTask,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: UpdateTask,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/tasks") {}
+
+export const CreatePerson = Schema.Struct({
+  /** `createId("psn")`. */
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+  title: Schema.optional(Text),
+  department: Schema.optional(Text),
+  manager_person_id: Schema.optional(Text),
+  employment: Schema.optional(Employment),
+  status: Schema.optional(PersonStatus),
+  started_at: Schema.optional(Time),
+});
+
+export const UpdatePerson = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  email: Schema.optional(Schema.String),
+  title: Patchable,
+  department: Patchable,
+  manager_person_id: Patchable,
+  employment: Schema.optional(Employment),
+  status: Schema.optional(PersonStatus),
+  started_at: Schema.optional(Time),
+  left_at: Schema.optional(Time),
+  /** Owners and admins: true archives the person, false restores them. */
+  archived: Schema.optional(Schema.Boolean),
+});
+
+export const RecordPersonCheck = Schema.Struct({
+  /** `createId("pck")`; the check of the same person, kind and subject is updated instead. */
+  id: Schema.String,
+  kind: PersonCheckKind,
+  /** A policy version id, course key or device id, or null. */
+  subject_id: Schema.optional(Text),
+  status: PersonCheckStatus,
+  decided_at: Schema.optional(Time),
+  valid_until: Schema.optional(Time),
+  file: Schema.optional(ComplianceFile),
+});
+
+export class PeopleApi extends HttpApiGroup.make("people")
+  .add(
+    HttpApiEndpoint.post("create", "/", {
+      payload: CreatePerson,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: UpdatePerson,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("recordCheck", "/:id/checks", {
+      params: { id: Schema.String },
+      payload: RecordPersonCheck,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/people") {}
+
+/** A control a policy proves, and the evidence item it proves there. */
+export const PolicyControlLink = Schema.Struct({
+  control_id: Schema.String,
+  evidence_code: Schema.optional(Text),
+});
+
+export const CreatePolicy = Schema.Struct({
+  /** `createId("pol")`. */
+  id: Schema.String,
+  name: Schema.String,
+  description: Schema.optional(Text),
+  owner_user_id: Schema.optional(Text),
+  approver_user_id: Schema.optional(Text),
+  review_frequency: Schema.optional(ReviewFrequency),
+});
+
+export const UpdatePolicy = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  description: Patchable,
+  owner_user_id: Patchable,
+  approver_user_id: Patchable,
+  review_frequency: Schema.optional(ReviewFrequency),
+  next_review_at: Schema.optional(Time),
+  /** Every control the policy proves; this list replaces the old one. */
+  controls: Schema.optional(Schema.Array(PolicyControlLink)),
+  /** Owners and admins: true archives the policy. */
+  archived: Schema.optional(Schema.Boolean),
+});
+
+export const DraftPolicyVersion = Schema.Struct({
+  /** `createId("plv")`. */
+  id: Schema.String,
+  /** Markdown. */
+  body: Schema.String.check(Schema.isMaxLength(1_000_000)),
+});
+
+/** A version with the body its shape leaves out. */
+export const PolicyVersionDetail = Schema.Struct({
+  id: Schema.String,
+  policy_id: Schema.String,
+  revision: Schema.Number,
+  status: Schema.String,
+  body: Schema.String,
+});
+
+/** Publishing or declining one draft version. */
+export const DecideVersion = Schema.Struct({
+  version_id: Schema.String,
+  /** Why a draft was declined. */
+  reason: Schema.optional(Text),
+});
+
+export class PoliciesApi extends HttpApiGroup.make("policies")
+  .add(
+    HttpApiEndpoint.post("create", "/", {
+      payload: CreatePolicy,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: UpdatePolicy,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("draftVersion", "/:id/versions", {
+      params: { id: Schema.String },
+      payload: DraftPolicyVersion,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("getVersion", "/:id/versions/:versionId", {
+      params: { id: Schema.String, versionId: Schema.String },
+      success: PolicyVersionDetail,
+      error: ComplianceErrors,
+    }),
+    /** Its approver, owners and admins. */
+    HttpApiEndpoint.post("publish", "/:id/publish", {
+      params: { id: Schema.String },
+      payload: DecideVersion,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** Its approver, owners and admins. */
+    HttpApiEndpoint.post("decline", "/:id/decline", {
+      params: { id: Schema.String },
+      payload: DecideVersion,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** The caller acknowledges the published version, as a check on their person. */
+    HttpApiEndpoint.post("acknowledge", "/:id/acknowledge", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/policies") {}
+
+/** A vendor risk score: likelihood times impact, 1 to 25. */
+const VendorScore = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 25 }));
+
+export const CreateVendor = Schema.Struct({
+  /** `createId("vnd")`. */
+  id: Schema.String,
+  name: Schema.String,
+  domain: Schema.optional(Text),
+  criticality: Schema.optional(VendorCriticality),
+  owner_user_id: Schema.optional(Text),
+  data_shared: Schema.optional(Schema.Array(Schema.String)),
+  is_subprocessor: Schema.optional(Schema.Boolean),
+});
+
+export const UpdateVendor = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  domain: Patchable,
+  criticality: Schema.optional(VendorCriticality),
+  /** `archived` through `archived` below. */
+  status: Schema.optional(VendorStatus),
+  owner_user_id: Patchable,
+  data_shared: Schema.optional(Schema.Array(Schema.String)),
+  is_subprocessor: Schema.optional(Schema.Boolean),
+  inherent_score: Schema.optional(Schema.NullOr(VendorScore)),
+  residual_score: Schema.optional(Schema.NullOr(VendorScore)),
+  review_due_at: Schema.optional(Time),
+  /** Owners and admins: true archives the vendor. */
+  archived: Schema.optional(Schema.Boolean),
+});
+
+export const UploadVendorDocument = Schema.Struct({
+  /** `createId("vdc")`. */
+  id: Schema.String,
+  kind: VendorDocumentKind,
+  file: ComplianceFile,
+});
+
+export class VendorsApi extends HttpApiGroup.make("vendors")
+  .add(
+    HttpApiEndpoint.post("create", "/vendors", {
+      payload: CreateVendor,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("update", "/vendors/:id", {
+      params: { id: Schema.String },
+      payload: UpdateVendor,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("uploadDocument", "/vendors/:id/documents", {
+      params: { id: Schema.String },
+      payload: UploadVendorDocument,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("documentFile", "/vendor-documents/:id/file", {
+      params: { id: Schema.String },
+      success: FileBody,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("decideRequirement", "/vendor-requirements/:id", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({ status: VendorRequirementStatus }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+const RiskScores = {
+  inherent_likelihood: Schema.optional(Schema.NullOr(ScoreLevel)),
+  inherent_impact: Schema.optional(Schema.NullOr(ScoreLevel)),
+  residual_likelihood: Schema.optional(Schema.NullOr(ScoreLevel)),
+  residual_impact: Schema.optional(Schema.NullOr(ScoreLevel)),
+};
+
+export const CreateRisk = Schema.Struct({
+  /** `createId("rsk")`. */
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optional(Text),
+  category: Schema.optional(Text),
+  /** An SCF risk, such as `R-AC-4`. */
+  scf_risk_id: Schema.optional(Text),
+  owner_user_id: Schema.optional(Text),
+  treatment: Schema.optional(RiskTreatment),
+  treatment_note: Schema.optional(Text),
+  review_due_at: Schema.optional(Time),
+  /** The controls it threatens, as member links. */
+  control_ids: Schema.optional(Schema.Array(Schema.String)),
+  ...RiskScores,
+});
+
+export const UpdateRisk = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  description: Patchable,
+  category: Patchable,
+  scf_risk_id: Patchable,
+  owner_user_id: Patchable,
+  treatment: Schema.optional(RiskTreatment),
+  treatment_note: Patchable,
+  status: Schema.optional(RiskStatus),
+  review_due_at: Schema.optional(Time),
+  /** Every member link; this list replaces the old member links. Hub links stay. */
+  control_ids: Schema.optional(Schema.Array(Schema.String)),
+  /** Owners and admins: true archives the risk. */
+  archived: Schema.optional(Schema.Boolean),
+  ...RiskScores,
+});
+
+export const AcceptRisk = Schema.Struct({
+  /** `createId("rac")`. */
+  id: Schema.String,
+  note: Schema.optional(Text),
+  residual_likelihood: ScoreLevel,
+  residual_impact: ScoreLevel,
+  /** Required, and at most 365 days from now. */
+  expires_at: Schema.String,
+});
+
+/** Risks and risk acceptances. Owners and admins accept and revoke. */
+export class RisksApi extends HttpApiGroup.make("risks")
+  .add(
+    HttpApiEndpoint.post("create", "/risks", {
+      payload: CreateRisk,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("update", "/risks/:id", {
+      params: { id: Schema.String },
+      payload: UpdateRisk,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("accept", "/risks/:id/acceptances", {
+      params: { id: Schema.String },
+      payload: AcceptRisk,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** Takes effect at once: `risk_acceptance.expired` follows the revoke. */
+    HttpApiEndpoint.post("revokeAcceptance", "/risk-acceptances/:id/revoke", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** The phase 1 compliance groups, in the order they join `CompApi`. */
+export const COMPLIANCE_GROUPS = [
+  FrameworksApi,
+  ControlsApi,
+  EvidenceApi,
+  TasksApi,
+  PeopleApi,
+  PoliciesApi,
+  VendorsApi,
+  RisksApi,
+] as const;
+
+// Electric shapes of the compliance tables (spec 5.5). Each takes `?workspace=<active workspace
+// id>` plus Electric's protocol params, as the CRM shapes do. Text that a shape leaves out loads
+// through the API: `GET /api/controls/:id`, `GET /api/requirements/:id` and
+// `GET /api/policies/:id/versions/:versionId`.
+
+export const FRAMEWORKS_SYNC_PATH = "/api/shapes/frameworks";
+
+/** Without `text`. */
+export const REQUIREMENTS_SYNC_PATH = "/api/shapes/requirements";
+
+export const REQUIREMENT_CONTROLS_SYNC_PATH = "/api/shapes/requirement-controls";
+
+/** Without `description` and `question`. */
+export const CONTROLS_SYNC_PATH = "/api/shapes/controls";
+
+/** Without `description`. */
+export const EVIDENCE_SYNC_PATH = "/api/shapes/evidence";
+
+/** Which controls each evidence item serves. */
+export const EVIDENCE_CONTROLS_SYNC_PATH = "/api/shapes/evidence-controls";
+
+/** Without `details` and `file_key`. */
+export const EVIDENCE_PROOFS_SYNC_PATH = "/api/shapes/evidence-proofs";
+
+/** Without `proof_details`. */
+export const CONTROL_SIGNALS_SYNC_PATH = "/api/shapes/control-signals";
+
+export const TASKS_SYNC_PATH = "/api/shapes/tasks";
+
+export const PEOPLE_SYNC_PATH = "/api/shapes/people";
+
+/** Without `details` and `file_key`. */
+export const PERSON_CHECKS_SYNC_PATH = "/api/shapes/person-checks";
+
+export const POLICIES_SYNC_PATH = "/api/shapes/policies";
+
+/** Without `body`. */
+export const POLICY_VERSIONS_SYNC_PATH = "/api/shapes/policy-versions";
+
+/** Which controls each policy proves. */
+export const POLICY_CONTROLS_SYNC_PATH = "/api/shapes/policy-controls";
+
+export const VENDORS_SYNC_PATH = "/api/shapes/vendors";
+
+/** Without `file_key`, `sha256` and `extracted`. */
+export const VENDOR_DOCUMENTS_SYNC_PATH = "/api/shapes/vendor-documents";
+
+export const VENDOR_REQUIREMENTS_SYNC_PATH = "/api/shapes/vendor-requirements";
+
+export const RISKS_SYNC_PATH = "/api/shapes/risks";
+
+export const RISK_CONTROLS_SYNC_PATH = "/api/shapes/risk-controls";
+
+export const RISK_ACCEPTANCES_SYNC_PATH = "/api/shapes/risk-acceptances";
+
+export const FRAMEWORK_SCORE_DAYS_SYNC_PATH = "/api/shapes/framework-score-days";

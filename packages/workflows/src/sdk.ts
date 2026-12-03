@@ -1,4 +1,4 @@
-import type { EmittableEvent, EventType } from "./events.ts";
+import { EMITTABLE_EVENTS, type EmittableEvent, type EventType, STEP_EVENTS } from "./events.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 
 /**
@@ -120,18 +120,10 @@ export const SDK_MEMBERS = [
 /** The SDK's fixed declarations. `CompTools` is empty here; `sdkTypes` adds the tools to it. */
 export const SDK_TYPES = `/** Every workflow event type. */
 type CompEventType =
-  | "company.created"
-  | "contact.created"
-  | "deal.created"
-  | "deal.stage_changed"
-  | "company.researched"
-  | "contact.researched"
-  | "deal.researched"
-  | "member.joined"
-  | "field.filled";
+${STEP_EVENTS.map((type) => `  | "${type}"`).join("\n")};
 
 /** The events a step may emit with comp.emit. */
-type CompEmittableEvent = "company.researched" | "contact.researched" | "deal.researched" | "field.filled";
+type CompEmittableEvent = ${EMITTABLE_EVENTS.map((type) => `"${type}"`).join(" | ")};
 
 /** What a tool answers. Read its shape with try_tool or from a run's output; never guess it. */
 type CompToolOutput = any;

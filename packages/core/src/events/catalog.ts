@@ -1,0 +1,326 @@
+import {
+  CONTROL_STATES,
+  PERSON_CHECK_KINDS,
+  PERSON_CHECK_STATUSES,
+  PERSON_SOURCES,
+  PERSON_STATUSES,
+  PROOF_ORIGINS,
+  RISK_SOURCE_KINDS,
+  SEVERITIES,
+  SIGNAL_OUTCOMES,
+  SOURCE_KINDS,
+  TASK_PRIORITIES,
+} from "../compliance/index.ts";
+
+import { defineEvent, eventField } from "./define.ts";
+
+/**
+ * The event catalog (ADR 0054, spec 8.2): every event the outbox (`workflow_event`) holds, with
+ * its subject, its trigger label, who sees it and its payload. The hub's listeners and the
+ * workflow triggers read the same catalog. Client-safe.
+ */
+
+const FRAMEWORK_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PRODUCER = /^(?:member|agent|workflow|hub:[a-z][a-z0-9]*(?:-[a-z0-9]+)*)$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const frameworkKey = eventField.token(FRAMEWORK_KEY);
+const producer = eventField.token(PRODUCER);
+const dueKind = eventField.code(["due_soon", "overdue"]);
+const riskSource = { sourceKind: eventField.code(RISK_SOURCE_KINDS) };
+const acceptedRisk = { riskId: eventField.id("risk") };
+
+const proof = {
+  evidenceId: eventField.id("evidence"),
+  originKind: eventField.code(PROOF_ORIGINS),
+};
+
+/** What a vendor update changed, when one field did. */
+export const VENDOR_CHANGES = [
+  "status",
+  "owner",
+  "criticality",
+  "review",
+  "domain",
+  "integration",
+  "details",
+] as const;
+
+const vendorChange = { change: eventField.optional(eventField.code(VENDOR_CHANGES)) };
+
+export const EVENTS = {
+  // Frameworks and controls.
+  "framework.adopted": defineEvent({
+    subject: "framework",
+    audience: "customer",
+    label: "When a framework is adopted",
+    payload: { key: frameworkKey },
+  }),
+  "framework.archived": defineEvent({
+    subject: "framework",
+    audience: "customer",
+    label: "When a framework is archived",
+    payload: { key: frameworkKey },
+  }),
+  "control.updated": defineEvent({
+    subject: "control",
+    audience: "internal",
+    label: "When a member changes a control",
+    payload: { change: eventField.code(["status", "owner", "notes"]) },
+  }),
+  "control.state_changed": defineEvent({
+    subject: "control",
+    audience: "customer",
+    label: "When a control changes state",
+    payload: { from: eventField.code(CONTROL_STATES), to: eventField.code(CONTROL_STATES) },
+  }),
+
+  // Evidence and signals.
+  "evidence_proof.added": defineEvent({
+    subject: "evidence_proof",
+    audience: "internal",
+    label: "When proof is added",
+    payload: proof,
+  }),
+  "evidence_proof.revoked": defineEvent({
+    subject: "evidence_proof",
+    audience: "internal",
+    label: "When proof is revoked",
+    payload: proof,
+  }),
+  "evidence.due": defineEvent({
+    subject: "evidence",
+    audience: "internal",
+    label: "When evidence falls due",
+    payload: { kind: eventField.code(["due_soon", "expired"]) },
+  }),
+  "control_signal.changed": defineEvent({
+    subject: "control_signal",
+    audience: "internal",
+    label: "When a control signal changes",
+    payload: {
+      sourceKind: eventField.code(SOURCE_KINDS),
+      outcome: eventField.code(SIGNAL_OUTCOMES),
+      severity: eventField.nullable(eventField.code(SEVERITIES)),
+    },
+  }),
+  "control_signal.overdue": defineEvent({
+    subject: "control_signal",
+    audience: "internal",
+    label: "When a failing signal passes its fix-by date",
+    payload: { severity: eventField.nullable(eventField.code(SEVERITIES)) },
+  }),
+
+  // Tasks.
+  "task.created": defineEvent({
+    subject: "task",
+    audience: "customer",
+    label: "When a task is created",
+    payload: { producer, priority: eventField.code(TASK_PRIORITIES) },
+  }),
+  "task.completed": defineEvent({
+    subject: "task",
+    audience: "customer",
+    label: "When a task is completed",
+    payload: { producer },
+  }),
+
+  // People.
+  "person.added": defineEvent({
+    subject: "person",
+    audience: "customer",
+    label: "When a person is added",
+    payload: { source: eventField.code(PERSON_SOURCES) },
+  }),
+  "person.updated": defineEvent({
+    subject: "person",
+    audience: "customer",
+    label: "When a person is updated",
+    payload: { status: eventField.code(PERSON_STATUSES) },
+  }),
+  "person_check.decided": defineEvent({
+    subject: "person_check",
+    audience: "internal",
+    label: "When a person check is decided",
+    payload: {
+      kind: eventField.code(PERSON_CHECK_KINDS),
+      status: eventField.code(PERSON_CHECK_STATUSES),
+    },
+  }),
+  "person_check.expired": defineEvent({
+    subject: "person_check",
+    audience: "internal",
+    label: "When a person check expires",
+    payload: { kind: eventField.code(PERSON_CHECK_KINDS) },
+  }),
+
+  // Policies.
+  "policy.created": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is created",
+    payload: {},
+  }),
+  "policy.published": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is published",
+    payload: { versionId: eventField.id("policy_version") },
+  }),
+  "policy.declined": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy draft is declined",
+    payload: { versionId: eventField.id("policy_version") },
+  }),
+  "policy.archived": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is archived",
+    payload: {},
+  }),
+  "policy.review_due": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is due for review",
+    payload: { kind: dueKind },
+  }),
+
+  // Vendors.
+  "vendor.created": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is added",
+    payload: vendorChange,
+  }),
+  "vendor.updated": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is updated",
+    payload: vendorChange,
+  }),
+  "vendor.archived": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is archived",
+    payload: vendorChange,
+  }),
+  "vendor.review_due": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is due for review",
+    payload: { kind: dueKind },
+  }),
+
+  // Risks.
+  "risk.created": defineEvent({
+    subject: "risk",
+    audience: "customer",
+    label: "When a risk is created",
+    payload: riskSource,
+  }),
+  "risk.updated": defineEvent({
+    subject: "risk",
+    audience: "customer",
+    label: "When a risk is updated",
+    payload: riskSource,
+  }),
+  "risk.closed": defineEvent({
+    subject: "risk",
+    audience: "customer",
+    label: "When a risk is closed",
+    payload: riskSource,
+  }),
+  "risk.accepted": defineEvent({
+    subject: "risk_acceptance",
+    audience: "customer",
+    label: "When a risk is accepted",
+    payload: acceptedRisk,
+  }),
+  "risk_acceptance.expiring": defineEvent({
+    subject: "risk_acceptance",
+    audience: "internal",
+    label: "When a risk acceptance is about to expire",
+    payload: acceptedRisk,
+  }),
+  "risk_acceptance.expired": defineEvent({
+    subject: "risk_acceptance",
+    audience: "internal",
+    label: "When a risk acceptance expires",
+    payload: acceptedRisk,
+  }),
+
+  // The workspace.
+  "member.joined": defineEvent({
+    subject: "user",
+    audience: "customer",
+    label: "When someone joins the workspace",
+    payload: {},
+  }),
+  "workspace.day_closed": defineEvent({
+    subject: "workspace",
+    audience: "internal",
+    label: "When a day ends",
+    payload: { day: eventField.token(DAY) },
+  }),
+
+  // The CRM's events. Stored workflow versions still name them, so they still decode.
+  "company.created": defineEvent({
+    subject: "company",
+    audience: "retired",
+    label: "When a company is created",
+    payload: {},
+  }),
+  "contact.created": defineEvent({
+    subject: "contact",
+    audience: "retired",
+    label: "When a contact is created",
+    payload: {},
+  }),
+  "deal.created": defineEvent({
+    subject: "deal",
+    audience: "retired",
+    label: "When a deal is created",
+    payload: {},
+  }),
+  "deal.stage_changed": defineEvent({
+    subject: "deal",
+    audience: "retired",
+    label: "When a deal changes stage",
+    payload: {},
+  }),
+  "company.researched": defineEvent({
+    subject: "company",
+    audience: "retired",
+    label: "When a company is researched",
+    payload: {},
+    emitters: ["research-company"],
+  }),
+  "contact.researched": defineEvent({
+    subject: "contact",
+    audience: "retired",
+    label: "When a contact is researched",
+    payload: {},
+    emitters: ["research-contact"],
+  }),
+  "deal.researched": defineEvent({
+    subject: "deal",
+    audience: "retired",
+    label: "When a deal is researched",
+    payload: {},
+    emitters: ["research-deal"],
+  }),
+  "field.filled": defineEvent({
+    subject: "field",
+    audience: "retired",
+    label: "When a field is filled",
+    payload: {},
+    emitters: ["fill-field"],
+  }),
+  "mailbox.sync_due": defineEvent({
+    subject: "user",
+    audience: "internal",
+    label: "When a mailbox is due to sync",
+    payload: {},
+  }),
+} as const;

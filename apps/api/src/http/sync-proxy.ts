@@ -1,3 +1,26 @@
+import {
+  CONTROL_SIGNALS_SYNC_PATH,
+  CONTROLS_SYNC_PATH,
+  EVIDENCE_CONTROLS_SYNC_PATH,
+  EVIDENCE_PROOFS_SYNC_PATH,
+  EVIDENCE_SYNC_PATH,
+  FRAMEWORK_SCORE_DAYS_SYNC_PATH,
+  FRAMEWORKS_SYNC_PATH,
+  PEOPLE_SYNC_PATH,
+  PERSON_CHECKS_SYNC_PATH,
+  POLICIES_SYNC_PATH,
+  POLICY_CONTROLS_SYNC_PATH,
+  POLICY_VERSIONS_SYNC_PATH,
+  REQUIREMENT_CONTROLS_SYNC_PATH,
+  REQUIREMENTS_SYNC_PATH,
+  RISK_ACCEPTANCES_SYNC_PATH,
+  RISK_CONTROLS_SYNC_PATH,
+  RISKS_SYNC_PATH,
+  TASKS_SYNC_PATH,
+  VENDOR_DOCUMENTS_SYNC_PATH,
+  VENDOR_REQUIREMENTS_SYNC_PATH,
+  VENDORS_SYNC_PATH,
+} from "@comp/core/api";
 import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
 
 /**
@@ -620,4 +643,202 @@ export function workflowRunItemsSync(workspaceId: string, runId: string): SyncSp
       "finished_at",
     ],
   };
+}
+
+/** A synced compliance table: one workspace's rows (spec 5.5). */
+export interface SyncedTable {
+  /** The proxy path, a `*_SYNC_PATH` of `@comp/core/api`. */
+  readonly path: `/api/shapes/${string}`;
+  readonly table: string;
+  /** The columns that reach the browser; every column when absent. */
+  readonly columns?: readonly string[];
+}
+
+/**
+ * The synced compliance tables, by proxy path. Each is one workspace's rows of one table. Where a table
+ * holds long text, files or the hub's working data, the column list leaves it out, so it never
+ * reaches a browser: requirement `text`, control `description` and `question`, evidence
+ * `description`, proof `details` and `file_key`, signal `proof_details`, check `details` and
+ * `file_key`, version `body`, and report `file_key`, `sha256` and `extracted`. The catalog
+ * (`scf_*`), `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
+ */
+export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
+  { path: FRAMEWORKS_SYNC_PATH, table: "framework" },
+  {
+    path: REQUIREMENTS_SYNC_PATH,
+    table: "requirement",
+    columns: [
+      "id",
+      "workspace_id",
+      "framework_id",
+      "catalog_id",
+      "code",
+      "name",
+      "parent_code",
+      "sort",
+      "mapped",
+      "scored",
+    ],
+  },
+  { path: REQUIREMENT_CONTROLS_SYNC_PATH, table: "requirement_control" },
+  {
+    path: CONTROLS_SYNC_PATH,
+    table: "control",
+    columns: [
+      "id",
+      "workspace_id",
+      "release_id",
+      "scf_id",
+      "domain_code",
+      "name",
+      "weight",
+      "cadence",
+      "status",
+      "not_applicable_reason",
+      "owner_user_id",
+      "notes",
+      "in_scope",
+      "state",
+      "evidence_status",
+      "evidence_due_at",
+      "open_signals",
+      "blocking_signals",
+      "accepted_until",
+      "state_changed_at",
+      "created_at",
+      "updated_at",
+    ],
+  },
+  {
+    path: EVIDENCE_SYNC_PATH,
+    table: "evidence",
+    columns: [
+      "id",
+      "workspace_id",
+      "code",
+      "name",
+      "frequency",
+      "owner_user_id",
+      "automation_paused_at",
+      "not_applicable_reason",
+      "status",
+      "valid_until",
+      "created_at",
+      "updated_at",
+    ],
+  },
+  { path: EVIDENCE_CONTROLS_SYNC_PATH, table: "evidence_control" },
+  {
+    path: EVIDENCE_PROOFS_SYNC_PATH,
+    table: "evidence_proof",
+    columns: [
+      "id",
+      "workspace_id",
+      "evidence_id",
+      "origin_kind",
+      "origin_key",
+      "source_kind",
+      "source_id",
+      "summary",
+      "collected_at",
+      "valid_until",
+      "revoked_at",
+      "revoked_reason",
+      "created_by_id",
+      "created_at",
+    ],
+  },
+  {
+    path: CONTROL_SIGNALS_SYNC_PATH,
+    table: "control_signal",
+    columns: [
+      "id",
+      "workspace_id",
+      "scf_control_id",
+      "source_kind",
+      "source_id",
+      "linked_by",
+      "link_confidence",
+      "outcome",
+      "severity",
+      "fix_by",
+      "risk_acceptance_id",
+      "proof_summary",
+      "source_version",
+      "observed_at",
+      "updated_at",
+    ],
+  },
+  { path: TASKS_SYNC_PATH, table: "task" },
+  { path: PEOPLE_SYNC_PATH, table: "person" },
+  {
+    path: PERSON_CHECKS_SYNC_PATH,
+    table: "person_check",
+    columns: [
+      "id",
+      "workspace_id",
+      "person_id",
+      "kind",
+      "subject_id",
+      "status",
+      "decided_at",
+      "valid_until",
+      "decided_by_id",
+      "created_at",
+      "updated_at",
+    ],
+  },
+  { path: POLICIES_SYNC_PATH, table: "policy" },
+  {
+    path: POLICY_VERSIONS_SYNC_PATH,
+    table: "policy_version",
+    columns: [
+      "id",
+      "workspace_id",
+      "policy_id",
+      "revision",
+      "source",
+      "drift_fact",
+      "status",
+      "approved_by_id",
+      "published_at",
+      "created_by_id",
+      "created_at",
+    ],
+  },
+  { path: POLICY_CONTROLS_SYNC_PATH, table: "policy_control" },
+  { path: VENDORS_SYNC_PATH, table: "vendor" },
+  {
+    path: VENDOR_DOCUMENTS_SYNC_PATH,
+    table: "vendor_document",
+    columns: [
+      "id",
+      "workspace_id",
+      "vendor_id",
+      "kind",
+      "period_start",
+      "period_end",
+      "valid_until",
+      "opinion",
+      "exception_count",
+      "status",
+      "analyzed_at",
+      "created_by_id",
+      "created_at",
+    ],
+  },
+  { path: VENDOR_REQUIREMENTS_SYNC_PATH, table: "vendor_requirement" },
+  { path: RISKS_SYNC_PATH, table: "risk" },
+  { path: RISK_CONTROLS_SYNC_PATH, table: "risk_control" },
+  { path: RISK_ACCEPTANCES_SYNC_PATH, table: "risk_acceptance" },
+  { path: FRAMEWORK_SCORE_DAYS_SYNC_PATH, table: "framework_score_day" },
+];
+
+/** A compliance shape for one workspace. The workspace id is bound as a parameter. */
+export function complianceSync(entry: SyncedTable, workspaceId: string): SyncSpec {
+  const spec: SyncSpec = { table: entry.table, where: "workspace_id = $1", params: [workspaceId] };
+
+  if (entry.columns) spec.columns = entry.columns;
+
+  return spec;
 }

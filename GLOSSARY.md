@@ -124,10 +124,82 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Preview run**: A run of the draft, saved as a version with source `preview` that is never active. Reads are real; every write is recorded as "would do" and not made.
 
-**Event**: A fact the API writes to the `workflow_event` outbox in the same transaction as the change, such as `company.created`. It holds IDs only. Steps can emit only the `*.researched` events and `field.filled`.
+**Event**: A fact the API writes to the `workflow_event` outbox in the same transaction as the change, such as `control.state_changed`. Its payload holds ids and fixed codes only, decoded by the catalog in `@comp/core/events` (ADR 0054). Customer events show in the workflow trigger picker; internal events only feed the hub; the CRM's events are retired. Steps can emit only the `*.researched` events and `field.filled`.
 
 **Step SDK**: `comp`, the object passed to every code step: `comp.tools`, `comp.apps`, `comp.retry`, `comp.wait`, `comp.skip`, `comp.emit` and `comp.log`. Its types are `@comp/workflows/sdk`.
 
 **Step token**: The `comp1.` token the engine mints for one code step execution: it names the run, the step, the attempt, the granted tools and whether it is a preview, and lasts the step's limit plus a minute. Only `/api/agent/workflows/step-tool` accepts it.
 
 **Workflow editor**: The page at `/workflows/<id>`: the `workflows` agent's chat beside the canvas, the step detail and the logs (ADR 0039).
+
+**Comp AI**: The product name in the app. Code, packages and infrastructure use `comp` (ADR 0053).
+
+**Tab**: One fixed row of the sidebar: Overview, Tasks, People, Policies, Vendors, Risks or Workflows. Tabs do not move.
+
+**Overview**: The page at `/`: framework score cards above the chat composer. It replaces New chat.
+
+**Catalog**: The SCF and STRM reference data in the `scf_*` tables, one set per release. It is the same for every workspace and never syncs to the browser.
+
+**Release**: One import of the catalog, such as `scf-2026.3-strm-2026.3-r1`. Rows never change after publication.
+
+**SCF control**: A control of the catalog, such as `IAC-02`. Signals and links name SCF controls.
+
+**Focal document**: A law, standard or framework that STRM maps to SCF controls, named by its FDI, such as `general-aicpa-tsc-2017`.
+
+**Framework**: A focal document (or two, for ISO 27001) that a workspace adopted (table `framework`).
+
+**Requirement**: One element of a focal document, such as `CC6.1`, copied into the workspace (table `requirement`).
+
+**Requirement link**: One STRM row: a requirement, an SCF control, a relation (Equal, Subset Of, Intersects With) and a strength (table `requirement_control`).
+
+**Control**: A workspace's copy of an SCF control in scope (table `control`), with a status, an owner and derived state. Every framework of the workspace shares it.
+
+**Evidence item**: What a control needs as proof, from the SCF evidence request list or an attestation (table `evidence`).
+
+**Proof**: One piece of evidence for an evidence item, from a member, a signal, a workflow or the agent (table `evidence_proof`). Proofs are added or revoked, never edited.
+
+**Signal**: One source's state against one SCF control: `pass`, `fail`, `accepted` or `void`, with a severity, a fix-by date and optional proof (table `control_signal`).
+
+**Signal source**: A module row that produces signals: a vendor finding, a pentest run or finding, a vendor, a customer requirement, a policy, the risk register, a risk acceptance, a check kind of the workforce or a device check kind.
+
+**Source link**: A link from a signal source to an SCF control, from Jev, a rule or a member (table `source_control_link`).
+
+**Capability**: What a connection gives: `tools` (for the agent and workflows) or `scan` (a Prowler scan).
+
+**Scan**: One Prowler run on a connection with the `scan` capability, on its interval or on demand (table `vendor_scan`).
+
+**Vendor finding**: One failed check from a scan, on one resource of a vendor (table `vendor_finding`). Its signals are signals of that vendor.
+
+**Signal adapter**: The one module part the hub calls: it reads a source and returns its signals. It also holds the module's task rules, clock columns and link text (`@comp/compliance/adapters`).
+
+**Counting proof**: A proof that is not revoked and whose `valid_until` is empty or later than now.
+
+**Counting check**: A person check with status `passed` or `exempt` whose `valid_until` is empty or later than now.
+
+**Hub**: The event bus and its listeners (`Hub` service, `hub` queue).
+
+**Listener**: Code that the hub runs for given events, as a direct BullMQ job (ADR 0054).
+
+**Delivery**: One event for one listener (table `hub_delivery`): pending, running, done or failed.
+
+**Clock**: The hub job that turns times that pass (fix-by dates, expiries) into events.
+
+**Reconcile**: A listener's full rebuild of its output for one workspace from current rows. Replay and backfill use it.
+
+**Hub task**: A task that a hub listener opens and closes (`producer` `hub:<listener>`). Members can reassign it but cannot complete it.
+
+**Task**: A row of the `task` table: work for a member, made by a member, the agent, a workflow or the hub. The CRM's `activity` tasks leave the app with activity.
+
+**Person**: Someone who works for the workspace's company (table `person`). A person can be a member or not.
+
+**Person check**: One check on a person: a background check, a policy acknowledgement, an awareness course, a device or a departure (table `person_check`).
+
+**Policy drift**: A policy states a tool fact, such as the identity provider, that the workspace no longer uses.
+
+**Customer requirement**: A duty that a vendor's report puts on its customers (a CUEC), linked to a workspace control (table `vendor_requirement`).
+
+**Risk acceptance**: A dated decision to accept a risk, with an expiry. It stops a linked finding from blocking evidence until it expires (table `risk_acceptance`).
+
+**Score**: A framework's weighted share of met requirements, 0 to 100.
+
+**Trust claim**: A control that the public trust center may show as met (table `trust_claim`).

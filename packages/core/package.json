@@ -38,7 +38,10 @@
     "./browser-relay/sockets": "./src/browser-relay/sockets.ts",
     "./browser-relay/link": "./src/browser-relay/link.ts",
     "./browser-relay/target": "./src/browser-relay/target.ts",
-    "./browser-relay/sources": "./src/browser-relay/sources.ts"
+    "./browser-relay/sources": "./src/browser-relay/sources.ts",
+    "./events": "./src/events/index.ts",
+    "./events/listener": "./src/events/listener.ts",
+    "./compliance": "./src/compliance/index.ts"
   },
   "scripts": {
     "check-types": "bun check --no-script --project tsconfig.json",

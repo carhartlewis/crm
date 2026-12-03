@@ -23,6 +23,7 @@ import {
 } from "@comp/workflows/enrichment";
 import {
   EVENT_SUBJECTS,
+  emittersOf,
   isEmittableEvent,
   isEventType,
   matchTriggers,
@@ -410,8 +411,8 @@ const subjectDedupeKey = (
 ) => (definition.manual?.dedupe && subject ? `${subject.kind}:${subject.id}` : null);
 
 /**
- * Which workflows may emit an event (spec 4.5): `<kind>.researched` only the `research-<kind>`
- * system workflow, `field.filled` only `fill-field`. A run that an emitted event started never
+ * Which workflows may emit an event (spec 4.5): only the system workflows that the catalog names
+ * as the event's `emitters`, such as `research-company` for `company.researched`. A run that an emitted event started never
  * emits again, so no chain of emits and triggers can start runs for ever.
  */
 export function emitRefusal(
@@ -421,11 +422,14 @@ export function emitRefusal(
 ): string | null {
   if (!isEmittableEvent(type)) return `comp.emit("${type}") was dropped: steps can't emit it.`;
 
-  const emitter =
-    type === "field.filled" ? "fill-field" : `research-${type.slice(0, -".researched".length)}`;
+  const emitters = emittersOf(type);
 
-  if (workflow.ownerKind !== "system" || workflow.presetKey !== emitter)
-    return `comp.emit("${type}") was dropped: only the ${emitter} workflow emits it.`;
+  if (
+    workflow.ownerKind !== "system" ||
+    workflow.presetKey === null ||
+    !emitters.includes(workflow.presetKey)
+  )
+    return `comp.emit("${type}") was dropped: only the ${emitters.join(" or ")} workflow emits it.`;
 
   if (start.kind === "event" && isEmittableEvent(start.event.type))
     return `comp.emit("${type}") was dropped: this run was started by an emitted event, and such runs emit nothing.`;

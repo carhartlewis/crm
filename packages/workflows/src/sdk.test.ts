@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
+import { STEP_EVENTS } from "./events.ts";
 import { SYSTEM_PRESETS } from "./presets.ts";
 import { type JsonSchema, type SdkTool, schemaToType, sdkTypes, SDK_TYPES } from "./sdk.ts";
 
@@ -115,6 +116,17 @@ describe("schemaToType", () => {
   test("an unknown shape gives unknown", () => {
     expect(schemaToType({}, {})).toBe("unknown");
     expect(schemaToType({ $ref: "#/$defs/Missing" }, {})).toBe("unknown");
+  });
+});
+
+describe("SDK_TYPES", () => {
+  test("CompEventType is the catalog's customer and retired events", () => {
+    const declared = SDK_TYPES.match(/type CompEventType =([^;]*);/)?.[1] ?? "";
+    const named = [...declared.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+
+    expect(named).toEqual([...STEP_EVENTS]);
+    expect(named).toContain("control.state_changed");
+    expect(named).not.toContain("control_signal.changed");
   });
 });
 
