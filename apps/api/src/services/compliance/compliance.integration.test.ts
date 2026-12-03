@@ -62,10 +62,14 @@ const ok = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 const fails = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect));
 
+// The suite body runs even when it is skipped, so the client exists only with a pool.
+const infraDb = infra ? createDb(infra) : null;
+
 describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
   // SAFETY: the suite is skipped when `infra` is null, so its tests only run with it set.
   const pool = infra as Pool;
-  const db = createDb(pool);
+  // SAFETY: `infraDb` is set whenever `infra` is, and the suite runs only with `infra` set.
+  const db = infraDb as ReturnType<typeof createDb>;
   const run = crypto.randomUUID().slice(0, 8);
   const releaseId = `fixture-${run}`;
   const workspaceId = `ws_fixture_${run}`;

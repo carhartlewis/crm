@@ -55,10 +55,14 @@ function gate() {
   return { open: () => resolve(), opened: promise };
 }
 
+// The suite body runs even when it is skipped, so the client exists only with a pool.
+const infraDb = infra ? createDb(infra) : null;
+
 describe.skipIf(!infra)("hub locks on Postgres", () => {
   // SAFETY: the suite is skipped when `infra` is null, so its tests only run with it set.
   const pool = infra as Pool;
-  const db = createDb(pool);
+  // SAFETY: `infraDb` is set whenever `infra` is, and the suite runs only with `infra` set.
+  const db = infraDb as ReturnType<typeof createDb>;
   const run = crypto.randomUUID().slice(0, 8);
   const workspaceId = `ws_locks_${run}`;
   const releaseId = `release-locks-${run}`;
