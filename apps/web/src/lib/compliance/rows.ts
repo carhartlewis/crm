@@ -252,6 +252,8 @@ export type VendorDocument = {
   readonly opinion: string | null;
   readonly exception_count: number | null;
   readonly status: string;
+  /** ISO 27001: whether the certificate's scope covers the service (`yes`, `no`, `unknown`). */
+  readonly scope_covers_service: string | null;
   readonly analyzed_at: string | null;
   readonly created_by_id: string | null;
   readonly created_at: string;
@@ -320,4 +322,72 @@ export type FrameworkScoreDay = {
   readonly percent: number | null;
   readonly met: number;
   readonly scored: number;
+};
+
+/**
+ * A source's control link (spec 5.2). A member's removal keeps the row with `removed_at`, so Jev
+ * never adds it again.
+ */
+export type SourceControlLink = {
+  readonly workspace_id: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly scf_control_id: string;
+  readonly linked_by: string;
+  readonly confidence: number | null;
+  readonly evidence_code: string | null;
+  readonly removed_at: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export type VendorScan = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly vendor_id: string;
+  readonly connection_id: string | null;
+  readonly trigger: string;
+  readonly status: string;
+  readonly coverage: string | null;
+  readonly found: number;
+  readonly reopened: number;
+  readonly fixed: number;
+  readonly leased_until: string | null;
+  readonly error_code: string | null;
+  readonly error: string | null;
+  readonly created_at: string;
+  readonly started_at: string | null;
+  readonly finished_at: string | null;
+};
+
+/** Without `details` (the Prowler result), which loads through `GET /api/vendor-findings/:id`. */
+export type VendorFinding = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly vendor_id: string;
+  readonly connection_id: string | null;
+  readonly fingerprint: string;
+  readonly provider: string;
+  readonly account_key: string;
+  readonly region: string;
+  readonly check_id: string;
+  readonly check_title: string;
+  readonly service: string | null;
+  readonly resource_id: string;
+  readonly resource_kind: string | null;
+  readonly severity: string;
+  readonly status: string;
+  readonly resolved_by: string | null;
+  readonly suppressed: boolean;
+  readonly suppression_reason: string | null;
+  readonly verified_absent: boolean;
+  readonly verified_at: string | null;
+  readonly verified_scan_id: string | null;
+  readonly fix_applied_at: string | null;
+  readonly first_found_at: string;
+  readonly last_seen_at: string;
+  readonly last_scan_id: string | null;
+  readonly risk_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
 };

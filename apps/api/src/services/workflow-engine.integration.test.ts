@@ -16,6 +16,7 @@ import { pgHubStore } from "./hub/hub-store-pg.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { derivedDraft } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
+import { holdOutbox } from "./hub/outbox-test-lock.ts";
 
 /**
  * The engine against real Postgres and Redis (spec 11, engine). It runs only when the local
@@ -53,6 +54,11 @@ async function connect() {
 }
 
 const infra = await connect();
+
+// The suites that dispatch take turns on the shared outbox (`holdOutbox`).
+const releaseOutbox = await holdOutbox(infra ? DATABASE_URL : null);
+
+afterAll(releaseOutbox);
 
 afterAll(async () => {
   infra?.redis.close();

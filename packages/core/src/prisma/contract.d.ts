@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'4fcdc866ca8e7e7425b2da6a1f160bff57118788dff81e340834ea37a5c5f09d'>;
+  StorageHashBase<'0dd6807dd2d6073631e8f5e70df150feb4a0d8f0767a60479b29dadc73c35ac0'>;
 export type ExecutionHash =
   ExecutionHashBase<'487e492db1e9e59dc05071323db3702443d5c24b963e98d5a5d92d7432760c5f'>;
 export type ProfileHash =
@@ -583,6 +583,7 @@ export namespace Models {
   };
   export type public_CustomConnector = {
     addedById: FieldOutputTypes['public']['CustomConnector']['addedById'];
+    audience: FieldOutputTypes['public']['CustomConnector']['audience'];
     createdAt: FieldOutputTypes['public']['CustomConnector']['createdAt'];
     id: FieldOutputTypes['public']['CustomConnector']['id'];
     key: FieldOutputTypes['public']['CustomConnector']['key'];
@@ -4125,6 +4126,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly audience: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'personal'>;
+                  };
                   readonly many: false;
                 };
                 readonly created_at: {
@@ -16200,6 +16211,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly audience: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -16257,6 +16272,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly addedById: { readonly column: 'added_by_id' };
+                readonly audience: { readonly column: 'audience' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly id: { readonly column: 'id' };
                 readonly key: { readonly column: 'key' };

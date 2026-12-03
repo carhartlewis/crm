@@ -37,6 +37,15 @@ import { Policies } from "./services/Policies.ts";
 import { Risks } from "./services/Risks.ts";
 import { Tasks } from "./services/Tasks.ts";
 import { Vendors } from "./services/Vendors.ts";
+import { VendorDocuments } from "./services/vendor-documents.ts";
+import { VendorFindings } from "./services/vendor-findings.ts";
+import { Scans } from "./services/scans/Scans.ts";
+
+// `Connections` queues a connect's first scan through `Scans.port`; the scans open their sessions
+// through `Connections.scanSessions`, which needs no scan queue (spec 9.1.5).
+const ConnectionsLive = Connections.live.pipe(
+  Layer.provide(Scans.port.pipe(Layer.provide(Scans.live))),
+);
 
 const Server = Layer.unwrap(
   Effect.gen(function* () {
@@ -63,7 +72,8 @@ const Server = Layer.unwrap(
         Chats.layer,
         CompTools.layer,
         Electric.layer,
-        Connections.layer,
+        ConnectionsLive,
+        Scans.live,
         Skills.layer,
         Memory.layer,
         Money.layer,
@@ -80,6 +90,8 @@ const Server = Layer.unwrap(
         Policies.layer,
         Vendors.layer,
         Risks.layer,
+        VendorFindings.layer,
+        VendorDocuments.layer,
       ]),
       Layer.provide(BunHttpServer.layer({ port: config.port })),
     );

@@ -85,6 +85,7 @@ import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
 import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { ComplianceHandlers } from "./compliance-routes.ts";
+import { ConnectionsHandlers } from "./connections.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
 import { callbackFromUrl, startFromUrl } from "./desktop.ts";
@@ -557,34 +558,6 @@ const SavedViewsHandlers = HttpApiBuilder.group(CompApi, "savedViews", (handlers
       )
       .handle("remove", ({ params }) =>
         Effect.flatMap(actor, (who) => views.remove(who, params.id)),
-      );
-  }),
-);
-
-const ConnectionsHandlers = HttpApiBuilder.group(CompApi, "connections", (handlers) =>
-  Effect.gen(function* () {
-    const connections = yield* Connections;
-
-    return handlers
-      .handle("list", () => Effect.flatMap(actor, connections.list))
-      .handle("logos", () => Effect.flatMap(actor, connections.logos))
-      .handle("catalog", () => Effect.flatMap(actor, connections.catalog))
-      .handle("addCustom", ({ payload }) =>
-        Effect.flatMap(actor, (who) => connections.addCustom(who, payload)),
-      )
-      .handle("removeCustom", ({ params }) =>
-        Effect.flatMap(actor, (who) => connections.removeCustom(who, params.id)),
-      )
-      .handle("authorize", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) =>
-          connections.authorize(who, params.integration, payload.access),
-        ),
-      )
-      .handle("update", ({ params, payload }) =>
-        Effect.flatMap(actor, (who) => connections.update(who, params.integration, payload.access)),
-      )
-      .handle("remove", ({ params }) =>
-        Effect.flatMap(actor, (who) => connections.remove(who, params.integration)),
       );
   }),
 );

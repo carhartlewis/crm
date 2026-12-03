@@ -52,9 +52,15 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Workspace shell**: The signed-in frame: sidebar, title bar, the current page, ⌘K and the global shortcuts.
 
-**Integration**: An app a user can connect, such as Granola or Superhuman: one entry in the `@comp/integrations` catalog, backed by the app's remote MCP server.
+**Integration**: How a vendor connects: one entry of the `@comp/integrations` catalog, such as AWS, Google Workspace, Slack or Granola. It names its audience (`workspace` or `personal`), its connect method (`mcp-oauth`, `oauth`, `aws-role` or `api-key`) and its capabilities (`tools`, `scan`). A vendor names its entry in `vendor.integration`; a vendor without one, such as T3 Code, has no Connect.
 
-**Connection**: A user's link to an integration in one workspace, with an access level. Its OAuth tokens stay in the API, encrypted.
+**Connection**: One account of a vendor, connected through its integration (table `connection`, `cnx_` id). A **workspace connection** is the company's account, made by owners and admins; a **personal connection** is one member's own account, seen only by them. Its status is active, needs reconnect or paused; its credentials are sealed in the API and never leave it.
+
+**Connection key**: The tool prefix of a connection: the integration id, or `<integration>-<n>` for a second account (`aws-2`).
+
+**Needs reconnect**: A connection whose token refresh, role assume or upstream sign-in failed. Its tools and scans stop, and a Reconnect task opens until someone reconnects or disconnects it.
+
+**Link Slack**: A member's link of their own Slack user to the workspace's Slack connection (table `slack_member`), so the Slack channel knows who writes.
 
 **Mailbox**: The Gmail sync state of a member's Google sign-in account (one address), one per Google account, owned by that account's user. It holds the sync position (`history_id`), the scopes Google granted and a status (`active`, `needs_reconnect`, `paused`). It logs into every workspace its owner belongs to. Its tokens stay encrypted in better-auth's `account` row (ADR 0040, ADR 0041).
 
@@ -66,11 +72,11 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Access level**: `read` (only the app's read-only tools) or `write` (all its tools). Chosen per connection; nothing is configured per app.
 
-**Gateway**: The MCP server at `/api/mcp` that gives the agent the tools of the user's connections, named `<app>__<tool>`. better-auth MCP issues its tokens (ADR 0013).
+**Gateway**: The MCP server at `/api/mcp` that gives the agent the tools of the workspace's active connections and the caller's own personal ones, named `<connection key>__<tool>`. better-auth MCP issues its tokens (ADR 0013).
 
 **Skill**: Instructions the agent loads when they apply, shared by everyone in a workspace. Copied from skills.sh or written in Comp AI; starts enabled; any member can disable it (ADR 0015).
 
-**Custom connector**: A remote MCP server a workspace added by URL. It must support MCP OAuth; it then works like a built-in integration (ADR 0013).
+**Custom connector**: A remote MCP server an owner or admin added by URL, with the audience they picked. It must support MCP OAuth; it then works like a built-in integration (ADR 0013).
 
 **Memory**: What Comp AI remembers about a subject: the workspace's own company, or one company, contact or deal. Stored in Supermemory, one namespace per subject (ADR 0014).
 
@@ -166,9 +172,11 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Capability**: What a connection gives: `tools` (for the agent and workflows) or `scan` (a Prowler scan).
 
-**Scan**: One Prowler run on a connection with the `scan` capability, on its interval or on demand (table `vendor_scan`).
+**Scan**: One Prowler run on a connection with the `scan` capability, on its interval or on demand (table `vendor_scan`). It runs in a Vercel Sandbox that reaches only the provider's hosts. A **full** scan covered every check; only a full scan with an explicit PASS verifies a fix.
 
 **Vendor finding**: One failed check from a scan, on one resource of a vendor (table `vendor_finding`). Its signals are signals of that vendor.
+
+**Fix proof**: The proof a finding gives when a full scan verifies its fix: the check, the resource, the dates and the scan. A finding that a person closes gives none.
 
 **Signal adapter**: The one module part the hub calls: it reads a source and returns its signals. It also holds the module's task rules, clock columns and link text (`@comp/compliance/adapters`).
 

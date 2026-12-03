@@ -14,6 +14,7 @@ import type { ListenerCtx } from "./listener.ts";
 import { tasks } from "./listeners/tasks.ts";
 import { lockControls, lockEvidence } from "./writers/columns.ts";
 import { hubWriters } from "./writers/index.ts";
+import { holdOutbox } from "./outbox-test-lock.ts";
 
 /**
  * The hub's lock rules on real Postgres (spec 8.3): concurrent `tasks` deliveries plan from the
@@ -47,6 +48,11 @@ async function connect() {
 }
 
 const infra = await connect();
+
+// The suites that dispatch take turns on the shared outbox (`holdOutbox`).
+const releaseOutbox = await holdOutbox(infra ? DATABASE_URL : null);
+
+afterAll(releaseOutbox);
 
 /** A promise and the function that settles it. */
 function gate() {

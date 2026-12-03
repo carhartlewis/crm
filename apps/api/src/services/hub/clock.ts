@@ -4,6 +4,7 @@ import {
   isOneOf,
   SEVERITIES,
   PERSON_CHECK_KINDS,
+  VENDOR_DOCUMENT_KINDS,
 } from "@comp/core/compliance";
 import type { ClockRow, HubRecordInput } from "./hub-store.ts";
 
@@ -21,6 +22,9 @@ export const CLOCK_WINDOW_MS = 60 * 60_000;
 
 /** `policy.review_due { due_soon }` and `risk_acceptance.expiring`, this long before the date. */
 export const DUE_SOON_DAYS = 14;
+
+/** `vendor_document.expiring` comes this long before a report's `valid_until` (9.3 step 7). */
+export const REPORT_EXPIRING_DAYS = 30;
 
 /** The day closes for every workspace this long after UTC midnight. */
 const DAY_CLOSE_MS = 5 * 60_000;
@@ -159,6 +163,33 @@ function rowEvents(row: ClockRow, from: Date, to: Date): HubRecordInput[] {
           subjectId: row.id,
           payload: { riskId: row.riskId },
           dedupeKey: DEDUPE_KEYS.acceptance(row.id, "expired", row.at),
+        });
+
+      return events;
+    }
+
+    case "report_valid_until": {
+      if (!isOneOf(VENDOR_DOCUMENT_KINDS, row.documentKind)) return [];
+
+      const events: HubRecordInput[] = [];
+      const payload = { kind: row.documentKind };
+
+      if (inWindow(daysBefore(row.at, REPORT_EXPIRING_DAYS)))
+        events.push({
+          workspaceId,
+          type: "vendor_document.expiring",
+          subjectId: row.id,
+          payload,
+          dedupeKey: DEDUPE_KEYS.report(row.id, "expiring", row.at),
+        });
+
+      if (inWindow(row.at))
+        events.push({
+          workspaceId,
+          type: "vendor_document.expired",
+          subjectId: row.id,
+          payload,
+          dedupeKey: DEDUPE_KEYS.report(row.id, "expired", row.at),
         });
 
       return events;

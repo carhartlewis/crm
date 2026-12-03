@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HttpApi } from "effect/http-api";
-import { COMPLIANCE_GROUPS, PHASE_2_GROUPS } from "./index.ts";
+import { CompApi, COMPLIANCE_GROUPS } from "./index.ts";
 
 describe("compliance API groups", () => {
   test("join one API with no clashing endpoint", () => {
@@ -23,16 +23,11 @@ describe("compliance API groups", () => {
   });
 });
 
-describe("phase 2 API groups", () => {
-  test("join the compliance groups with no clashing endpoint", () => {
-    const api = HttpApi.make("phase2")
-      .add(...COMPLIANCE_GROUPS)
-      .add(...PHASE_2_GROUPS)
-      .prefix("/api");
-
+describe("CompApi", () => {
+  test("serves the vendor integration endpoints with no clashing endpoint", () => {
     const routes: string[] = [];
 
-    for (const group of Object.values(api.groups)) {
+    for (const group of Object.values(CompApi.groups)) {
       for (const endpoint of Object.values(group.endpoints)) {
         routes.push(`${endpoint.method} ${endpoint.path}`);
       }
@@ -50,8 +45,12 @@ describe("phase 2 API groups", () => {
       "PATCH /api/vendor-findings/:id",
       "PATCH /api/control-links",
       "PATCH /api/vendor-documents/:id",
+      "GET /api/connections/catalog",
+      "DELETE /api/connections/custom/:id",
     ]) {
       expect(routes).toContain(route);
     }
+
+    expect(routes).not.toContain("POST /api/connections/:integration/authorize");
   });
 });

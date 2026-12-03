@@ -15,20 +15,18 @@ export function isoTimestamp(value: string) {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
 }
 
+/** A JSON value a write body holds. */
+export type WriteValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly WriteValue[]
+  | { readonly [key: string]: WriteValue };
+
 /** A JSON write body: the fields an endpoint in `@comp/core/api` accepts. */
-export type WriteBody = Readonly<
-  Record<
-    string,
-    | string
-    | number
-    | Readonly<Record<string, string>>
-    | readonly string[]
-    | readonly Readonly<Record<string, string | null>>[]
-    | boolean
-    | null
-    | undefined
-  >
->;
+export type WriteBody = { readonly [key: string]: WriteValue };
 
 /** What every synced write answers: its txid, and the new row's id for creates. */
 export interface SyncedWrite {

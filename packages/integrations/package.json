@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./oauth": "./src/oauth.ts",
+    "./oauth-client": "./src/oauth-client.ts",
     "./gateway": "./src/gateway.ts",
     "./testing": "./src/fake-upstream.ts",
     "./skills-sh": "./src/skills-sh.ts",

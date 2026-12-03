@@ -17,6 +17,7 @@ import {
   connectionsCollection,
   customConnectorsCollection,
   outcomeMessage,
+  personalConnections,
 } from "../../../../lib/connections.ts";
 
 export const Route = createLazyFileRoute("/_authed/_workspace/settings/connections")({
@@ -65,7 +66,10 @@ function Connections() {
 
   // Without a `?view=`, nothing connected opens on Discover. Decided from what you had on
   // arrival, so removing your last one doesn't swap the view out from under you.
-  const [emptyOnArrival] = useState(() => connections.length === 0 && !hasGoogleMail);
+  const [emptyOnArrival] = useState(
+    () => personalConnections(connections, session.user.id).size === 0 && !hasGoogleMail,
+  );
+
   const view = chosenView ?? (emptyOnArrival ? "discover" : "yours");
 
   const returned = search.connected ?? search.app ?? "";

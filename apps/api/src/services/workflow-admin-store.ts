@@ -143,9 +143,19 @@ export type Locked<A, E> =
   | { readonly ok: true; readonly value: A; readonly txid: number }
   | { readonly ok: false; readonly error: E };
 
+/** A connection as a step's app grant names it (spec 9.1.4). */
+export interface GrantableConnection {
+  readonly id: string;
+  readonly key: string;
+  /** Set for a personal connection, which no step may be granted. */
+  readonly userId: string | null;
+}
+
 export interface WorkflowAdminStore {
   /** The member's role in the workspace, or null when they are not a member. */
   role(workspaceId: string, userId: string): Promise<MemberRole | null>;
+  /** The workspace's connections, workspace and personal, for the grant check at publish. */
+  connections(workspaceId: string): Promise<readonly GrantableConnection[]>;
   users(
     ids: readonly string[],
   ): Promise<ReadonlyMap<string, { readonly name: string; readonly email: string }>>;

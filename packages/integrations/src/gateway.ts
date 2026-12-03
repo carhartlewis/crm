@@ -9,26 +9,54 @@ import {
 } from "@modelcontextprotocol/client";
 import { createMcpHandler, Server, type CallToolResult } from "@modelcontextprotocol/server";
 import { allowsTool, type Access } from "./access.ts";
-import type { McpIntegration } from "./catalog.ts";
 
 /**
- * Server-only. One MCP server in front of a user's connections. The agent connects to this
- * gateway, not to each app: it sees every connected app's tools as `<integration>__<tool>`,
- * already narrowed to the access level the user chose, and the upstream tokens never leave the
- * API. Authenticating the caller is the host's job (better-auth's `requireMcpAuth`); the host
- * passes the verified principal to `fetch`.
+ * Server-only. One MCP server in front of a caller's connections (spec 9.1.4). The agent connects
+ * to this gateway, not to each app: it sees every connection's tools as `<key>__<tool>`, where the
+ * key is the connection's own (the integration id, or `<integration>-<n>` for a second account),
+ * already narrowed to the connection's access. Upstream tokens never leave the API.
+ * Authenticating the caller is the host's job (better-auth's `requireMcpAuth`); the host passes
+ * the verified principal to `fetch`.
  */
 
-export interface GatewayConnection {
-  readonly integration: McpIntegration;
-  readonly access: Access;
-  /** Token source for the upstream server (`connectionAuth` from `./oauth`). */
-  readonly auth: OAuthClientProvider;
+/** A connection's upstream tool list, kept by the host (Redis, 10 minutes). */
+export interface ToolsCache {
+  readonly get: () => Promise<readonly Tool[] | null>;
+  readonly set: (tools: readonly Tool[]) => Promise<void>;
 }
 
+interface ConnectionBase {
+  /** The `cnx_` id. */
+  readonly id: string;
+  /** The tool prefix. */
+  readonly key: string;
+  /** The app's name, for messages. */
+  readonly name: string;
+  readonly access: Access;
+  /** Called when the upstream no longer accepts the stored grant (`ReconnectRequired`). */
+  readonly lost?: (cause: unknown) => void;
+}
+
+/** A remote MCP server, proxied with the connection's OAuth tokens. */
+export interface McpGatewayConnection extends ConnectionBase {
+  readonly source: "mcp";
+  readonly mcpUrl: string;
+  /** Token source for the upstream server (`connectionAuth` from `./oauth`). */
+  readonly auth: OAuthClientProvider;
+  readonly cache?: ToolsCache;
+}
+
+/** Tools the host builds itself from the connection's credentials (`LocalTool`s, unprefixed). */
+export interface NativeGatewayConnection extends ConnectionBase {
+  readonly source: "native";
+  readonly tools: readonly LocalTool[];
+}
+
+export type GatewayConnection = McpGatewayConnection | NativeGatewayConnection;
+
 /**
- * A tool the host itself serves, such as the CRM's own records (`comp__list_companies`). It runs
- * in the host with the verified principal; no upstream is involved.
+ * A tool the host itself serves, such as Comp AI's own records (`comp__list_vendors`). It runs in
+ * the host with the verified principal; no upstream is involved.
  */
 export interface LocalTool {
   /** The tool as the agent lists it; its name already carries the host's prefix. */
@@ -42,8 +70,8 @@ export interface GatewayOptions<Principal> {
   /** The host's own tools for this caller, listed before the apps' tools. */
   readonly local?: (principal: Principal) => readonly LocalTool[];
   readonly fetch?: FetchLike;
-  /** Upstream failures; the gateway leaves the app's tools out (list) or returns a tool error (call). */
-  readonly onError?: (cause: unknown, integration: string) => void;
+  /** Upstream failures, by connection key; the gateway leaves the tools out or returns an error. */
+  readonly onError?: (cause: unknown, key: string) => void;
 }
 
 export interface Gateway<Principal> {
@@ -53,16 +81,15 @@ export interface Gateway<Principal> {
 
 const SEPARATOR = "__";
 
-export function toolName(integration: { readonly id: string }, tool: string) {
-  return `${integration.id}${SEPARATOR}${tool}`;
+/** A connection's tool as the agent names it: `<key>__<tool>`. */
+export function toolName(connection: { readonly key: string }, tool: string) {
+  return `${connection.key}${SEPARATOR}${tool}`;
 }
 
 function splitToolName(name: string) {
   const at = name.indexOf(SEPARATOR);
 
-  return at > 0
-    ? { integration: name.slice(0, at), tool: name.slice(at + SEPARATOR.length) }
-    : null;
+  return at > 0 ? { key: name.slice(0, at), tool: name.slice(at + SEPARATOR.length) } : null;
 }
 
 /** The tool under its gateway name; builds a new object so the upstream list stays unchanged. */
@@ -70,12 +97,15 @@ function withName(tool: Tool, name: string): Tool {
   return Object.assign({}, tool, { name });
 }
 
-function toolError(text: string): CallToolResult {
+export function toolError(text: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
+const isReconnect = (cause: unknown) =>
+  cause instanceof Error && cause.name === "ReconnectRequired";
+
 async function withUpstream<T>(
-  connection: GatewayConnection,
+  connection: McpGatewayConnection,
   fetchFn: FetchLike | undefined,
   run: (client: Client) => Promise<T>,
 ) {
@@ -85,17 +115,20 @@ async function withUpstream<T>(
 
   if (fetchFn) transportOptions.fetch = fetchFn;
 
-  const transport = new StreamableHTTPClientTransport(
-    new URL(connection.integration.connect.mcpUrl),
-    transportOptions,
-  );
-
-  await client.connect(transport);
+  const transport = new StreamableHTTPClientTransport(new URL(connection.mcpUrl), transportOptions);
 
   try {
-    return await run(client);
-  } finally {
-    await client.close();
+    await client.connect(transport);
+
+    try {
+      return await run(client);
+    } finally {
+      await client.close();
+    }
+  } catch (error) {
+    if (isReconnect(error)) connection.lost?.(error);
+
+    throw error;
   }
 }
 
@@ -112,6 +145,81 @@ async function listAllTools(client: Client) {
   } while (cursor);
 
   return tools;
+}
+
+/**
+ * A connection's tools under their own names, narrowed to its access. An MCP connection's list
+ * comes from its cache when the host keeps one. Throws when the upstream fails.
+ */
+export async function listConnectionTools(
+  connection: GatewayConnection,
+  fetchFn?: FetchLike,
+): Promise<readonly Tool[]> {
+  if (connection.source === "native") {
+    return connection.tools
+      .filter((entry) => allowsTool(connection.access, entry.tool.annotations))
+      .map((entry) => entry.tool);
+  }
+
+  let tools = await connection.cache?.get();
+
+  if (!tools) {
+    tools = await withUpstream(connection, fetchFn, listAllTools);
+    await connection.cache?.set(tools);
+  }
+
+  return tools.filter((tool) => allowsTool(connection.access, tool.annotations));
+}
+
+/**
+ * Calls one tool of a connection, by its own name. A read-only connection checks the tool's
+ * annotation on every call, from the upstream itself, not only when listing.
+ */
+export async function callConnectionTool(
+  connection: GatewayConnection,
+  tool: string,
+  args: CallToolRequestParams["arguments"],
+  fetchFn?: FetchLike,
+): Promise<CallToolResult> {
+  const readOnlyRefusal = () =>
+    toolError(
+      `${connection.name} is connected read-only, so ${tool} is not allowed. An owner or admin can allow writes on the vendor's connection.`,
+    );
+
+  if (connection.source === "native") {
+    const entry = connection.tools.find((candidate) => candidate.tool.name === tool);
+
+    if (!entry) return toolError(`${connection.name} has no tool named ${tool}.`);
+
+    if (!allowsTool(connection.access, entry.tool.annotations)) return readOnlyRefusal();
+
+    return entry.call(args ?? {});
+  }
+
+  return withUpstream(connection, fetchFn, async (client) => {
+    if (connection.access !== "write") {
+      const listed = (await listAllTools(client)).find(({ name }) => name === tool);
+
+      if (!listed) return toolError(`${connection.name} has no tool named ${tool}.`);
+
+      if (!allowsTool(connection.access, listed.annotations)) return readOnlyRefusal();
+    }
+
+    const request: CallToolRequestParams = { name: tool };
+
+    if (args) request.arguments = args;
+
+    return client.callTool(request);
+  });
+}
+
+/** The tool error a failed upstream gives the agent. Never carries the upstream's own text. */
+export function upstreamFailure(connection: { readonly name: string }, cause: unknown) {
+  return toolError(
+    isReconnect(cause)
+      ? `${connection.name} needs to be connected again. An owner or admin reconnects it on the vendor; a personal connection is reconnected in Settings → Connections.`
+      : `${connection.name} could not be reached. Try again later.`,
+  );
 }
 
 export function createGateway<Principal>(options: GatewayOptions<Principal>): Gateway<Principal> {
@@ -132,7 +240,7 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
       {
         capabilities: { tools: {} },
         instructions:
-          "Comp AI's own tools (comp__…: frameworks, controls, tasks, people, policies, vendors, risks and memory) and tools from the apps this user connected to Comp AI, named <app>__<tool>. Each app is read-only or read-write, as the user chose.",
+          "Comp AI's own tools (comp__…: frameworks, controls, tasks, people, policies, vendors, risks and memory) and tools from the vendor connections this user can use, named <connection>__<tool>. Each connection is read-only or read-write.",
       },
     );
 
@@ -140,13 +248,11 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
       const lists = await Promise.all(
         connections.map(async (connection) => {
           try {
-            const tools = await withUpstream(connection, options.fetch, listAllTools);
+            const tools = await listConnectionTools(connection, options.fetch);
 
-            return tools
-              .filter((tool) => allowsTool(connection.access, tool.annotations))
-              .map((tool) => withName(tool, toolName(connection.integration, tool.name)));
+            return tools.map((tool) => withName(tool, toolName(connection, tool.name)));
           } catch (error) {
-            report(error, connection.integration.id);
+            report(error, connection.key);
 
             return [];
           }
@@ -170,45 +276,18 @@ export function createGateway<Principal>(options: GatewayOptions<Principal>): Ga
       }
 
       const target = splitToolName(params.name);
-
-      const connection =
-        target && connections.find(({ integration }) => integration.id === target.integration);
+      const connection = target && connections.find(({ key }) => key === target.key);
 
       if (!target || !connection) {
         return toolError(`${params.name} is not a tool of a connected app.`);
       }
 
-      const { integration } = connection;
-
       try {
-        return await withUpstream(connection, options.fetch, async (client) => {
-          if (connection.access !== "write") {
-            // Check the server's own annotation on every call, not only when listing.
-            const tool = (await listAllTools(client)).find(({ name }) => name === target.tool);
-
-            if (!tool) return toolError(`${integration.name} has no tool named ${target.tool}.`);
-
-            if (!allowsTool(connection.access, tool.annotations)) {
-              return toolError(
-                `${integration.name} is connected read-only, so ${target.tool} is not allowed. The user can allow writes on the Connections page.`,
-              );
-            }
-          }
-
-          const request: CallToolRequestParams = { name: target.tool };
-
-          if (params.arguments) request.arguments = params.arguments;
-
-          return await client.callTool(request);
-        });
+        return await callConnectionTool(connection, target.tool, params.arguments, options.fetch);
       } catch (error) {
-        report(error, integration.id);
+        report(error, connection.key);
 
-        return toolError(
-          error instanceof Error && error.name === "ReconnectRequired"
-            ? `${integration.name} needs to be connected again on the Connections page.`
-            : `${integration.name} could not be reached. Try again later.`,
-        );
+        return upstreamFailure(connection, error);
       }
     });
 

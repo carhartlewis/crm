@@ -17,6 +17,7 @@ import {
   type SignalValues,
   updateSignal,
 } from "./columns.ts";
+import { linkedDrafts } from "./links.ts";
 import { sameTime, type WriteScope } from "./scope.ts";
 
 /**
@@ -56,7 +57,11 @@ const LINKED_BY: Readonly<Record<AdapterLinks["by"], string>> = {
   jev: "jev",
 };
 
-function valuesOf(draft: SignalDraft, linkedBy: string): SignalValues {
+function valuesOf(
+  draft: SignalDraft,
+  linkedBy: string,
+  linkConfidence: number | null,
+): SignalValues {
   const proof: StoredProof | null = draft.proof
     ? {
         details: draft.proof.details,
@@ -67,7 +72,7 @@ function valuesOf(draft: SignalDraft, linkedBy: string): SignalValues {
 
   return {
     linkedBy,
-    linkConfidence: null,
+    linkConfidence,
     outcome: draft.outcome,
     severity: draft.severity,
     fixBy: draft.fixBy,
@@ -91,6 +96,7 @@ const VOID: Omit<SignalValues, "linkedBy"> = {
 
 const sameValues = (row: SignalRow, values: SignalValues) =>
   row.linkedBy === values.linkedBy &&
+  row.linkConfidence === values.linkConfidence &&
   row.outcome === values.outcome &&
   row.severity === values.severity &&
   sameTime(row.fixBy, values.fixBy) &&
@@ -99,7 +105,10 @@ const sameValues = (row: SignalRow, values: SignalValues) =>
   row.sourceVersion === values.sourceVersion &&
   JSON.stringify(row.proofDetails ?? null) === JSON.stringify(values.proofDetails ?? null);
 
-/** The adapter's drafts for a source, or none when the source is gone. */
+/**
+ * The adapter's drafts for a source, each with its control, or none when the source is gone. A
+ * Jev source gets one draft per active link (spec 9.1.6).
+ */
 async function draftsOf<K extends SourceKind>(
   tx: DbTx,
   readers: SourceReaders<DbTx>,
@@ -110,10 +119,11 @@ async function draftsOf<K extends SourceKind>(
 ) {
   const adapter = ADAPTERS[kind];
   const state = await readers[kind].read(tx, workspaceId, sourceId);
+  const drafts = state === null ? [] : adapter.signals(state, now);
 
   return {
     links: adapter.links,
-    drafts: state === null ? [] : adapter.signals(state, now),
+    drafts: await linkedDrafts(tx, workspaceId, kind, sourceId, adapter.links, drafts),
   };
 }
 
@@ -141,13 +151,14 @@ export async function refreshSource(
   const seen = new Set<string>();
   const changes: { id: string; values: SignalValues }[] = [];
 
-  for (const draft of drafts) {
-    // Jev sources take their controls from `source_control_link` (phase 2).
-    if (!draft.scfControlId || seen.has(draft.scfControlId)) continue;
+  for (const item of drafts) {
+    const { draft } = item;
+
+    if (seen.has(draft.scfControlId)) continue;
 
     seen.add(draft.scfControlId);
 
-    const values = valuesOf(draft, linkedBy);
+    const values = valuesOf(draft, item.linkedBy ?? linkedBy, item.confidence);
     const row = byControl.get(draft.scfControlId);
 
     if (!row) {

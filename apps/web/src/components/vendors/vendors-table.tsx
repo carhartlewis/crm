@@ -3,7 +3,13 @@ import { createListSearchParams } from "@comp/ui/patterns/data-table/list-search
 import { DateCell, TextCell } from "@comp/ui/patterns/data-table/table-cells";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
+import {
+  VENDOR_CONNECTION_LABELS,
+  type VendorConnectionState,
+  vendorConnectionState,
+} from "../../lib/compliance/connection-rules.ts";
 import { monthYear, newestReport, reportState } from "../../lib/compliance/derive.ts";
+import { openFindingCounts } from "../../lib/compliance/finding-rules.ts";
 import {
   CRITICALITY_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -16,8 +22,10 @@ import { vendorsCollection } from "../../lib/compliance/vendors.ts";
 import {
   isManager,
   type Member,
+  useConnections,
   useMembers,
   useVendorDocuments,
+  useVendorFindings,
   useVendors,
 } from "../compliance/use-compliance.ts";
 import { MemberCell, NameWithMark, VendorLogo, Word } from "../compliance/visuals.tsx";
@@ -41,6 +49,7 @@ type Column =
   | "review"
   | "report"
   | "connection"
+  | "findings"
   | "subprocessor";
 
 const REPORT_STATES = [
@@ -52,19 +61,18 @@ const REPORT_STATES = [
 
 const CRITICALITY_ORDER = ["critical", "high", "medium", "low"];
 
-/**
- * A vendor's connection, until vendors connect (phase 2): a vendor whose catalog entry has an
- * integration is not connected yet; one with no entry has nothing to connect.
- */
-const connectionOf = (vendor: Vendor) => (vendor.integration ? "Not connected" : null);
-
 /** The list's columns; their cells read the joins built in render. */
 function vendorColumns({
   memberOf,
   report,
+  connectionOf,
+  openFindings,
 }: {
   readonly memberOf: (id: string | null) => Member | null;
   readonly report: (vendor: Vendor) => VendorDocument | undefined;
+  /** Null when the vendor has no integration. */
+  readonly connectionOf: (vendor: Vendor) => VendorConnectionState | null;
+  readonly openFindings: (vendor: Vendor) => number;
 }): DataTableColumn<Vendor, Column>[] {
   return [
     {
@@ -131,7 +139,24 @@ function vendorColumns({
       id: "connection",
       kind: "status",
       header: "Connection",
-      cell: (row) => <TextCell>{connectionOf(row)}</TextCell>,
+      cell: (row) => {
+        const state = connectionOf(row);
+
+        return (
+          <Word muted={state === "paused" || state === "not_connected"}>
+            {state ? VENDOR_CONNECTION_LABELS[state] : null}
+          </Word>
+        );
+      },
+    },
+    {
+      id: "findings",
+      kind: "count",
+      header: "Open findings",
+      sortable: true,
+      cell: (row) => (
+        <TextCell>{openFindings(row) > 0 ? String(openFindings(row)) : null}</TextCell>
+      ),
     },
     {
       id: "subprocessor",
@@ -148,12 +173,25 @@ export function VendorsTable({ userId, workspaceId }: { userId: string; workspac
   const collection = vendorsCollection(workspaceId);
   const { rows: vendors, loading } = useVendors(workspaceId);
   const { rows: documents } = useVendorDocuments(workspaceId);
+  const { rows: connections } = useConnections(workspaceId);
+  const { rows: findings } = useVendorFindings(workspaceId);
   const { memberOf, nameOf, roleOf } = useMembers(workspaceId);
   // Spec 12: only owners and admins archive and restore.
   const canArchive = isManager(roleOf(userId));
   const now = new Date(useMinuteClock());
 
   const report = (vendor: Vendor) => newestReport(documents, vendor.id);
+  const findingCounts = openFindingCounts(findings);
+  const openFindings = (vendor: Vendor) => findingCounts.get(vendor.id) ?? 0;
+
+  // The list shows the workspace's connections: a member's personal ones are theirs alone.
+  const connectionOf = (vendor: Vendor) =>
+    vendorConnectionState(
+      vendor.integration,
+      connections.filter(
+        (connection) => connection.vendor_id === vendor.id && connection.user_id === null,
+      ),
+    );
 
   const update = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<Vendor> }) => {
@@ -166,7 +204,7 @@ export function VendorsTable({ userId, workspaceId }: { userId: string; workspac
     onError: (error) => toast.error(error.message),
   });
 
-  const columns = vendorColumns({ memberOf, report });
+  const columns = vendorColumns({ memberOf, report, connectionOf, openFindings });
 
   return (
     <RecordTable
@@ -176,7 +214,7 @@ export function VendorsTable({ userId, workspaceId }: { userId: string; workspac
         status: (row) => row.status,
         criticality: (row) => row.criticality,
         report: (row) => reportState(report(row), now),
-        connection: (row) => (row.integration ? "not_connected" : "none"),
+        connection: (row) => connectionOf(row) ?? "none",
         subprocessor: (row) => (row.is_subprocessor ? "yes" : "no"),
       }}
       facets={[
@@ -187,7 +225,10 @@ export function VendorsTable({ userId, workspaceId }: { userId: string; workspac
           id: "connection",
           label: "Connection",
           options: [
-            { value: "not_connected", label: "Not connected" },
+            ...Object.entries(VENDOR_CONNECTION_LABELS).map(([value, label]) => ({
+              value,
+              label,
+            })),
             { value: "none", label: "No integration" },
           ],
         },
@@ -234,6 +275,7 @@ export function VendorsTable({ userId, workspaceId }: { userId: string; workspac
         review: (row) => row.review_due_at ?? "9999",
         report: (row) => report(row)?.valid_until ?? "",
         subprocessor: (row) => (row.is_subprocessor ? "0" : "1"),
+        findings: (row) => openFindings(row),
       }}
       tableId="vendors"
     />

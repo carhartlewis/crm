@@ -35,6 +35,7 @@ import type {
 } from "./workflow-admin-store.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { backfillDraftColumns } from "./workflow-draft-columns.ts";
+import { canPublishWrites, checkGrants } from "./workflow-grants.ts";
 import { definitionJson } from "./workflow-store.ts";
 import {
   applyDraftOps,
@@ -513,11 +514,13 @@ export function makeWorkflows(deps: WorkflowsDeps) {
       } = {},
     ) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* editable(actor, id);
+        const { workspaceId, role } = yield* editable(actor, id);
         const noteProblem = whatChangedProblem(note);
 
         if (noteProblem) return yield* new Invalid({ message: noteProblem });
 
+        // App grants name connections (spec 9.1.4); checked against the locked draft below.
+        const grantable = yield* call("connections", () => store.connections(workspaceId));
         const versionId = deps.newId("workflow_version");
         const now = deps.now();
 
@@ -548,7 +551,8 @@ export function makeWorkflows(deps: WorkflowsDeps) {
               };
 
             const draft = draftOf(locked.draftDefinition);
-            const problems = draftProblems(draft);
+            const grants = checkGrants(draft, grantable);
+            const problems = [...draftProblems(draft), ...grants.problems];
 
             if (problems.length > 0)
               return {
@@ -556,6 +560,14 @@ export function makeWorkflows(deps: WorkflowsDeps) {
                 error: new WorkflowProblems({
                   message: "Fix these before you publish.",
                   problems: problems.map(({ path, message }) => ({ path, message })),
+                }),
+              };
+
+            if (grants.writes !== null && !canPublishWrites(role))
+              return {
+                ok: false,
+                error: new Forbidden({
+                  message: `Only an owner or an admin can publish a step that makes changes through ${grants.writes}.`,
                 }),
               };
 

@@ -355,7 +355,7 @@ describe("computeLayout", () => {
     const { wait, timers } = manualWait();
     const worker = deferred<GraphPositions>();
     let slices = 0;
-    let mainSettled = false;
+    const mainSettled = Promise.withResolvers<void>();
 
     const result = computeLayout(documents, {
       inWorker: () => worker.promise,
@@ -365,13 +365,17 @@ describe("computeLayout", () => {
           now: () => 0,
           yieldToMain: async () => {
             slices += 1;
+
+            // The worker answers while the main thread is still laying out.
+            if (slices >= 2) await worker.promise;
+
             await Bun.sleep(0);
           },
           // Every slice runs out after one tick.
           budgetMs: 0,
           signal,
         }).finally(() => {
-          mainSettled = true;
+          mainSettled.resolve();
         }),
       timeoutMs: 1_500,
       wait,
@@ -383,11 +387,11 @@ describe("computeLayout", () => {
 
     expect(await result).toBe(fromWorker);
 
-    await Bun.sleep(1);
+    // The main-thread run stops (the test times out if it never does), and slices no more.
+    await mainSettled.promise;
     const stoppedAt = slices;
     await Bun.sleep(5);
 
-    expect(mainSettled).toBe(true);
     expect(slices).toBe(stoppedAt);
   });
 

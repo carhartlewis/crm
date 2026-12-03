@@ -53,6 +53,7 @@ export const Route = createFileRoute("/_authed/_workspace/settings/connections")
 
     // Logos may need a first fetch from context.dev: start it, but don't wait for it.
     void queryClient.prefetchQuery(connections.connectionLogosQuery(session.user.id, workspaceId));
+    void queryClient.prefetchQuery(connections.slackLinkQuery(session.user.id, workspaceId));
 
     await Promise.all([
       import("../../../../lib/mail-status.ts").then(({ mailboxCollection }) =>

@@ -211,7 +211,16 @@ export function customConnectorsSync(workspaceId: string): SyncSpec {
     table: "custom_connector",
     where: "workspace_id = $1",
     params: [workspaceId],
-    columns: ["id", "workspace_id", "key", "name", "mcp_url", "added_by_id", "created_at"],
+    columns: [
+      "id",
+      "workspace_id",
+      "key",
+      "name",
+      "mcp_url",
+      "audience",
+      "added_by_id",
+      "created_at",
+    ],
   };
 }
 

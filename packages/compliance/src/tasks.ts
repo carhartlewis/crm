@@ -1,5 +1,7 @@
 import type {
+  ConnectionStatus,
   EvidenceStatus,
+  LinkSourceKind,
   PersonCheckKind,
   PersonCheckStatus,
   PersonStatus,
@@ -8,6 +10,8 @@ import type {
   SignalOutcome,
   SourceKind,
   TaskPriority,
+  VendorDocumentKind,
+  VendorRequirementStatus,
   VendorStatus,
 } from "@comp/core/compliance";
 import type { EventType } from "@comp/core/events";
@@ -27,7 +31,9 @@ export type TaskRuleId =
   | "owner_change"
   | "person_check"
   | "policy_review"
-  | "vendor_review";
+  | "vendor_review"
+  | "reconnect"
+  | "customer_requirement";
 
 export interface TaskRuleInfo {
   readonly id: TaskRuleId;
@@ -36,7 +42,7 @@ export interface TaskRuleInfo {
   /** The events that open, close or move its tasks. */
   readonly events: readonly EventType[];
   /** `tasks` for a core rule, else the source kind of the adapter that holds it. */
-  readonly owner: "tasks" | SourceKind;
+  readonly owner: "tasks" | SourceKind | LinkSourceKind;
 }
 
 export const TASK_RULES = {
@@ -74,8 +80,27 @@ export const TASK_RULES = {
   vendor_review: {
     id: "vendor_review",
     prefix: "vendor_report",
-    events: ["vendor.review_due", "vendor.updated", "vendor.archived"],
+    events: [
+      "vendor.review_due",
+      "vendor.updated",
+      "vendor.archived",
+      "vendor_document.expiring",
+      "vendor_document.expired",
+      "vendor_document.analyzed",
+    ],
     owner: "vendor",
+  },
+  reconnect: {
+    id: "reconnect",
+    prefix: "connection",
+    events: ["vendor.connection_lost", "vendor.connected", "vendor.disconnected"],
+    owner: "vendor",
+  },
+  customer_requirement: {
+    id: "customer_requirement",
+    prefix: "vendor_requirement",
+    events: ["vendor_document.analyzed", "vendor_requirement.decided"],
+    owner: "vendor_requirement",
   },
 } as const satisfies Readonly<Record<TaskRuleId, TaskRuleInfo>>;
 
@@ -292,6 +317,8 @@ export interface AcceptanceExpiryFacts {
     readonly title: string;
     readonly ownerUserId: string | null;
     readonly open: boolean;
+    /** The risk's source: a vendor finding's acceptance asks to renew it or fix the finding. */
+    readonly sourceKind?: string;
   };
   /** The acceptance about to expire. */
   readonly expiresAt: Date | null;
@@ -314,7 +341,10 @@ export function planAcceptanceExpiry(facts: AcceptanceExpiryFacts): readonly Tas
       task: {
         rule: "acceptance_expiry",
         subjectRef,
-        title: `Review the accepted risk ${facts.risk.title}`,
+        title:
+          facts.risk.sourceKind === "vendor_finding"
+            ? `Renew or fix: ${facts.risk.title}`
+            : `Review the accepted risk ${facts.risk.title}`,
         closesWhen: "Closes when the risk is accepted again or closed.",
         assigneeUserId: facts.risk.ownerUserId ?? facts.workspaceOwnerUserId,
         dueAt: facts.expiresAt,
@@ -487,10 +517,28 @@ export function planPolicyReview(facts: PolicyReviewFacts, now: Date): readonly 
   ];
 }
 
-// ─── Vendor review (vendor adapter) ──────────────────────────────────────────────────────────
+// ─── Vendor review or report (vendor adapter) ────────────────────────────────────────────────
+
+/** A report is due this many days before it expires (`vendor_document.expiring`, spec 9.3). */
+export const REPORT_NOTICE_DAYS = 30;
+
+const REPORT_TITLES: Readonly<Record<VendorDocumentKind, string>> = {
+  soc2_type2: "SOC 2 report",
+  soc2_type1: "SOC 2 report",
+  iso27001: "ISO 27001 certificate",
+  pentest_letter: "penetration test letter",
+  dpa: "DPA",
+  other: "report",
+};
 
 export interface VendorReviewFacts {
-  readonly trigger: "review_due" | "updated" | "archived";
+  readonly trigger:
+    | "review_due"
+    | "updated"
+    | "archived"
+    | "report_expiring"
+    | "report_expired"
+    | "report_analyzed";
   readonly vendor: {
     readonly id: string;
     readonly name: string;
@@ -498,24 +546,53 @@ export interface VendorReviewFacts {
     readonly ownerUserId: string | null;
     readonly reviewDueAt: Date | null;
   };
+  /**
+   * The vendor's latest SOC 2 report or ISO certificate with an expiry, and until when it is an
+   * acceptable current report (9.3; null when it is not one). Absent: the vendor has none.
+   */
+  readonly report?: {
+    readonly kind: VendorDocumentKind;
+    readonly validUntil: Date;
+    readonly acceptableUntil: Date | null;
+  } | null;
   readonly workspaceOwnerUserId: string | null;
 }
 
 export const vendorReviewRef = (vendorId: string) => `vendor_report:${vendorId}`;
 
+const OPENS_REVIEW: ReadonlySet<VendorReviewFacts["trigger"]> = new Set([
+  "review_due",
+  "report_expiring",
+  "report_expired",
+]);
+
 /**
- * `vendor.review_due` opens a review for the vendor owner. An update that moves the review date
- * past now, or archiving the vendor, closes it. Report expiry joins this rule with the vendor
- * report events (phase 2).
+ * One task per vendor for its review or its report (8.4.1, 9.3). `vendor.review_due` opens a
+ * review; a report that expires within 30 days, or has expired, opens a request for a new one.
+ * Both go to the vendor owner. A new review date, or a read report that gives an acceptable
+ * current report past the notice, closes it; so does archiving the vendor.
  */
 export function planVendorReview(facts: VendorReviewFacts, now: Date): readonly TaskOp[] {
-  const { vendor } = facts;
+  const { vendor, report } = facts;
   const subjectRef = vendorReviewRef(vendor.id);
-  const due = vendor.reviewDueAt !== null && vendor.reviewDueAt <= now;
+  const reviewDue = vendor.reviewDueAt !== null && vendor.reviewDueAt <= now;
 
-  if (vendor.status === "archived" || !due) return [close("vendor_review", subjectRef)];
+  const reportDue =
+    report !== undefined &&
+    report !== null &&
+    (report.acceptableUntil === null ||
+      addDays(report.acceptableUntil, -REPORT_NOTICE_DAYS) <= now);
 
-  if (facts.trigger !== "review_due") return [];
+  if (vendor.status === "archived" || (!reviewDue && !reportDue)) {
+    return [close("vendor_review", subjectRef)];
+  }
+
+  if (!OPENS_REVIEW.has(facts.trigger)) return [];
+
+  const title =
+    reviewDue || !report
+      ? `Review ${vendor.name}`
+      : `Request a new ${REPORT_TITLES[report.kind]} from ${vendor.name}`;
 
   return [
     {
@@ -523,12 +600,130 @@ export function planVendorReview(facts: VendorReviewFacts, now: Date): readonly 
       task: {
         rule: "vendor_review",
         subjectRef,
-        title: `Review ${vendor.name}`,
-        closesWhen: "Closes when the vendor gets a new review date.",
+        title,
+        closesWhen: reviewDue
+          ? "Closes when the vendor gets a new review date."
+          : "Closes when a current report is uploaded and read.",
         assigneeUserId: vendor.ownerUserId ?? facts.workspaceOwnerUserId,
-        dueAt: vendor.reviewDueAt,
+        dueAt: reviewDue || !report ? vendor.reviewDueAt : report.validUntil,
         priority: "normal",
         links: { vendorId: vendor.id },
+      },
+    },
+  ];
+}
+
+// ─── Reconnect (vendor adapter, phase 2) ─────────────────────────────────────────────────────
+
+/** Days a member has to reconnect a connection that needs it (8.4.1). */
+export const RECONNECT_DAYS = 7;
+
+export interface ReconnectFacts {
+  readonly connectionId: string;
+  /** Null when the connection is gone (disconnected). */
+  readonly connection: {
+    readonly vendorId: string;
+    readonly vendorName: string;
+    readonly status: ConnectionStatus;
+    /** The member of a personal connection; null for a workspace connection. */
+    readonly userId: string | null;
+    /** When the connection last changed: for one that needs a reconnect, when it failed. */
+    readonly updatedAt: Date;
+  } | null;
+  readonly vendorOwnerUserId: string | null;
+  readonly workspaceOwnerUserId: string | null;
+}
+
+export const reconnectRef = (connectionId: string) => `connection:${connectionId}`;
+
+/**
+ * `vendor.connection_lost` opens one task per connection: for the member of a personal
+ * connection, else the vendor owner, else the workspace owner, due in 7 days. A connection that
+ * is active again (`vendor.connected`) or gone (`vendor.disconnected`) closes it.
+ */
+export function planReconnect(facts: ReconnectFacts): readonly TaskOp[] {
+  const subjectRef = reconnectRef(facts.connectionId);
+  const { connection } = facts;
+
+  if (!connection || connection.status !== "needs_reconnect") {
+    return [close("reconnect", subjectRef)];
+  }
+
+  return [
+    {
+      op: "ensure",
+      task: {
+        rule: "reconnect",
+        subjectRef,
+        title: `Reconnect ${connection.vendorName}`,
+        closesWhen: "Closes when the connection is reconnected or removed.",
+        assigneeUserId: connection.userId ?? facts.vendorOwnerUserId ?? facts.workspaceOwnerUserId,
+        dueAt: addDays(connection.updatedAt, RECONNECT_DAYS),
+        priority: "high",
+        links: { vendorId: connection.vendorId },
+      },
+    },
+  ];
+}
+
+// ─── Customer requirement (vendor_requirement adapter, phase 2) ──────────────────────────────
+
+/** Days a member has to decide a customer requirement of a vendor report (8.4.1). */
+export const CUSTOMER_REQUIREMENT_DAYS = 30;
+
+export interface CustomerRequirementFacts {
+  readonly requirementId: string;
+  /** Null when the requirement is gone. */
+  readonly requirement: {
+    readonly text: string;
+    readonly status: VendorRequirementStatus;
+    readonly vendorId: string;
+    readonly vendorName: string;
+    readonly createdAt: Date;
+  } | null;
+  /** The linked in-scope control with the highest weight, if any. */
+  readonly control: { readonly id: string; readonly ownerUserId: string | null } | null;
+  readonly vendorOwnerUserId: string | null;
+  readonly workspaceOwnerUserId: string | null;
+}
+
+export const customerRequirementRef = (requirementId: string) =>
+  `vendor_requirement:${requirementId}`;
+
+const shortText = (text: string, max = 120) => {
+  const line = text.replace(/\s+/g, " ").trim();
+
+  return line.length <= max ? line : `${line.slice(0, max - 1)}…`;
+};
+
+/**
+ * One task per open customer requirement (CUEC) of a vendor report, for the owner of its linked
+ * control, else the vendor owner, else the workspace owner, due 30 days after the report read. A
+ * decision of `met` or `not_applicable` closes it.
+ */
+export function planCustomerRequirement(facts: CustomerRequirementFacts): readonly TaskOp[] {
+  const subjectRef = customerRequirementRef(facts.requirementId);
+  const { requirement } = facts;
+
+  if (!requirement || requirement.status !== "open") {
+    return [close("customer_requirement", subjectRef)];
+  }
+
+  return [
+    {
+      op: "ensure",
+      task: {
+        rule: "customer_requirement",
+        subjectRef,
+        title: `Meet ${requirement.vendorName}'s requirement: ${shortText(requirement.text)}`,
+        closesWhen: "Closes when the requirement is marked met or not applicable.",
+        assigneeUserId:
+          facts.control?.ownerUserId ?? facts.vendorOwnerUserId ?? facts.workspaceOwnerUserId,
+        dueAt: addDays(requirement.createdAt, CUSTOMER_REQUIREMENT_DAYS),
+        priority: "normal",
+        links: facts.control
+          ? { vendorId: requirement.vendorId, controlId: facts.control.id }
+          : { vendorId: requirement.vendorId },
       },
     },
   ];

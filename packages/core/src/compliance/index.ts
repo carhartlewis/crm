@@ -118,6 +118,8 @@ export const SOURCE_KINDS = [
   "workforce",
   "policy",
   "vendor",
+  "vendor_finding",
+  "vendor_requirement",
   "risk_register",
   "risk_acceptance",
 ] as const;
@@ -128,8 +130,7 @@ export type SourceKind = typeof SourceKind.Type;
 
 /**
  * The source kinds whose control links Jev picks, kept in `source_control_link` (spec 5.2), each
- * named after its table. Members edit these links through `PATCH /api/control-links`. Each joins
- * `SOURCE_KINDS` with its signal adapter (phase 2: `vendor_finding`, `vendor_requirement`).
+ * named after its table. Members edit these links through `PATCH /api/control-links`.
  */
 export const LINK_SOURCE_KINDS = ["vendor_finding", "vendor_requirement"] as const;
 export const LinkSourceKind = Schema.Literals(LINK_SOURCE_KINDS);

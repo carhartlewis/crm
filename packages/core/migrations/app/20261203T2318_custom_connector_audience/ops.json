@@ -1,0 +1,72 @@
+[
+  {
+    "id": "column.public.custom_connector.audience",
+    "label": "Add column \"audience\" to \"custom_connector\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "audience",
+        "table": "custom_connector"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"audience\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "custom_connector",
+          "audience"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"audience\" on \"custom_connector\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"audience\"",
+        "sql": "ALTER TABLE \"public\".\"custom_connector\" ADD COLUMN \"audience\" text DEFAULT 'personal' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"audience\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "custom_connector",
+          "audience"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"audience\" on \"custom_connector\""
+        }
+      },
+      {
+        "description": "verify column \"audience\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "custom_connector",
+          "audience",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"audience\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "custom_connector",
+          "audience",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

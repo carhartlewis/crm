@@ -22,6 +22,7 @@ import { pgWorkflowStore } from "../workflow-store-pg.ts";
 import type { ComplianceDeps } from "./context.ts";
 import { createMemoryComplianceFiles } from "./files.ts";
 import { dropFixtures, seedCatalog, seedWorkspace } from "./fixtures.ts";
+import { holdOutbox } from "../hub/outbox-test-lock.ts";
 
 /**
  * The phase 1 domain on local Postgres (spec 13, 14): the API services write in one transaction
@@ -55,6 +56,11 @@ async function connect() {
 }
 
 const infra = await connect();
+
+// The suites that dispatch take turns on the shared outbox (`holdOutbox`).
+const releaseOutbox = await holdOutbox(infra ? DATABASE_URL : null);
+
+afterAll(releaseOutbox);
 
 const DAY_MS = 86_400_000;
 

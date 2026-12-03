@@ -781,6 +781,9 @@ model CustomConnector {
   key         String
   name        String
   mcpUrl      String    @map("mcp_url")
+  // `personal` (each member connects their own account) or `workspace` (owners and admins
+  // connect one account for the company), as the owner or admin who added it picked.
+  audience    String    @default("personal")
   addedById   String?   @map("added_by_id")
   addedBy     User?     @relation(fields: [addedById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @map("created_at")

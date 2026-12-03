@@ -32,8 +32,8 @@ import type { DbTx } from "./txid.ts";
 /**
  * Vendors (spec 4.7, 9.1.2, 9.3, 12). Any member adds and edits vendors and uploads their
  * reports; owners and admins archive. A vendor's `integration` comes from its domain when the
- * catalog has an entry for it; Connect waits for phase 2. Report reads come with phase 2, so an
- * upload is stored and waits for them.
+ * catalog or a custom connector has an entry for it, and the vendor connects through
+ * `Connections`. An upload records `vendor_document.added`, and `vendor-reports` reads the report.
  */
 
 export interface CreateVendorInput {
@@ -278,7 +278,7 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
     uploadDocument: (actor, vendorId, input) => {
       const file = decodeComplianceFile(input.file);
 
-      return write(actor, "upload vendor document", async ({ tx, caller }) => {
+      return write(actor, "upload vendor document", async ({ tx, caller, event }) => {
         const { workspaceId } = caller;
         const id = requireId(ID_PREFIXES.vendor_document, input.id, "document");
 
@@ -312,6 +312,13 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
           status: "uploaded",
           createdById: caller.userId,
         });
+
+        // `vendor-reports` reads the report and fills its fields (spec 9.3).
+        await event({
+          type: "vendor_document.added",
+          subjectId: id,
+          payload: { kind: input.kind },
+        });
       }).pipe(Effect.map(txidOf));
     },
 
@@ -332,7 +339,7 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
       }),
 
     decideRequirement: (actor, id, status) =>
-      write(actor, "decide customer requirement", async ({ tx, caller, now }) => {
+      write(actor, "decide customer requirement", async ({ tx, caller, now, event }) => {
         const requirement = await tx.orm.public.VendorRequirement.where({
           workspaceId: caller.workspaceId,
           id,
@@ -340,11 +347,16 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
 
         if (!requirement) throw notFound("customer requirement");
 
+        if (requirement.status === status) return;
+
         await tx.orm.public.VendorRequirement.where({ id }).update({
           status,
           decidedById: status === "open" ? null : caller.userId,
           decidedAt: status === "open" ? null : now,
         });
+
+        // The requirement's signal and its task follow the decision (spec 9.3, 8.4.1).
+        await event({ type: "vendor_requirement.decided", subjectId: id, payload: { status } });
       }).pipe(Effect.map(txidOf)),
   };
 }

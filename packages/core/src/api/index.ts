@@ -343,19 +343,6 @@ export class UpstreamUnavailable extends Schema.TaggedError<UpstreamUnavailable>
 /** Read: the app's read-only tools. Write: all of them. See `@comp/integrations`. */
 export const ConnectionAccess = Schema.Literals(["read", "write"]);
 
-/** A connection as its owner sees it. Credentials never leave the API. */
-export const Connection = Schema.Struct({
-  /** Catalog id from `@comp/integrations`, such as "granola". */
-  integration: Schema.String,
-  access: ConnectionAccess,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-});
-
-export type Connection = typeof Connection.Type;
-
-const ConnectionErrors = [NotFound, NoActiveWorkspace];
-
 /** Who connects an app: owners and admins for the company (`workspace`), or each member. */
 export const IntegrationAudience = Schema.Literals(["workspace", "personal"]);
 
@@ -370,64 +357,6 @@ export const CatalogEntry = Schema.Struct({
 });
 
 export type CatalogEntry = typeof CatalogEntry.Type;
-
-/**
- * The caller's MCP connections in their active workspace: the phase 1 group. `ConnectionsApi`
- * (phase 2, below) replaces it in `CompApi` once its handlers land; it keeps `catalog`,
- * `addCustom`, `removeCustom` and `logos` as they are here.
- */
-export class McpConnectionsApi extends HttpApiGroup.make("connections")
-  .add(
-    HttpApiEndpoint.get("list", "/", {
-      success: Schema.Array(Connection),
-      error: ConnectionErrors,
-    }),
-    /** The apps this workspace can connect: the built-in catalog plus its custom connectors. */
-    HttpApiEndpoint.get("catalog", "/catalog", {
-      success: Schema.Array(CatalogEntry),
-      error: ConnectionErrors,
-    }),
-    /**
-     * Adds a remote MCP server by URL for the whole workspace. It must offer MCP OAuth. The
-     * connector reaches clients through sync (`/api/shapes/custom-connectors`).
-     */
-    HttpApiEndpoint.post("addCustom", "/custom", {
-      payload: Schema.Struct({ name: Schema.String, url: Schema.String }),
-      success: TxId,
-      error: [...ConnectionErrors, Invalid, UpstreamUnavailable],
-    }),
-    /** Removes a custom connector, and everyone's connection to it, from the workspace. */
-    HttpApiEndpoint.delete("removeCustom", "/custom/:id", {
-      params: { id: Schema.String },
-      success: TxId,
-      error: ConnectionErrors,
-    }),
-    /** Each catalog app's logo in our storage (context.dev, else its favicon), by app id. */
-    HttpApiEndpoint.get("logos", "/logos", {
-      success: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-      error: ConnectionErrors,
-    }),
-    /** Starts OAuth with the app; send the browser to `url`. The callback saves the connection. */
-    HttpApiEndpoint.post("authorize", "/:integration/authorize", {
-      params: { integration: Schema.String },
-      payload: Schema.Struct({ access: ConnectionAccess }),
-      success: Schema.Struct({ url: Schema.String }),
-      error: [...ConnectionErrors, UpstreamUnavailable],
-    }),
-    HttpApiEndpoint.patch("update", "/:integration", {
-      params: { integration: Schema.String },
-      payload: Schema.Struct({ access: ConnectionAccess }),
-      success: TxId,
-      error: ConnectionErrors,
-    }),
-    HttpApiEndpoint.delete("remove", "/:integration", {
-      params: { integration: Schema.String },
-      success: TxId,
-      error: ConnectionErrors,
-    }),
-  )
-  .middleware(Authentication)
-  .prefix("/connections") {}
 
 export const SkillSource = Schema.Literals(["skills.sh", "custom"]);
 
@@ -2375,37 +2304,6 @@ export const COMPLIANCE_GROUPS = [
   RisksApi,
 ] as const;
 
-export class CompApi extends HttpApi.make("comp")
-  .add(MailApi)
-  .add(UsageApi)
-  .add(IntelApi)
-  .add(FieldsApi)
-  .add(SystemApi)
-  .add(AccountApi)
-  .add(CompaniesApi)
-  .add(ContactsApi)
-  .add(DealsApi)
-  .add(ActivitiesApi)
-  .add(McpConnectionsApi)
-  .add(SkillsApi)
-  .add(MemoryApi)
-  .add(ChatsApi)
-  .add(SidebarApi)
-  .add(WorkspaceSettingsApi)
-  .add(ExchangeRatesApi)
-  .add(SavedViewsApi)
-  .add(TrackingApi)
-  .add(WorkflowsApi)
-  .add(FrameworksApi)
-  .add(ControlsApi)
-  .add(EvidenceApi)
-  .add(TasksApi)
-  .add(PeopleApi)
-  .add(PoliciesApi)
-  .add(VendorsApi)
-  .add(RisksApi)
-  .prefix("/api") {}
-
 // Electric shapes of the compliance tables (spec 5.5). Each takes `?workspace=<active workspace
 // id>` plus Electric's protocol params, as the CRM shapes do. Text that a shape leaves out loads
 // through the API: `GET /api/controls/:id`, `GET /api/requirements/:id` and
@@ -2463,12 +2361,7 @@ export const RISK_ACCEPTANCES_SYNC_PATH = "/api/shapes/risk-acceptances";
 
 export const FRAMEWORK_SCORE_DAYS_SYNC_PATH = "/api/shapes/framework-score-days";
 
-// ─── Phase 2: connections, scans, findings, links and reports (spec 9.1, 9.3, 11) ────────────
-//
-// These groups need their handlers in `apps/api` before they join `CompApi`, as the phase 1
-// groups did. `ConnectionsApi` then replaces `McpConnectionsApi` (same group name and the same
-// `catalog`, `addCustom`, `removeCustom` and `logos`); its `PATCH` and `DELETE
-// /connections/:id` take the paths of the old `update` and `remove`.
+// ─── Connections, scans, findings, links and reports (spec 9.1, 9.3, 11) ─────────────────────
 
 /** One workspace or personal connection, as the shape syncs it. Credentials never leave the API. */
 export const ConnectionInfo = Schema.Struct({
@@ -2832,16 +2725,15 @@ export const VendorScanInfo = Schema.Struct({
 
 export type VendorScanInfo = typeof VendorScanInfo.Type;
 
-/** The phase 2 groups, to join `CompApi` once their handlers land (`ConnectionsApi` replaces
- *  `McpConnectionsApi`). */
-export const PHASE_2_GROUPS = [
+/** The vendor integration groups (spec 9.1, 9.3). */
+export const VENDOR_INTEGRATION_GROUPS = [
   ConnectionsApi,
   VendorFindingsApi,
   ControlLinksApi,
   VendorDocumentsApi,
 ] as const;
 
-// Phase 2 shapes (spec 5.5). `CONNECTIONS_SYNC_PATH` (above) now syncs the workspace's
+// Vendor integration shapes (spec 5.5). `CONNECTIONS_SYNC_PATH` (above) syncs the workspace's
 // connections and the caller's own personal ones, without `credentials`.
 
 /** A source's control links (vendor findings and vendor requirements). */
@@ -2851,3 +2743,37 @@ export const VENDOR_SCANS_SYNC_PATH = "/api/shapes/vendor-scans";
 
 /** Without `details`. */
 export const VENDOR_FINDINGS_SYNC_PATH = "/api/shapes/vendor-findings";
+
+export class CompApi extends HttpApi.make("comp")
+  .add(MailApi)
+  .add(UsageApi)
+  .add(IntelApi)
+  .add(FieldsApi)
+  .add(SystemApi)
+  .add(AccountApi)
+  .add(CompaniesApi)
+  .add(ContactsApi)
+  .add(DealsApi)
+  .add(ActivitiesApi)
+  .add(ConnectionsApi)
+  .add(SkillsApi)
+  .add(MemoryApi)
+  .add(ChatsApi)
+  .add(SidebarApi)
+  .add(WorkspaceSettingsApi)
+  .add(ExchangeRatesApi)
+  .add(SavedViewsApi)
+  .add(TrackingApi)
+  .add(WorkflowsApi)
+  .add(FrameworksApi)
+  .add(ControlsApi)
+  .add(EvidenceApi)
+  .add(TasksApi)
+  .add(PeopleApi)
+  .add(PoliciesApi)
+  .add(VendorsApi)
+  .add(RisksApi)
+  .add(VendorFindingsApi)
+  .add(ControlLinksApi)
+  .add(VendorDocumentsApi)
+  .prefix("/api") {}

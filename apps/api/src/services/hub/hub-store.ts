@@ -141,6 +141,13 @@ export type ClockRow =
       readonly workspaceId: string;
       readonly at: Date;
       readonly riskId: string;
+    }
+  | {
+      readonly kind: "report_valid_until";
+      readonly id: string;
+      readonly workspaceId: string;
+      readonly at: Date;
+      readonly documentKind: string;
     };
 
 export interface HubStore<Tx> {

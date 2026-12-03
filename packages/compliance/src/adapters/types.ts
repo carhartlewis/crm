@@ -45,19 +45,46 @@ export interface SignalDraft {
   readonly sourceVersion: string;
 }
 
+/** The kinds an adapter can have: one per signal source kind. */
+export type AdapterKind = SourceKind;
+
 /** How a source reaches SCF controls. */
-export type AdapterLinks =
+export type AdapterLinks<S = unknown> =
   /** A fixed control list. */
   | { readonly by: "rule"; readonly controls: readonly ScfControlId[] }
-  /** Rows of `source_control_link` that Jev writes (phase 2). */
+  /** Rows of `source_control_link` that Jev writes (spec 9.1.6). */
   | {
       readonly by: "jev";
       /** The events that add a source that needs links, such as `vendor_finding.found`. */
       readonly linkOn: readonly EventType[];
+      /** The control linked when Jev links nothing or fails; null asks a member for a link. */
       readonly fallback: ScfControlId | null;
+      /** The ERL item of the fallback that a fix proves. */
+      readonly fallbackEvidenceCode: string | null;
+      /** What Jev reads about the source to pick controls: data, never instructions. */
+      readonly linkText: (state: S) => string;
+      /**
+       * Jev answers once per key, cached without a workspace (spec 8.6): the check key
+       * `<provider>:<check id>` of a finding, a hash of a requirement's text.
+       */
+      readonly linkKey: (state: S) => string;
     }
   /** The source row names its controls, as `policy_control` does. */
   | { readonly by: "source" };
+
+/**
+ * Sources an event changes that its own ids do not name, read by the API from current rows. Each
+ * is a fixed lookup, so the adapter stays pure.
+ */
+export type SourceLookup =
+  /** The vendor of the subject `vendor_document`. */
+  | "document_vendor"
+  /** The requirements read from the subject `vendor_document`. */
+  | "document_requirements"
+  /** Every finding of the subject `vendor_scan`'s connection. */
+  | "scan_findings"
+  /** The findings whose risk is the event payload's `riskId`. */
+  | "risk_findings";
 
 /** A time column the clock reads through a partial index (8.9). */
 export interface ClockColumn {
@@ -68,12 +95,14 @@ export interface ClockColumn {
   readonly offsetsDays: readonly number[];
 }
 
-export interface SignalAdapter<K extends SourceKind, S> {
+export interface SignalAdapter<K extends AdapterKind, S> {
   readonly kind: K;
   readonly events: readonly EventType[];
   /** The sources an event changes. A person event changes one source per check kind. */
   readonly sourcesOf: (event: HubEvent) => readonly string[];
-  readonly links: AdapterLinks;
+  /** The events whose sources come from current rows, and the lookup that finds them. */
+  readonly related?: Partial<Readonly<Record<EventType, SourceLookup>>>;
+  readonly links: AdapterLinks<S>;
   /** The current source state to signal drafts. */
   readonly signals: (state: S, now: Date) => readonly SignalDraft[];
   /** The module's task rules (8.4.1). The tasks listener adds their events to its own. */

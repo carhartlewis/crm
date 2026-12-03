@@ -6,6 +6,8 @@ import { People, type PeopleService } from "../People.ts";
 import { Policies, type PoliciesService } from "../Policies.ts";
 import { Risks, type RisksService } from "../Risks.ts";
 import { Tasks, type TasksService } from "../Tasks.ts";
+import { VendorDocuments, type VendorDocumentsService } from "../vendor-documents.ts";
+import { VendorFindings, type VendorFindingsService } from "../vendor-findings.ts";
 import { Vendors, type VendorsService } from "../Vendors.ts";
 
 /**
@@ -27,4 +29,6 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(Policies, unavailable<PoliciesService>()),
   Layer.succeed(Vendors, unavailable<VendorsService>()),
   Layer.succeed(Risks, unavailable<RisksService>()),
+  Layer.succeed(VendorFindings, unavailable<VendorFindingsService>()),
+  Layer.succeed(VendorDocuments, unavailable<VendorDocumentsService>()),
 );

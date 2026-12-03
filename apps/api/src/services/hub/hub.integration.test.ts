@@ -13,6 +13,7 @@ import { createHubQueue, startHubWorker } from "./hub-bullmq.ts";
 import { LEASE_MS, makeHub } from "./hub-core.ts";
 import { pgHubStore } from "./hub-store-pg.ts";
 import type { DeliveryKey } from "./hub-store.ts";
+import { holdOutbox } from "./outbox-test-lock.ts";
 
 /**
  * The hub against real Postgres and Redis (spec 14): the claims with `FOR UPDATE SKIP LOCKED`
@@ -53,6 +54,11 @@ async function connect() {
 }
 
 const infra = await connect();
+
+// The suites that dispatch take turns on the shared outbox (`holdOutbox`).
+const releaseOutbox = await holdOutbox(infra ? DATABASE_URL : null);
+
+afterAll(releaseOutbox);
 
 afterAll(async () => {
   await infra?.end();

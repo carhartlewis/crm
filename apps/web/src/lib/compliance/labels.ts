@@ -237,6 +237,50 @@ export const SOC2_PROFILE_LABELS = {
   privacy: "Privacy",
 } satisfies Record<string, string>;
 
+export const SCOPE_COVERS_LABELS = {
+  yes: "Covers the service",
+  no: "Doesn't cover it",
+  unknown: "Unknown",
+} satisfies Record<string, string>;
+
+export const CONNECTION_STATUS_LABELS = {
+  active: "Connected",
+  needs_reconnect: "Needs reconnect",
+  paused: "Paused",
+} satisfies Record<string, string>;
+
+export const ACCESS_LABELS = { read: "Read", write: "Write" } satisfies Record<string, string>;
+
+export const FINDING_STATUS_LABELS = {
+  open: "Open",
+  in_progress: "In progress",
+  resolved: "Resolved",
+  false_positive: "False positive",
+  wont_fix: "Will not fix",
+} satisfies Record<string, string>;
+
+export const SCAN_COVERAGE_LABELS = {
+  full: "Full coverage",
+  partial: "Partial coverage",
+} satisfies Record<string, string>;
+
+/** Why a scan failed, as the sheet says it (spec 9.1.5). */
+export const SCAN_ERROR_LABELS = {
+  scanner_unavailable: "The scanner isn't available",
+  credentials: "The account refused the scan",
+  lease_expired: "The scan stopped responding",
+  timeout: "The scan took too long",
+  output_invalid: "The scan's output couldn't be read",
+  import_failed: "The results couldn't be saved",
+  internal: "Something went wrong",
+} satisfies Record<string, string>;
+
+export const LINKED_BY_LABELS = {
+  jev: "Comp AI",
+  rule: "Rule",
+  member: "Member",
+} satisfies Record<string, string>;
+
 /** A label from a map, or the raw value when the map doesn't know it. */
 export function labelOf(labels: Readonly<Record<string, string>>, value: string): string;
 export function labelOf(

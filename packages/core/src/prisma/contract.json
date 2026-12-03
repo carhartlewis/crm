@@ -3148,6 +3148,13 @@
                   "kind": "scalar"
                 }
               },
+              "audience": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -3232,6 +3239,9 @@
               "fields": {
                 "addedById": {
                   "column": "added_by_id"
+                },
+                "audience": {
+                  "column": "audience"
                 },
                 "createdAt": {
                   "column": "created_at"
@@ -20175,6 +20185,15 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "audience": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "personal"
+                  },
+                  "nullable": false
+                },
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -32437,7 +32456,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "4fcdc866ca8e7e7425b2da6a1f160bff57118788dff81e340834ea37a5c5f09d"
+    "storageHash": "0dd6807dd2d6073631e8f5e70df150feb4a0d8f0767a60479b29dadc73c35ac0"
   },
   "execution": {
     "executionHash": "487e492db1e9e59dc05071323db3702443d5c24b963e98d5a5d92d7432760c5f",
