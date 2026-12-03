@@ -30,3 +30,15 @@ export function browserDecision(
 
   return callDecision(mode, read ? "read" : "change");
 }
+
+/** One call's steps (ADR 0052): refused if any step is, asked if any step asks. */
+export function browserStepsDecision(
+  mode: PermissionMode,
+  steps: readonly { readonly action: string; readonly args?: readonly string[] }[],
+) {
+  const decisions = new Set(steps.map((step) => browserDecision(mode, step.action, step.args)));
+
+  if (decisions.has("refuse")) return "refuse";
+
+  return decisions.has("ask") ? "ask" : "run";
+}

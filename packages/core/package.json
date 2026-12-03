@@ -33,6 +33,7 @@
     "./email": "./src/email/index.ts",
     "./browser": "./src/browser.ts",
     "./browser-stream": "./src/browser-stream.ts",
+    "./browser-steps": "./src/browser-steps.ts",
     "./browser-relay": "./src/browser-relay/wire.ts",
     "./browser-relay/sockets": "./src/browser-relay/sockets.ts",
     "./browser-relay/link": "./src/browser-relay/link.ts",

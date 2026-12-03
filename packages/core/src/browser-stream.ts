@@ -57,6 +57,8 @@ export const browserState = z.object({
   /** `active` is the tab this viewer shows; `agent` is the tab the agent works in. */
   tabs: z.array(tab).max(100),
   updatedAt: z.number(),
+  /** The worker's code version: a browser started by older code is restarted (ADR 0052). */
+  worker: z.string().max(64).optional(),
 });
 
 export type BrowserState = z.infer<typeof browserState>;
@@ -165,6 +167,8 @@ export const browserCommand = z.object({
   id: z.string(),
   expiresAt: z.number(),
   args: z.array(z.string()),
+  /** The agent's steps, run in order until one fails (ADR 0052); `args` is the first. */
+  steps: z.array(z.array(z.string()).max(21)).min(1).max(10).optional(),
   cookies: z.array(z.record(z.string(), z.json())).optional(),
   owner: z.enum(["user", "agent"]).optional(),
   source: z.enum(["user", "agent"]),

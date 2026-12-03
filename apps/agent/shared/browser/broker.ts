@@ -131,9 +131,13 @@ export class BrowserCommandError extends Error {}
 /** How long a command may take, including the worker picking it up. */
 const COMMAND_TIMEOUT_MS = 40000;
 
+/** Each further step of an agent's call may take this much longer (ADR 0052). */
+const STEP_TIMEOUT_MS = 20000;
+
 /**
  * Sends a command and waits for its result: woken by the worker's answer on the bus, with a
- * read every second in case a wake is lost.
+ * read every second in case a wake is lost. The subscription and the queue write go out
+ * together, and the first read waits for a wake, since the worker can't have answered yet.
  */
 export async function sendBrowserCommand(
   session: string,
@@ -144,29 +148,55 @@ export async function sendBrowserCommand(
   const redis = await browserRedis();
   const id = randomBytes(16).toString("hex");
   const payload = seal({ ...command, id, expiresAt: Date.now() + 30000 });
+  let woken = false;
   let wake: (() => void) | undefined;
-  const stop = await bus.subscribe(commandResultChannel(session, id), () => wake?.());
+  let answered = false;
+
+  const [subscribed, queued] = await Promise.allSettled([
+    bus.subscribe(commandResultChannel(session, id), () => {
+      woken = true;
+      wake?.();
+    }),
+    redis
+      .multi()
+      .rPush(key(session, "commands"), payload)
+      .expire(key(session, "commands"), 35)
+      .exec(),
+  ]);
+
+  const stop = subscribed.status === "fulfilled" ? subscribed.value : () => undefined;
 
   try {
-    await enqueue(session, payload, bus);
-    const deadline = Date.now() + COMMAND_TIMEOUT_MS;
+    if (subscribed.status === "rejected") throw subscribed.reason;
+
+    if (queued.status === "rejected") throw queued.reason;
+
+    await bus.publish(toWorker(session), jsonMessage(COMMAND_WAKE));
+
+    const deadline =
+      Date.now() + COMMAND_TIMEOUT_MS + ((command.steps?.length ?? 1) - 1) * STEP_TIMEOUT_MS;
 
     /* oxlint-disable no-await-in-loop -- each read follows the last wake */
     while (Date.now() < deadline) {
       signal?.throwIfAborted();
+
+      if (!woken) {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        wake = resolve;
+        await Promise.race([promise, delay(1000, undefined, signal ? { signal } : undefined)]);
+      }
+
+      woken = false;
       const raw = await redis.getDel(key(session, `result:${id}`));
 
       if (raw) {
+        answered = true;
         const result = unseal(raw, commandResult);
 
         if (!result.ok) throw new BrowserCommandError(result.output);
 
         return result.output;
       }
-
-      const { promise, resolve } = Promise.withResolvers<void>();
-      wake = resolve;
-      await Promise.race([promise, delay(1000, undefined, signal ? { signal } : undefined)]);
     }
     /* oxlint-enable no-await-in-loop */
 
@@ -175,7 +205,9 @@ export async function sendBrowserCommand(
     );
   } finally {
     stop();
-    // Cancellation must remove an action that the sandbox has not claimed yet.
-    await redis.lRem(key(session, "commands"), 1, payload);
+
+    // Cancellation must remove an action that the sandbox has not claimed yet; an answered one
+    // was claimed.
+    if (!answered) await redis.lRem(key(session, "commands"), 1, payload);
   }
 }

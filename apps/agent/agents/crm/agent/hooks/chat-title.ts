@@ -6,8 +6,8 @@ import { crmToken } from "../lib/crm-token.ts";
 import { apiUrl } from "../lib/gateway.ts";
 
 /**
- * Small and fast: a title is a few words. It has a zero-retention provider on the gateway, as
- * the vision model does (lib/pick-model.ts).
+ * Small and fast: a title is a few words. It has a zero-retention provider on the gateway, and
+ * it is the chat's own model (agent.ts).
  */
 const TITLE_MODEL = process.env["CHAT_TITLE_MODEL"] ?? "anthropic/claude-haiku-5.5";
 

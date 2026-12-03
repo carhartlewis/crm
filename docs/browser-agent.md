@@ -28,6 +28,16 @@ live (`tab keep live`) so it does not throttle while you watch another one.
 Closing the pane only closes the viewer. Eve stops idle sandbox compute after its
 configured timeout; a subsequent browser tool call restarts the bridge and browser.
 
+## How the agent drives it
+
+Each `browser` call runs up to ten agent-browser commands (`steps`) in order and stops at the
+first that fails ([ADR 0052](adr/0052-browser-agent-steps-and-haiku.md)). When a call changes the
+page, its answer ends with the page as it is now (`snapshot -c`, after the network goes quiet for
+up to 1.5 s), so the agent acts on fresh refs without another call; a failure gives
+agent-browser's own reason and the page. The tool's description is the whole browser guide.
+`eve traces <conversation id>` shows how long each model step and browser call took, and
+`apps/agent/agents/crm/evals/browser-sign-up.eval.ts` measures a sign-up form end to end.
+
 ## Cookie import
 
 In the desktop app on macOS, the first time a chat's browser opens, a dialog asks to

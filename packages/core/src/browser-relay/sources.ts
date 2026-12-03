@@ -6,3 +6,5 @@ export { default as socketsSource } from "./sockets.ts?raw";
 export { default as linkSource } from "./link.ts?raw";
 
 export { default as streamSource } from "../browser-stream.ts?raw";
+
+export { default as stepsSource } from "../browser-steps.ts?raw";

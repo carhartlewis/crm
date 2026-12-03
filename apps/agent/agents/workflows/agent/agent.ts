@@ -1,11 +1,12 @@
 import { defineAgent, defineDynamic } from "eve";
-import { pickModel } from "../../crm/agent/lib/pick-model.ts";
+import { pickModel } from "./lib/pick-model.ts";
 
 export default defineAgent({
-  // The same choice as the crm agent: GLM 5.3 Fast through the Vercel AI Gateway, or Claude Haiku
-  // 5.5 once the member attaches an image (`pickModel`). Both have zero-retention providers.
+  // GLM 5.3 Fast through the Vercel AI Gateway, or Claude Haiku 5.5 once the member attaches an
+  // image (`pickModel`). Both have zero-retention providers.
   model: defineDynamic(async (ctx) => pickModel(await ctx.messages())),
-  // Long thinking slows each step and can leave a step with no answer (as in the crm agent).
+  // GLM thinks at length by default: long thinking slows each step, and sometimes it spends the
+  // whole step thinking and answers nothing ("The model did not return a response").
   reasoning: "low",
   // No shell, file, search or agent-copy tools: the model reaches only the tools in
   // agent/tools. The sandbox is for typechecking step code (`check_step`) and running it
