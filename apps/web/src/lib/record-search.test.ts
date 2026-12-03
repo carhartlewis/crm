@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { rankSearch } from "@crm/ui/lib/search-rank";
 import { newCompany } from "./companies.ts";
 import { newContact } from "./contacts.ts";
-import { companyHit, contactHit, type RecordHit } from "./record-search.ts";
+import { newDeal } from "./deals.ts";
+import { companyHit, contactHit, dealHit, type RecordHit } from "./record-search.ts";
 
 const roo = {
   ...newCompany({
@@ -47,6 +48,27 @@ describe("⌘K record search", () => {
     expect(found("nate@roocapital")).toContain("contact:Nate DaPore");
     expect(found("8436078601")).toEqual(["contact:Nate DaPore"]);
     expect(found("natedapore")).toEqual(["contact:Nate DaPore"]);
+  });
+
+  test("shows a record's picture only when it has one", () => {
+    const withLogo = { ...roo, icon_url: "https://cdn.test/roo.png" };
+    const withPhoto = { ...nate, image_url: "https://cdn.test/nate.jpg" };
+
+    const deal = newDeal("ws_a", null, {
+      name: "Roo seed",
+      company_id: roo.id,
+      stage: "lead",
+      amount: null,
+      currency: "USD",
+      expected_close_date: null,
+    });
+
+    expect(companyHit(roo).mark).toBeNull();
+    expect(companyHit(withLogo).mark).toEqual({ kind: "company", company: withLogo });
+    expect(contactHit(nate, null).mark).toBeNull();
+    expect(contactHit(withPhoto, null).mark).toEqual({ kind: "contact", contact: withPhoto });
+    expect(dealHit(deal, withLogo).mark).toEqual({ kind: "company", company: withLogo });
+    expect(dealHit(deal, null).mark).toBeNull();
   });
 
   test("finds companies by domain, industry or city", () => {

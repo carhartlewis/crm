@@ -31,6 +31,7 @@
     "eve": "1.5.0",
     "fast-xml-parser": "^5.12.1",
     "fflate": "^0.8.3",
+    "gemoji": "8.1.0",
     "htmlparser2": "^12.0.0",
     "js.foresight": "4.2.1",
     "nuqs": "2.10.3",

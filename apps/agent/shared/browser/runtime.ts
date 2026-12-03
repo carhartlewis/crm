@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ToolContext } from "eve/tools";
 import { publicRoutePath } from "eve/channels";
+import type { BrowserState } from "@crm/core/browser-stream";
 import { crmCaller } from "../../agents/crm/agent/lib/crm-caller.ts";
 import {
   claimBrowserStartup,
@@ -17,27 +19,94 @@ import {
   socketsSource,
   linkSource,
   streamSource,
+  stepsSource,
 } from "@crm/core/browser-relay/sources";
-import { desktopRelay } from "./relay.ts";
+import { desktopRelay, type DesktopRelay } from "./relay.ts";
 
+/** The worker's files in the sandbox, by path. */
+const workerFiles = {
+  "browser/worker.ts": worker,
+  "browser/relay-proxy.ts": proxySource,
+  "browser/wire.ts": wireSource,
+  "browser/sockets.ts": socketsSource,
+  "browser/link.ts": linkSource,
+  "browser/stream.ts": streamSource,
+  "browser/steps.ts": stepsSource,
+};
+
+/** This code's worker: a browser started by another version is restarted (ADR 0052). */
+const WORKER_VERSION = createHash("sha256")
+  .update(Object.values(workerFiles).join("\0"))
+  .digest("hex")
+  .slice(0, 16);
+
+const ownerFile = z.object({
+  userId: z.string(),
+  workspaceId: z.string(),
+  network: z.enum(["device", "cloud"]).optional(),
+});
+
+const OWNER_PATH = ".crm-browser/owner.json";
+
+/** A browser worker that answered recently, from this code, on this network and mode. */
+function isRunning(view: BrowserState | null, network: string, mode: string) {
+  return (
+    view !== null &&
+    Date.now() - view.updatedAt < 45000 &&
+    view.worker === WORKER_VERSION &&
+    view.network === network &&
+    view.mode === mode
+  );
+}
+
+/** Where the browser browses from: the desktop's network when it has one (ADR 0049). */
+function placement(desktop: DesktopRelay | null, savedNetwork: "device" | "cloud" | undefined) {
+  const network = desktop || savedNetwork === "device" ? "device" : "cloud";
+
+  if (network === "device" && (!desktop || desktop.updatedAt < Date.now() - 15000))
+    throw new Error("Open this chat in the desktop app to reconnect the browser to your network.");
+
+  // The desktop shows the browser natively when it says it can (ADR 0049).
+  const mode = network === "device" && desktop?.native ? "native" : "sandbox";
+
+  return { network, mode } as const;
+}
+
+/**
+ * Makes sure this chat's browser runs for the caller. A running browser costs one Redis round
+ * trip; the sandbox is touched only to start one.
+ */
 export async function ensureBrowser(ctx: ToolContext) {
   const caller = crmCaller(ctx.session.auth.current);
 
   if (!caller?.workspaceId) throw new Error("A signed-in workspace member is required");
-  const sandbox = await ctx.getSandbox();
-  const ownerPath = ".crm-browser/owner.json";
-  const savedOwner = await sandbox.readTextFile({ path: ownerPath });
+  const session = ctx.session.id;
 
+  const [existing, desktop, view] = await Promise.all([
+    browserRegistration(session),
+    desktopRelay(session),
+    readBrowserView(session),
+  ]);
+
+  if (
+    existing &&
+    (existing.userId !== caller.userId || existing.workspaceId !== caller.workspaceId)
+  )
+    throw new Error("This browser belongs to another member");
+
+  // The registration holds the owner while it lasts; the sandbox's file outlives it.
+  if (existing) {
+    const { network, mode } = placement(desktop, undefined);
+
+    if (isRunning(view, network, mode)) return;
+  }
+
+  const sandbox = await ctx.getSandbox();
+  const savedOwner = await sandbox.readTextFile({ path: OWNER_PATH });
   let savedNetwork: "device" | "cloud" | undefined;
 
   if (savedOwner) {
-    const owner = z
-      .object({
-        userId: z.string(),
-        workspaceId: z.string(),
-        network: z.enum(["device", "cloud"]).optional(),
-      })
-      .parse(JSON.parse(savedOwner));
+    const owner = ownerFile.parse(JSON.parse(savedOwner));
 
     savedNetwork = owner.network;
 
@@ -45,56 +114,35 @@ export async function ensureBrowser(ctx: ToolContext) {
       throw new Error("This browser belongs to another member");
   }
 
-  const existing = await browserRegistration(ctx.session.id);
+  const { network, mode } = placement(desktop, savedNetwork);
 
-  if (
-    existing &&
-    (existing.userId !== caller.userId || existing.workspaceId !== caller.workspaceId)
-  )
-    throw new Error("This browser belongs to another member");
-  const desktop = await desktopRelay(ctx.session.id);
-  const network = desktop || savedNetwork === "device" ? "device" : "cloud";
+  if (existing && isRunning(view, network, mode)) return;
 
-  if (network === "device" && (!desktop || desktop.updatedAt < Date.now() - 15000))
-    throw new Error("Open this chat in the desktop app to reconnect the browser to your network.");
-  const view = await readBrowserView(ctx.session.id);
-  // The desktop shows the browser natively when it says it can (ADR 0049).
-  const mode = network === "device" && desktop?.native ? "native" : "sandbox";
+  if (!(await claimBrowserStartup(session))) return;
 
-  if (
-    existing &&
-    view &&
-    Date.now() - view.updatedAt < 45000 &&
-    view.network === network &&
-    view.mode === mode
-  )
-    return;
-
-  if (!(await claimBrowserStartup(ctx.session.id))) return;
-
-  const registration = await registerBrowser(ctx.session.id, caller.userId, caller.workspaceId);
+  const registration = await registerBrowser(session, caller.userId, caller.workspaceId);
   await sandbox.writeTextFile({
-    path: ownerPath,
+    path: OWNER_PATH,
     content: JSON.stringify({ userId: caller.userId, workspaceId: caller.workspaceId, network }),
   });
-  await sandbox.writeTextFile({ path: "browser/worker.ts", content: worker });
-  await sandbox.writeTextFile({ path: "browser/relay-proxy.ts", content: proxySource });
-  await sandbox.writeTextFile({ path: "browser/wire.ts", content: wireSource });
-  await sandbox.writeTextFile({ path: "browser/sockets.ts", content: socketsSource });
-  await sandbox.writeTextFile({ path: "browser/link.ts", content: linkSource });
-  await sandbox.writeTextFile({ path: "browser/stream.ts", content: streamSource });
+
+  await Promise.all(
+    Object.entries(workerFiles).map(([path, content]) => sandbox.writeTextFile({ path, content })),
+  );
+
   // The outbound bridge works across Docker and Vercel without exposing CDP or a sandbox port.
   const origin = process.env["BROWSER_BRIDGE_ORIGIN"] ?? "http://host.docker.internal:2000";
 
   // The worker's stream socket (ADR 0047): `<endpoint>/ws`.
   const endpoint = new URL(
-    publicRoutePath(`/eve/v1/browser-stream/${encodeURIComponent(ctx.session.id)}`),
+    publicRoutePath(`/eve/v1/browser-stream/${encodeURIComponent(session)}`),
     origin,
   ).href;
 
   const env: BrowserEnvironment = {
     CRM_BROWSER_STREAM_ENDPOINT: endpoint,
     CRM_BROWSER_TOKEN: registration.token,
+    CRM_BROWSER_WORKER_VERSION: WORKER_VERSION,
     AGENT_BROWSER_SCREENSHOT_FORMAT: "jpeg",
     AGENT_BROWSER_SCREENSHOT_QUALITY: "55",
     AGENT_BROWSER_MAX_OUTPUT: "50000",
@@ -107,7 +155,7 @@ export async function ensureBrowser(ctx: ToolContext) {
 
   if (network === "device" && desktop) {
     env["CRM_BROWSER_RELAY_ENDPOINT"] = new URL(
-      publicRoutePath(`/eve/v1/browser-relay/${encodeURIComponent(ctx.session.id)}`),
+      publicRoutePath(`/eve/v1/browser-relay/${encodeURIComponent(session)}`),
       origin,
     ).href;
     env["CRM_BROWSER_RELAY_LEASE"] = desktop.lease;
@@ -124,5 +172,6 @@ interface BrowserEnvironment {
   [key: string]: string;
   CRM_BROWSER_STREAM_ENDPOINT: string;
   CRM_BROWSER_TOKEN: string;
+  CRM_BROWSER_WORKER_VERSION: string;
   AGENT_BROWSER_PROFILE: string;
 }

@@ -27,7 +27,7 @@ import { useSidebar } from "@crm/ui/components/sidebar";
 import { useTheme } from "@crm/ui/components/theme-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState, type ComponentType } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { rankSearch, type Searchable } from "@crm/ui/lib/search-rank";
 import { useLiveQuery } from "@tanstack/react-db";
@@ -39,7 +39,8 @@ import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
 import { parsePinKey } from "@crm/core/chat";
 import { isPageId, pageById, pageForPath, type Page } from "../../lib/pages.ts";
-import { useRecordHits } from "../../lib/record-search.ts";
+import { CompanyLogo, ContactAvatar } from "../records/record-visuals.tsx";
+import { type RecordMark, useRecordHits } from "../../lib/record-search.ts";
 import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
 import { usePinnedOrder } from "../../lib/pinned-order.ts";
 import { useVisibleChats } from "../../lib/visible-chats.ts";
@@ -102,6 +103,17 @@ const recordPages = {
   deal: pageById("deals"),
 } satisfies { readonly [K in RecordKind]: Page };
 
+/** A record's picture at icon size, as its table row shows it. */
+function markFor(mark: RecordMark | null) {
+  if (!mark) return undefined;
+
+  return mark.kind === "company" ? (
+    <CompanyLogo company={mark.company} size="xs" />
+  ) : (
+    <ContactAvatar contact={mark.contact} size="xs" />
+  );
+}
+
 /** At most this many results render while typing; the rest are a narrower query away. */
 const RESULT_LIMIT = 50;
 
@@ -112,6 +124,8 @@ const FACT_RESULTS = 8;
 interface PaletteCommand extends Searchable {
   readonly id: string;
   readonly icon: ComponentType;
+  /** A record's logo or photo, shown in place of the icon. */
+  readonly mark?: ReactNode;
   readonly shortcut?: Shortcut;
   /** The active workspace: shown checked, and not selectable. */
   readonly current?: boolean;
@@ -188,6 +202,7 @@ export default function CommandPalette({
     section: recordPages[hit.kind].label,
     keywords: hit.keywords,
     icon: recordPages[hit.kind].icon,
+    mark: markFor(hit.mark),
     run: () => void openRecord(hit.kind, hit.id),
   }));
 
@@ -500,7 +515,7 @@ function PaletteSearch({
         disabled={command.current}
         onSelect={select(command)}
       >
-        <Icon />
+        {command.mark ?? <Icon />}
         <CommandMatch text={command.label} ranges={ranges} />
         {hint ? <CommandItemHint>{command.section}</CommandItemHint> : null}
         <Keys shortcut={command.shortcut} />

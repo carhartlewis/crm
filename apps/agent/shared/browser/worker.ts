@@ -23,6 +23,19 @@ import {
   type ViewerInput,
   type WorkerMessage,
 } from "./stream.ts";
+import {
+  BROWSER_ACTION_FAILED,
+  PAGE_SETTLE_MS,
+  STILL_LOADING,
+  USER_HAS_CONTROL,
+  changesPage,
+  commandError,
+  needsPage,
+  pageText,
+  readsPage,
+  stepReport,
+  type StepResult,
+} from "./steps.ts";
 
 type Command = BrowserCommand;
 
@@ -53,6 +66,7 @@ const streamMessage = z.discriminatedUnion("type", [
 
 const endpoint = process.env["CRM_BROWSER_STREAM_ENDPOINT"] ?? "";
 const token = process.env["CRM_BROWSER_TOKEN"] ?? "";
+const workerVersion = process.env["CRM_BROWSER_WORKER_VERSION"] ?? "";
 
 if (!endpoint || !token) throw new Error("Browser transport is not configured");
 
@@ -97,23 +111,43 @@ let stillFor = 0;
 let ackedAt = 0;
 let pointerSequence = 0;
 
-function run(session: string, args: string[]): Promise<string> {
+/** Agent commands queued or running; the background tab refresh waits for them. */
+let agentBusy = 0;
+
+/** A command agent-browser ran and refused, with its reason. */
+class CommandFailed extends Error {}
+
+/**
+ * Runs one agent-browser command. Its own checks read `--json`; the agent's steps read the plain
+ * output, which is shorter and wraps page text in content boundaries.
+ */
+function run(session: string, args: string[], json = true): Promise<string> {
   const env =
     session === viewerSession
       ? Object.fromEntries(Object.entries(process.env).filter(([name]) => !launchOnly.has(name)))
       : process.env;
 
   return new Promise((resolve, reject) => {
-    const child = spawn("agent-browser", ["--session", session, "--json", ...args], {
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = spawn(
+      "agent-browser",
+      ["--session", session, ...(json ? ["--json"] : []), ...args],
+      { env, stdio: ["ignore", "pipe", "pipe"] },
+    );
 
-    child.stderr.resume();
     let output = "";
-    const timeout = setTimeout(() => child.kill("SIGKILL"), 28000);
+    let errors = "";
+    let timedOut = false;
+
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, 28000);
+
     child.stdout.on("data", (chunk: Buffer) => {
       if (output.length < 100000) output += chunk.toString();
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (errors.length < 4000) errors += chunk.toString();
     });
     child.once("error", () => {
       clearTimeout(timeout);
@@ -122,7 +156,13 @@ function run(session: string, args: string[]): Promise<string> {
     child.once("close", (code) => {
       clearTimeout(timeout);
 
-      if (code !== 0) reject(new Error("Browser action failed. Refresh the page and try again."));
+      if (timedOut)
+        reject(
+          new CommandFailed(
+            "The browser took longer than 28 seconds to answer. The page may still be loading: look at it again before retrying.",
+          ),
+        );
+      else if (code !== 0) reject(new CommandFailed(commandError(errors, output)));
       else resolve(output.slice(0, 100000));
     });
   });
@@ -221,16 +261,23 @@ async function executeUser(command: Command) {
   return output;
 }
 
-/** Shows the agent's cursor at each target before the command runs, while someone watches. */
-async function showPointer(command: Command) {
-  if (Date.now() - ackedAt > 3000 || !agentTab) return;
+/**
+ * Shows the agent's cursor at each target before a step runs, while someone watches. With `lead`
+ * the step waits for the cursor to arrive; later steps of one call don't wait (ADR 0052). Says
+ * whether the cursor showed.
+ */
+async function showPointer(args: readonly string[], lead: boolean) {
+  if (Date.now() - ackedAt > 3000 || !agentTab) return false;
 
-  for (const target of pointerTargets(command.args)) {
+  let shown = false;
+
+  for (const target of pointerTargets(args)) {
     // oxlint-disable-next-line no-await-in-loop -- each target in turn, as the action moves
     const point = target.kind === "point" ? target : await elementPoint(target.target);
 
     if (!point) continue;
 
+    shown = true;
     pointerSequence++;
 
     const pointer: BrowserPointer = {
@@ -242,15 +289,19 @@ async function showPointer(command: Command) {
     };
 
     send({ t: "pointer", pointer });
+
     // oxlint-disable-next-line no-await-in-loop -- the cursor finishes moving first
-    await delay(AGENT_CURSOR_LEAD_MS);
+    if (lead) await delay(AGENT_CURSOR_LEAD_MS);
 
     if (target.phase === "click") {
       send({ t: "pointer", pointer: { ...pointer, phase: "click", sequence: ++pointerSequence } });
+
       // oxlint-disable-next-line no-await-in-loop -- the ripple starts before the click
-      await delay(AGENT_CURSOR_CLICK_MS);
+      if (lead) await delay(AGENT_CURSOR_CLICK_MS);
     }
   }
+
+  return shown;
 }
 
 async function elementPoint(target: string) {
@@ -263,13 +314,142 @@ async function elementPoint(target: string) {
   }
 }
 
+/**
+ * Waits for a change to land: the network goes quiet, up to `PAGE_SETTLE_MS`. Says whether it
+ * did; a page that polls never does.
+ */
+function settle() {
+  return run(
+    agentSession,
+    ["wait", "--load", "networkidle", "--timeout", String(PAGE_SETTLE_MS)],
+    false,
+  ).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * The page as the agent sees it after its steps: text and controls with refs, after a change has
+ * landed. A page still being replaced is read again a moment later.
+ */
+async function pageNow(afterChange: boolean) {
+  const settled = !afterChange || (await settle());
+
+  /* oxlint-disable no-await-in-loop -- each read follows the last */
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return pageText(await run(agentSession, ["snapshot", "-c"], false), settled);
+    } catch (error) {
+      if (!(error instanceof CommandFailed) || !/document changed|navigat/i.test(error.message))
+        return null;
+
+      await delay(250);
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+
+  return null;
+}
+
+function personHasControl() {
+  return owner === "user";
+}
+
+/** Agent calls waiting for agent-browser to attach to the desktop's browser (native mode). */
+const attachWaiters = new Set<() => void>();
+
+/** How long an agent call waits for that, as the desktop's relay connects. */
+const NATIVE_ATTACH_MS = 20_000;
+
+/**
+ * Native mode: waits until agent-browser is attached to the desktop's browser. Says whether it
+ * is; a step run before then would start a browser of its own, which the attach then closes.
+ */
+async function untilAttached() {
+  if (!native || nativeAttached) return true;
+
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  const resume = () => resolve(true);
+
+  attachWaiters.add(resume);
+
+  const timer = setTimeout(() => resolve(false), NATIVE_ATTACH_MS);
+  const attached = await promise;
+
+  clearTimeout(timer);
+  attachWaiters.delete(resume);
+
+  return attached;
+}
+
+/**
+ * Runs the agent's steps in order and stops at the first that fails. The answer ends with the
+ * page when a step changed it or one failed, so the agent needn't ask for it (ADR 0052).
+ */
 async function executeAgent(command: Command) {
-  if (owner === "user")
-    throw new Error("The user has control. Their next message gives it back to you.");
+  if (personHasControl()) throw new Error(USER_HAS_CONTROL);
 
-  await showPointer(command);
+  if (!(await untilAttached()))
+    throw new Error(
+      "The desktop app's browser is still connecting. Make the same call again; if it fails twice, ask the person to reopen this chat in the desktop app.",
+    );
 
-  return run(agentSession, command.args);
+  const steps = command.steps ?? [command.args];
+  const outcomes: StepResult[] = [];
+  let pointed = false;
+  // A step changed the page and nothing has waited for that to land yet.
+  let unsettled = false;
+  let failure: "step" | "control" | undefined;
+
+  /* oxlint-disable no-await-in-loop -- steps run in order, each on the page the last left */
+  for (const args of steps) {
+    const action = args[0] ?? "";
+
+    // The person can take control between steps.
+    if (personHasControl()) {
+      outcomes.push({ action, output: USER_HAS_CONTROL, failed: true });
+      failure = "control";
+      break;
+    }
+
+    try {
+      // A read right after a change waits for it, or a submit would read the old page.
+      const settled = unsettled && readsPage(args) ? await settle() : true;
+
+      if (readsPage(args)) unsettled = false;
+
+      if (await showPointer(args, !pointed)) pointed = true;
+      const output = (await run(agentSession, args, false)).trim();
+
+      outcomes.push({
+        action,
+        output: settled ? output : `${STILL_LOADING}\n${output}`,
+        failed: false,
+      });
+
+      if (changesPage(args)) unsettled = true;
+      else if (action === "wait") unsettled = false;
+    } catch (error) {
+      outcomes.push({
+        action,
+        output: error instanceof Error ? error.message : BROWSER_ACTION_FAILED,
+        failed: true,
+      });
+      failure = "step";
+      break;
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+
+  const page =
+    failure === "step" || (!failure && needsPage(steps)) ? await pageNow(unsettled) : null;
+
+  const answer = stepReport(outcomes, steps.length, page);
+
+  if (failure) throw new CommandFailed(answer);
+
+  return answer;
 }
 
 let agentLane = Promise.resolve();
@@ -282,11 +462,15 @@ function finish(command: Command, work: () => Promise<string>) {
         throw new Error("This action expired before it could run");
       report({ id: command.id, ok: true, output: await work() });
     } catch (error) {
-      report({
-        id: command.id,
-        ok: false,
-        output: error instanceof Error ? error.message : "Browser action failed",
-      });
+      // The agent reads agent-browser's reason; the person's pane keeps a plain message.
+      const output =
+        error instanceof CommandFailed && command.source === "user"
+          ? BROWSER_ACTION_FAILED
+          : error instanceof Error
+            ? error.message
+            : BROWSER_ACTION_FAILED;
+
+      report({ id: command.id, ok: false, output: output.slice(0, 100000) });
     }
 
     changed = true;
@@ -305,14 +489,20 @@ function dispatch(command: Command) {
   }
 
   if (command.source === "agent") {
-    agentLane = agentLane.then(
-      finish(command, async () => {
-        const output = await executeAgent(command);
-        void refreshAgent();
-
-        return output;
-      }),
-    );
+    agentBusy++;
+    agentLane = agentLane
+      .then(
+        finish(command, async () => {
+          try {
+            return await executeAgent(command);
+          } finally {
+            void refreshAgent();
+          }
+        }),
+      )
+      .finally(() => {
+        agentBusy--;
+      });
   } else viewerLane = viewerLane.then(finish(command, () => executeUser(command)));
 }
 
@@ -457,6 +647,10 @@ let refreshAgain = false;
 
 /** Background tabs are throttled and hidden; keep the agent's tab running at full speed. */
 function refreshAgent(): Promise<void> {
+  // Only `attachNative` attaches agent-browser to the desktop: a command before then could start
+  // a browser of its own in the sandbox.
+  if (native && !nativeAttached) return Promise.resolve();
+
   if (agentRefresh) {
     refreshAgain = true;
 
@@ -469,8 +663,6 @@ function refreshAgent(): Promise<void> {
       const next = listing.data.tabs.find((tab) => tab.active)?.targetId;
 
       if (native) {
-        nativeAttached = true;
-
         if (next && next !== agentTab) {
           agentTab = next;
           changed = true;
@@ -583,6 +775,9 @@ async function attachNative() {
   await run(agentSession, ["connect", nativeCdp.url]);
   nativeAttached = true;
   changed = true;
+
+  for (const resume of attachWaiters) resume();
+  attachWaiters.clear();
   await refreshAgent();
 }
 
@@ -603,6 +798,7 @@ function state(): BrowserState {
       url: "",
       title: "Browser",
       updatedAt: Date.now(),
+      worker: workerVersion,
     };
 
   return {
@@ -624,6 +820,7 @@ function state(): BrowserState {
     url: active?.url.slice(0, 8192) ?? "",
     title: active ? tabTitle(active).slice(0, 1024) : "Browser",
     updatedAt: Date.now(),
+    worker: workerVersion,
   };
 }
 
@@ -763,7 +960,8 @@ while (!revoked) {
     viewerLane = viewerLane.then(() => takeStill(stillFor));
   }
 
-  if (now >= refreshAt) {
+  // Not while the agent works: its steps share agent-browser, and each call refreshes after.
+  if (now >= refreshAt && agentBusy === 0) {
     refreshAt = now + 1500;
     void refreshAgent();
 

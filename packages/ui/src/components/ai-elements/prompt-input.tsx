@@ -205,25 +205,44 @@ export interface PromptInputCommandsProps {
   readonly onActive: (index: number) => void;
 }
 
+interface PromptInputMenuProps<Item> {
+  readonly label: string;
+  readonly slot: string;
+  readonly items: readonly Item[];
+  readonly itemKey: (item: Item) => string;
+  readonly renderItem: (item: Item) => ReactNode;
+  readonly active: number;
+  readonly onPick: (index: number) => void;
+  readonly onActive: (index: number) => void;
+}
+
 /**
- * The `/` commands matching what is typed, as in T3 Code: one row each, the name then what it
- * does. It sits at the top of the composer; the composer's keys move through it.
+ * A list at the top of the composer that the composer's keys move through. The caret stays in
+ * the text box: rows take no focus and a press doesn't blur the field.
  */
-function PromptInputCommands({ commands, active, onPick, onActive }: PromptInputCommandsProps) {
-  if (commands.length === 0) return null;
+function PromptInputMenu<Item>({
+  label,
+  slot,
+  items,
+  itemKey,
+  renderItem,
+  active,
+  onPick,
+  onActive,
+}: PromptInputMenuProps<Item>) {
+  if (items.length === 0) return null;
 
   return (
     <PromptInputHeader className="p-1 select-none">
       <div
-        aria-label="Commands"
-        data-slot="prompt-input-commands"
+        aria-label={label}
+        data-slot={slot}
         className="flex max-h-64 w-full flex-col overflow-y-auto"
       >
-        {commands.map((command, index) => (
+        {items.map((item, index) => (
           <button
-            key={command.name}
+            key={itemKey(item)}
             type="button"
-            // The caret stays in the text box; the composer's keys move through the list.
             tabIndex={-1}
             aria-current={index === active || undefined}
             data-active={index === active || undefined}
@@ -232,12 +251,79 @@ function PromptInputCommands({ commands, active, onPick, onActive }: PromptInput
             onMouseMove={() => onActive(index)}
             onClick={() => onPick(index)}
           >
-            <span className="shrink-0 font-medium text-foreground">/{command.name}</span>
-            <span className="min-w-0 truncate text-muted-foreground">{command.description}</span>
+            {renderItem(item)}
           </button>
         ))}
       </div>
     </PromptInputHeader>
+  );
+}
+
+/**
+ * The `/` commands matching what is typed, as in T3 Code: one row each, the name then what it
+ * does. It sits at the top of the composer; the composer's keys move through it.
+ */
+function PromptInputCommands({ commands, active, onPick, onActive }: PromptInputCommandsProps) {
+  return (
+    <PromptInputMenu
+      label="Commands"
+      slot="prompt-input-commands"
+      items={commands}
+      itemKey={(command) => command.name}
+      renderItem={(command) => (
+        <>
+          <span className="shrink-0 font-medium text-foreground">/{command.name}</span>
+          <span className="min-w-0 truncate text-muted-foreground">{command.description}</span>
+        </>
+      )}
+      active={active}
+      onPick={onPick}
+      onActive={onActive}
+    />
+  );
+}
+
+export interface PromptInputEmojiItem {
+  readonly glyph: string;
+  /** The shortcode that matched, without colons. */
+  readonly name: string;
+  /** Where the typed query sits in `name`, drawn in the strong weight. */
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface PromptInputEmojiProps {
+  readonly emoji: readonly PromptInputEmojiItem[];
+  /** The row ↑ and ↓ move to; Enter or Tab picks it. */
+  readonly active: number;
+  readonly onPick: (index: number) => void;
+  readonly onActive: (index: number) => void;
+}
+
+/** Emoji for the `:name` being typed, as in Glass: one row per glyph, the typed part in bold. */
+function PromptInputEmoji({ emoji, active, onPick, onActive }: PromptInputEmojiProps) {
+  return (
+    <PromptInputMenu
+      label="Emoji"
+      slot="prompt-input-emoji"
+      items={emoji}
+      itemKey={(item) => item.glyph}
+      renderItem={(item) => (
+        <>
+          <span className="w-5 shrink-0 text-center text-base leading-none">{item.glyph}</span>
+          <span className="min-w-0 truncate text-muted-foreground">
+            :{item.name.slice(0, item.from)}
+            <span className="font-medium text-foreground">
+              {item.name.slice(item.from, item.to)}
+            </span>
+            {item.name.slice(item.to)}:
+          </span>
+        </>
+      )}
+      active={active}
+      onPick={onPick}
+      onActive={onActive}
+    />
   );
 }
 
@@ -375,6 +461,7 @@ export {
   PromptInputBody,
   PromptInputButton,
   PromptInputCommands,
+  PromptInputEmoji,
   PromptInputFooter,
   PromptInputAttachments,
   PromptInputHeader,
