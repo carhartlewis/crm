@@ -34,7 +34,7 @@ export interface TxCollection {
 export async function writeAndAwait(
   collection: TxCollection,
   path: string,
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "DELETE",
   body?: WriteBody,
 ) {
   // The collection may have no reader yet (a create sheet linking controls): start its sync,

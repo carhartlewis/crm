@@ -1,4 +1,4 @@
-import type { SourceKind } from "@comp/core/compliance";
+import type { LinkSourceKind, SourceKind } from "@comp/core/compliance";
 import type { EventType } from "@comp/core/events";
 import { CORE_TASK_EVENTS, type TaskRuleInfo } from "../tasks.ts";
 import { type PolicyState, policyAdapter } from "./policy.ts";
@@ -6,6 +6,8 @@ import { type RiskAcceptanceState, riskAcceptanceAdapter } from "./risk-acceptan
 import { type RiskRegisterState, riskRegisterAdapter } from "./risk-register.ts";
 import type { ClockColumn, SignalAdapter } from "./types.ts";
 import { type VendorState, vendorAdapter } from "./vendor.ts";
+import { type VendorFindingState, vendorFindingAdapter } from "./vendor-finding.ts";
+import { type VendorRequirementState, vendorRequirementAdapter } from "./vendor-requirement.ts";
 import { type WorkforceState, workforceAdapter } from "./workforce.ts";
 
 /**
@@ -24,10 +26,20 @@ export * from "./types.ts";
 
 export * from "./vendor.ts";
 
+export * from "./vendor-finding.ts";
+
+export * from "./vendor-requirement.ts";
+
 export * from "./workforce.ts";
 
+/** The state of each Jev link adapter, by kind. */
+export interface LinkSourceStates {
+  readonly vendor_finding: VendorFindingState;
+  readonly vendor_requirement: VendorRequirementState;
+}
+
 /** The state each adapter's `signals` reads, by source kind. */
-export interface SourceStates {
+export interface SourceStates extends LinkSourceStates {
   readonly workforce: WorkforceState;
   readonly policy: PolicyState;
   readonly vendor: VendorState;
@@ -37,6 +49,16 @@ export interface SourceStates {
 
 export type SourceState<K extends SourceKind> = SourceStates[K];
 
+export type LinkAdapters = {
+  readonly [K in LinkSourceKind]: SignalAdapter<K, LinkSourceStates[K]>;
+};
+
+/** The adapters whose controls Jev links (spec 9.1.6, 9.3): `vendor_finding` and `vendor_requirement`. */
+export const LINK_ADAPTERS: LinkAdapters = {
+  vendor_finding: vendorFindingAdapter,
+  vendor_requirement: vendorRequirementAdapter,
+};
+
 export type Adapters = { readonly [K in SourceKind]: SignalAdapter<K, SourceStates[K]> };
 
 export const ADAPTERS: Adapters = {
@@ -45,6 +67,7 @@ export const ADAPTERS: Adapters = {
   vendor: vendorAdapter,
   risk_register: riskRegisterAdapter,
   risk_acceptance: riskAcceptanceAdapter,
+  ...LINK_ADAPTERS,
 };
 
 /**
@@ -62,6 +85,27 @@ export type SourceReaders<Tx> = {
     ) => Promise<SourceStates[K] | null>;
   };
 };
+
+/** The readers of the Jev link sources. */
+export type LinkSourceReaders<Tx> = Pick<SourceReaders<Tx>, LinkSourceKind>;
+
+const LINK_ADAPTER_LIST = Object.values(LINK_ADAPTERS);
+
+/** The events that add a source that needs links: the `control-link` listener's events. */
+export const LINK_ON_EVENTS: readonly EventType[] = [
+  ...new Set(
+    LINK_ADAPTER_LIST.flatMap((adapter) =>
+      adapter.links.by === "jev" ? adapter.links.linkOn : [],
+    ),
+  ),
+];
+
+/** The Jev link adapters whose `linkOn` lists an event. */
+export function linkAdaptersOn(type: EventType) {
+  return LINK_ADAPTER_LIST.filter(
+    (adapter) => adapter.links.by === "jev" && adapter.links.linkOn.includes(type),
+  );
+}
 
 const ADAPTER_LIST = Object.values(ADAPTERS);
 

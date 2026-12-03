@@ -20,6 +20,7 @@ const TIME = "pg/timestamptz-date@1";
 const INT = "pg/int4@1";
 const BOOL = "pg/bool@1";
 const JSONB = "pg/jsonb@1";
+const FLOAT = "pg/float4@1";
 
 // ─── Locks ───────────────────────────────────────────────────────────────────────────────────
 
@@ -216,6 +217,7 @@ export interface SignalRow {
   readonly id: string;
   readonly scfControlId: string;
   readonly linkedBy: string;
+  readonly linkConfidence: number | null;
   readonly outcome: string;
   readonly severity: string | null;
   readonly fixBy: Date | null;
@@ -233,7 +235,7 @@ export async function lockSourceSignals(
   sourceId: string,
 ): Promise<SignalRow[]> {
   const rows = await tx.query(
-    tx.raw.sql`SELECT id, scf_control_id, linked_by, outcome, severity, fix_by,
+    tx.raw.sql`SELECT id, scf_control_id, linked_by, link_confidence, outcome, severity, fix_by,
         risk_acceptance_id, proof_summary, proof_details, source_version
        FROM control_signal
       WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind}
@@ -243,6 +245,7 @@ export async function lockSourceSignals(
         id: TEXT,
         scf_control_id: TEXT,
         linked_by: TEXT,
+        link_confidence: FLOAT,
         outcome: TEXT,
         severity: TEXT,
         fix_by: TIME,
@@ -258,6 +261,7 @@ export async function lockSourceSignals(
     id: row.id,
     scfControlId: row.scf_control_id,
     linkedBy: row.linked_by,
+    linkConfidence: row.link_confidence,
     outcome: row.outcome,
     severity: row.severity,
     fixBy: row.fix_by,
@@ -525,6 +529,7 @@ export interface LockedTask {
   readonly title: string;
   readonly dueAt: Date | null;
   readonly closesWhen: string | null;
+  readonly controlId: string | null;
 }
 
 /** Locks the hub task of a rule and subject (spec 8.3). */
@@ -535,7 +540,7 @@ export async function lockHubTask(
   subjectRef: string,
 ): Promise<LockedTask | null> {
   const rows = await tx.query(
-    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when FROM task
+    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when, control_id FROM task
       WHERE workspace_id = ${workspaceId} AND producer = ${producer}
         AND subject_ref = ${subjectRef}
       ORDER BY id FOR UPDATE`
@@ -546,6 +551,7 @@ export async function lockHubTask(
         title: TEXT,
         due_at: TIME,
         closes_when: TEXT,
+        control_id: TEXT,
       })
       .build(),
   );
@@ -560,16 +566,24 @@ export async function lockHubTask(
         title: row.title,
         dueAt: row.due_at,
         closesWhen: row.closes_when,
+        controlId: row.control_id,
       }
     : null;
 }
 
 /**
  * Refreshes a locked hub task from its rule. A closed one opens again, for the rule's assignee;
- * an open one keeps the assignee a member may have chosen.
+ * an open one keeps the assignee a member may have chosen, unless the task moves to another
+ * control (`reassign`): then it goes to that control's owner, as an owner change does.
  */
-export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues, reopen: boolean) {
-  const record = json({ ...taskRecord(values), reopen });
+export async function refreshHubTask(
+  tx: DbTx,
+  id: string,
+  values: HubTaskValues,
+  reopen: boolean,
+  reassign = false,
+) {
+  const record = json({ ...taskRecord(values), reopen, reassign });
 
   await tx.execute(
     tx.raw.sql`UPDATE task t SET title = r.title, priority = r.priority, due_at = r.due_at,
@@ -581,7 +595,8 @@ export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues
         vendor_id = coalesce(r.vendor_id, t.vendor_id),
         policy_id = coalesce(r.policy_id, t.policy_id),
         status = CASE WHEN r.reopen THEN 'open' ELSE t.status END,
-        assignee_user_id = CASE WHEN r.reopen THEN r.assignee_user_id ELSE t.assignee_user_id END,
+        assignee_user_id = CASE WHEN r.reopen OR r.reassign THEN r.assignee_user_id
+          ELSE t.assignee_user_id END,
         completed_at = CASE WHEN r.reopen THEN NULL ELSE t.completed_at END,
         completed_by_id = CASE WHEN r.reopen THEN NULL ELSE t.completed_by_id END,
         archived_at = CASE WHEN r.reopen THEN NULL ELSE t.archived_at END,
@@ -589,7 +604,7 @@ export async function refreshHubTask(tx: DbTx, id: string, values: HubTaskValues
        FROM jsonb_to_record(${record}::jsonb) AS r(title text, priority text,
         assignee_user_id text, due_at timestamptz, closes_when text, control_id text,
         evidence_id text, risk_id text, person_id text, vendor_id text, policy_id text,
-        reopen boolean)
+        reopen boolean, reassign boolean)
       WHERE t.id = ${id}`
       .affectedCount()
       .build(),
@@ -735,6 +750,105 @@ export async function linkHubRiskControls(
   );
 
   return [...rows].length;
+}
+
+// ─── Source links (LinkWriter) ───────────────────────────────────────────────────────────────
+
+export interface LinkRow {
+  readonly scfControlId: string;
+  readonly linkedBy: string;
+  readonly confidence: number | null;
+  readonly evidenceCode: string | null;
+  readonly removedAt: Date | null;
+}
+
+/** Locks one source's control links in control order. Take the source's advisory lock first. */
+export async function lockSourceLinks(
+  tx: DbTx,
+  workspaceId: string,
+  sourceKind: string,
+  sourceId: string,
+): Promise<LinkRow[]> {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT scf_control_id, linked_by, confidence, evidence_code, removed_at
+       FROM source_control_link
+      WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind}
+        AND source_id = ${sourceId}
+      ORDER BY scf_control_id FOR UPDATE`
+      .returnsRow({
+        scf_control_id: TEXT,
+        linked_by: TEXT,
+        confidence: FLOAT,
+        evidence_code: TEXT,
+        removed_at: TIME,
+      })
+      .build(),
+  );
+
+  return [...rows].map((row) => ({
+    scfControlId: row.scf_control_id,
+    linkedBy: row.linked_by,
+    confidence: row.confidence,
+    evidenceCode: row.evidence_code,
+    removedAt: row.removed_at,
+  }));
+}
+
+/** Writes one control link of a source: a new row, or the locked row's new values. */
+export async function writeSourceLink(
+  tx: DbTx,
+  row: LinkRow & {
+    readonly workspaceId: string;
+    readonly sourceKind: string;
+    readonly sourceId: string;
+  },
+) {
+  const record = json({
+    workspace_id: row.workspaceId,
+    source_kind: row.sourceKind,
+    source_id: row.sourceId,
+    scf_control_id: row.scfControlId,
+    linked_by: row.linkedBy,
+    confidence: row.confidence,
+    evidence_code: row.evidenceCode,
+    removed_at: iso(row.removedAt),
+  });
+
+  await tx.execute(
+    tx.raw.sql`INSERT INTO source_control_link (workspace_id, source_kind, source_id,
+        scf_control_id, linked_by, confidence, evidence_code, removed_at, created_at, updated_at)
+      SELECT r.workspace_id, r.source_kind, r.source_id, r.scf_control_id, r.linked_by,
+             r.confidence, r.evidence_code, r.removed_at, now(), now()
+        FROM jsonb_to_record(${record}::jsonb) AS r(workspace_id text, source_kind text,
+             source_id text, scf_control_id text, linked_by text, confidence real,
+             evidence_code text, removed_at timestamptz)
+      ON CONFLICT (workspace_id, source_kind, source_id, scf_control_id) DO UPDATE SET
+        linked_by = EXCLUDED.linked_by, confidence = EXCLUDED.confidence,
+        evidence_code = EXCLUDED.evidence_code, removed_at = EXCLUDED.removed_at,
+        updated_at = now()`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/** Drops links Jev or a rule made that no longer hold. Member links and removals stay. */
+export async function dropSourceLinks(
+  tx: DbTx,
+  workspaceId: string,
+  sourceKind: string,
+  sourceId: string,
+  scfControlIds: readonly string[],
+) {
+  if (scfControlIds.length === 0) return;
+
+  await tx.execute(
+    tx.raw.sql`DELETE FROM source_control_link
+      WHERE workspace_id = ${workspaceId} AND source_kind = ${sourceKind}
+        AND source_id = ${sourceId} AND linked_by <> 'member' AND removed_at IS NULL
+        AND scf_control_id IN (SELECT jsonb_array_elements_text(${json(scfControlIds)}::jsonb))`
+      .affectedCount()
+      .build(),
+  );
 }
 
 // ─── Score history (ScoreWriter) ─────────────────────────────────────────────────────────────

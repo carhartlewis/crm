@@ -18,6 +18,7 @@ import {
 } from "../../lib/compliance/risks.ts";
 import {
   controlsCollection,
+  frameworkScoreDaysCollection,
   frameworksCollection,
   requirementControlsCollection,
   requirementsCollection,
@@ -28,6 +29,12 @@ import {
   evidenceControlsCollection,
   evidenceProofsCollection,
 } from "../../lib/compliance/evidence.ts";
+import {
+  sourceControlLinksCollection,
+  vendorFindingsCollection,
+  vendorScansCollection,
+} from "../../lib/compliance/vendor-connections.ts";
+import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
 import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 
 /**
@@ -191,6 +198,54 @@ export function useProofs(workspaceId: string) {
 export function useSignals(workspaceId: string) {
   const { data = [], isLoading } = useLiveQuery((q) =>
     q.from({ row: controlSignalsCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useConnections(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: connectionsCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useCustomConnectors(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: customConnectorsCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useVendorScans(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: vendorScansCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useVendorFindings(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: vendorFindingsCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useSourceControlLinks(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: sourceControlLinksCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useFrameworkScoreDays(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: frameworkScoreDaysCollection(workspaceId) }),
   );
 
   return { rows: data, loading: isLoading };

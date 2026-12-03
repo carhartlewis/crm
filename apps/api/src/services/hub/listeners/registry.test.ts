@@ -2,9 +2,41 @@ import { describe, expect, test } from "bun:test";
 import { EVENT_TYPES, isEventType, MAX_EVENT_DEPTH } from "@comp/core/events";
 import { LISTENER_ID } from "@comp/core/events/listener";
 import { longestChain } from "../loop.ts";
-import { LISTENERS } from "./index.ts";
+import { hubListeners } from "./index.ts";
+
+// The listeners the hub runs. The walk reads only ids, events and emits, so nothing below is
+// reached.
+const LISTENERS = hubListeners({
+  controlLink: {
+    // SAFETY: never reached, as above.
+    db: {} as never,
+    jev: null,
+    cache: { get: async () => null, set: async () => {} },
+  },
+  vendorReports: {
+    // SAFETY: never reached, as above.
+    db: {} as never,
+    files: { read: async () => null },
+    reader: null,
+    cache: { get: async () => null, set: async () => {} },
+  },
+});
 
 describe("the listener registry (spec 8.3)", () => {
+  test("holds every listener of spec 8.4 that has landed", () => {
+    expect(LISTENERS.map((listener) => listener.id).toSorted()).toEqual([
+      "control-link",
+      "control-state",
+      "evidence",
+      "people-directory",
+      "risks",
+      "score-history",
+      "signals",
+      "tasks",
+      "vendor-reports",
+    ]);
+  });
+
   test("ids are unique and kebab case", () => {
     const ids = LISTENERS.map((listener) => listener.id);
 

@@ -9,7 +9,6 @@ import {
   planOwnerChange,
   planPersonChecks,
   planPolicyReview,
-  planVendorReview,
   type TaskOp,
 } from "@comp/compliance/tasks";
 import {
@@ -21,11 +20,18 @@ import {
   POLICY_STATUSES,
   SEVERITIES,
   SIGNAL_OUTCOMES,
-  VENDOR_STATUSES,
 } from "@comp/core/compliance";
 import type { HubEvent } from "@comp/core/events";
 import { workspaceOwner } from "../../compliance/context.ts";
 import type { DbTx } from "../../txid.ts";
+import { reportTaskOps, vendorReviewTaskOps } from "../../vendor-report-tasks.ts";
+import {
+  connectionOfEvent,
+  documentRequirementTaskOps,
+  findingSourceFacts,
+  reconnectTaskOps,
+  requirementTaskOps,
+} from "../../vendor-findings-tasks.ts";
 import { DUE_SOON_DAYS } from "../clock.ts";
 import { advisoryLock, sharedAdvisoryLock } from "../writers/columns.ts";
 import type { Listener, ListenerCtx } from "../listener.ts";
@@ -69,6 +75,8 @@ async function sourceFacts(tx: DbTx, workspaceId: string, kind: string, id: stri
       };
     }
 
+    case "vendor_finding":
+      return findingSourceFacts(tx, workspaceId, id);
     case "risk_register":
       return { title: "the risk register", ownerUserId: null };
     default:
@@ -221,13 +229,21 @@ async function acceptanceOps(
         ? "accepted"
         : trigger;
 
+  // A finding's risk is renewed or fixed on its check and resource (spec 9.1.6), whatever the
+  // risk's own title says.
+  const title =
+    risk.sourceKind === "vendor_finding" && risk.sourceId
+      ? (await findingSourceFacts(tx, workspaceId, risk.sourceId)).title
+      : risk.title;
+
   return planAcceptanceExpiry({
     trigger: effective,
     risk: {
       id: risk.id,
-      title: risk.title,
+      title,
       ownerUserId: risk.ownerUserId,
       open,
+      sourceKind: risk.sourceKind,
     },
     expiresAt,
     workspaceOwnerUserId: await workspaceOwner(tx, workspaceId),
@@ -337,32 +353,6 @@ async function policyReviewOps(
   );
 }
 
-async function vendorReviewOps(
-  ctx: ListenerCtx,
-  vendorId: string,
-  trigger: "review_due" | "updated" | "archived",
-) {
-  const { tx, workspaceId, now } = ctx;
-  const vendor = await tx.orm.public.Vendor.where({ workspaceId, id: vendorId }).first();
-
-  if (!vendor) return [];
-
-  return planVendorReview(
-    {
-      trigger,
-      vendor: {
-        id: vendor.id,
-        name: vendor.name,
-        status: isOneOf(VENDOR_STATUSES, vendor.status) ? vendor.status : "in_review",
-        ownerUserId: vendor.ownerUserId,
-        reviewDueAt: vendor.reviewDueAt,
-      },
-      workspaceOwnerUserId: await workspaceOwner(tx, workspaceId),
-    },
-    now,
-  );
-}
-
 // ─── Locks ───────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -376,6 +366,28 @@ const workspaceLock = (workspaceId: string) => `${workspaceId}:tasks`;
 
 async function lockSubject(ctx: ListenerCtx, subject: string) {
   await advisoryLock(ctx.tx, `${ctx.workspaceId}:tasks:${subject}`);
+}
+
+/** The Customer requirement rule for one requirement, under its report's lock. */
+async function requirementOps(ctx: ListenerCtx, requirementId: string) {
+  const { tx, workspaceId } = ctx;
+
+  // A requirement's report never changes, so it is read before the report's lock.
+  const requirement = await tx.orm.public.VendorRequirement.where({
+    workspaceId,
+    id: requirementId,
+  })
+    .select("vendorDocumentId")
+    .first();
+
+  await lockSubject(
+    ctx,
+    requirement?.vendorDocumentId
+      ? `vendor_document:${requirement.vendorDocumentId}`
+      : `vendor_requirement:${requirementId}`,
+  );
+
+  return requirementTaskOps(tx, workspaceId, requirementId);
 }
 
 // ─── Events to rules ─────────────────────────────────────────────────────────────────────────
@@ -394,10 +406,21 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
 
       if (!signal) return [];
 
+      // A requirement's signal follows its links: its Customer requirement task goes to the
+      // owner of the linked control, which Jev may link after the report's read.
+      if (signal.sourceKind === "vendor_requirement") {
+        return requirementOps(ctx, signal.sourceId);
+      }
+
       await lockSubject(ctx, `signal:${signal.sourceKind}:${signal.sourceId}`);
 
       return failSignalOps(ctx, signal.sourceKind, signal.sourceId);
     }
+
+    case "control_link.changed":
+      return event.payload.sourceKind === "vendor_requirement"
+        ? requirementOps(ctx, event.subjectId)
+        : [];
 
     case "evidence.due":
       await lockSubject(ctx, `evidence:${event.subjectId}`);
@@ -469,8 +492,10 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
     case "vendor.archived":
       await lockSubject(ctx, `vendor:${event.subjectId}`);
 
-      return vendorReviewOps(
-        ctx,
+      return vendorReviewTaskOps(
+        tx,
+        workspaceId,
+        ctx.now,
         event.subjectId,
         event.type === "vendor.review_due"
           ? "review_due"
@@ -478,6 +503,45 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
             ? "updated"
             : "archived",
       );
+    case "vendor_document.expiring":
+    case "vendor_document.expired":
+    case "vendor_document.analyzed": {
+      // A report's vendor never changes, so it is read before the vendor's lock.
+      const document = await tx.orm.public.VendorDocument.where({
+        workspaceId,
+        id: event.subjectId,
+      })
+        .select("vendorId")
+        .first();
+
+      if (!document) return [];
+
+      await lockSubject(ctx, `vendor:${document.vendorId}`);
+
+      const { ops } = await reportTaskOps(tx, workspaceId, ctx.now, event.subjectId, event.type);
+
+      if (event.type !== "vendor_document.analyzed") return ops;
+
+      await lockSubject(ctx, `vendor_document:${event.subjectId}`);
+
+      return [...ops, ...(await documentRequirementTaskOps(tx, workspaceId, event.subjectId))];
+    }
+
+    case "vendor_requirement.decided":
+      return requirementOps(ctx, event.subjectId);
+
+    case "vendor.connection_lost":
+    case "vendor.connected":
+    case "vendor.disconnected": {
+      const connectionId = connectionOfEvent(event);
+
+      if (!connectionId) return [];
+
+      await lockSubject(ctx, `connection:${connectionId}`);
+
+      return reconnectTaskOps(tx, workspaceId, connectionId);
+    }
+
     default:
       return [];
   }
@@ -557,7 +621,47 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
 
   for (const vendor of vendors) {
     // oxlint-disable-next-line no-await-in-loop -- reads, one vendor after another.
-    ops.push(...(await vendorReviewOps(ctx, vendor.id, "review_due")));
+    ops.push(...(await vendorReviewTaskOps(tx, workspaceId, ctx.now, vendor.id, "review_due")));
+  }
+
+  // Connections that need a reconnect, and the open Reconnect tasks of the others, which close.
+  const lost = await tx.orm.public.Connection.where({ workspaceId, status: "needs_reconnect" })
+    .select("id")
+    .all();
+
+  const reconnects = new Set(lost.map((connection) => connection.id));
+
+  for (const task of open) {
+    const connectionId = task.subjectRef?.startsWith("connection:")
+      ? task.subjectRef.slice("connection:".length)
+      : null;
+
+    if (connectionId) reconnects.add(connectionId);
+  }
+
+  for (const connectionId of reconnects) {
+    // oxlint-disable-next-line no-await-in-loop -- reads, one connection after another.
+    ops.push(...(await reconnectTaskOps(tx, workspaceId, connectionId)));
+  }
+
+  // Open customer requirements, and the open tasks of decided or removed ones, which close.
+  const requirements = await tx.orm.public.VendorRequirement.where({ workspaceId, status: "open" })
+    .select("id")
+    .all();
+
+  const asked = new Set(requirements.map((requirement) => requirement.id));
+
+  for (const task of open) {
+    const requirementId = task.subjectRef?.startsWith("vendor_requirement:")
+      ? task.subjectRef.slice("vendor_requirement:".length)
+      : null;
+
+    if (requirementId) asked.add(requirementId);
+  }
+
+  for (const requirementId of asked) {
+    // oxlint-disable-next-line no-await-in-loop -- reads, one requirement after another.
+    ops.push(...(await requirementTaskOps(tx, workspaceId, requirementId)));
   }
 
   return ops;
@@ -565,7 +669,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 1,
+  version: 3,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed"],
   daily: true,

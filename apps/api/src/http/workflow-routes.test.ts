@@ -1,12 +1,12 @@
 import { SessionUser } from "@comp/core/api";
-import { createMemoryKv } from "@comp/core/kv";
 import type { LocalTool } from "@comp/integrations/gateway";
 import { presetByKey } from "@comp/workflows/presets";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { Auth, type McpPrincipal, type SessionInfo } from "../services/Auth.ts";
-import { Connections, makeConnections } from "../services/Connections.ts";
+import { Connections } from "../services/Connections.ts";
+import { memoryConnections } from "../services/connections/testing.ts";
 import { CompTools } from "../services/comp-tools.ts";
 import { makeWorkflows, Workflows } from "../services/Workflows.ts";
 import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
@@ -121,30 +121,7 @@ const compTool = (name: string, readOnly: boolean): LocalTool => ({
   call: async (args) => ({ content: [{ type: "text", text: JSON.stringify({ name, args }) }] }),
 });
 
-const FakeConnections = Layer.succeed(
-  Connections,
-  makeConnections({
-    store: {
-      isMember: async () => false,
-      list: async () => [],
-      save: async () => {},
-      setAccess: async () => ({ result: null, txid: 1 }),
-      setCredentials: async () => {},
-      remove: async () => ({ result: false, txid: 1 }),
-      customConnectors: async () => [],
-      addCustom: async () => ({ result: false, txid: 1 }),
-      removeCustom: async () => ({ result: false, txid: 1 }),
-    },
-    kv: createMemoryKv(),
-    cipher: { seal: async (data) => data, open: async (data) => data },
-    oauth: { clientName: "CRM", redirectUrl: "http://api.test/api/connections/callback" },
-    page: new URL("http://web.test/connections"),
-    now: () => new Date(),
-    state: () => "state",
-    logo: async () => null,
-    checkServer: async () => false,
-  }),
-);
+const FakeConnections = Layer.succeed(Connections, memoryConnections().service);
 
 const app = HttpRouter.toWebHandler(
   WorkflowRoutes.pipe(

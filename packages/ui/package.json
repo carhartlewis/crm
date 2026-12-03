@@ -65,6 +65,7 @@
     "./patterns/approval-card": "./src/patterns/approval-card.tsx",
     "./patterns/dot-matrix": "./src/patterns/dot-matrix.tsx",
     "./patterns/confirm-dialog": "./src/patterns/confirm-dialog.tsx",
+    "./patterns/score-history": "./src/patterns/score-history.tsx",
     "./patterns/status-banner": "./src/patterns/status-banner.tsx",
     "./patterns/workflow/types": "./src/patterns/workflow/types.ts",
     "./patterns/workflow/copy": "./src/patterns/workflow/copy.ts",

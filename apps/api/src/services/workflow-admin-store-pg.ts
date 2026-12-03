@@ -246,6 +246,17 @@ export function pgWorkflowAdminStore(
   }
 
   return {
+    connections: (workspaceId) =>
+      many(
+        pool,
+        "SELECT id, key, user_id FROM connection WHERE workspace_id = $1",
+        [workspaceId],
+        (row: { id: string; key: string; user_id: string | null }) => ({
+          id: row.id,
+          key: row.key,
+          userId: row.user_id,
+        }),
+      ),
     role: async (workspaceId, userId) =>
       one(
         pool,

@@ -159,7 +159,13 @@ const CLOCK_ROWS = `
     FROM risk_acceptance
    WHERE revoked_at IS NULL
      AND expires_at > $1 AND expires_at <= $2::timestamptz + interval '14 days'
-     AND (expires_at <= $2 OR expires_at - interval '14 days' > $1)`;
+     AND (expires_at <= $2 OR expires_at - interval '14 days' > $1)
+  UNION ALL
+  SELECT 'report_valid_until', d.id, d.workspace_id, d.valid_until, d.kind
+    FROM vendor_document d JOIN vendor v ON v.id = d.vendor_id
+   WHERE d.valid_until IS NOT NULL AND v.status <> 'archived'
+     AND d.valid_until > $1 AND d.valid_until <= $2::timestamptz + interval '30 days'
+     AND (d.valid_until <= $2 OR d.valid_until - interval '30 days' > $1)`;
 
 interface ClockDbRow extends QueryResultRow {
   readonly kind: string;
@@ -185,6 +191,8 @@ function clockRowOf(row: ClockDbRow): ClockRow[] {
       return [{ ...base, kind: "vendor_review_due" }];
     case "risk_acceptance_expires":
       return row.extra ? [{ ...base, kind: "risk_acceptance_expires", riskId: row.extra }] : [];
+    case "report_valid_until":
+      return row.extra ? [{ ...base, kind: "report_valid_until", documentKind: row.extra }] : [];
     default:
       return [];
   }

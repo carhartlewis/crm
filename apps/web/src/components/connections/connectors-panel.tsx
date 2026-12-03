@@ -1,10 +1,10 @@
-import { SlackCard } from "./slack-card.tsx";
+import { SlackLinkCard } from "./slack-card.tsx";
 import { ConnectorMenuTrigger, ConnectorStatus } from "./connector-controls.tsx";
 import { ConnectorLogo } from "./connector-logo.tsx";
 import { GoogleMailCard } from "./google-mail-card.tsx";
 import checkmarkOutline from "@carbon/icons/es/checkmark--outline/16.js";
 import type { CatalogEntry } from "@comp/core/api";
-import type { Access } from "@comp/integrations";
+import { type Access, customIntegrationId } from "@comp/integrations";
 import { desktopBridge } from "@comp/core/desktop";
 import { Badge } from "@comp/ui/components/badge";
 import { Card } from "@comp/ui/components/card";
@@ -31,9 +31,13 @@ import {
   type CustomConnector,
   customConnectorsCollection,
   disconnectMutation,
+  personalConnections,
   removeConnectorMutation,
   setAccessMutation,
+  workspaceSlack,
 } from "../../lib/connections.ts";
+import { startConnectMutation } from "../../lib/compliance/vendor-connections.ts";
+import { useOpenRecord } from "../../lib/records.ts";
 
 const VerifiedIcon = carbonIcon(checkmarkOutline);
 
@@ -44,16 +48,16 @@ const accessHints: Record<Access, string> = {
 
 const onError = (error: Error) => toast.error(error.message);
 
-/** Lowercased name, summary, vendor and domain, for search. */
+/** Lowercased name, summary and domain, for search. */
 function haystack(integration: CatalogEntry) {
-  return [integration.name, integration.summary, integration.vendor, integration.domain]
-    .join(" ")
-    .toLowerCase();
+  return [integration.name, integration.summary, integration.domain].join(" ").toLowerCase();
 }
 
 /**
- * The apps people can connect, as a grid of cards. "Yours" shows the connected ones; "Discover"
- * shows every app. `query` filters both as you type.
+ * The apps a member connects for themselves (spec 4.7), as a grid of cards. "Yours" shows their
+ * personal connections, each with a link to its vendor; "Discover" shows every app. `query`
+ * filters both as you type. Link Slack shows when the workspace has installed Slack. Workspace
+ * connections (AWS, Google Workspace, Slack itself) live only on vendor sheets.
  */
 export function ConnectorsPanel({
   catalog,
@@ -74,15 +78,17 @@ export function ConnectorsPanel({
   view: "yours" | "discover";
   query: string;
 }) {
-  const byIntegration = new Map(connections.map((entry) => [entry.integration, entry]));
-  const customIds = new Map(customConnectors.map((connector) => [connector.key, connector.id]));
+  // The viewer's own connections, by integration: a catalog id, or `custom:<connectorId>`.
+  const byIntegration = personalConnections(connections, userId);
+
+  const customById = new Map(
+    customConnectors.map((connector) => [customIntegrationId(connector.id), connector]),
+  );
+
   const { data: logos } = useQuery(connectionLogosQuery(userId, workspaceId));
   const needle = query.trim().toLowerCase();
-
-  const slackConnected = byIntegration.has("@native/slack");
-
-  const showSlack =
-    (view === "discover" || slackConnected) && "slack comp direct messages".includes(needle);
+  const slack = workspaceSlack(connections);
+  const showSlack = slack !== undefined && "slack link comp direct messages".includes(needle);
 
   const showGoogleMail =
     (view === "discover" || hasGoogleMail) &&
@@ -108,21 +114,29 @@ export function ConnectorsPanel({
       ) : (
         <CardGrid>
           {showSlack && (
-            <SlackCard connected={slackConnected} logo={logos?.["@native/slack"] ?? null} />
+            <SlackLinkCard
+              logo={logos?.["slack"] ?? null}
+              userId={userId}
+              workspaceId={workspaceId}
+            />
           )}
           {showGoogleMail && (
             <GoogleMailCard workspaceId={workspaceId} logo={logos?.["google-mail"] ?? null} />
           )}
-          {shown.map((integration) => (
-            <IntegrationCard
-              key={integration.id}
-              workspaceId={workspaceId}
-              integration={integration}
-              customId={customIds.get(integration.id)}
-              logo={logos?.[integration.id] ?? null}
-              connection={byIntegration.get(integration.id)}
-            />
-          ))}
+          {shown.map((integration) => {
+            const custom = customById.get(integration.id);
+
+            return (
+              <IntegrationCard
+                key={integration.id}
+                workspaceId={workspaceId}
+                integration={integration}
+                customId={custom?.id}
+                logo={logos?.[custom ? custom.key : integration.id] ?? null}
+                connection={byIntegration.get(integration.id)}
+              />
+            );
+          })}
         </CardGrid>
       )}
     </section>
@@ -155,7 +169,9 @@ function IntegrationCard({
 }) {
   const connections = connectionsCollection(workspaceId);
   const customConnectors = customConnectorsCollection(workspaceId);
+  const openRecord = useOpenRecord();
   const connect = useMutation({ ...connectMutation, onError });
+  const reconnect = useMutation({ ...startConnectMutation, onError });
   const setAccess = useMutation({ ...setAccessMutation, onError });
 
   const disconnect = useMutation({
@@ -202,7 +218,11 @@ function IntegrationCard({
           <p className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">
             {connection && access ? (
               <>
-                <ConnectorStatus installed />
+                {connection.status === "needs_reconnect" ? (
+                  <span className="shrink-0 text-foreground">Needs reconnect</span>
+                ) : (
+                  <ConnectorStatus installed />
+                )}
                 <span aria-hidden className="shrink-0">
                   ·
                 </span>
@@ -220,7 +240,7 @@ function IntegrationCard({
                 </span>
               </>
             )}
-            <span className="min-w-0 truncate">by {integration.vendor}</span>
+            <span className="min-w-0 truncate">{integration.domain}</span>
           </p>
         </div>
         {connection && access ? (
@@ -228,9 +248,30 @@ function IntegrationCard({
             <ConnectorMenuTrigger
               installed
               name={integration.name}
-              loading={setAccess.isPending || disconnect.isPending}
+              loading={
+                setAccess.isPending ||
+                disconnect.isPending ||
+                reconnect.isPending ||
+                (reconnect.isSuccess && !desktopBridge())
+              }
             />
             <DropdownMenuContent align="end">
+              {connection.status === "needs_reconnect" ? (
+                <>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      reconnect.mutate({
+                        vendorId: connection.vendor_id,
+                        access: connection.access,
+                        connectionId: connection.id,
+                      })
+                    }
+                  >
+                    Reconnect
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Access</DropdownMenuLabel>
                 <DropdownMenuRadioGroup
@@ -248,6 +289,9 @@ function IntegrationCard({
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => void openRecord("vendor", connection.vendor_id)}>
+                Open vendor
+              </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => disconnect.mutate({ collection: connections, id: connection.id })}

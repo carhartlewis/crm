@@ -34,7 +34,7 @@ describe("startAuthorization", () => {
     expect(url.searchParams.get("client_id")).toBe("registered-client");
     expect(url.searchParams.get("state")).toBe("state-1");
     expect(url.searchParams.get("scope")).toBe("notes.read notes.write offline_access");
-    expect(url.searchParams.get("resource")).toBe(fakeIntegration.mcpUrl);
+    expect(url.searchParams.get("resource")).toBe(fakeIntegration.connect.mcpUrl);
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(upstream.registrations).toHaveLength(1);
     expect(credentials.codeVerifier).toBeString();

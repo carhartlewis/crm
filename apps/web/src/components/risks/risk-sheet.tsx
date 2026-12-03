@@ -25,7 +25,7 @@ import {
 import {
   acceptRiskMutation,
   activeAcceptance,
-  latestAcceptanceDay,
+  acceptanceDayError,
   revokeAcceptanceMutation,
   riskControlsMutation,
   riskScore,
@@ -396,8 +396,6 @@ function AcceptDialog({
   onClose: () => void;
 }) {
   const now = new Date(useMinuteClock());
-  const latest = latestAcceptanceDay(now);
-  const today = now.toISOString().slice(0, 10);
 
   const accept = useMutation({
     ...acceptRiskMutation,
@@ -504,14 +502,7 @@ function AcceptDialog({
             <form.Field
               name="expires_on"
               validators={{
-                onDynamic: ({ value }) =>
-                  !value
-                    ? "Pick when it expires"
-                    : value > latest
-                      ? "An acceptance lasts at most 365 days"
-                      : value <= today
-                        ? "Pick a day after today"
-                        : undefined,
+                onDynamic: ({ value }) => acceptanceDayError(value, now),
               }}
             >
               {(field) => (

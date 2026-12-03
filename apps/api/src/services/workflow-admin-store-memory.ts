@@ -6,6 +6,7 @@ import type {
   AdminStep,
   AdminVersion,
   AdminWorkflow,
+  GrantableConnection,
   MemberRole,
   WorkflowAdminStore,
 } from "./workflow-admin-store.ts";
@@ -37,6 +38,8 @@ export function createMemoryWorkflowAdminStore(
       role: MemberRole,
     ])[];
     readonly users?: readonly (readonly [id: string, name: string, email: string])[];
+    /** The workspaces' connections, for the grant check at publish. */
+    readonly connections?: readonly (GrantableConnection & { readonly workspaceId: string })[];
   } = {},
 ) {
   const roles = new Map((seed.members ?? []).map(([ws, user, role]) => [`${ws}:${user}`, role]));
@@ -64,6 +67,10 @@ export function createMemoryWorkflowAdminStore(
 
   const store: WorkflowAdminStore = {
     role: async (workspaceId, userId) => roles.get(`${workspaceId}:${userId}`) ?? null,
+    connections: async (workspaceId) =>
+      (seed.connections ?? []).flatMap(({ workspaceId: owner, ...connection }) =>
+        owner === workspaceId ? [connection] : [],
+      ),
     users: async (ids) =>
       new Map(
         ids.flatMap((id) => {

@@ -1,7 +1,10 @@
 import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { gatewayJev } from "@comp/memory/jev-gateway";
+import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
 import { AppConfig } from "../../config.ts";
+import { complianceFilesOf } from "../compliance/files.ts";
 import { Database } from "../Database.ts";
+import { Kv } from "../Kv.ts";
 import { Postgres } from "../Postgres.ts";
 import type { DbTx } from "../txid.ts";
 import { WorkflowQueue } from "../WorkflowQueue.ts";
@@ -9,14 +12,15 @@ import { createHubQueue, startHubWorker, upsertHubSchedulers } from "./hub-bullm
 import { pgHubStore } from "./hub-store-pg.ts";
 import type { HubRecordInput } from "./hub-store.ts";
 import { makeHub } from "./hub-core.ts";
-import { LISTENERS } from "./listeners/index.ts";
+import { hubListeners } from "./listeners/index.ts";
+import { gatewayReportReader } from "./listeners/vendor-reports.ts";
 import { hubWriters } from "./writers/index.ts";
 
 /**
  * The hub as an Effect service (ADR 0054, spec 8). It owns the `workflow_event` outbox and the
  * `hub` queue: writes record events in their own transaction (`record`, or `RecordTx.event`) and
  * call `wake()` after the commit. Dispatch plans workflow runs and fans events out to the
- * listeners of `LISTENERS`. It runs whether or not `AGENT_PROXY_SECRET` is set; without it,
+ * listeners of `hubListeners`. It runs whether or not `AGENT_PROXY_SECRET` is set; without it,
  * planned runs wait `queued` until the engine starts.
  */
 export interface HubService {
@@ -31,6 +35,11 @@ export interface HubService {
 const log = (message: string, cause?: unknown) =>
   void Effect.runFork(Effect.logWarning(message, cause));
 
+/** The model that reads vendor reports through the AI Gateway (spec 9.3). */
+const ReportModel = Config.String("REPORT_MODEL").pipe(
+  Config.withDefault("anthropic/claude-haiku-5.5"),
+);
+
 export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/Hub") {
   static readonly layer = Layer.effect(
     Hub,
@@ -39,7 +48,31 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
       const pool = yield* Postgres;
       const db = yield* Database;
       const workflows = yield* WorkflowQueue;
+      const kv = yield* Kv;
+      const reportModel = yield* ReportModel;
       const redisUrl = Redacted.value(config.redisUrl);
+
+      // Jev links findings and customer requirements, and the gateway reads reports. Without
+      // `AI_GATEWAY_API_KEY` findings take the fallback link and reports are marked failed.
+      const gateway = Option.map(config.aiGatewayApiKey, Redacted.value);
+
+      const listeners = hubListeners({
+        controlLink: {
+          db,
+          jev: Option.isSome(gateway) ? gatewayJev() : null,
+          cache: kv,
+          log: (message) => log(message),
+        },
+        vendorReports: {
+          db,
+          files: complianceFilesOf(config),
+          reader: Option.match(gateway, {
+            onSome: (apiKey) => gatewayReportReader({ apiKey, model: reportModel }),
+            onNone: () => null,
+          }),
+          cache: kv,
+        },
+      });
 
       const { queue, jobs } = yield* Effect.acquireRelease(
         Effect.sync(() => createHubQueue(redisUrl)),
@@ -48,7 +81,7 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
 
       const hub = makeHub({
         store: pgHubStore(pool, db, () => createId(ID_PREFIXES.hub_delivery)),
-        listeners: LISTENERS,
+        listeners,
         writers: hubWriters,
         jobs,
         // Without the agent secret the engine is off: runs stay `queued`, and its reaper queues
@@ -108,5 +141,5 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
         wake,
       });
     }),
-  ).pipe(Layer.provide([Postgres.layer, Database.layer, WorkflowQueue.layer]));
+  ).pipe(Layer.provide([Postgres.layer, Database.layer, WorkflowQueue.layer, Kv.layer]));
 }

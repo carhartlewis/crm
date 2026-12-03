@@ -22,13 +22,16 @@ export interface StepCaller {
   readonly step: StepScope;
 }
 
-/** A connected app's tool, as the gateway lists it for the caller. */
+/** A granted connection's tool. */
 export interface AppTool {
   readonly name: string;
   readonly readOnly: boolean;
 }
 
-/** A connected app's tools, through the existing gateway (ADR 0013). */
+/**
+ * The tools of the one workspace connection a grant names (spec 9.1.4, `stepAppTools`): null when
+ * it is not an active workspace connection with tools.
+ */
 export interface AppTools {
   list(caller: StepCaller, connectionId: string): Promise<readonly AppTool[] | null>;
   call(
@@ -151,14 +154,17 @@ export function makeStepTool(deps: StepToolDependencies) {
         `This step may not use the app ${connectionId}. Add it to the step's tools.`,
       );
 
+    if (!listed)
+      return refuse(
+        "unavailable",
+        `${connectionId} is not an active workspace connection. An owner or admin reconnects or resumes it on its vendor.`,
+      );
+
     if (decision === "read_only_grant")
       return refuse(
         "not_granted",
         `This step may only read from ${connectionId}, and ${body.tool} makes changes.`,
       );
-
-    if (!listed)
-      return refuse("unavailable", `${connectionId} is not connected for this workflow's member.`);
 
     if (!known) return refuse("unknown_tool", `${connectionId} has no tool named ${body.tool}.`);
 

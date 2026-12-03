@@ -102,16 +102,20 @@ export async function applyTaskOps(
 
     const reopen = task.status === "done" || task.status === "canceled";
 
+    // A task that moves to another control follows it to that control's owner.
+    const moved = values.controlId !== null && task.controlId !== values.controlId;
+
     const same =
       task.title === values.title &&
       task.priority === values.priority &&
       sameTime(task.dueAt, values.dueAt) &&
-      task.closesWhen === values.closesWhen;
+      task.closesWhen === values.closesWhen &&
+      !moved;
 
     if (!reopen && same) continue;
 
     // oxlint-disable-next-line no-await-in-loop -- as above.
-    await refreshHubTask(tx, task.id, values, reopen);
+    await refreshHubTask(tx, task.id, values, reopen, moved);
 
     if (!reopen) continue;
 

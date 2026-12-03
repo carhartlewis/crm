@@ -13,6 +13,9 @@ import { Compliance } from "./Compliance.ts";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import { makeComplianceReads } from "./compliance/reads.ts";
 import { type ComplianceToolDeps, complianceTools } from "./compliance-tools.ts";
+import { type VendorToolDeps, vendorFindingTools } from "./compliance-tools-vendor.ts";
+import { Scans } from "./scans/Scans.ts";
+import { VendorFindings } from "./vendor-findings.ts";
 import { Controls } from "./Controls.ts";
 import { postgresDirectory } from "./comp-directory.ts";
 import type { EnrichmentToolCaller } from "./enrichment-tools.ts";
@@ -196,6 +199,8 @@ export interface CompToolDeps {
   readonly jev: JevClient | null;
   /** The compliance records and the hub (spec 11); without it those tools aren't listed. */
   readonly compliance?: ComplianceToolDeps;
+  /** Vendor findings and scans (spec 9.1.6, 11); without it those tools aren't listed. */
+  readonly vendorFindings?: VendorToolDeps;
   /**
    * Starts a workflow draft whose editor chat opens with the member's request (spec 6); without
    * it `comp__start_workflow` isn't listed. Answers the draft's id, or why it could not start.
@@ -533,6 +538,7 @@ export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): rea
       ? [calendarTool(deps.mailDb, caller, deps.calendarTokens)]
       : []),
     ...(deps.compliance ? complianceTools(deps.compliance, caller) : []),
+    ...(deps.vendorFindings ? vendorFindingTools(deps.vendorFindings, caller) : []),
     // A workflow's own steps and agent sessions never start other workflows.
     ...(deps.startWorkflow && caller.origin !== "workflow"
       ? workflowTools(deps.startWorkflow, caller)
@@ -615,6 +621,7 @@ export class CompTools extends Context.Service<
           vendors: yield* Vendors,
           risks: yield* Risks,
         },
+        vendorFindings: { findings: yield* VendorFindings, scans: yield* Scans },
       };
 
       return {
@@ -637,6 +644,8 @@ export class CompTools extends Context.Service<
       Policies.layer,
       Vendors.layer,
       Risks.layer,
+      VendorFindings.layer,
+      Scans.live,
     ]),
   );
 }

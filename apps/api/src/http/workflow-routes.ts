@@ -10,17 +10,17 @@ import {
   Unauthorized,
   WorkflowProblems,
 } from "@comp/core/api";
-import { createGateway, type Gateway } from "@comp/integrations/gateway";
-import type { JsonObject, JsonValue } from "@comp/workflows/json";
+import type { JsonValue } from "@comp/workflows/json";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpEffect, HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { Auth, type McpPrincipal } from "../services/Auth.ts";
+import { Auth } from "../services/Auth.ts";
 import { Connections } from "../services/Connections.ts";
 import { CompTools } from "../services/comp-tools.ts";
 import { type WorkflowActor, type WorkflowFailure, Workflows } from "../services/Workflows.ts";
 import { decodeDraftOps } from "../services/workflow-draft.ts";
-import { type AppTool, makeWorkflowTools, type ToolCaller } from "../services/workflow-tools.ts";
+import { editorAppTools } from "../services/workflow-app-tools.ts";
+import { makeWorkflowTools, type ToolCaller } from "../services/workflow-tools.ts";
 
 /**
  * Workflows over HTTP (spec 6, 8):
@@ -196,110 +196,6 @@ const waitOf = (url: URL) => {
   return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), 120) : 0;
 };
 
-/** The JSON-RPC answers read from the connected-app gateway. */
-const AppToolList = Schema.Struct({
-  result: Schema.Struct({
-    tools: Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        description: Schema.optional(Schema.String),
-        inputSchema: Schema.optional(Schema.JsonObject),
-        annotations: Schema.optional(
-          Schema.Struct({ readOnlyHint: Schema.optional(Schema.Boolean) }),
-        ),
-      }),
-    ),
-  }),
-});
-
-const AppToolCall = Schema.Struct({
-  result: Schema.Struct({
-    isError: Schema.optional(Schema.Boolean),
-    content: Schema.Array(
-      Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
-    ),
-  }),
-});
-
-const decodeAppToolList = Schema.decodeUnknownOption(Schema.fromJsonString(AppToolList));
-const decodeAppToolCall = Schema.decodeUnknownOption(Schema.fromJsonString(AppToolCall));
-
-/** The JSON bodies of an MCP answer: the body itself, or the `data:` lines of an event stream. */
-async function rpcBodies(response: Response): Promise<string[]> {
-  const text = await response.text();
-
-  if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) return [text];
-
-  return text
-    .split("\n")
-    .flatMap((line) => (line.startsWith("data:") ? [line.slice(5).trim()] : []));
-}
-
-function firstOf<A>(bodies: readonly string[], decode: (body: string) => Option.Option<A>) {
-  for (const body of bodies) {
-    const found = Option.getOrNull(decode(body));
-
-    if (found) return found;
-  }
-
-  return null;
-}
-
-/** The member's connected-app tools through the gateway (ADR 0013), as MCP JSON-RPC. */
-function gatewayAppTools(gateway: Gateway<McpPrincipal>) {
-  const rpc = async (caller: ToolCaller, method: string, params: JsonObject) =>
-    rpcBodies(
-      await gateway.fetch(
-        new Request("http://api.internal/api/mcp", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-          },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        }),
-        { userId: caller.userId, workspaceId: caller.workspaceId, origin: "workflow" },
-      ),
-    );
-
-  return {
-    list: async (caller: ToolCaller): Promise<AppTool[]> => {
-      const listed = firstOf(await rpc(caller, "tools/list", {}), decodeAppToolList);
-
-      return (listed?.result.tools ?? []).flatMap((tool) => {
-        const split = tool.name.indexOf("__");
-
-        if (split <= 0) return [];
-
-        return [
-          {
-            connectionId: tool.name.slice(0, split),
-            name: tool.name.slice(split + 2),
-            description: tool.description ?? "",
-            inputSchema: tool.inputSchema ?? { type: "object" },
-            readOnly: tool.annotations?.readOnlyHint === true,
-          },
-        ];
-      });
-    },
-    call: async (caller: ToolCaller, connectionId: string, tool: string, input: JsonObject) => {
-      const called = firstOf(
-        await rpc(caller, "tools/call", { name: `${connectionId}__${tool}`, arguments: input }),
-        decodeAppToolCall,
-      );
-
-      if (!called) return { isError: true, text: `${tool} gave no answer.` };
-
-      return {
-        isError: called.result.isError === true,
-        text: called.result.content
-          .flatMap((part) => (part.text === undefined ? [] : [part.text]))
-          .join("\n"),
-      };
-    },
-  };
-}
-
 /** The agent-facing contract (ADR 0038): one handler for every `/api/agent/workflows/:id/*` route. */
 const AgentEditorRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -309,19 +205,10 @@ const AgentEditorRoutes = Layer.effectDiscard(
     const compTools = yield* CompTools;
     const connections = yield* Connections;
 
-    const gateway = createGateway<McpPrincipal>({
-      connections: connections.gatewayConnections,
-      fetch: connections.oauth.fetch,
-      onError: (error, integration) => {
-        Effect.runFork(Effect.logWarning(`workflow editor: gateway ${integration} failed`, error));
-      },
-    });
-
-    yield* Effect.addFinalizer(() => Effect.promise(() => gateway.close()));
-
     const tools = makeWorkflowTools({
       comp: (caller) => compTools.forCaller({ ...caller, origin: "workflow" }),
-      apps: gatewayAppTools(gateway),
+      // The workspace connections with tools, keyed by connection id (spec 9.1.4).
+      apps: editorAppTools(connections),
     });
 
     const handler = auth.protectMcp(

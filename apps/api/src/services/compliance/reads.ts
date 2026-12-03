@@ -578,6 +578,24 @@ export function makeComplianceReads(deps: ComplianceDeps) {
           .select("id", "kind", "status", "validUntil", "opinion", "exceptionCount", "createdAt")
           .all();
 
+        // The workspace's connections of the vendor and the caller's own; never credentials.
+        const connections = (
+          await tx.orm.public.Connection.where({ workspaceId, vendorId: id })
+            .select(
+              "id",
+              "key",
+              "userId",
+              "accountKey",
+              "access",
+              "status",
+              "lastError",
+              "scanIntervalMinutes",
+              "lastScanAt",
+              "nextScanAt",
+            )
+            .all()
+        ).filter((row) => row.userId === null || row.userId === caller.userId);
+
         return {
           id: vendor.id,
           name: vendor.name,
@@ -600,8 +618,18 @@ export function makeComplianceReads(deps: ComplianceDeps) {
             exception_count: document.exceptionCount,
             uploaded_at: iso(document.createdAt),
           })),
-          // Connections join vendors in phase 2 (spec 9.1.3).
-          connections: [],
+          connections: connections.map((row) => ({
+            id: row.id,
+            key: row.key,
+            personal: row.userId !== null,
+            account: row.accountKey,
+            access: row.access,
+            status: row.status,
+            last_error: row.lastError,
+            scan_interval_minutes: row.scanIntervalMinutes,
+            last_scan_at: iso(row.lastScanAt),
+            next_scan_at: iso(row.nextScanAt),
+          })),
         };
       }),
 

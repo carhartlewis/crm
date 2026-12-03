@@ -20,7 +20,7 @@ model User {
   oauthRefreshTokens OauthRefreshToken[]
   oauthAccessTokens  OauthAccessToken[]
   oauthConsents      OauthConsent[]
-  connections        Connection[]
+  connections        Connection[] @relation("ConnectionOwner")
   skills             Skill[]
   customConnectors   CustomConnector[]
   chats              Chat[]
@@ -676,29 +676,70 @@ model OauthClientAssertion {
   @@map("oauthClientAssertion")
 }
 
-// A user's connection to an app (`@comp/integrations`) in one workspace. The agent reaches it
-// through the MCP gateway at /api/mcp. `credentials` is the OAuth client registration and
-// tokens, encrypted with BETTER_AUTH_SECRET; it never leaves the API.
+// A vendor account connected through a catalog entry of `@comp/integrations` (spec 9.1.3). A
+// workspace connection (`user_id` null) is the company's account, made by owners and admins; a
+// personal connection is one member's own account, seen only by that member. The agent reaches
+// its tools through the MCP gateway at /api/mcp.
 
 model Connection {
-  id          String    @id
+  // `createId(ID_PREFIXES.connection)`.
+  id                  String    @id
+  workspaceId         String    @map("workspace_id")
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vendorId            String    @map("vendor_id")
+  vendor              Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  // Catalog id, such as "granola", or `custom:<connectorId>`.
+  integration         String
+  // Null for a workspace connection; the member for a personal one.
+  userId              String?   @map("user_id")
+  user                User?     @relation("ConnectionOwner", fields: [userId], references: [id], onDelete: Cascade)
+  // The tool prefix: the integration id, or `<integration>-<n>` for a second account.
+  key                 String
+  // The upstream account, such as the AWS account id or the Slack team id; '' by default.
+  accountKey          String    @default("") @map("account_key")
+  // "read" or "write" (see `access.ts` in @comp/integrations).
+  access              String
+  // `active`, `needs_reconnect` or `paused`.
+  status              String    @default("active")
+  lastError           String?   @map("last_error")
+  // Sealed JSON, tagged by connect method. Only the API opens it; never synced.
+  credentials         String
+  // Null when the entry has no scan.
+  scanIntervalMinutes Int?      @map("scan_interval_minutes")
+  nextScanAt          DateTime? @map("next_scan_at")
+  lastScanAt          DateTime? @map("last_scan_at")
+  connectedById       String?   @map("connected_by_id")
+  connectedBy         User?     @relation("ConnectionConnector", fields: [connectedById], references: [id], onDelete: SetNull)
+  createdAt           DateTime  @map("created_at")
+  updatedAt           DateTime  @map("updated_at")
+
+  @@index([userId])
+  @@index([vendorId])
+  @@index([workspaceId, key], unique: true, where: sql`user_id IS NULL`, name: "connection_workspace_key")
+  @@index([workspaceId, userId, integration], unique: true, where: sql`user_id IS NOT NULL`, name: "connection_personal")
+  @@index([workspaceId, vendorId, accountKey], unique: true, where: sql`user_id IS NULL`, name: "connection_workspace_account")
+  // The scan tick finds active connections that are due through this index.
+  @@index([nextScanAt], where: sql`status = 'active' AND scan_interval_minutes IS NOT NULL`, name: "connection_next_scan")
+  @@check(expression: sql`scan_interval_minutes IS NULL OR scan_interval_minutes BETWEEN 60 AND 43200`, name: "connection_scan_interval")
+  @@check(expression: sql`last_error IS NULL OR char_length(last_error) <= 300`, name: "connection_last_error_length")
+  @@map("connection")
+}
+
+// A member's own Slack user, linked once with Link Slack (spec 9.1.1). The chat channel finds the
+// member through it and posts with the bot token of the team's workspace connection. Never synced.
+
+model SlackMember {
   workspaceId String    @map("workspace_id")
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   userId      String    @map("user_id")
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // Catalog id, such as "granola".
-  integration String
-  // "read" or "write" (see `access.ts` in @comp/integrations).
-  access      String
-  credentials String
-  createdAt   DateTime  @map("created_at")
-  updatedAt   DateTime  @map("updated_at")
+  user        User      @relation("SlackMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  teamId      String    @map("team_id")
+  slackUserId String    @map("slack_user_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
-  @@unique([workspaceId, userId, integration])
-  @@index([userId])
-  // Slack events find their connection by team id, the first part of the credentials.
-  @@index(expression: sql`split_part(credentials, ':', 1)`, where: sql`integration = '@native/slack'`, name: "connection_slack_team")
-  @@map("connection")
+  @@id([teamId, slackUserId])
+  @@index([workspaceId, userId])
+  @@map("slack_member")
 }
 
 // A skill shared by everyone in a workspace (`@comp/integrations` skills). The agent loads the
@@ -740,6 +781,9 @@ model CustomConnector {
   key         String
   name        String
   mcpUrl      String    @map("mcp_url")
+  // `personal` (each member connects their own account) or `workspace` (owners and admins
+  // connect one account for the company), as the owner or admin who added it picked.
+  audience    String    @default("personal")
   addedById   String?   @map("added_by_id")
   addedBy     User?     @relation(fields: [addedById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @map("created_at")
@@ -2321,6 +2365,9 @@ model VendorDocument {
   exceptionCount Int?      @map("exception_count")
   // `uploaded`, `analyzing`, `analyzed` or `failed`.
   status         String    @default("uploaded")
+  // `yes`, `no` or `unknown`: whether an ISO certificate's scope covers the vendor's service. The
+  // report read fills it; a member's value stays.
+  scopeCoversService String? @map("scope_covers_service")
   // What the report read found. Never synced.
   extracted      Json(storage: jsonb)?
   analyzedAt     DateTime? @map("analyzed_at")
@@ -2354,6 +2401,94 @@ model VendorRequirement {
   createdAt        DateTime       @default(now()) @map("created_at")
 
   @@map("vendor_requirement")
+}
+
+// One Prowler run against one connection (spec 9.1.5). At most one active scan per connection.
+
+model VendorScan {
+  // `createId(ID_PREFIXES.vendor_scan)`.
+  id           String      @id
+  workspaceId  String      @map("workspace_id")
+  workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vendorId     String      @map("vendor_id")
+  vendor       Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  connectionId String?     @map("connection_id")
+  connection   Connection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  // `schedule`, `manual` or `connect`.
+  trigger      String
+  // `queued`, `running`, `importing`, `done` or `failed`.
+  status       String      @default("queued")
+  // `full` or `partial`; only a full scan verifies a fix.
+  coverage     String?
+  found        Int         @default(0)
+  reopened     Int         @default(0)
+  fixed        Int         @default(0)
+  leasedUntil  DateTime?   @map("leased_until")
+  // A fixed code (`SCAN_ERROR_CODES`); `error` holds at most 300 characters.
+  errorCode    String?     @map("error_code")
+  error        String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  startedAt    DateTime?   @map("started_at")
+  finishedAt   DateTime?   @map("finished_at")
+
+  @@index([connectionId], unique: true, where: sql`status IN ('queued', 'running', 'importing')`, name: "vendor_scan_active")
+  @@index([workspaceId, vendorId, createdAt])
+  // The scan tick fails scans whose lease ended through this index.
+  @@index([leasedUntil], where: sql`status IN ('running', 'importing')`, name: "vendor_scan_lease")
+  @@check(expression: sql`error IS NULL OR char_length(error) <= 300`, name: "vendor_scan_error_length")
+  @@map("vendor_scan")
+}
+
+// A check that failed on a resource of a connected account (spec 9.1.6), keyed by its
+// fingerprint. A disconnect keeps it with `connection_id` null; a new connection to the same
+// account takes it again by fingerprint.
+
+model VendorFinding {
+  // `createId(ID_PREFIXES.vendor_finding)`.
+  id                String      @id
+  workspaceId       String      @map("workspace_id")
+  workspace         Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  vendorId          String      @map("vendor_id")
+  vendor            Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  connectionId      String?     @map("connection_id")
+  connection        Connection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  // sha256 of provider|account|region or "global"|check id|resource id.
+  fingerprint       String
+  provider          String
+  accountKey        String      @map("account_key")
+  region            String
+  checkId           String      @map("check_id")
+  checkTitle        String      @map("check_title")
+  service           String?
+  resourceId        String      @map("resource_id")
+  resourceKind      String?     @map("resource_kind")
+  // `critical`, `high`, `medium`, `low` or `info`.
+  severity          String
+  // `open`, `in_progress`, `resolved`, `false_positive` or `wont_fix`.
+  status            String      @default("open")
+  // `member`, `not_found`, or null.
+  resolvedBy        String?     @map("resolved_by")
+  suppressed        Boolean     @default(false)
+  suppressionReason String?     @map("suppression_reason")
+  // Only a full scan sets these (spec 9.1.6): a person's close is not proof.
+  verifiedAbsent    Boolean     @default(false) @map("verified_absent")
+  verifiedAt        DateTime?   @map("verified_at")
+  verifiedScanId    String?     @map("verified_scan_id")
+  fixAppliedAt      DateTime?   @map("fix_applied_at")
+  firstFoundAt      DateTime    @map("first_found_at")
+  lastSeenAt        DateTime    @map("last_seen_at")
+  lastScanId        String?     @map("last_scan_id")
+  riskId            String?     @map("risk_id")
+  risk              Risk?       @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  // The Prowler result. Never synced.
+  details           Json(storage: jsonb)?
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([workspaceId, fingerprint])
+  @@index([connectionId])
+  @@index([workspaceId, vendorId, status])
+  @@map("vendor_finding")
 }
 
 // ─── Risks (spec 5.2) ─────────────────────────────────────────────────────────────────────────

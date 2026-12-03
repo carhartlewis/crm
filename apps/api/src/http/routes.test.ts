@@ -21,7 +21,8 @@ import { Companies, makeCompanies } from "../services/Companies.ts";
 import { ChatFiles, Images } from "../services/Images.ts";
 import { makeMemory, Memory } from "../services/Memory.ts";
 import { createMemoryDirectory } from "../services/memory-directory-memory.ts";
-import { Connections, makeConnections } from "../services/Connections.ts";
+import { Connections } from "../services/Connections.ts";
+import { memoryConnections } from "../services/connections/testing.ts";
 import { createMemoryCompanyStore } from "../services/record-store-memory.ts";
 import { makeRecords, Records } from "../services/Records.ts";
 import { createMemoryFieldStore } from "../services/field-store-memory.ts";
@@ -150,30 +151,7 @@ const FakeElectric = Layer.succeed(
 );
 
 // Connections are covered in connections.test.ts; here they only complete the route layer.
-const FakeConnections = Layer.succeed(
-  Connections,
-  makeConnections({
-    store: {
-      isMember: async () => false,
-      list: async () => [],
-      save: async () => {},
-      setAccess: async () => ({ result: null, txid: 1 }),
-      setCredentials: async () => {},
-      remove: async () => ({ result: false, txid: 1 }),
-      customConnectors: async () => [],
-      addCustom: async () => ({ result: false, txid: 1 }),
-      removeCustom: async () => ({ result: false, txid: 1 }),
-    },
-    kv: createMemoryKv(),
-    cipher: { seal: async (data) => data, open: async (data) => data },
-    oauth: { clientName: "CRM", redirectUrl: "http://api.test/api/connections/callback" },
-    page: new URL("http://web.test/connections"),
-    now: () => new Date(),
-    state: () => "state",
-    logo: async () => null,
-    checkServer: async () => false,
-  }),
-);
+const FakeConnections = Layer.succeed(Connections, memoryConnections().service);
 
 const fieldsMemory = createMemoryFieldStore({ members: ["ws_a:user_1"] });
 

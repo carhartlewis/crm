@@ -11,11 +11,14 @@ import { Policies } from "../services/Policies.ts";
 import type { Actor } from "../services/record-writes.ts";
 import { Risks } from "../services/Risks.ts";
 import { Tasks } from "../services/Tasks.ts";
+import { VendorDocuments } from "../services/vendor-documents.ts";
+import { VendorFindings } from "../services/vendor-findings.ts";
 import { Vendors } from "../services/Vendors.ts";
 
 /**
- * The compliance endpoints (spec 11): the phase 1 groups of `CompApi`. Every write returns its
- * txid; files are served after a membership check with `no-store` and as attachments.
+ * The compliance endpoints (spec 11): the compliance groups of `CompApi`, with vendor findings,
+ * control links and vendor reports. Every write returns its txid; files are served after a
+ * membership check with `no-store` and as attachments.
  */
 
 const actor = Effect.gen(function* () {
@@ -191,6 +194,46 @@ const RisksHandlers = HttpApiBuilder.group(
   }),
 );
 
+const VendorFindingsHandlers = HttpApiBuilder.group(
+  CompApi,
+  "vendorFindings",
+  Effect.fn(function* (handlers) {
+    const findings = yield* VendorFindings;
+
+    return handlers
+      .handle("list", ({ query }) => as((who) => findings.list(who, query)))
+      .handle("get", ({ params }) => as((who) => findings.get(who, params.id)))
+      .handle("setStatus", ({ params, payload }) =>
+        as((who) => findings.setStatus(who, params.id, payload)),
+      );
+  }),
+);
+
+/** `Controls.updateLinks` (spec 9.1.6): the LinkWriter lives with the findings. */
+const ControlLinksHandlers = HttpApiBuilder.group(
+  CompApi,
+  "controlLinks",
+  Effect.fn(function* (handlers) {
+    const findings = yield* VendorFindings;
+
+    return handlers.handle("update", ({ payload }) =>
+      as((who) => findings.updateLinks(who, payload)),
+    );
+  }),
+);
+
+const VendorDocumentsHandlers = HttpApiBuilder.group(
+  CompApi,
+  "vendorDocuments",
+  Effect.fn(function* (handlers) {
+    const documents = yield* VendorDocuments;
+
+    return handlers.handle("update", ({ params, payload }) =>
+      as((who) => documents.update(who, params.id, payload)),
+    );
+  }),
+);
+
 /** The handlers of the compliance groups, provided to `CompApi`'s layer in routes.ts. */
 export const ComplianceHandlers = Layer.mergeAll(
   FrameworksHandlers,
@@ -201,4 +244,7 @@ export const ComplianceHandlers = Layer.mergeAll(
   PoliciesHandlers,
   VendorsHandlers,
   RisksHandlers,
+  VendorFindingsHandlers,
+  ControlLinksHandlers,
+  VendorDocumentsHandlers,
 );

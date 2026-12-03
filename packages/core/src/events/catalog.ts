@@ -1,15 +1,22 @@
 import {
+  CONNECTION_LOST_CODES,
   CONTROL_STATES,
+  FINDING_STATUSES,
+  LINK_SOURCE_KINDS,
   PERSON_CHECK_KINDS,
   PERSON_CHECK_STATUSES,
   PERSON_SOURCES,
   PERSON_STATUSES,
   PROOF_ORIGINS,
+  REPORT_OPINIONS,
   RISK_SOURCE_KINDS,
+  SCAN_COVERAGES,
   SEVERITIES,
   SIGNAL_OUTCOMES,
   SOURCE_KINDS,
   TASK_PRIORITIES,
+  VENDOR_DOCUMENT_KINDS,
+  VENDOR_REQUIREMENT_STATUSES,
 } from "../compliance/index.ts";
 
 import { defineEvent, eventField } from "./define.ts";
@@ -47,6 +54,17 @@ export const VENDOR_CHANGES = [
 ] as const;
 
 const vendorChange = { change: eventField.optional(eventField.code(VENDOR_CHANGES)) };
+
+/** A catalog id of `@comp/integrations`, or `custom:<connectorId>`. */
+const INTEGRATION = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*|custom:[A-Za-z0-9_-]+)$/;
+
+const connectionChange = {
+  connectionId: eventField.id("connection"),
+  integration: eventField.token(INTEGRATION),
+};
+
+const findingSeverity = { severity: eventField.code(SEVERITIES) };
+const reportKind = { kind: eventField.code(VENDOR_DOCUMENT_KINDS) };
 
 export const EVENTS = {
   // Frameworks and controls.
@@ -210,6 +228,99 @@ export const EVENTS = {
     audience: "customer",
     label: "When a vendor is due for review",
     payload: { kind: dueKind },
+  }),
+
+  // Vendor connections and scans (phase 2, spec 9.1).
+  "vendor.connected": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is connected",
+    payload: connectionChange,
+  }),
+  "vendor.disconnected": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor is disconnected",
+    payload: connectionChange,
+  }),
+  "vendor.connection_lost": defineEvent({
+    subject: "vendor",
+    audience: "customer",
+    label: "When a vendor connection needs a reconnect",
+    payload: { ...connectionChange, code: eventField.code(CONNECTION_LOST_CODES) },
+  }),
+  "vendor_scan.completed": defineEvent({
+    subject: "vendor_scan",
+    audience: "customer",
+    label: "When a vendor scan completes",
+    payload: { coverage: eventField.code(SCAN_COVERAGES) },
+  }),
+  "vendor_finding.found": defineEvent({
+    subject: "vendor_finding",
+    audience: "customer",
+    label: "When a scan finds a new issue",
+    payload: findingSeverity,
+  }),
+  "vendor_finding.reopened": defineEvent({
+    subject: "vendor_finding",
+    audience: "customer",
+    label: "When a scan finds an issue again",
+    payload: findingSeverity,
+  }),
+  "vendor_finding.fix_verified": defineEvent({
+    subject: "vendor_finding",
+    audience: "customer",
+    label: "When a scan confirms a fix",
+    payload: findingSeverity,
+  }),
+  "vendor_finding.status_changed": defineEvent({
+    subject: "vendor_finding",
+    audience: "customer",
+    label: "When a finding's status changes",
+    payload: { status: eventField.code(FINDING_STATUSES) },
+  }),
+
+  // Vendor reports (phase 2, spec 9.3).
+  "vendor_document.added": defineEvent({
+    subject: "vendor_document",
+    audience: "internal",
+    label: "When a vendor report is added",
+    payload: reportKind,
+  }),
+  "vendor_document.analyzed": defineEvent({
+    subject: "vendor_document",
+    audience: "customer",
+    label: "When a vendor report is read",
+    payload: {
+      opinion: eventField.nullable(eventField.code(REPORT_OPINIONS)),
+      exceptions: eventField.code(["none", "some"]),
+    },
+  }),
+  "vendor_document.expiring": defineEvent({
+    subject: "vendor_document",
+    audience: "internal",
+    label: "When a vendor report is about to expire",
+    payload: reportKind,
+  }),
+  "vendor_document.expired": defineEvent({
+    subject: "vendor_document",
+    audience: "customer",
+    label: "When a vendor report expires",
+    payload: reportKind,
+  }),
+  "vendor_requirement.decided": defineEvent({
+    subject: "vendor_requirement",
+    audience: "internal",
+    label: "When a customer requirement from a vendor report is decided",
+    payload: { status: eventField.code(VENDOR_REQUIREMENT_STATUSES) },
+  }),
+
+  // Control links (phase 2, spec 9.1.6). The subject is the source whose links a member edited.
+  "control_link.changed": defineEvent({
+    subject: "link_source",
+    audience: "internal",
+    label: "When a member changes a source's control links",
+    payload: { sourceKind: eventField.code(LINK_SOURCE_KINDS) },
   }),
 
   // Risks.

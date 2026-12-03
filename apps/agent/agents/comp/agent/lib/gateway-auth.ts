@@ -1,5 +1,5 @@
 import type { Kv } from "@comp/core/kv";
-import type { Integration } from "@comp/integrations";
+import type { McpIntegration } from "@comp/integrations";
 import {
   completeAuthorization,
   type Credentials,
@@ -76,14 +76,15 @@ function randomState() {
 export function gatewayAuth(options: GatewayAuthOptions) {
   const now = options.now ?? Date.now;
 
-  const gateway: Integration = {
+  const gateway: McpIntegration = {
     id: CONNECTION_NAME,
     name: "Comp AI connections",
-    vendor: "Comp AI",
     domain: new URL(options.gatewayUrl).host,
     summary: "",
     description: "",
-    mcpUrl: options.gatewayUrl,
+    audience: "personal",
+    connect: { kind: "mcp-oauth", mcpUrl: options.gatewayUrl },
+    capabilities: [{ kind: "tools", source: "mcp" }],
   };
 
   const config = (redirectUrl: string): OAuthClientConfig => ({

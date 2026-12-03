@@ -160,7 +160,12 @@ function bySection(commands: readonly PaletteCommand[]) {
  * ⌘K. Its chunk is preloaded when the shell is idle, so the keyboard opens it at once (and,
  * being keyboard-initiated, without animation). Workspaces come from the synced directory. The current page's commands come first.
  */
-export default function CommandPalette({ open, onOpenChange, workspaceId }: CommandPaletteProps) {
+export default function CommandPalette({
+  open,
+  onOpenChange,
+  userId,
+  workspaceId,
+}: CommandPaletteProps) {
   const navigate = useNavigate();
   const { toggleSidebar } = useSidebar();
   const { setTheme } = useTheme();
@@ -245,7 +250,7 @@ export default function CommandPalette({ open, onOpenChange, workspaceId }: Comm
     onError: (error) => toast.error(error.message),
   });
 
-  const connections: PaletteCommand[] = useConnectionHits(workspaceId).flatMap((app) => {
+  const connections: PaletteCommand[] = useConnectionHits(workspaceId, userId).flatMap((app) => {
     const keywords = [app.name].concat(app.keywords);
 
     const page: PaletteCommand = {

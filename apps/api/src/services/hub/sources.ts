@@ -16,6 +16,7 @@ import {
   POLICY_STATUSES,
   REPORT_OPINIONS,
   RISK_STATUSES,
+  SCOPE_COVERS_SERVICE,
   RISK_TREATMENTS,
   VENDOR_CRITICALITIES,
   VENDOR_DOCUMENT_KINDS,
@@ -23,10 +24,11 @@ import {
 } from "@comp/core/compliance";
 import { Option, Schema } from "effect";
 import type { DbTx } from "../txid.ts";
+import { linkSourceReaders } from "../vendor-findings-sources.ts";
 
 /**
- * How the API reads each source kind's rows into the state its adapter reads (spec 8.10, 9.3,
- * 9.5, 9.8, 9.9). `read` returns null for a source that is gone, so its signals become `void`.
+ * How the API reads each source kind's rows into the state its adapter reads (spec 8.10, 9.1.6,
+ * 9.3, 9.5, 9.8, 9.9). `read` returns null for a source that is gone, so its signals become `void`.
  */
 
 /** A text column's value when it is one of its set, else the fallback. */
@@ -116,6 +118,7 @@ async function acknowledgements(
 
 export function pgSourceReaders(now: () => Date): SourceReaders<DbTx> {
   return {
+    ...linkSourceReaders,
     workforce: {
       sources: async () => WORKFORCE_KINDS,
       read: async (tx, workspaceId, sourceId) => {
@@ -241,7 +244,11 @@ export function pgSourceReaders(now: () => Date): SourceReaders<DbTx> {
             periodEnd: document.periodEnd ? new Date(document.periodEnd) : null,
             validUntil: document.validUntil,
             opinion: document.opinion ? oneOf(REPORT_OPINIONS, document.opinion, "adverse") : null,
-            scopeCoversService: scopeOf(document.extracted),
+            scopeCoversService:
+              document.scopeCoversService !== null &&
+              isOneOf(SCOPE_COVERS_SERVICE, document.scopeCoversService)
+                ? document.scopeCoversService
+                : scopeOf(document.extracted),
           })),
         };
       },
@@ -306,7 +313,7 @@ const decodeScope = Schema.decodeUnknownOption(
   Schema.Struct({ scopeCoversService: Schema.Literals(["yes", "no", "unknown"]) }),
 );
 
-/** `scopeCoversService` from a report read, or as a member set it on the document. */
+/** `scopeCoversService` from the report read, for documents read before the column. */
 const scopeOf = (extracted: Parameters<typeof decodeScope>[0]): ScopeCoversService | null =>
   Option.match(decodeScope(extracted), {
     onNone: () => null,

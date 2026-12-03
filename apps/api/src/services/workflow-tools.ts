@@ -15,11 +15,13 @@ export interface ToolCaller {
   readonly workspaceId: string;
 }
 
-/** A connected app's tool, from the gateway's `tools/list`. */
+/** A workspace connection's tool (spec 9.1.4). */
 export interface AppTool {
-  /** The integration (ADR 0013); a step's app grant names it as `connectionId`. */
+  /** The connection's `cnx_` id; a step's app grant names it as `connectionId`. */
   readonly connectionId: string;
-  /** The tool's own name, without the `<integration>__` prefix. */
+  /** The connection's key (its tool prefix), shown to the agent; the id when absent. */
+  readonly app?: string;
+  /** The tool's own name, without the `<key>__` prefix. */
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonObject;
@@ -154,7 +156,7 @@ export function makeWorkflowTools(deps: WorkflowToolsDeps) {
         readOnly: tool.readOnly,
         kind: "app",
         connectionId: tool.connectionId,
-        app: tool.connectionId,
+        app: tool.app ?? tool.connectionId,
       }));
 
       return [...comp, ...apps];

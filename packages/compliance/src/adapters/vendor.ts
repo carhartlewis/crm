@@ -4,7 +4,7 @@ import type {
   VendorDocumentKind,
   VendorStatus,
 } from "@comp/core/compliance";
-import { TASK_RULES } from "../tasks.ts";
+import { REPORT_NOTICE_DAYS, TASK_RULES } from "../tasks.ts";
 import {
   iso,
   mediumFail,
@@ -15,9 +15,10 @@ import {
 } from "./types.ts";
 
 /**
- * The `vendor` rule adapter (spec 9.3 step 5, without scans): one source per vendor. A critical
- * or high vendor needs an acceptable current report; a medium or low one needs its approval and
- * a review date that has not passed.
+ * The `vendor` rule adapter (spec 9.3 step 5): one source per vendor. A critical or high vendor
+ * needs an acceptable current report; a medium or low one needs its approval and a review date
+ * that has not passed. A report's events reach its vendor through a lookup. The adapter also
+ * holds the vendor's task rules: its review or report, and the Reconnect rule of its connections.
  */
 
 /** The SCF controls (2026.3) a vendor proves, with the ERL item of each. */
@@ -159,14 +160,46 @@ export function vendorSignals(state: VendorState, now: Date): readonly SignalDra
   });
 }
 
+/** The events of a vendor report, whose source is the report's vendor (a lookup). */
+const REPORT_EVENTS = [
+  "vendor_document.analyzed",
+  "vendor_document.expiring",
+  "vendor_document.expired",
+] as const;
+
 export const vendorAdapter: SignalAdapter<"vendor", VendorState> = {
   kind: "vendor",
-  events: ["vendor.created", "vendor.updated", "vendor.archived", "vendor.review_due"],
-  sourcesOf: (event) => [event.subjectId],
+  events: [
+    "vendor.created",
+    "vendor.updated",
+    "vendor.archived",
+    "vendor.review_due",
+    ...REPORT_EVENTS,
+  ],
+  sourcesOf: (event) =>
+    REPORT_EVENTS.some((type) => type === event.type) ? [] : [event.subjectId],
+  related: {
+    "vendor_document.analyzed": "document_vendor",
+    "vendor_document.expiring": "document_vendor",
+    "vendor_document.expired": "document_vendor",
+  },
   links: { by: "rule", controls: VENDOR_CONTROLS.map((rule) => rule.control) },
   signals: vendorSignals,
-  tasks: [TASK_RULES.vendor_review],
+  tasks: [TASK_RULES.vendor_review, TASK_RULES.reconnect],
   clock: [
     { table: "vendor", column: "review_due_at", event: "vendor.review_due", offsetsDays: [0] },
+    // A report is due 30 days before it expires (9.3 step 7), and expired on the date.
+    {
+      table: "vendor_document",
+      column: "valid_until",
+      event: "vendor_document.expiring",
+      offsetsDays: [-REPORT_NOTICE_DAYS],
+    },
+    {
+      table: "vendor_document",
+      column: "valid_until",
+      event: "vendor_document.expired",
+      offsetsDays: [0],
+    },
   ],
 };

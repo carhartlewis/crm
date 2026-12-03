@@ -1,16 +1,17 @@
 import { ADAPTER_EVENTS, adaptersFor } from "@comp/compliance/adapters";
 import { SOURCE_KINDS, type SourceKind } from "@comp/core/compliance";
+import { sourcesOfEvent } from "../../vendor-findings-sources.ts";
 import type { Listener } from "../listener.ts";
 import { step } from "./run.ts";
 
 /**
- * `signals` (spec 8.4): every event an adapter lists names the sources it changes; each source is
- * refreshed through `SignalWriter`, which locks it, upserts its rows and voids the rest. Its
+ * `signals` (spec 8.4): every event an adapter lists names the sources it changes, by its ids or a
+ * fixed lookup of current rows (`related`); each source is refreshed through `SignalWriter`, which locks it, upserts its rows and voids the rest. Its
  * reconcile refreshes every source of every kind, and the sources that are gone (spec 8.8).
  */
 export const signals: Listener = {
   id: "signals",
-  version: 1,
+  version: 2,
   events: ADAPTER_EVENTS,
   emits: ["control_signal.changed"],
   daily: true,
@@ -21,7 +22,8 @@ export const signals: Listener = {
 
       for (const event of events) {
         for (const adapter of adaptersFor(event.type)) {
-          for (const id of adapter.sourcesOf(event)) {
+          // oxlint-disable-next-line no-await-in-loop -- in the delivery's transaction, in order.
+          for (const id of await sourcesOfEvent(ctx.tx, ctx.workspaceId, adapter, event)) {
             const key = `${adapter.kind}:${id}`;
 
             if (done.has(key)) continue;

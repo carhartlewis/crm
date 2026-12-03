@@ -1,26 +1,41 @@
-import { ConnectorMenuTrigger, ConnectorStatus } from "./connector-controls.tsx";
+import { desktopBridge } from "@comp/core/desktop";
+import { Card } from "@comp/ui/components/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@comp/ui/components/dropdown-menu";
-import { Button } from "@comp/ui/components/button";
-import { Card, CardContent, CardTitle, CardDescription } from "@comp/ui/components/card";
-import { ConnectorLogo } from "./connector-logo.tsx";
-import { eq, useLiveQuery } from "@tanstack/react-db";
-
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  connectionLogosQuery,
-  connectionsCollection,
-  slackConnectionMutation,
-} from "../../lib/connections.ts";
+import { slackLinkMutation, slackLinkQuery } from "../../lib/connections.ts";
+import { ConnectorMenuTrigger } from "./connector-controls.tsx";
+import { ConnectorLogo } from "./connector-logo.tsx";
 
-export function SlackCard({ connected, logo }: { connected: boolean; logo: string | null }) {
+/**
+ * Link Slack (spec 9.1.1): the workspace installed Slack on its vendor sheet; each member links
+ * their own Slack user once, so Comp AI answers their direct messages. A member's Slack user is
+ * not a connection, so it has no access or vendor of its own.
+ */
+export function SlackLinkCard({
+  logo,
+  userId,
+  workspaceId,
+}: {
+  logo: string | null;
+  userId: string;
+  workspaceId: string;
+}) {
+  // Prefetched by the route loader; until it answers the card offers Link Slack.
+  const { data } = useQuery(slackLinkQuery(userId, workspaceId));
+  const linked = data?.linked === true;
+
   const change = useMutation({
-    ...slackConnectionMutation,
-    onError: (e) => toast.error(e.message),
+    ...slackLinkMutation,
+    onError: (error) => toast.error(error.message),
+    onSuccess: (_data, link) => {
+      if (!link) toast("Your Slack user is unlinked");
+      else if (desktopBridge()) toast("Your Slack user is linked");
+    },
   });
 
   return (
@@ -32,64 +47,30 @@ export function SlackCard({ connected, logo }: { connected: boolean; logo: strin
           <p className="truncate text-muted-foreground">
             Ask Comp AI in a direct message and approve changes in the thread.
           </p>
-          <p className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">
-            <ConnectorStatus installed={connected} />
-            <span aria-hidden className="shrink-0">
-              ·
-            </span>
-            <span className="min-w-0 truncate">by Slack</span>
+          <p className="mt-1 truncate text-muted-foreground">
+            {linked
+              ? "Your Slack user is linked."
+              : "Your workspace installed Slack. Link your Slack user to use it."}
           </p>
         </div>
         <DropdownMenu>
-          <ConnectorMenuTrigger installed={connected} name="Slack" loading={change.isPending} />
+          <ConnectorMenuTrigger
+            installed={linked}
+            // On the web, a link leaves for Slack's sign-in: keep the spinner until it does.
+            loading={change.isPending || (change.isSuccess && change.variables && !desktopBridge())}
+            name="Slack"
+          />
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              variant={connected ? "destructive" : "default"}
-              onClick={() => change.mutate(connected)}
-            >
-              {connected ? "Disconnect" : "Connect Slack"}
-            </DropdownMenuItem>
+            {linked ? (
+              <DropdownMenuItem onClick={() => change.mutate(false)} variant="destructive">
+                Unlink my Slack user
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => change.mutate(true)}>Link Slack</DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
     </Card>
-  );
-}
-
-export function SidebarSlackCard({ userId, workspaceId }: { userId: string; workspaceId: string }) {
-  const { data, isReady } = useLiveQuery({
-    query: (q) =>
-      q
-        .from({ connection: connectionsCollection(workspaceId) })
-        .where(({ connection }) => eq(connection.integration, "@native/slack")),
-  });
-
-  const { data: logos } = useQuery(connectionLogosQuery(userId, workspaceId));
-
-  const change = useMutation({
-    ...slackConnectionMutation,
-    onError: (error) => toast.error(error.message),
-  });
-
-  if (!isReady || data?.length) return null;
-
-  return (
-    <CardContent>
-      <div className="flex items-center gap-3">
-        <ConnectorLogo logo={logos?.["@native/slack"] ?? null} name="Slack" whiteDisc />
-        <div className="min-w-0">
-          <CardTitle>Slack</CardTitle>
-          <CardDescription>Ask Comp AI in a direct message</CardDescription>
-        </div>
-      </div>
-      <Button
-        className="mt-3 w-full"
-        size="sm"
-        loading={change.isPending}
-        onClick={() => change.mutate(false)}
-      >
-        Connect Slack
-      </Button>
-    </CardContent>
   );
 }

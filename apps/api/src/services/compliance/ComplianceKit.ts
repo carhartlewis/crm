@@ -1,10 +1,10 @@
 import { createId } from "@comp/core/ids";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { AppConfig } from "../../config.ts";
 import { Database } from "../Database.ts";
 import { Hub } from "../hub/Hub.ts";
 import type { ComplianceDeps } from "./context.ts";
-import { createBlobComplianceFiles, createS3ComplianceFiles } from "./files.ts";
+import { complianceFilesOf } from "./files.ts";
 
 /**
  * What the compliance services share (spec 11): the database, the hub's recorder, private file
@@ -16,24 +16,10 @@ export class ComplianceKit extends Context.Service<ComplianceKit, ComplianceDeps
   static readonly layer = Layer.effect(
     ComplianceKit,
     Effect.gen(function* () {
-      const { blobToken, s3 } = yield* AppConfig;
+      const config = yield* AppConfig;
       const db = yield* Database;
       const hub = yield* Hub;
-
-      // An empty token (a blank line copied from .env.example) means "not set".
-      const token = Option.filter(blobToken, (value) => Redacted.value(value) !== "");
-
-      const files = Option.match(token, {
-        onSome: (value) => createBlobComplianceFiles(Redacted.value(value)),
-        onNone: () =>
-          createS3ComplianceFiles({
-            bucket: s3.bucket,
-            endpoint: s3.endpoint,
-            region: s3.region,
-            accessKeyId: s3.accessKeyId,
-            secretAccessKey: Redacted.value(s3.secretAccessKey),
-          }),
-      });
+      const files = complianceFilesOf(config);
 
       return ComplianceKit.of({
         db,

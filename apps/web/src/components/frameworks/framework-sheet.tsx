@@ -1,5 +1,6 @@
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { Button } from "@comp/ui/components/button";
+import { ScoreHistory } from "@comp/ui/patterns/score-history";
 import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
 import {
   EntityHeader,
@@ -24,11 +25,14 @@ import {
   type RequirementScore,
   requirementScore,
 } from "../../lib/compliance/score.ts";
+import { HISTORY_DAYS, scoreSeries } from "../../lib/compliance/score-history.ts";
+import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { counted, SheetList } from "../compliance/sheet-parts.tsx";
 import {
   byId,
   useControls,
+  useFrameworkScoreDays,
   useRequirementControls,
   useRequirements,
 } from "../compliance/use-compliance.ts";
@@ -56,6 +60,8 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
   const { rows: requirements } = useRequirements(workspaceId);
   const { rows: links } = useRequirementControls(workspaceId);
   const { rows: controls } = useControls(workspaceId);
+  const { rows: scoreDays } = useFrameworkScoreDays(workspaceId);
+  const now = useMinuteClock();
   const openRecord = useOpenRecord();
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -84,6 +90,16 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
     requirementScore(byRequirement.get(requirement.id) ?? [], controlsById);
 
   const chosen = mine.find((requirement) => requirement.id === selected);
+
+  // Stored days, with today's point the live score above it (spec 4.9).
+  const history = framework
+    ? scoreSeries(
+        scoreDays,
+        framework.id,
+        new Date(now),
+        score ? { percent: score.percent, met: score.met, scored: score.scored } : null,
+      )
+    : [];
 
   return (
     <EntitySheet
@@ -136,6 +152,18 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
                     </div>
                   ))}
                 </dl>
+              </EntitySection>
+              <EntitySection label="Score history">
+                {history.length > 1 ? (
+                  <ScoreHistory
+                    label={`${framework.name} score, last ${HISTORY_DAYS} days`}
+                    points={history}
+                  />
+                ) : (
+                  <p className="text-pretty text-muted-foreground leading-5">
+                    The score is saved at the end of each day. Its history shows from tomorrow.
+                  </p>
+                )}
               </EntitySection>
               {framework.key === "soc2" ? (
                 <EntitySection label="Profiles">

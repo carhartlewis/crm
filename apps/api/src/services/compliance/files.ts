@@ -1,5 +1,6 @@
 import { createStorage, sniffImageType } from "@comp/core/storage";
 import { S3Client } from "bun";
+import { Option, Redacted } from "effect";
 
 /**
  * Proof files, person check files and vendor reports (spec 12): stored under
@@ -180,4 +181,33 @@ export function createBlobComplianceFiles(token: string): ComplianceFiles {
       };
     },
   };
+}
+
+/**
+ * The private file store of this server: Vercel Blob when its token is set (an empty token, a
+ * blank line copied from .env.example, means not set), otherwise the S3-compatible store.
+ */
+export function complianceFilesOf(config: {
+  readonly blobToken: Option.Option<Redacted.Redacted<string>>;
+  readonly s3: {
+    readonly bucket: string;
+    readonly endpoint: string;
+    readonly region: string;
+    readonly accessKeyId: string;
+    readonly secretAccessKey: Redacted.Redacted<string>;
+  };
+}): ComplianceFiles {
+  const token = Option.filter(config.blobToken, (value) => Redacted.value(value) !== "");
+
+  return Option.match(token, {
+    onSome: (value) => createBlobComplianceFiles(Redacted.value(value)),
+    onNone: () =>
+      createS3ComplianceFiles({
+        bucket: config.s3.bucket,
+        endpoint: config.s3.endpoint,
+        region: config.s3.region,
+        accessKeyId: config.s3.accessKeyId,
+        secretAccessKey: Redacted.value(config.s3.secretAccessKey),
+      }),
+  });
 }

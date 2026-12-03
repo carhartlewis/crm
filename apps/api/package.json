@@ -21,6 +21,7 @@
     "@comp/memory": "workspace:*",
     "@comp/workflows": "workspace:*",
     "@effect/platform-bun": "4.1.6",
+    "@vercel/sandbox": "3.5.1",
     "better-auth": "1.7.28",
     "bullmq": "6.7.6",
     "effect": "4.1.6",

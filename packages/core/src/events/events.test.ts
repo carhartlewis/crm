@@ -167,3 +167,92 @@ describe("eventField", () => {
     expect(Result.isFailure(user("not an id"))).toBe(true);
   });
 });
+
+const finding = "vfd_0123456789ABCDEFGHIJKLMN";
+
+const linksChanged = (subjectId: string) =>
+  decodeEvent({
+    ...stored,
+    type: "control_link.changed",
+    subjectId,
+    payload: { sourceKind: "vendor_finding" },
+  });
+
+describe("phase 2 events", () => {
+  test("connection events carry the connection id and the integration", () => {
+    const decoded = decodeEvent({
+      ...stored,
+      type: "vendor.connected",
+      subjectId: "vnd_0123456789ABCDEFGHIJKLMN",
+      payload: { connectionId: "cnx_0123456789ABCDEFGHIJKLMN", integration: "aws" },
+    });
+
+    expect(Result.isSuccess(decoded)).toBe(true);
+    expect(
+      Result.isSuccess(
+        decodeEvent({
+          ...stored,
+          type: "vendor.connection_lost",
+          subjectId: "vnd_0123456789ABCDEFGHIJKLMN",
+          payload: {
+            connectionId: "cnx_0123456789ABCDEFGHIJKLMN",
+            integration: "custom:ccn_0123456789ABCDEFGHIJKLMN",
+            code: "assume_failed",
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeEvent({
+          ...stored,
+          type: "vendor.connected",
+          subjectId: "vnd_0123456789ABCDEFGHIJKLMN",
+          payload: { connectionId: "cnx_0123456789ABCDEFGHIJKLMN", integration: "AWS account" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("control_link.changed is about a finding or a vendor requirement", () => {
+    expect(Result.isSuccess(linksChanged(finding))).toBe(true);
+    expect(Result.isSuccess(linksChanged("vrq_0123456789ABCDEFGHIJKLMN"))).toBe(true);
+    expect(Result.isFailure(linksChanged("vnd_0123456789ABCDEFGHIJKLMN"))).toBe(true);
+  });
+
+  test("the picker offers the customer events of vendors, scans, findings and reports", () => {
+    for (const type of [
+      "vendor.connected",
+      "vendor.connection_lost",
+      "vendor_scan.completed",
+      "vendor_finding.found",
+      "vendor_finding.status_changed",
+      "vendor_document.analyzed",
+      "vendor_document.expired",
+    ] as const) {
+      expect(CUSTOMER_EVENTS).toContain(type);
+    }
+
+    for (const type of [
+      "vendor_document.added",
+      "vendor_document.expiring",
+      "vendor_requirement.decided",
+      "control_link.changed",
+    ] as const) {
+      expect(CUSTOMER_EVENTS).not.toContain(type);
+    }
+  });
+
+  test("scan, connection and report dedupe keys", () => {
+    const when = new Date("2026-12-03T10:00:00.000Z");
+
+    expect(DEDUPE_KEYS.scanFinding("vsc_1", finding, "fix_verified")).toBe(
+      `scan:vsc_1:finding:${finding}:fix_verified`,
+    );
+    expect(DEDUPE_KEYS.scanCompleted("vsc_1")).toBe("scan:vsc_1:completed");
+    expect(DEDUPE_KEYS.connectionLost("cnx_1", when)).toBe("lost:cnx_1:2026-12-03T10:00:00.000Z");
+    expect(DEDUPE_KEYS.report("vdc_1", "expiring", when)).toBe(
+      "report:vdc_1:expiring:2026-12-03T10:00:00.000Z",
+    );
+  });
+});

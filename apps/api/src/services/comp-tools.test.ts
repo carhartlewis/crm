@@ -332,6 +332,7 @@ describe("the agent's comp-tools skill", () => {
         web: present,
         jev: null,
         compliance,
+        vendorFindings: present,
         startWorkflow: present,
       },
       caller,

@@ -98,6 +98,7 @@ const report = (id: string, valid_until: string | null, kind = "soc2_type2"): Ve
   opinion: null,
   exception_count: null,
   status: "analyzed",
+  scope_covers_service: null,
   analyzed_at: null,
   created_by_id: null,
   created_at: "2026-01-01T00:00:00Z",

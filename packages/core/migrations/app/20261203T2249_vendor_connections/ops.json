@@ -1,0 +1,2991 @@
+[
+  {
+    "id": "dropConstraint.connection.connection_workspace_id_user_id_integration_key",
+    "label": "Drop constraint \"connection_workspace_id_user_id_integration_key\" on \"connection\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connection_workspace_id_user_id_integration_key",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connection_workspace_id_user_id_integration_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_workspace_id_user_id_integration_key",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"connection_workspace_id_user_id_integration_key\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"connection_workspace_id_user_id_integration_key\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" DROP CONSTRAINT \"connection_workspace_id_user_id_integration_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"connection_workspace_id_user_id_integration_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_workspace_id_user_id_integration_key",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connection_workspace_id_user_id_integration_key\" on \"connection\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.connection.connection_slack_team_90f13324",
+    "label": "Drop index \"connection_slack_team_90f13324\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_slack_team_90f13324",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_slack_team_90f13324\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_slack_team_90f13324\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"connection_slack_team_90f13324\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"connection_slack_team_90f13324\"",
+        "sql": "DROP INDEX \"public\".\"connection_slack_team_90f13324\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_slack_team_90f13324\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_slack_team_90f13324\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_slack_team_90f13324\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.slack_member",
+    "label": "Create table \"slack_member\"",
+    "summary": "Creates table \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"slack_member\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"slack_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"slack_member\"",
+        "sql": "CREATE TABLE \"public\".\"slack_member\" (\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"slack_user_id\" text NOT NULL,\n  \"team_id\" text NOT NULL,\n  \"user_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"team_id\", \"slack_user_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"slack_member\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"slack_member\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.vendor_finding",
+    "label": "Create table \"vendor_finding\"",
+    "summary": "Creates table \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"vendor_finding\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"vendor_finding\"",
+        "sql": "CREATE TABLE \"public\".\"vendor_finding\" (\n  \"account_key\" text NOT NULL,\n  \"check_id\" text NOT NULL,\n  \"check_title\" text NOT NULL,\n  \"connection_id\" text,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"details\" jsonb,\n  \"fingerprint\" text NOT NULL,\n  \"first_found_at\" timestamptz(3) NOT NULL,\n  \"fix_applied_at\" timestamptz(3),\n  \"id\" text NOT NULL,\n  \"last_scan_id\" text,\n  \"last_seen_at\" timestamptz(3) NOT NULL,\n  \"provider\" text NOT NULL,\n  \"region\" text NOT NULL,\n  \"resolved_by\" text,\n  \"resource_id\" text NOT NULL,\n  \"resource_kind\" text,\n  \"risk_id\" text,\n  \"service\" text,\n  \"severity\" text NOT NULL,\n  \"status\" text DEFAULT 'open' NOT NULL,\n  \"suppressed\" bool DEFAULT false NOT NULL,\n  \"suppression_reason\" text,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"vendor_id\" text NOT NULL,\n  \"verified_absent\" bool DEFAULT false NOT NULL,\n  \"verified_at\" timestamptz(3),\n  \"verified_scan_id\" text,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"vendor_finding\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"vendor_finding\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.vendor_scan",
+    "label": "Create table \"vendor_scan\"",
+    "summary": "Creates table \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"vendor_scan\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"vendor_scan\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"vendor_scan\"",
+        "sql": "CREATE TABLE \"public\".\"vendor_scan\" (\n  \"connection_id\" text,\n  \"coverage\" text,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"error\" text,\n  \"error_code\" text,\n  \"finished_at\" timestamptz(3),\n  \"fixed\" int4 DEFAULT 0 NOT NULL,\n  \"found\" int4 DEFAULT 0 NOT NULL,\n  \"id\" text NOT NULL,\n  \"leased_until\" timestamptz(3),\n  \"reopened\" int4 DEFAULT 0 NOT NULL,\n  \"started_at\" timestamptz(3),\n  \"status\" text DEFAULT 'queued' NOT NULL,\n  \"trigger\" text NOT NULL,\n  \"vendor_id\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"vendor_scan_error_length_7299c496\" CHECK (error IS NULL OR char_length(error) <= 300)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"vendor_scan\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"vendor_scan\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.account_key",
+    "label": "Add column \"account_key\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "account_key",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"account_key\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "account_key"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"account_key\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"account_key\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"account_key\" text DEFAULT '' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"account_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "account_key"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"account_key\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"account_key\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "account_key",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"account_key\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "account_key",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.connected_by_id",
+    "label": "Add column \"connected_by_id\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "connected_by_id",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"connected_by_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "connected_by_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"connected_by_id\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"connected_by_id\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"connected_by_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"connected_by_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "connected_by_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"connected_by_id\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"connected_by_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "connected_by_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.last_error",
+    "label": "Add column \"last_error\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "last_error",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"last_error\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_error"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"last_error\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"last_error\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"last_error\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"last_error\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_error"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"last_error\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"last_error\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_error",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.last_scan_at",
+    "label": "Add column \"last_scan_at\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "last_scan_at",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"last_scan_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_scan_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"last_scan_at\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"last_scan_at\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"last_scan_at\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"last_scan_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_scan_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"last_scan_at\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"last_scan_at\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "last_scan_at",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.next_scan_at",
+    "label": "Add column \"next_scan_at\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "next_scan_at",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"next_scan_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "next_scan_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"next_scan_at\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"next_scan_at\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"next_scan_at\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"next_scan_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "next_scan_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"next_scan_at\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"next_scan_at\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "next_scan_at",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.scan_interval_minutes",
+    "label": "Add column \"scan_interval_minutes\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "scan_interval_minutes",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"scan_interval_minutes\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "scan_interval_minutes"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"scan_interval_minutes\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"scan_interval_minutes\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"scan_interval_minutes\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"scan_interval_minutes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "scan_interval_minutes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"scan_interval_minutes\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"scan_interval_minutes\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "scan_interval_minutes",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.status",
+    "label": "Add column \"status\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"status\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "status"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"status\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"status\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"status\" text DEFAULT 'active' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"status\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "status"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"status\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"status\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "status",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"status\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "status",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.vendor_document.scope_covers_service",
+    "label": "Add column \"scope_covers_service\" to \"vendor_document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "scope_covers_service",
+        "table": "vendor_document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"scope_covers_service\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "vendor_document",
+          "scope_covers_service"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"scope_covers_service\" on \"vendor_document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"scope_covers_service\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_document\" ADD COLUMN \"scope_covers_service\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"scope_covers_service\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "vendor_document",
+          "scope_covers_service"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"scope_covers_service\" on \"vendor_document\""
+        }
+      },
+      {
+        "description": "verify column \"scope_covers_service\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "vendor_document",
+          "scope_covers_service",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.key",
+    "label": "Add column \"key\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "key",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"key\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "key"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"key\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"key\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"key\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "key"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"key\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"key\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "key",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connection.vendor_id",
+    "label": "Add column \"vendor_id\" to \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "vendor_id",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"vendor_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "vendor_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"vendor_id\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"vendor_id\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD COLUMN \"vendor_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"vendor_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "vendor_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"vendor_id\" on \"connection\""
+        }
+      },
+      {
+        "description": "verify column \"vendor_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "vendor_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.connection.user_id",
+    "label": "Drop NOT NULL on \"connection\".\"user_id\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "user_id",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"user_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "user_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"user_id\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"user_id\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ALTER COLUMN \"user_id\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"user_id\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "user_id",
+          "YES"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.custom-connector-integrations",
+    "label": "Data transform: custom-connector-integrations",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check custom-connector-integrations has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE EXISTS (SELECT 1 FROM custom_connector cc WHERE cc.workspace_id = \"connection\".\"workspace_id\" AND cc.key = \"connection\".\"integration\") LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run custom-connector-integrations",
+        "sql": "UPDATE \"public\".\"connection\" SET \"key\" = \"connection\".\"integration\", \"integration\" = $1::text || (SELECT cc.id FROM custom_connector cc WHERE cc.workspace_id = \"connection\".\"workspace_id\" AND cc.key = \"connection\".\"integration\") WHERE EXISTS (SELECT 1 FROM custom_connector cc WHERE cc.workspace_id = \"connection\".\"workspace_id\" AND cc.key = \"connection\".\"integration\")",
+        "params": [
+          "custom:"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify custom-connector-integrations resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE EXISTS (SELECT 1 FROM custom_connector cc WHERE cc.workspace_id = \"connection\".\"workspace_id\" AND cc.key = \"connection\".\"integration\") LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "data_migration.slack-members",
+    "label": "Data transform: slack-members",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check slack-members has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE (\"connection\".\"integration\" = $1::text AND NOT EXISTS (SELECT 1 FROM slack_member m WHERE m.team_id = split_part(\"connection\".\"credentials\", ':', 1) AND m.slack_user_id = split_part(\"connection\".\"credentials\", ':', 2))) LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run slack-members",
+        "sql": "INSERT INTO slack_member (workspace_id, user_id, team_id, slack_user_id, created_at)\n            SELECT DISTINCT ON (split_part(c.credentials, ':', 1), split_part(c.credentials, ':', 2))\n              c.workspace_id, c.user_id, split_part(c.credentials, ':', 1), split_part(c.credentials, ':', 2), c.created_at\n            FROM connection c\n            WHERE c.integration = $1::text AND c.user_id IS NOT NULL\n            ORDER BY split_part(c.credentials, ':', 1), split_part(c.credentials, ':', 2), c.updated_at DESC\n            ON CONFLICT (team_id, slack_user_id) DO NOTHING",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify slack-members resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE (\"connection\".\"integration\" = $1::text AND NOT EXISTS (SELECT 1 FROM slack_member m WHERE m.team_id = split_part(\"connection\".\"credentials\", ':', 1) AND m.slack_user_id = split_part(\"connection\".\"credentials\", ':', 2))) LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.slack-workspace-connections",
+    "label": "Data transform: slack-workspace-connections",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check slack-workspace-connections has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE (\"connection\".\"integration\" = $1::text AND NOT EXISTS (SELECT 1 FROM connection w WHERE w.workspace_id = \"connection\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = 'slack' AND w.account_key = split_part(\"connection\".\"credentials\", ':', 1))) LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run slack-workspace-connections",
+        "sql": "INSERT INTO connection (id, workspace_id, vendor_id, integration, user_id, key, account_key, access, status, credentials, connected_by_id, created_at, updated_at)\n  SELECT 'cnx_' || id_body.body, team.workspace_id, NULL, 'slack', NULL,\n    CASE WHEN team.n = 1 THEN 'slack' ELSE 'slack-' || team.n END,\n    team.team_id, 'write', 'active', team.token, team.user_id, team.created_at, team.updated_at\n  FROM (\n    SELECT newest.*, row_number() OVER (PARTITION BY newest.workspace_id ORDER BY newest.created_at, newest.team_id) AS n\n    FROM (\n      SELECT DISTINCT ON (c.workspace_id, split_part(c.credentials, ':', 1))\n        c.workspace_id,\n        split_part(c.credentials, ':', 1) AS team_id,\n        substring(c.credentials FROM char_length(split_part(c.credentials, ':', 1)) + char_length(split_part(c.credentials, ':', 2)) + 3) AS token,\n        c.user_id,\n        min(c.created_at) OVER (PARTITION BY c.workspace_id, split_part(c.credentials, ':', 1)) AS created_at,\n        c.updated_at\n      FROM connection c\n      WHERE c.integration = '@native/slack'\n      ORDER BY c.workspace_id, split_part(c.credentials, ':', 1), c.updated_at DESC\n    ) newest\n  ) team\n  CROSS JOIN LATERAL (SELECT string_agg(substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 1 + floor(random() * 62)::int, 1), '') AS body\n  FROM generate_series(1, 24 + 0 * coalesce(char_length(team.team_id::text), 0))) id_body\n  WHERE NOT EXISTS (\n    SELECT 1 FROM connection w\n    WHERE w.workspace_id = team.workspace_id AND w.user_id IS NULL\n      AND w.integration = 'slack' AND w.account_key = team.team_id\n  )",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify slack-workspace-connections resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE (\"connection\".\"integration\" = $1::text AND NOT EXISTS (SELECT 1 FROM connection w WHERE w.workspace_id = \"connection\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = 'slack' AND w.account_key = split_part(\"connection\".\"credentials\", ':', 1))) LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.remove-member-slack-connections",
+    "label": "Data transform: remove-member-slack-connections",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check remove-member-slack-connections has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"integration\" = $1 LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run remove-member-slack-connections",
+        "sql": "DELETE FROM \"public\".\"connection\" WHERE \"connection\".\"integration\" = $1",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify remove-member-slack-connections resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"integration\" = $1 LIMIT 1) AS ok",
+        "params": [
+          "@native/slack"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.connection-vendors",
+    "label": "Data transform: connection-vendors",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check connection-vendors has work to do",
+        "sql": "SELECT EXISTS (SELECT c.id FROM connection c\n  CROSS JOIN LATERAL (SELECT coalesce(cat.name, cc.name, c.integration) AS name, coalesce(cat.domain, cc.domain) AS domain\n  FROM (SELECT 1) one\n  LEFT JOIN jsonb_to_recordset('[{\"id\":\"aws\",\"name\":\"AWS\",\"domain\":\"aws.amazon.com\"},{\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"domain\":\"workspace.google.com\"},{\"id\":\"slack\",\"name\":\"Slack\",\"domain\":\"slack.com\"},{\"id\":\"granola\",\"name\":\"Granola\",\"domain\":\"granola.ai\"},{\"id\":\"superhuman\",\"name\":\"Superhuman\",\"domain\":\"superhuman.com\"},{\"id\":\"apollo\",\"name\":\"Apollo\",\"domain\":\"apollo.io\"},{\"id\":\"lusha\",\"name\":\"Lusha\",\"domain\":\"lusha.com\"},{\"id\":\"explorium\",\"name\":\"Explorium\",\"domain\":\"explorium.ai\"},{\"id\":\"clay\",\"name\":\"Clay\",\"domain\":\"clay.com\"},{\"id\":\"harmonic\",\"name\":\"Harmonic\",\"domain\":\"harmonic.ai\"},{\"id\":\"happenstance\",\"name\":\"Happenstance\",\"domain\":\"happenstance.ai\"},{\"id\":\"common-room\",\"name\":\"Common Room\",\"domain\":\"commonroom.io\"},{\"id\":\"fairvalid\",\"name\":\"FairValid\",\"domain\":\"fairvalid.com\"},{\"id\":\"tavily\",\"name\":\"Tavily\",\"domain\":\"tavily.com\"},{\"id\":\"you-com\",\"name\":\"You.com\",\"domain\":\"you.com\"},{\"id\":\"search1api\",\"name\":\"Search1API\",\"domain\":\"search1api.com\"},{\"id\":\"specstream\",\"name\":\"Specstream\",\"domain\":\"specstream.ai\"},{\"id\":\"similarweb\",\"name\":\"Similarweb\",\"domain\":\"similarweb.com\"},{\"id\":\"cb-insights\",\"name\":\"CB Insights\",\"domain\":\"cbinsights.com\"},{\"id\":\"factiva\",\"name\":\"Factiva\",\"domain\":\"dowjones.com\"},{\"id\":\"fireflies\",\"name\":\"Fireflies\",\"domain\":\"fireflies.ai\"},{\"id\":\"fathom\",\"name\":\"Fathom\",\"domain\":\"fathom.ai\"},{\"id\":\"otter\",\"name\":\"Otter\",\"domain\":\"otter.ai\"},{\"id\":\"grain\",\"name\":\"Grain\",\"domain\":\"grain.com\"},{\"id\":\"circleback\",\"name\":\"Circleback\",\"domain\":\"circleback.ai\"},{\"id\":\"read-ai\",\"name\":\"Read AI\",\"domain\":\"read.ai\"},{\"id\":\"fellow\",\"name\":\"Fellow\",\"domain\":\"fellow.ai\"},{\"id\":\"sybill\",\"name\":\"Sybill\",\"domain\":\"sybill.ai\"},{\"id\":\"calendly\",\"name\":\"Calendly\",\"domain\":\"calendly.com\"},{\"id\":\"cal-com\",\"name\":\"Cal.com\",\"domain\":\"cal.com\"},{\"id\":\"outreach\",\"name\":\"Outreach\",\"domain\":\"outreach.io\"},{\"id\":\"instantly\",\"name\":\"Instantly\",\"domain\":\"instantly.ai\"},{\"id\":\"lemlist\",\"name\":\"lemlist\",\"domain\":\"lemlist.com\"},{\"id\":\"mixmax\",\"name\":\"Mixmax\",\"domain\":\"mixmax.com\"},{\"id\":\"attio\",\"name\":\"Attio\",\"domain\":\"attio.com\"},{\"id\":\"close\",\"name\":\"Close\",\"domain\":\"close.com\"},{\"id\":\"streak\",\"name\":\"Streak\",\"domain\":\"streak.com\"},{\"id\":\"stripe\",\"name\":\"Stripe\",\"domain\":\"stripe.com\"},{\"id\":\"pandadoc\",\"name\":\"PandaDoc\",\"domain\":\"pandadoc.com\"},{\"id\":\"crossbeam\",\"name\":\"Crossbeam\",\"domain\":\"crossbeam.com\"},{\"id\":\"intercom\",\"name\":\"Intercom\",\"domain\":\"intercom.com\"},{\"id\":\"pylon\",\"name\":\"Pylon\",\"domain\":\"usepylon.com\"}]'::jsonb) AS cat(id text, name text, domain text)\n    ON cat.id = c.integration\n  LEFT JOIN (\n    SELECT custom.id, custom.name,\n      regexp_replace(lower(substring(custom.mcp_url FROM '^https?://([^/:?#]+)')), '^(mcp|api|server|www)\\.([^.]+\\..+)$', '\\2') AS domain\n    FROM custom_connector custom\n    WHERE custom.workspace_id = c.workspace_id\n  ) cc ON 'custom:' || cc.id = c.integration) t\n  WHERE c.vendor_id IS NULL AND NOT EXISTS (SELECT v.id FROM vendor v\n  WHERE v.workspace_id = c.workspace_id\n    AND CASE WHEN t.domain IS NULL THEN v.integration = c.integration ELSE lower(v.domain) = t.domain END)\n  LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run connection-vendors",
+        "sql": "INSERT INTO vendor (id, workspace_id, name, domain, integration, status, created_at, updated_at)\n  SELECT 'vnd_' || id_body.body, target.workspace_id, target.name, target.domain, target.integration, 'in_review', now(), now()\n  FROM (\n    SELECT DISTINCT ON (c.workspace_id, coalesce(t.domain, c.integration))\n      c.workspace_id, c.integration, t.name, t.domain\n    FROM connection c\n    CROSS JOIN LATERAL (SELECT coalesce(cat.name, cc.name, c.integration) AS name, coalesce(cat.domain, cc.domain) AS domain\n  FROM (SELECT 1) one\n  LEFT JOIN jsonb_to_recordset('[{\"id\":\"aws\",\"name\":\"AWS\",\"domain\":\"aws.amazon.com\"},{\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"domain\":\"workspace.google.com\"},{\"id\":\"slack\",\"name\":\"Slack\",\"domain\":\"slack.com\"},{\"id\":\"granola\",\"name\":\"Granola\",\"domain\":\"granola.ai\"},{\"id\":\"superhuman\",\"name\":\"Superhuman\",\"domain\":\"superhuman.com\"},{\"id\":\"apollo\",\"name\":\"Apollo\",\"domain\":\"apollo.io\"},{\"id\":\"lusha\",\"name\":\"Lusha\",\"domain\":\"lusha.com\"},{\"id\":\"explorium\",\"name\":\"Explorium\",\"domain\":\"explorium.ai\"},{\"id\":\"clay\",\"name\":\"Clay\",\"domain\":\"clay.com\"},{\"id\":\"harmonic\",\"name\":\"Harmonic\",\"domain\":\"harmonic.ai\"},{\"id\":\"happenstance\",\"name\":\"Happenstance\",\"domain\":\"happenstance.ai\"},{\"id\":\"common-room\",\"name\":\"Common Room\",\"domain\":\"commonroom.io\"},{\"id\":\"fairvalid\",\"name\":\"FairValid\",\"domain\":\"fairvalid.com\"},{\"id\":\"tavily\",\"name\":\"Tavily\",\"domain\":\"tavily.com\"},{\"id\":\"you-com\",\"name\":\"You.com\",\"domain\":\"you.com\"},{\"id\":\"search1api\",\"name\":\"Search1API\",\"domain\":\"search1api.com\"},{\"id\":\"specstream\",\"name\":\"Specstream\",\"domain\":\"specstream.ai\"},{\"id\":\"similarweb\",\"name\":\"Similarweb\",\"domain\":\"similarweb.com\"},{\"id\":\"cb-insights\",\"name\":\"CB Insights\",\"domain\":\"cbinsights.com\"},{\"id\":\"factiva\",\"name\":\"Factiva\",\"domain\":\"dowjones.com\"},{\"id\":\"fireflies\",\"name\":\"Fireflies\",\"domain\":\"fireflies.ai\"},{\"id\":\"fathom\",\"name\":\"Fathom\",\"domain\":\"fathom.ai\"},{\"id\":\"otter\",\"name\":\"Otter\",\"domain\":\"otter.ai\"},{\"id\":\"grain\",\"name\":\"Grain\",\"domain\":\"grain.com\"},{\"id\":\"circleback\",\"name\":\"Circleback\",\"domain\":\"circleback.ai\"},{\"id\":\"read-ai\",\"name\":\"Read AI\",\"domain\":\"read.ai\"},{\"id\":\"fellow\",\"name\":\"Fellow\",\"domain\":\"fellow.ai\"},{\"id\":\"sybill\",\"name\":\"Sybill\",\"domain\":\"sybill.ai\"},{\"id\":\"calendly\",\"name\":\"Calendly\",\"domain\":\"calendly.com\"},{\"id\":\"cal-com\",\"name\":\"Cal.com\",\"domain\":\"cal.com\"},{\"id\":\"outreach\",\"name\":\"Outreach\",\"domain\":\"outreach.io\"},{\"id\":\"instantly\",\"name\":\"Instantly\",\"domain\":\"instantly.ai\"},{\"id\":\"lemlist\",\"name\":\"lemlist\",\"domain\":\"lemlist.com\"},{\"id\":\"mixmax\",\"name\":\"Mixmax\",\"domain\":\"mixmax.com\"},{\"id\":\"attio\",\"name\":\"Attio\",\"domain\":\"attio.com\"},{\"id\":\"close\",\"name\":\"Close\",\"domain\":\"close.com\"},{\"id\":\"streak\",\"name\":\"Streak\",\"domain\":\"streak.com\"},{\"id\":\"stripe\",\"name\":\"Stripe\",\"domain\":\"stripe.com\"},{\"id\":\"pandadoc\",\"name\":\"PandaDoc\",\"domain\":\"pandadoc.com\"},{\"id\":\"crossbeam\",\"name\":\"Crossbeam\",\"domain\":\"crossbeam.com\"},{\"id\":\"intercom\",\"name\":\"Intercom\",\"domain\":\"intercom.com\"},{\"id\":\"pylon\",\"name\":\"Pylon\",\"domain\":\"usepylon.com\"}]'::jsonb) AS cat(id text, name text, domain text)\n    ON cat.id = c.integration\n  LEFT JOIN (\n    SELECT custom.id, custom.name,\n      regexp_replace(lower(substring(custom.mcp_url FROM '^https?://([^/:?#]+)')), '^(mcp|api|server|www)\\.([^.]+\\..+)$', '\\2') AS domain\n    FROM custom_connector custom\n    WHERE custom.workspace_id = c.workspace_id\n  ) cc ON 'custom:' || cc.id = c.integration) t\n    WHERE c.vendor_id IS NULL AND NOT EXISTS (SELECT v.id FROM vendor v\n  WHERE v.workspace_id = c.workspace_id\n    AND CASE WHEN t.domain IS NULL THEN v.integration = c.integration ELSE lower(v.domain) = t.domain END)\n    ORDER BY c.workspace_id, coalesce(t.domain, c.integration), c.created_at\n  ) target\n  CROSS JOIN LATERAL (SELECT string_agg(substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 1 + floor(random() * 62)::int, 1), '') AS body\n  FROM generate_series(1, 24 + 0 * coalesce(char_length(target.integration::text), 0))) id_body",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify connection-vendors resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT c.id FROM connection c\n  CROSS JOIN LATERAL (SELECT coalesce(cat.name, cc.name, c.integration) AS name, coalesce(cat.domain, cc.domain) AS domain\n  FROM (SELECT 1) one\n  LEFT JOIN jsonb_to_recordset('[{\"id\":\"aws\",\"name\":\"AWS\",\"domain\":\"aws.amazon.com\"},{\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"domain\":\"workspace.google.com\"},{\"id\":\"slack\",\"name\":\"Slack\",\"domain\":\"slack.com\"},{\"id\":\"granola\",\"name\":\"Granola\",\"domain\":\"granola.ai\"},{\"id\":\"superhuman\",\"name\":\"Superhuman\",\"domain\":\"superhuman.com\"},{\"id\":\"apollo\",\"name\":\"Apollo\",\"domain\":\"apollo.io\"},{\"id\":\"lusha\",\"name\":\"Lusha\",\"domain\":\"lusha.com\"},{\"id\":\"explorium\",\"name\":\"Explorium\",\"domain\":\"explorium.ai\"},{\"id\":\"clay\",\"name\":\"Clay\",\"domain\":\"clay.com\"},{\"id\":\"harmonic\",\"name\":\"Harmonic\",\"domain\":\"harmonic.ai\"},{\"id\":\"happenstance\",\"name\":\"Happenstance\",\"domain\":\"happenstance.ai\"},{\"id\":\"common-room\",\"name\":\"Common Room\",\"domain\":\"commonroom.io\"},{\"id\":\"fairvalid\",\"name\":\"FairValid\",\"domain\":\"fairvalid.com\"},{\"id\":\"tavily\",\"name\":\"Tavily\",\"domain\":\"tavily.com\"},{\"id\":\"you-com\",\"name\":\"You.com\",\"domain\":\"you.com\"},{\"id\":\"search1api\",\"name\":\"Search1API\",\"domain\":\"search1api.com\"},{\"id\":\"specstream\",\"name\":\"Specstream\",\"domain\":\"specstream.ai\"},{\"id\":\"similarweb\",\"name\":\"Similarweb\",\"domain\":\"similarweb.com\"},{\"id\":\"cb-insights\",\"name\":\"CB Insights\",\"domain\":\"cbinsights.com\"},{\"id\":\"factiva\",\"name\":\"Factiva\",\"domain\":\"dowjones.com\"},{\"id\":\"fireflies\",\"name\":\"Fireflies\",\"domain\":\"fireflies.ai\"},{\"id\":\"fathom\",\"name\":\"Fathom\",\"domain\":\"fathom.ai\"},{\"id\":\"otter\",\"name\":\"Otter\",\"domain\":\"otter.ai\"},{\"id\":\"grain\",\"name\":\"Grain\",\"domain\":\"grain.com\"},{\"id\":\"circleback\",\"name\":\"Circleback\",\"domain\":\"circleback.ai\"},{\"id\":\"read-ai\",\"name\":\"Read AI\",\"domain\":\"read.ai\"},{\"id\":\"fellow\",\"name\":\"Fellow\",\"domain\":\"fellow.ai\"},{\"id\":\"sybill\",\"name\":\"Sybill\",\"domain\":\"sybill.ai\"},{\"id\":\"calendly\",\"name\":\"Calendly\",\"domain\":\"calendly.com\"},{\"id\":\"cal-com\",\"name\":\"Cal.com\",\"domain\":\"cal.com\"},{\"id\":\"outreach\",\"name\":\"Outreach\",\"domain\":\"outreach.io\"},{\"id\":\"instantly\",\"name\":\"Instantly\",\"domain\":\"instantly.ai\"},{\"id\":\"lemlist\",\"name\":\"lemlist\",\"domain\":\"lemlist.com\"},{\"id\":\"mixmax\",\"name\":\"Mixmax\",\"domain\":\"mixmax.com\"},{\"id\":\"attio\",\"name\":\"Attio\",\"domain\":\"attio.com\"},{\"id\":\"close\",\"name\":\"Close\",\"domain\":\"close.com\"},{\"id\":\"streak\",\"name\":\"Streak\",\"domain\":\"streak.com\"},{\"id\":\"stripe\",\"name\":\"Stripe\",\"domain\":\"stripe.com\"},{\"id\":\"pandadoc\",\"name\":\"PandaDoc\",\"domain\":\"pandadoc.com\"},{\"id\":\"crossbeam\",\"name\":\"Crossbeam\",\"domain\":\"crossbeam.com\"},{\"id\":\"intercom\",\"name\":\"Intercom\",\"domain\":\"intercom.com\"},{\"id\":\"pylon\",\"name\":\"Pylon\",\"domain\":\"usepylon.com\"}]'::jsonb) AS cat(id text, name text, domain text)\n    ON cat.id = c.integration\n  LEFT JOIN (\n    SELECT custom.id, custom.name,\n      regexp_replace(lower(substring(custom.mcp_url FROM '^https?://([^/:?#]+)')), '^(mcp|api|server|www)\\.([^.]+\\..+)$', '\\2') AS domain\n    FROM custom_connector custom\n    WHERE custom.workspace_id = c.workspace_id\n  ) cc ON 'custom:' || cc.id = c.integration) t\n  WHERE c.vendor_id IS NULL AND NOT EXISTS (SELECT v.id FROM vendor v\n  WHERE v.workspace_id = c.workspace_id\n    AND CASE WHEN t.domain IS NULL THEN v.integration = c.integration ELSE lower(v.domain) = t.domain END)\n  LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-connection-vendor_id",
+    "label": "Data transform: backfill-connection-vendor_id",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "vendor_id",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-connection-vendor_id has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"vendor_id\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-connection-vendor_id",
+        "sql": "UPDATE connection c SET vendor_id = (\n    SELECT v.id FROM (SELECT coalesce(cat.name, cc.name, c.integration) AS name, coalesce(cat.domain, cc.domain) AS domain\n  FROM (SELECT 1) one\n  LEFT JOIN jsonb_to_recordset('[{\"id\":\"aws\",\"name\":\"AWS\",\"domain\":\"aws.amazon.com\"},{\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"domain\":\"workspace.google.com\"},{\"id\":\"slack\",\"name\":\"Slack\",\"domain\":\"slack.com\"},{\"id\":\"granola\",\"name\":\"Granola\",\"domain\":\"granola.ai\"},{\"id\":\"superhuman\",\"name\":\"Superhuman\",\"domain\":\"superhuman.com\"},{\"id\":\"apollo\",\"name\":\"Apollo\",\"domain\":\"apollo.io\"},{\"id\":\"lusha\",\"name\":\"Lusha\",\"domain\":\"lusha.com\"},{\"id\":\"explorium\",\"name\":\"Explorium\",\"domain\":\"explorium.ai\"},{\"id\":\"clay\",\"name\":\"Clay\",\"domain\":\"clay.com\"},{\"id\":\"harmonic\",\"name\":\"Harmonic\",\"domain\":\"harmonic.ai\"},{\"id\":\"happenstance\",\"name\":\"Happenstance\",\"domain\":\"happenstance.ai\"},{\"id\":\"common-room\",\"name\":\"Common Room\",\"domain\":\"commonroom.io\"},{\"id\":\"fairvalid\",\"name\":\"FairValid\",\"domain\":\"fairvalid.com\"},{\"id\":\"tavily\",\"name\":\"Tavily\",\"domain\":\"tavily.com\"},{\"id\":\"you-com\",\"name\":\"You.com\",\"domain\":\"you.com\"},{\"id\":\"search1api\",\"name\":\"Search1API\",\"domain\":\"search1api.com\"},{\"id\":\"specstream\",\"name\":\"Specstream\",\"domain\":\"specstream.ai\"},{\"id\":\"similarweb\",\"name\":\"Similarweb\",\"domain\":\"similarweb.com\"},{\"id\":\"cb-insights\",\"name\":\"CB Insights\",\"domain\":\"cbinsights.com\"},{\"id\":\"factiva\",\"name\":\"Factiva\",\"domain\":\"dowjones.com\"},{\"id\":\"fireflies\",\"name\":\"Fireflies\",\"domain\":\"fireflies.ai\"},{\"id\":\"fathom\",\"name\":\"Fathom\",\"domain\":\"fathom.ai\"},{\"id\":\"otter\",\"name\":\"Otter\",\"domain\":\"otter.ai\"},{\"id\":\"grain\",\"name\":\"Grain\",\"domain\":\"grain.com\"},{\"id\":\"circleback\",\"name\":\"Circleback\",\"domain\":\"circleback.ai\"},{\"id\":\"read-ai\",\"name\":\"Read AI\",\"domain\":\"read.ai\"},{\"id\":\"fellow\",\"name\":\"Fellow\",\"domain\":\"fellow.ai\"},{\"id\":\"sybill\",\"name\":\"Sybill\",\"domain\":\"sybill.ai\"},{\"id\":\"calendly\",\"name\":\"Calendly\",\"domain\":\"calendly.com\"},{\"id\":\"cal-com\",\"name\":\"Cal.com\",\"domain\":\"cal.com\"},{\"id\":\"outreach\",\"name\":\"Outreach\",\"domain\":\"outreach.io\"},{\"id\":\"instantly\",\"name\":\"Instantly\",\"domain\":\"instantly.ai\"},{\"id\":\"lemlist\",\"name\":\"lemlist\",\"domain\":\"lemlist.com\"},{\"id\":\"mixmax\",\"name\":\"Mixmax\",\"domain\":\"mixmax.com\"},{\"id\":\"attio\",\"name\":\"Attio\",\"domain\":\"attio.com\"},{\"id\":\"close\",\"name\":\"Close\",\"domain\":\"close.com\"},{\"id\":\"streak\",\"name\":\"Streak\",\"domain\":\"streak.com\"},{\"id\":\"stripe\",\"name\":\"Stripe\",\"domain\":\"stripe.com\"},{\"id\":\"pandadoc\",\"name\":\"PandaDoc\",\"domain\":\"pandadoc.com\"},{\"id\":\"crossbeam\",\"name\":\"Crossbeam\",\"domain\":\"crossbeam.com\"},{\"id\":\"intercom\",\"name\":\"Intercom\",\"domain\":\"intercom.com\"},{\"id\":\"pylon\",\"name\":\"Pylon\",\"domain\":\"usepylon.com\"}]'::jsonb) AS cat(id text, name text, domain text)\n    ON cat.id = c.integration\n  LEFT JOIN (\n    SELECT custom.id, custom.name,\n      regexp_replace(lower(substring(custom.mcp_url FROM '^https?://([^/:?#]+)')), '^(mcp|api|server|www)\\.([^.]+\\..+)$', '\\2') AS domain\n    FROM custom_connector custom\n    WHERE custom.workspace_id = c.workspace_id\n  ) cc ON 'custom:' || cc.id = c.integration) t\n    CROSS JOIN LATERAL (\n      SELECT v.id FROM vendor v\n      WHERE v.workspace_id = c.workspace_id\n        AND CASE WHEN t.domain IS NULL THEN v.integration = c.integration ELSE lower(v.domain) = t.domain END\n      ORDER BY v.status = 'archived', v.created_at, v.id\n      LIMIT 1\n    ) v\n  )\n  WHERE c.vendor_id IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-connection-vendor_id resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"vendor_id\" IS NULL LIMIT 1) AS ok",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "connection",
+            "column": "vendor_id",
+            "reason": "backfillMissedRows"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-connection-key",
+    "label": "Data transform: backfill-connection-key",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "key",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-connection-key has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"key\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-connection-key",
+        "sql": "UPDATE \"public\".\"connection\" SET \"key\" = \"connection\".\"integration\" WHERE \"connection\".\"key\" IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-connection-key resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"connection\" WHERE \"connection\".\"key\" IS NULL LIMIT 1) AS ok",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "connection",
+            "column": "key",
+            "reason": "backfillMissedRows"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.connection.key",
+    "label": "Set NOT NULL on \"connection\".\"key\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "key",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "key"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"key\" on \"connection\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"key\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"connection\" WHERE \"key\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "connection",
+            "column": "key",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"key\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ALTER COLUMN \"key\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"key\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "key",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.connection.vendor_id",
+    "label": "Set NOT NULL on \"connection\".\"vendor_id\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "vendor_id",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"vendor_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "vendor_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"vendor_id\" on \"connection\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"vendor_id\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"connection\" WHERE \"vendor_id\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "connection",
+            "column": "vendor_id",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"vendor_id\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ALTER COLUMN \"vendor_id\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"vendor_id\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connection",
+          "vendor_id",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.workflow-version-grants",
+    "label": "Data transform: workflow-version-grants",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check workflow-version-grants has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_version\" WHERE (CASE WHEN jsonb_typeof(\"workflow_version\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_version\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_version\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run workflow-version-grants",
+        "sql": "UPDATE \"public\".\"workflow_version\" SET \"definition\" = (CASE WHEN jsonb_typeof(\"workflow_version\".\"definition\"->'nodes') = 'array' THEN jsonb_set(\"workflow_version\".\"definition\", '{nodes}', (\n      SELECT coalesce(jsonb_agg(\n        CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN jsonb_set(node, '{tools}', (\n          SELECT coalesce(jsonb_agg(\n            CASE WHEN tool->>'kind' = 'app' AND mapped.id IS NOT NULL\n              THEN jsonb_set(tool, '{connectionId}', to_jsonb(mapped.id)) ELSE tool END\n            ORDER BY tool_at), '[]'::jsonb)\n          FROM jsonb_array_elements(node->'tools') WITH ORDINALITY AS tools(tool, tool_at)\n          LEFT JOIN LATERAL (\n            SELECT w.id FROM connection w\n            WHERE w.workspace_id = \"workflow_version\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n            ORDER BY w.created_at, w.id LIMIT 1\n          ) mapped ON true\n        )) ELSE node END\n        ORDER BY node_at), '[]'::jsonb)\n      FROM jsonb_array_elements(\"workflow_version\".\"definition\"->'nodes') WITH ORDINALITY AS nodes(node, node_at)\n    )) ELSE \"workflow_version\".\"definition\" END) WHERE (CASE WHEN jsonb_typeof(\"workflow_version\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_version\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_version\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify workflow-version-grants resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_version\" WHERE (CASE WHEN jsonb_typeof(\"workflow_version\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_version\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_version\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "data_migration.workflow-draft-grants",
+    "label": "Data transform: workflow-draft-grants",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check workflow-draft-grants has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow\" WHERE ((CASE WHEN jsonb_typeof(\"workflow\".\"draft_definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) OR (CASE WHEN jsonb_typeof(\"workflow\".\"draft_graph\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_graph\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END)) LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run workflow-draft-grants",
+        "sql": "UPDATE \"public\".\"workflow\" SET \"draft_definition\" = (CASE WHEN jsonb_typeof(\"workflow\".\"draft_definition\"->'nodes') = 'array' THEN jsonb_set(\"workflow\".\"draft_definition\", '{nodes}', (\n      SELECT coalesce(jsonb_agg(\n        CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN jsonb_set(node, '{tools}', (\n          SELECT coalesce(jsonb_agg(\n            CASE WHEN tool->>'kind' = 'app' AND mapped.id IS NOT NULL\n              THEN jsonb_set(tool, '{connectionId}', to_jsonb(mapped.id)) ELSE tool END\n            ORDER BY tool_at), '[]'::jsonb)\n          FROM jsonb_array_elements(node->'tools') WITH ORDINALITY AS tools(tool, tool_at)\n          LEFT JOIN LATERAL (\n            SELECT w.id FROM connection w\n            WHERE w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n            ORDER BY w.created_at, w.id LIMIT 1\n          ) mapped ON true\n        )) ELSE node END\n        ORDER BY node_at), '[]'::jsonb)\n      FROM jsonb_array_elements(\"workflow\".\"draft_definition\"->'nodes') WITH ORDINALITY AS nodes(node, node_at)\n    )) ELSE \"workflow\".\"draft_definition\" END), \"draft_graph\" = (CASE WHEN jsonb_typeof(\"workflow\".\"draft_graph\"->'nodes') = 'array' THEN jsonb_set(\"workflow\".\"draft_graph\", '{nodes}', (\n      SELECT coalesce(jsonb_agg(\n        CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN jsonb_set(node, '{tools}', (\n          SELECT coalesce(jsonb_agg(\n            CASE WHEN tool->>'kind' = 'app' AND mapped.id IS NOT NULL\n              THEN jsonb_set(tool, '{connectionId}', to_jsonb(mapped.id)) ELSE tool END\n            ORDER BY tool_at), '[]'::jsonb)\n          FROM jsonb_array_elements(node->'tools') WITH ORDINALITY AS tools(tool, tool_at)\n          LEFT JOIN LATERAL (\n            SELECT w.id FROM connection w\n            WHERE w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n            ORDER BY w.created_at, w.id LIMIT 1\n          ) mapped ON true\n        )) ELSE node END\n        ORDER BY node_at), '[]'::jsonb)\n      FROM jsonb_array_elements(\"workflow\".\"draft_graph\"->'nodes') WITH ORDINALITY AS nodes(node, node_at)\n    )) ELSE \"workflow\".\"draft_graph\" END), \"updated_at\" = \"workflow\".\"updated_at\" WHERE ((CASE WHEN jsonb_typeof(\"workflow\".\"draft_definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) OR (CASE WHEN jsonb_typeof(\"workflow\".\"draft_graph\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_graph\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify workflow-draft-grants resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow\" WHERE ((CASE WHEN jsonb_typeof(\"workflow\".\"draft_definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) OR (CASE WHEN jsonb_typeof(\"workflow\".\"draft_graph\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow\".\"draft_graph\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END)) LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "data_migration.workflow-checkpoint-grants",
+    "label": "Data transform: workflow-checkpoint-grants",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check workflow-checkpoint-grants has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_draft_checkpoint\" WHERE (CASE WHEN jsonb_typeof(\"workflow_draft_checkpoint\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_draft_checkpoint\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_draft_checkpoint\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run workflow-checkpoint-grants",
+        "sql": "UPDATE \"public\".\"workflow_draft_checkpoint\" SET \"definition\" = (CASE WHEN jsonb_typeof(\"workflow_draft_checkpoint\".\"definition\"->'nodes') = 'array' THEN jsonb_set(\"workflow_draft_checkpoint\".\"definition\", '{nodes}', (\n      SELECT coalesce(jsonb_agg(\n        CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN jsonb_set(node, '{tools}', (\n          SELECT coalesce(jsonb_agg(\n            CASE WHEN tool->>'kind' = 'app' AND mapped.id IS NOT NULL\n              THEN jsonb_set(tool, '{connectionId}', to_jsonb(mapped.id)) ELSE tool END\n            ORDER BY tool_at), '[]'::jsonb)\n          FROM jsonb_array_elements(node->'tools') WITH ORDINALITY AS tools(tool, tool_at)\n          LEFT JOIN LATERAL (\n            SELECT w.id FROM connection w\n            WHERE w.workspace_id = \"workflow_draft_checkpoint\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n            ORDER BY w.created_at, w.id LIMIT 1\n          ) mapped ON true\n        )) ELSE node END\n        ORDER BY node_at), '[]'::jsonb)\n      FROM jsonb_array_elements(\"workflow_draft_checkpoint\".\"definition\"->'nodes') WITH ORDINALITY AS nodes(node, node_at)\n    )) ELSE \"workflow_draft_checkpoint\".\"definition\" END) WHERE (CASE WHEN jsonb_typeof(\"workflow_draft_checkpoint\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_draft_checkpoint\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_draft_checkpoint\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify workflow-checkpoint-grants resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"workflow_draft_checkpoint\" WHERE (CASE WHEN jsonb_typeof(\"workflow_draft_checkpoint\".\"definition\"->'nodes') = 'array' THEN EXISTS (\n      SELECT 1 FROM jsonb_array_elements(\"workflow_draft_checkpoint\".\"definition\"->'nodes') node\n      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(node->'tools') = 'array' THEN node->'tools' ELSE '[]'::jsonb END) tool\n      JOIN connection w ON w.workspace_id = \"workflow_draft_checkpoint\".\"workspace_id\" AND w.user_id IS NULL AND w.integration = tool->>'connectionId'\n      WHERE tool->>'kind' = 'app'\n    ) ELSE false END) LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.connection.connection_last_error_length_33500e83",
+    "label": "Add check constraint \"connection_last_error_length_33500e83\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "connection_last_error_length_33500e83",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connection_last_error_length_33500e83\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_last_error_length_33500e83",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connection_last_error_length_33500e83\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"connection_last_error_length_33500e83\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD CONSTRAINT \"connection_last_error_length_33500e83\" CHECK (last_error IS NULL OR char_length(last_error) <= 300)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"connection_last_error_length_33500e83\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "connection_last_error_length_33500e83",
+          "public",
+          "\"public\".\"connection\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.connection.connection_scan_interval_75816bdc",
+    "label": "Add check constraint \"connection_scan_interval_75816bdc\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "connection_scan_interval_75816bdc",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connection_scan_interval_75816bdc\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_scan_interval_75816bdc",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connection_scan_interval_75816bdc\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"connection_scan_interval_75816bdc\"",
+        "sql": "ALTER TABLE \"public\".\"connection\" ADD CONSTRAINT \"connection_scan_interval_75816bdc\" CHECK (scan_interval_minutes IS NULL OR scan_interval_minutes BETWEEN 60 AND 43200)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"connection_scan_interval_75816bdc\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "connection_scan_interval_75816bdc",
+          "public",
+          "\"public\".\"connection\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.vendor_finding.vendor_finding_workspace_id_fingerprint_key",
+    "label": "Add unique constraint on \"vendor_finding\" (workspace_id, fingerprint)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "vendor_finding_workspace_id_fingerprint_key",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"vendor_finding_workspace_id_fingerprint_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_finding_workspace_id_fingerprint_key",
+          "public",
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"vendor_finding_workspace_id_fingerprint_key\" on \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"vendor_finding_workspace_id_fingerprint_key\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_finding\" ADD CONSTRAINT \"vendor_finding_workspace_id_fingerprint_key\" UNIQUE (\"workspace_id\", \"fingerprint\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"vendor_finding_workspace_id_fingerprint_key\" exists on (workspace_id, fingerprint)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "vendor_finding_workspace_id_fingerprint_key",
+          "public",
+          "\"public\".\"vendor_finding\"",
+          "u",
+          "[\"workspace_id\",\"fingerprint\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_connected_by_id_idx_d91368c4",
+    "label": "Create index \"connection_connected_by_id_idx_d91368c4\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_connected_by_id_idx_d91368c4",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_connected_by_id_idx_d91368c4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_connected_by_id_idx_d91368c4\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_connected_by_id_idx_d91368c4\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_connected_by_id_idx_d91368c4\"",
+        "sql": "CREATE INDEX \"connection_connected_by_id_idx_d91368c4\" ON \"public\".\"connection\" (\"connected_by_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_connected_by_id_idx_d91368c4\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_connected_by_id_idx_d91368c4\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"connected_by_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_next_scan_7efb1624",
+    "label": "Create index \"connection_next_scan_7efb1624\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_next_scan_7efb1624",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_next_scan_7efb1624\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_next_scan_7efb1624\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_next_scan_7efb1624\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_next_scan_7efb1624\"",
+        "sql": "CREATE INDEX \"connection_next_scan_7efb1624\" ON \"public\".\"connection\" (\"next_scan_at\") WHERE (status = 'active' AND scan_interval_minutes IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_next_scan_7efb1624\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_next_scan_7efb1624\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"next_scan_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_vendor_id_idx_77af3ed6",
+    "label": "Create index \"connection_vendor_id_idx_77af3ed6\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_vendor_id_idx_77af3ed6",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_vendor_id_idx_77af3ed6\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_vendor_id_idx_77af3ed6\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_vendor_id_idx_77af3ed6\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_vendor_id_idx_77af3ed6\"",
+        "sql": "CREATE INDEX \"connection_vendor_id_idx_77af3ed6\" ON \"public\".\"connection\" (\"vendor_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_vendor_id_idx_77af3ed6\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_vendor_id_idx_77af3ed6\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"vendor_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_workspace_account_aaa12849",
+    "label": "Create index \"connection_workspace_account_aaa12849\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_workspace_account_aaa12849",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_workspace_account_aaa12849\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_workspace_account_aaa12849\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_workspace_account_aaa12849\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_workspace_account_aaa12849\"",
+        "sql": "CREATE UNIQUE INDEX \"connection_workspace_account_aaa12849\" ON \"public\".\"connection\" (\"workspace_id\", \"vendor_id\", \"account_key\") WHERE (user_id IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_workspace_account_aaa12849\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_workspace_account_aaa12849\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"workspace_id\",\"vendor_id\",\"account_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_workspace_key_b6516378",
+    "label": "Create index \"connection_workspace_key_b6516378\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_workspace_key_b6516378",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_workspace_key_b6516378\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_workspace_key_b6516378\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_workspace_key_b6516378\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_workspace_key_b6516378\"",
+        "sql": "CREATE UNIQUE INDEX \"connection_workspace_key_b6516378\" ON \"public\".\"connection\" (\"workspace_id\", \"key\") WHERE (user_id IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_workspace_key_b6516378\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_workspace_key_b6516378\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"workspace_id\",\"key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection.connection_personal_c69066f4",
+    "label": "Create index \"connection_personal_c69066f4\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_personal_c69066f4",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_personal_c69066f4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_personal_c69066f4\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_personal_c69066f4\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_personal_c69066f4\"",
+        "sql": "CREATE UNIQUE INDEX \"connection_personal_c69066f4\" ON \"public\".\"connection\" (\"workspace_id\", \"user_id\", \"integration\") WHERE (user_id IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_personal_c69066f4\" exists on \"connection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_personal_c69066f4\"",
+          "i",
+          "I",
+          "\"public\".\"connection\"",
+          "btree",
+          "[\"workspace_id\",\"user_id\",\"integration\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.slack_member.slack_member_user_id_idx_6c952402",
+    "label": "Create index \"slack_member_user_id_idx_6c952402\" on \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "slack_member_user_id_idx_6c952402",
+        "table": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"slack_member_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"slack_member_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"slack_member_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"slack_member_user_id_idx_6c952402\" ON \"public\".\"slack_member\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"slack_member_user_id_idx_6c952402\" exists on \"slack_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"slack_member\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.slack_member.slack_member_workspace_id_idx_90a9f461",
+    "label": "Create index \"slack_member_workspace_id_idx_90a9f461\" on \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "slack_member_workspace_id_idx_90a9f461",
+        "table": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"slack_member_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"slack_member_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"slack_member_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"slack_member_workspace_id_idx_90a9f461\" ON \"public\".\"slack_member\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"slack_member_workspace_id_idx_90a9f461\" exists on \"slack_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"slack_member\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.slack_member.slack_member_workspace_id_user_id_idx_49e01545",
+    "label": "Create index \"slack_member_workspace_id_user_id_idx_49e01545\" on \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "slack_member_workspace_id_user_id_idx_49e01545",
+        "table": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"slack_member_workspace_id_user_id_idx_49e01545\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_workspace_id_user_id_idx_49e01545\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"slack_member_workspace_id_user_id_idx_49e01545\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"slack_member_workspace_id_user_id_idx_49e01545\"",
+        "sql": "CREATE INDEX \"slack_member_workspace_id_user_id_idx_49e01545\" ON \"public\".\"slack_member\" (\"workspace_id\", \"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"slack_member_workspace_id_user_id_idx_49e01545\" exists on \"slack_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"slack_member_workspace_id_user_id_idx_49e01545\"",
+          "i",
+          "I",
+          "\"public\".\"slack_member\"",
+          "btree",
+          "[\"workspace_id\",\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_finding.vendor_finding_connection_id_idx_6326007a",
+    "label": "Create index \"vendor_finding_connection_id_idx_6326007a\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_finding_connection_id_idx_6326007a",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_finding_connection_id_idx_6326007a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_connection_id_idx_6326007a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_finding_connection_id_idx_6326007a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_finding_connection_id_idx_6326007a\"",
+        "sql": "CREATE INDEX \"vendor_finding_connection_id_idx_6326007a\" ON \"public\".\"vendor_finding\" (\"connection_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_finding_connection_id_idx_6326007a\" exists on \"vendor_finding\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_connection_id_idx_6326007a\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_finding\"",
+          "btree",
+          "[\"connection_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_finding.vendor_finding_risk_id_idx_7e1d15cb",
+    "label": "Create index \"vendor_finding_risk_id_idx_7e1d15cb\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_finding_risk_id_idx_7e1d15cb",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_finding_risk_id_idx_7e1d15cb\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_risk_id_idx_7e1d15cb\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_finding_risk_id_idx_7e1d15cb\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_finding_risk_id_idx_7e1d15cb\"",
+        "sql": "CREATE INDEX \"vendor_finding_risk_id_idx_7e1d15cb\" ON \"public\".\"vendor_finding\" (\"risk_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_finding_risk_id_idx_7e1d15cb\" exists on \"vendor_finding\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_risk_id_idx_7e1d15cb\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_finding\"",
+          "btree",
+          "[\"risk_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_finding.vendor_finding_vendor_id_idx_77af3ed6",
+    "label": "Create index \"vendor_finding_vendor_id_idx_77af3ed6\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_finding_vendor_id_idx_77af3ed6",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_finding_vendor_id_idx_77af3ed6\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_vendor_id_idx_77af3ed6\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_finding_vendor_id_idx_77af3ed6\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_finding_vendor_id_idx_77af3ed6\"",
+        "sql": "CREATE INDEX \"vendor_finding_vendor_id_idx_77af3ed6\" ON \"public\".\"vendor_finding\" (\"vendor_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_finding_vendor_id_idx_77af3ed6\" exists on \"vendor_finding\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_vendor_id_idx_77af3ed6\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_finding\"",
+          "btree",
+          "[\"vendor_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_finding.vendor_finding_workspace_id_vendor_id_status_idx_db5f7315",
+    "label": "Create index \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_finding_workspace_id_vendor_id_status_idx_db5f7315",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\"",
+        "sql": "CREATE INDEX \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\" ON \"public\".\"vendor_finding\" (\"workspace_id\", \"vendor_id\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\" exists on \"vendor_finding\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_finding_workspace_id_vendor_id_status_idx_db5f7315\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_finding\"",
+          "btree",
+          "[\"workspace_id\",\"vendor_id\",\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_active_4c9674d7",
+    "label": "Create index \"vendor_scan_active_4c9674d7\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_active_4c9674d7",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_active_4c9674d7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_active_4c9674d7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_active_4c9674d7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_active_4c9674d7\"",
+        "sql": "CREATE UNIQUE INDEX \"vendor_scan_active_4c9674d7\" ON \"public\".\"vendor_scan\" (\"connection_id\") WHERE (status IN ('queued', 'running', 'importing'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_active_4c9674d7\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_active_4c9674d7\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"connection_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_connection_id_idx_6326007a",
+    "label": "Create index \"vendor_scan_connection_id_idx_6326007a\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_connection_id_idx_6326007a",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_connection_id_idx_6326007a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_connection_id_idx_6326007a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_connection_id_idx_6326007a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_connection_id_idx_6326007a\"",
+        "sql": "CREATE INDEX \"vendor_scan_connection_id_idx_6326007a\" ON \"public\".\"vendor_scan\" (\"connection_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_connection_id_idx_6326007a\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_connection_id_idx_6326007a\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"connection_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_lease_20900153",
+    "label": "Create index \"vendor_scan_lease_20900153\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_lease_20900153",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_lease_20900153\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_lease_20900153\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_lease_20900153\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_lease_20900153\"",
+        "sql": "CREATE INDEX \"vendor_scan_lease_20900153\" ON \"public\".\"vendor_scan\" (\"leased_until\") WHERE (status IN ('running', 'importing'))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_lease_20900153\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_lease_20900153\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"leased_until\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_vendor_id_idx_77af3ed6",
+    "label": "Create index \"vendor_scan_vendor_id_idx_77af3ed6\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_vendor_id_idx_77af3ed6",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_vendor_id_idx_77af3ed6\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_vendor_id_idx_77af3ed6\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_vendor_id_idx_77af3ed6\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_vendor_id_idx_77af3ed6\"",
+        "sql": "CREATE INDEX \"vendor_scan_vendor_id_idx_77af3ed6\" ON \"public\".\"vendor_scan\" (\"vendor_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_vendor_id_idx_77af3ed6\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_vendor_id_idx_77af3ed6\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"vendor_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_workspace_id_idx_90a9f461",
+    "label": "Create index \"vendor_scan_workspace_id_idx_90a9f461\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_workspace_id_idx_90a9f461",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"vendor_scan_workspace_id_idx_90a9f461\" ON \"public\".\"vendor_scan\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_workspace_id_idx_90a9f461\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vendor_scan.vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011",
+    "label": "Create index \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\"",
+        "sql": "CREATE INDEX \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\" ON \"public\".\"vendor_scan\" (\"workspace_id\", \"vendor_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\" exists on \"vendor_scan\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011\"",
+          "i",
+          "I",
+          "\"public\".\"vendor_scan\"",
+          "btree",
+          "[\"workspace_id\",\"vendor_id\",\"created_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.connection.connection_connected_by_id_fkey",
+    "label": "Add foreign key \"connection_connected_by_id_fkey\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "connection_connected_by_id_fkey",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"connection_connected_by_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_connected_by_id_fkey",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"connection_connected_by_id_fkey\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"connection_connected_by_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"connection\"\nADD CONSTRAINT \"connection_connected_by_id_fkey\"\nFOREIGN KEY (\"connected_by_id\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"connection_connected_by_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "connection_connected_by_id_fkey",
+          "public",
+          "\"public\".\"connection\"",
+          "f",
+          "[\"connected_by_id\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.connection.connection_vendor_id_fkey",
+    "label": "Add foreign key \"connection_vendor_id_fkey\" on \"connection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "connection_vendor_id_fkey",
+        "table": "connection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"connection_vendor_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connection_vendor_id_fkey",
+          "public",
+          "\"public\".\"connection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"connection_vendor_id_fkey\" on \"connection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"connection_vendor_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"connection\"\nADD CONSTRAINT \"connection_vendor_id_fkey\"\nFOREIGN KEY (\"vendor_id\")\nREFERENCES \"public\".\"vendor\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"connection_vendor_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "connection_vendor_id_fkey",
+          "public",
+          "\"public\".\"connection\"",
+          "f",
+          "[\"vendor_id\"]",
+          "\"public\".\"vendor\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.slack_member.slack_member_workspace_id_fkey",
+    "label": "Add foreign key \"slack_member_workspace_id_fkey\" on \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "slack_member_workspace_id_fkey",
+        "table": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"slack_member_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "slack_member_workspace_id_fkey",
+          "public",
+          "\"public\".\"slack_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"slack_member_workspace_id_fkey\" on \"slack_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"slack_member_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"slack_member\"\nADD CONSTRAINT \"slack_member_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"slack_member_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "slack_member_workspace_id_fkey",
+          "public",
+          "\"public\".\"slack_member\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.slack_member.slack_member_user_id_fkey",
+    "label": "Add foreign key \"slack_member_user_id_fkey\" on \"slack_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "slack_member_user_id_fkey",
+        "table": "slack_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"slack_member_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "slack_member_user_id_fkey",
+          "public",
+          "\"public\".\"slack_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"slack_member_user_id_fkey\" on \"slack_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"slack_member_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"slack_member\"\nADD CONSTRAINT \"slack_member_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"slack_member_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "slack_member_user_id_fkey",
+          "public",
+          "\"public\".\"slack_member\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_finding.vendor_finding_workspace_id_fkey",
+    "label": "Add foreign key \"vendor_finding_workspace_id_fkey\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_finding_workspace_id_fkey",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_finding_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_finding_workspace_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_finding_workspace_id_fkey\" on \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_finding_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_finding\"\nADD CONSTRAINT \"vendor_finding_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_finding_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_finding_workspace_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_finding.vendor_finding_vendor_id_fkey",
+    "label": "Add foreign key \"vendor_finding_vendor_id_fkey\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_finding_vendor_id_fkey",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_finding_vendor_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_finding_vendor_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_finding_vendor_id_fkey\" on \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_finding_vendor_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_finding\"\nADD CONSTRAINT \"vendor_finding_vendor_id_fkey\"\nFOREIGN KEY (\"vendor_id\")\nREFERENCES \"public\".\"vendor\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_finding_vendor_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_finding_vendor_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\"",
+          "f",
+          "[\"vendor_id\"]",
+          "\"public\".\"vendor\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_finding.vendor_finding_connection_id_fkey",
+    "label": "Add foreign key \"vendor_finding_connection_id_fkey\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_finding_connection_id_fkey",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_finding_connection_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_finding_connection_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_finding_connection_id_fkey\" on \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_finding_connection_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_finding\"\nADD CONSTRAINT \"vendor_finding_connection_id_fkey\"\nFOREIGN KEY (\"connection_id\")\nREFERENCES \"public\".\"connection\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_finding_connection_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_finding_connection_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\"",
+          "f",
+          "[\"connection_id\"]",
+          "\"public\".\"connection\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_finding.vendor_finding_risk_id_fkey",
+    "label": "Add foreign key \"vendor_finding_risk_id_fkey\" on \"vendor_finding\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_finding_risk_id_fkey",
+        "table": "vendor_finding"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_finding_risk_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_finding_risk_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_finding_risk_id_fkey\" on \"vendor_finding\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_finding_risk_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_finding\"\nADD CONSTRAINT \"vendor_finding_risk_id_fkey\"\nFOREIGN KEY (\"risk_id\")\nREFERENCES \"public\".\"risk\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_finding_risk_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_finding_risk_id_fkey",
+          "public",
+          "\"public\".\"vendor_finding\"",
+          "f",
+          "[\"risk_id\"]",
+          "\"public\".\"risk\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_scan.vendor_scan_workspace_id_fkey",
+    "label": "Add foreign key \"vendor_scan_workspace_id_fkey\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_scan_workspace_id_fkey",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_scan_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_scan_workspace_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_scan_workspace_id_fkey\" on \"vendor_scan\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_scan_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_scan\"\nADD CONSTRAINT \"vendor_scan_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_scan_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_scan_workspace_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_scan.vendor_scan_vendor_id_fkey",
+    "label": "Add foreign key \"vendor_scan_vendor_id_fkey\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_scan_vendor_id_fkey",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_scan_vendor_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_scan_vendor_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_scan_vendor_id_fkey\" on \"vendor_scan\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_scan_vendor_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_scan\"\nADD CONSTRAINT \"vendor_scan_vendor_id_fkey\"\nFOREIGN KEY (\"vendor_id\")\nREFERENCES \"public\".\"vendor\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_scan_vendor_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_scan_vendor_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\"",
+          "f",
+          "[\"vendor_id\"]",
+          "\"public\".\"vendor\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vendor_scan.vendor_scan_connection_id_fkey",
+    "label": "Add foreign key \"vendor_scan_connection_id_fkey\" on \"vendor_scan\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vendor_scan_connection_id_fkey",
+        "table": "vendor_scan"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vendor_scan_connection_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vendor_scan_connection_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vendor_scan_connection_id_fkey\" on \"vendor_scan\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vendor_scan_connection_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vendor_scan\"\nADD CONSTRAINT \"vendor_scan_connection_id_fkey\"\nFOREIGN KEY (\"connection_id\")\nREFERENCES \"public\".\"connection\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vendor_scan_connection_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vendor_scan_connection_id_fkey",
+          "public",
+          "\"public\".\"vendor_scan\"",
+          "f",
+          "[\"connection_id\"]",
+          "\"public\".\"connection\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]

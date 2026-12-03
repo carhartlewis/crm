@@ -163,12 +163,12 @@ const upstream = (spec: Parameters<typeof electricUrlFor>[3]) =>
   Object.fromEntries(electricUrlFor(electric, "s3cret", new URLSearchParams(), spec).searchParams);
 
 describe("synced tables", () => {
-  test("connections: only the caller's, and never their credentials", () => {
+  test("connections: the workspace's and the caller's own, and never their credentials", () => {
     const params = upstream(connectionsSync("ws_a", "user_1"));
 
     expect(params).toMatchObject({
       table: "connection",
-      where: "workspace_id = $1 AND user_id = $2",
+      where: "workspace_id = $1 AND (user_id IS NULL OR user_id = $2)",
       "params[1]": "ws_a",
       "params[2]": "user_1",
     });
@@ -181,7 +181,7 @@ describe("synced tables", () => {
     const url = electricUrlFor(electric, "s3cret", client, connectionsSync("ws_a", "user_1"));
 
     expect(url.searchParams.getAll("columns")).toEqual([
-      "id,workspace_id,user_id,integration,access,created_at,updated_at",
+      (connectionsSync("ws_a", "user_1").columns ?? []).join(","),
     ]);
   });
 
@@ -384,6 +384,7 @@ describe("compliance shapes", () => {
     person_check: ["details", "file_key"],
     policy_version: ["body"],
     vendor_document: ["file_key", "sha256", "extracted"],
+    vendor_finding: ["details"],
   } satisfies Readonly<Record<string, readonly string[]>>;
 
   const hiddenOf = (table: string): readonly string[] =>
@@ -430,6 +431,14 @@ describe("compliance shapes", () => {
     for (const table of ["hub_delivery", "hub_listener_state", "workflow_event"]) {
       expect(synced.has(table)).toBe(false);
     }
+  });
+
+  test("the connection shape sends every column but the credentials", () => {
+    const columns = connectionsSync("org_1", "user_1").columns ?? [];
+
+    expect([...columns].toSorted()).toEqual(
+      columnsOf("connection").filter((column) => column !== "credentials"),
+    );
   });
 
   test("paths are unique", () => {
