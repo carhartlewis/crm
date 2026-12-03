@@ -1,20 +1,21 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Integration } from "./catalog.ts";
+import type { McpIntegration } from "./catalog.ts";
 
 /**
  * Tests only (`@comp/integrations/testing`). Test double for a third-party app: an MCP server that requires a bearer token, its RFC 9728
  * metadata, and an OAuth authorization server with dynamic registration and CIMD. Served
  * through `fetch`, so tests run without a network.
  */
-export const fakeIntegration: Integration = {
+export const fakeIntegration: McpIntegration = {
   id: "notes",
   name: "Notes",
-  vendor: "Notes",
   domain: "notes.example",
   summary: "Notes.",
   description: "Notes.",
-  mcpUrl: "https://mcp.notes.example/mcp",
+  audience: "personal",
+  connect: { kind: "mcp-oauth", mcpUrl: "https://mcp.notes.example/mcp" },
+  capabilities: [{ kind: "tools", source: "mcp" }],
 };
 
 const issuer = "https://auth.notes.example";
@@ -29,7 +30,7 @@ function json(body: z.infer<ReturnType<typeof z.json>>, status = 200) {
 }
 
 /** `mcpUrl` is where the fake answers: `fakeIntegration`'s by default, or a catalog entry's. */
-export function fakeUpstream(mcpUrl = fakeIntegration.mcpUrl) {
+export function fakeUpstream(mcpUrl = fakeIntegration.connect.mcpUrl) {
   const upstreamUrl = new URL(mcpUrl);
 
   const calls: string[] = [];

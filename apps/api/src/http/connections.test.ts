@@ -7,7 +7,7 @@ import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@comp/core/storage";
 import { SessionUser } from "@comp/core/api";
 import { createMemoryKv } from "@comp/core/kv";
-import { integrations } from "@comp/integrations";
+import { integrations, mcpIntegrations } from "@comp/integrations";
 import { fakeUpstream } from "@comp/integrations/testing";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -132,7 +132,7 @@ const FakeAuth = Layer.succeed(
 );
 
 // Alice is a member of ws_1 only. Connected apps are the in-process fake from @comp/integrations.
-const upstream = fakeUpstream(integrations[0].mcpUrl);
+const upstream = fakeUpstream(mcpIntegrations[0]?.connect.mcpUrl);
 const rows: ConnectionRecord[] = [];
 const customs: (CustomConnectorRecord & { workspaceId: string })[] = [];
 let lastTxid = 0;
@@ -514,11 +514,10 @@ describe("connections", () => {
 
     expect(await response.json()).toEqual(
       Object.fromEntries(
-        [
-          { id: "google-mail", domain: "google.com" },
-          { id: "@native/slack", domain: "slack.com" },
-          ...integrations,
-        ].map(({ id, domain }) => [id, `https://storage.test/logos/${domain}`]),
+        [{ id: "google-mail", domain: "google.com" }, ...integrations].map(({ id, domain }) => [
+          id,
+          `https://storage.test/logos/${domain}`,
+        ]),
       ),
     );
     expect((await get("/api/connections/logos", "session=valid")).status).toBe(403);
@@ -534,7 +533,7 @@ describe("connections", () => {
 
     const catalog = decodeCatalog(await (await get("/api/connections/catalog", member)).json());
 
-    expect(catalog.map(({ id }) => id)).toEqual([...integrations.map(({ id }) => id), "notes"]);
+    expect(catalog.map(({ id }) => id)).toEqual([...mcpIntegrations.map(({ id }) => id), "notes"]);
 
     const refused = await send("POST", "/api/connections/custom", member, {
       name: "Elsewhere",

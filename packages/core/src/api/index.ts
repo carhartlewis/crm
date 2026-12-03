@@ -1,8 +1,13 @@
 import { Context, Schema } from "effect";
 import { StoredFolders, StoredPinned, StoredRecent } from "../chat/index.ts";
 import {
+  ConnectionStatus,
   ControlStatus,
   Employment,
+  FindingResolvedBy,
+  FindingStatus,
+  LinkedBy,
+  LinkSourceKind,
   PersonCheckKind,
   PersonCheckStatus,
   PersonStatus,
@@ -10,8 +15,14 @@ import {
   ReviewFrequency,
   RiskStatus,
   RiskTreatment,
+  ScanCoverage,
+  ScanErrorCode,
+  ScanStatus,
+  ScanTrigger,
+  ScopeCoversService,
   ScoreLevel,
   ScoreUnit,
+  Severity,
   Soc2Profile,
   TaskPriority,
   TaskStatus,
@@ -345,20 +356,27 @@ export type Connection = typeof Connection.Type;
 
 const ConnectionErrors = [NotFound, NoActiveWorkspace];
 
+/** Who connects an app: owners and admins for the company (`workspace`), or each member. */
+export const IntegrationAudience = Schema.Literals(["workspace", "personal"]);
+
 /** An app people can connect: from the built-in catalog, or added by the workspace (`custom`). */
 export const CatalogEntry = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  vendor: Schema.String,
   domain: Schema.String,
   summary: Schema.String,
+  audience: IntegrationAudience,
   custom: Schema.Boolean,
 });
 
 export type CatalogEntry = typeof CatalogEntry.Type;
 
-/** The caller's connections in their active workspace. */
-export class ConnectionsApi extends HttpApiGroup.make("connections")
+/**
+ * The caller's MCP connections in their active workspace: the phase 1 group. `ConnectionsApi`
+ * (phase 2, below) replaces it in `CompApi` once its handlers land; it keeps `catalog`,
+ * `addCustom`, `removeCustom` and `logos` as they are here.
+ */
+export class McpConnectionsApi extends HttpApiGroup.make("connections")
   .add(
     HttpApiEndpoint.get("list", "/", {
       success: Schema.Array(Connection),
@@ -1689,8 +1707,8 @@ export const DEAL_CONTACTS_SYNC_PATH = "/api/shapes/deal-contacts";
 export const ACTIVITIES_SYNC_PATH = "/api/shapes/activities";
 
 /**
- * The caller's own connections in the active workspace (same `?workspace=` rule). The proxy
- * leaves out the encrypted `credentials` column: tokens never leave the API.
+ * The active workspace's connections plus the caller's own personal ones (same `?workspace=`
+ * rule). The proxy leaves out the sealed `credentials` column: tokens never leave the API.
  */
 export const CONNECTIONS_SYNC_PATH = "/api/shapes/connections";
 
@@ -2368,7 +2386,7 @@ export class CompApi extends HttpApi.make("comp")
   .add(ContactsApi)
   .add(DealsApi)
   .add(ActivitiesApi)
-  .add(ConnectionsApi)
+  .add(McpConnectionsApi)
   .add(SkillsApi)
   .add(MemoryApi)
   .add(ChatsApi)
@@ -2444,3 +2462,392 @@ export const RISK_CONTROLS_SYNC_PATH = "/api/shapes/risk-controls";
 export const RISK_ACCEPTANCES_SYNC_PATH = "/api/shapes/risk-acceptances";
 
 export const FRAMEWORK_SCORE_DAYS_SYNC_PATH = "/api/shapes/framework-score-days";
+
+// ─── Phase 2: connections, scans, findings, links and reports (spec 9.1, 9.3, 11) ────────────
+//
+// These groups need their handlers in `apps/api` before they join `CompApi`, as the phase 1
+// groups did. `ConnectionsApi` then replaces `McpConnectionsApi` (same group name and the same
+// `catalog`, `addCustom`, `removeCustom` and `logos`); its `PATCH` and `DELETE
+// /connections/:id` take the paths of the old `update` and `remove`.
+
+/** One workspace or personal connection, as the shape syncs it. Credentials never leave the API. */
+export const ConnectionInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  vendor_id: Schema.String,
+  /** A catalog id, or `custom:<connectorId>`. */
+  integration: Schema.String,
+  /** Null for a workspace connection. */
+  user_id: Schema.NullOr(Schema.String),
+  /** The tool prefix: the integration id, or `<integration>-<n>` for a second account. */
+  key: Schema.String,
+  /** The upstream account, such as the AWS account id; empty when there is none. */
+  account_key: Schema.String,
+  access: ConnectionAccess,
+  status: ConnectionStatus,
+  last_error: Schema.NullOr(Schema.String),
+  scan_interval_minutes: Schema.NullOr(Schema.Number),
+  next_scan_at: Time,
+  last_scan_at: Time,
+  connected_by_id: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type ConnectionInfo = typeof ConnectionInfo.Type;
+
+export const StartConnection = Schema.Struct({
+  /** Read when left out. Capped later by the connection's `access`. */
+  access: Schema.optional(ConnectionAccess),
+  /** Reconnect this connection instead of adding one. */
+  connection_id: Schema.optional(Schema.String),
+});
+
+/** Connect from Personal settings: finds or adds the vendor of the integration (spec 9.1.2). */
+export const StartPersonalConnection = Schema.Struct({
+  integration: Schema.String,
+  access: Schema.optional(ConnectionAccess),
+});
+
+/**
+ * What a connect starts, by the entry's connect method. `connection_id` is the id the connection
+ * has after `complete` (a new `cnx_` id, or the one being reconnected).
+ */
+export const ConnectionStart = Schema.Union([
+  /** `mcp-oauth` and `oauth`: send the browser to `url`; the callback saves the connection. */
+  Schema.Struct({
+    kind: Schema.Literal("redirect"),
+    connection_id: Schema.String,
+    url: Schema.String,
+  }),
+  /**
+   * `aws-role`: the member creates the role with the CloudFormation quick-create link or the
+   * CloudShell script, then pastes its ARN into `complete`. The external id lives in the API.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("aws-role"),
+    connection_id: Schema.String,
+    role_name: Schema.String,
+    cloudformation_url: Schema.String,
+    cloudshell_script: Schema.String,
+    /** When the pending connect expires (1 hour). */
+    expires_at: Schema.String,
+  }),
+  /** `api-key`: the fields to send to `complete`. */
+  Schema.Struct({
+    kind: Schema.Literal("api-key"),
+    connection_id: Schema.String,
+    fields: Schema.Array(
+      Schema.Struct({ key: Schema.String, label: Schema.String, secret: Schema.Boolean }),
+    ),
+    expires_at: Schema.String,
+  }),
+]);
+
+export type ConnectionStart = typeof ConnectionStart.Type;
+
+/** Finishes an `aws-role` or `api-key` connect. The API checks it with one read call first. */
+export const CompleteConnection = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("aws-role"), role_arn: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("api-key"),
+    values: Schema.Record(Schema.String, Schema.String),
+  }),
+]);
+
+export type CompleteConnection = typeof CompleteConnection.Type;
+
+/** The saved connection and the write's txid. */
+export const ConnectionSaved = Schema.Struct({ connection_id: Schema.String, txid: Schema.Number });
+
+export const UpdateConnection = Schema.Struct({
+  /** Owners and admins for a workspace connection; the member for a personal one. */
+  access: Schema.optional(ConnectionAccess),
+  /** Owners and admins: 60 to 43,200 minutes. Only for an entry with `scan`. */
+  scan_interval_minutes: Schema.optional(Schema.Int),
+  /** Owners and admins: true pauses a workspace connection (no tools, no scheduled scans). */
+  paused: Schema.optional(Schema.Boolean),
+});
+
+/** A scan just queued, or the active scan of the connection when one runs (`active`). */
+export const ScanStarted = Schema.Struct({
+  scan_id: Schema.String,
+  active: Schema.Boolean,
+  txid: Schema.Number,
+});
+
+/** Connections of vendors (spec 9.1.3). */
+export class ConnectionsApi extends HttpApiGroup.make("connections")
+  .add(
+    /** The workspace's connections and the caller's own personal ones. */
+    HttpApiEndpoint.get("list", "/connections", {
+      success: Schema.Array(ConnectionInfo),
+      error: ComplianceErrors,
+    }),
+    /** The apps this workspace can connect: the built-in catalog plus its custom connectors. */
+    HttpApiEndpoint.get("catalog", "/connections/catalog", {
+      success: Schema.Array(CatalogEntry),
+      error: ComplianceErrors,
+    }),
+    /** Owners and admins: adds a remote MCP server by URL. It must offer MCP OAuth. */
+    HttpApiEndpoint.post("addCustom", "/connections/custom", {
+      payload: Schema.Struct({
+        name: Schema.String,
+        url: Schema.String,
+        audience: Schema.optional(IntegrationAudience),
+      }),
+      success: TxId,
+      error: [...ComplianceErrors, UpstreamUnavailable],
+    }),
+    /** Owners and admins: removes a custom connector and every connection to it. */
+    HttpApiEndpoint.delete("removeCustom", "/connections/custom/:id", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** Each catalog app's logo in our storage (context.dev, else its favicon), by app id. */
+    HttpApiEndpoint.get("logos", "/connections/logos", {
+      success: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+      error: ComplianceErrors,
+    }),
+    /**
+     * Starts a connect of the vendor's integration. Owners and admins for a workspace entry; any
+     * member for their own personal connection.
+     */
+    HttpApiEndpoint.post("start", "/vendors/:id/connect", {
+      params: { id: Schema.String },
+      payload: StartConnection,
+      success: ConnectionStart,
+      error: [...ComplianceErrors, UpstreamUnavailable],
+    }),
+    /** The same start from Personal settings → Connections. */
+    HttpApiEndpoint.post("startPersonal", "/connections", {
+      payload: StartPersonalConnection,
+      success: ConnectionStart,
+      error: [...ComplianceErrors, UpstreamUnavailable],
+    }),
+    /** The role ARN or the keys. Saves the connection, emits `vendor.connected`. */
+    HttpApiEndpoint.post("complete", "/connections/:id/complete", {
+      params: { id: Schema.String },
+      payload: CompleteConnection,
+      success: ConnectionSaved,
+      error: [...ComplianceErrors, UpstreamUnavailable],
+    }),
+    HttpApiEndpoint.patch("update", "/connections/:id", {
+      params: { id: Schema.String },
+      payload: UpdateConnection,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** Deletes the connection and its credentials; its findings stay. */
+    HttpApiEndpoint.delete("disconnect", "/connections/:id", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** Any member: a read-only scan now, or the scan that already runs. */
+    HttpApiEndpoint.post("scan", "/connections/:id/scan", {
+      params: { id: Schema.String },
+      success: ScanStarted,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** A high or critical finding sent to `wont_fix` without a risk acceptance. */
+export class AcceptanceRequired extends Schema.TaggedError<AcceptanceRequired>()(
+  "AcceptanceRequired",
+  { message: Schema.String },
+  { httpApiStatus: 422 },
+) {}
+
+/** A vendor finding as the shape syncs it (without `details`). */
+export const VendorFindingInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  vendor_id: Schema.String,
+  connection_id: Schema.NullOr(Schema.String),
+  fingerprint: Schema.String,
+  provider: Schema.String,
+  account_key: Schema.String,
+  region: Schema.String,
+  check_id: Schema.String,
+  check_title: Schema.String,
+  service: Schema.NullOr(Schema.String),
+  resource_id: Schema.String,
+  resource_kind: Schema.NullOr(Schema.String),
+  severity: Severity,
+  status: FindingStatus,
+  resolved_by: Schema.NullOr(FindingResolvedBy),
+  suppressed: Schema.Boolean,
+  suppression_reason: Schema.NullOr(Schema.String),
+  verified_absent: Schema.Boolean,
+  verified_at: Time,
+  verified_scan_id: Schema.NullOr(Schema.String),
+  fix_applied_at: Time,
+  first_found_at: Schema.String,
+  last_seen_at: Schema.String,
+  last_scan_id: Schema.NullOr(Schema.String),
+  risk_id: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type VendorFindingInfo = typeof VendorFindingInfo.Type;
+
+/** A control link of a source, from `source_control_link`. */
+export const ControlLinkInfo = Schema.Struct({
+  scf_control_id: Schema.String,
+  linked_by: LinkedBy,
+  confidence: Schema.NullOr(Schema.Number),
+  evidence_code: Schema.NullOr(Schema.String),
+  removed_at: Time,
+});
+
+/** A finding with what its row leaves out of the shape: the Prowler result and its links. */
+export const VendorFindingDetail = Schema.Struct({
+  ...VendorFindingInfo.fields,
+  details: Schema.NullOr(Schema.Unknown),
+  links: Schema.Array(ControlLinkInfo),
+});
+
+export const ListVendorFindings = Schema.Struct({
+  vendor_id: Schema.optional(Schema.String),
+  severity: Schema.optional(Severity),
+  status: Schema.optional(FindingStatus),
+  /** An SCF control id, such as `IAC-02`: findings linked to it. */
+  control: Schema.optional(Schema.String),
+});
+
+/** Owners and admins: the acceptance that `wont_fix` on a high or critical finding needs. */
+export const FindingAcceptance = Schema.Struct({
+  /** `createId("rac")`. */
+  id: Schema.String,
+  note: Schema.optional(Text),
+  residual_likelihood: ScoreLevel,
+  residual_impact: ScoreLevel,
+  /** Required, and at most 365 days from now. */
+  expires_at: Schema.String,
+});
+
+export const SetFindingStatus = Schema.Struct({
+  status: FindingStatus,
+  /** Required with `wont_fix` on a high or critical finding (`AcceptanceRequired`). */
+  acceptance: Schema.optional(FindingAcceptance),
+});
+
+/** Findings of vendor scans (spec 9.1.6). */
+export class VendorFindingsApi extends HttpApiGroup.make("vendorFindings")
+  .add(
+    HttpApiEndpoint.get("list", "/vendor-findings", {
+      query: ListVendorFindings,
+      success: Schema.Array(VendorFindingInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("get", "/vendor-findings/:id", {
+      params: { id: Schema.String },
+      success: VendorFindingDetail,
+      error: ComplianceErrors,
+    }),
+    /**
+     * Any member sets a status; `wont_fix` on a high or critical finding needs `acceptance`,
+     * which only owners and admins may send.
+     */
+    HttpApiEndpoint.patch("setStatus", "/vendor-findings/:id", {
+      params: { id: Schema.String },
+      payload: SetFindingStatus,
+      success: TxId,
+      error: [...ComplianceErrors, AcceptanceRequired],
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** One link a member keeps on a source: the SCF control and the evidence item a fix proves. */
+export const ControlLinkInput = Schema.Struct({
+  scf_control_id: Schema.String,
+  evidence_code: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+/**
+ * A member's edit of a source's control links. `links` replaces the source's active links: a
+ * control left out is removed (`removed_at`, so Jev never adds it again), a new one is added as a
+ * member link, and a member link wins over Jev's.
+ */
+export const UpdateControlLinks = Schema.Struct({
+  source_kind: LinkSourceKind,
+  source_id: Schema.String,
+  links: Schema.Array(ControlLinkInput).check(Schema.isMaxLength(20)),
+});
+
+/** Any member edits a source's control links (`Controls.updateLinks`, spec 9.1.6). */
+export class ControlLinksApi extends HttpApiGroup.make("controlLinks")
+  .add(
+    HttpApiEndpoint.patch("update", "/control-links", {
+      payload: UpdateControlLinks,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** What a member sets on a vendor report. A value a member typed stays over the report read's. */
+export const UpdateVendorDocument = Schema.Struct({
+  scope_covers_service: Schema.optional(ScopeCoversService),
+});
+
+/**
+ * Vendor reports (spec 9.3). Upload (`POST /api/vendors/:id/documents`) and requirement decisions
+ * (`PATCH /api/vendor-requirements/:id`) are in `VendorsApi`.
+ */
+export class VendorDocumentsApi extends HttpApiGroup.make("vendorDocuments")
+  .add(
+    HttpApiEndpoint.patch("update", "/vendor-documents/:id", {
+      params: { id: Schema.String },
+      payload: UpdateVendorDocument,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** A vendor scan as the shape syncs it. */
+export const VendorScanInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  vendor_id: Schema.String,
+  connection_id: Schema.NullOr(Schema.String),
+  trigger: ScanTrigger,
+  status: ScanStatus,
+  coverage: Schema.NullOr(ScanCoverage),
+  found: Schema.Number,
+  reopened: Schema.Number,
+  fixed: Schema.Number,
+  leased_until: Time,
+  error_code: Schema.NullOr(ScanErrorCode),
+  error: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  started_at: Time,
+  finished_at: Time,
+});
+
+export type VendorScanInfo = typeof VendorScanInfo.Type;
+
+/** The phase 2 groups, to join `CompApi` once their handlers land (`ConnectionsApi` replaces
+ *  `McpConnectionsApi`). */
+export const PHASE_2_GROUPS = [
+  ConnectionsApi,
+  VendorFindingsApi,
+  ControlLinksApi,
+  VendorDocumentsApi,
+] as const;
+
+// Phase 2 shapes (spec 5.5). `CONNECTIONS_SYNC_PATH` (above) now syncs the workspace's
+// connections and the caller's own personal ones, without `credentials`.
+
+/** A source's control links (vendor findings and vendor requirements). */
+export const SOURCE_CONTROL_LINKS_SYNC_PATH = "/api/shapes/source-control-links";
+
+export const VENDOR_SCANS_SYNC_PATH = "/api/shapes/vendor-scans";
+
+/** Without `details`. */
+export const VENDOR_FINDINGS_SYNC_PATH = "/api/shapes/vendor-findings";

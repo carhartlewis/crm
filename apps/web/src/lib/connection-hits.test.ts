@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rankSearch } from "@comp/ui/lib/search-rank";
 import { catalogOf, connectionHits } from "./connections.ts";
 
-const hits = connectionHits(catalogOf([]), [{ integration: "granola" }]);
+const hits = connectionHits(catalogOf([]), [{ key: "granola" }]);
 
 const byId = (id: string) => hits.find((hit) => hit.id === id);
 

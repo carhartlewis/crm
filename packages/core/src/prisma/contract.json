@@ -284,6 +284,10 @@
       "model": "Skill",
       "namespace": "public"
     },
+    "slack_member": {
+      "model": "SlackMember",
+      "namespace": "public"
+    },
     "source_control_link": {
       "model": "SourceControlLink",
       "namespace": "public"
@@ -308,8 +312,16 @@
       "model": "VendorDocument",
       "namespace": "public"
     },
+    "vendor_finding": {
+      "model": "VendorFinding",
+      "namespace": "public"
+    },
     "vendor_requirement": {
       "model": "VendorRequirement",
+      "namespace": "public"
+    },
+    "vendor_scan": {
+      "model": "VendorScan",
       "namespace": "public"
     },
     "verification": {
@@ -1569,6 +1581,20 @@
                   "kind": "scalar"
                 }
               },
+              "accountKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "connectedById": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -1600,6 +1626,54 @@
                   "kind": "scalar"
                 }
               },
+              "key": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastError": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastScanAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "nextScanAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "scanIntervalMinutes": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -1611,6 +1685,13 @@
                 }
               },
               "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "vendorId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1626,9 +1707,25 @@
               }
             },
             "relations": {
+              "connectedBy": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "connectedById"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
               "user": {
                 "cardinality": "N:1",
-                "nullable": false,
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "userId"
@@ -1639,6 +1736,22 @@
                 },
                 "to": {
                   "model": "User",
+                  "namespace": "public"
+                }
+              },
+              "vendor": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "vendorId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Vendor",
                   "namespace": "public"
                 }
               },
@@ -1664,6 +1777,12 @@
                 "access": {
                   "column": "access"
                 },
+                "accountKey": {
+                  "column": "account_key"
+                },
+                "connectedById": {
+                  "column": "connected_by_id"
+                },
                 "createdAt": {
                   "column": "created_at"
                 },
@@ -1676,11 +1795,32 @@
                 "integration": {
                   "column": "integration"
                 },
+                "key": {
+                  "column": "key"
+                },
+                "lastError": {
+                  "column": "last_error"
+                },
+                "lastScanAt": {
+                  "column": "last_scan_at"
+                },
+                "nextScanAt": {
+                  "column": "next_scan_at"
+                },
+                "scanIntervalMinutes": {
+                  "column": "scan_interval_minutes"
+                },
+                "status": {
+                  "column": "status"
+                },
                 "updatedAt": {
                   "column": "updated_at"
                 },
                 "userId": {
                   "column": "user_id"
+                },
+                "vendorId": {
+                  "column": "vendor_id"
                 },
                 "workspaceId": {
                   "column": "workspace_id"
@@ -12520,6 +12660,103 @@
               "table": "skill"
             }
           },
+          "SlackMember": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "slackUserId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "teamId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
+              "workspace": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "workspaceId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Workspace",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "slackUserId": {
+                  "column": "slack_user_id"
+                },
+                "teamId": {
+                  "column": "team_id"
+                },
+                "userId": {
+                  "column": "user_id"
+                },
+                "workspaceId": {
+                  "column": "workspace_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "slack_member"
+            }
+          },
           "SourceControlLink": {
             "fields": {
               "confidence": {
@@ -13980,6 +14217,13 @@
                   "kind": "scalar"
                 }
               },
+              "scopeCoversService": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "sha256": {
                 "nullable": false,
                 "type": {
@@ -14104,6 +14348,9 @@
                 "periodStart": {
                   "column": "period_start"
                 },
+                "scopeCoversService": {
+                  "column": "scope_covers_service"
+                },
                 "sha256": {
                   "column": "sha256"
                 },
@@ -14122,6 +14369,390 @@
               },
               "namespaceId": "public",
               "table": "vendor_document"
+            }
+          },
+          "VendorFinding": {
+            "fields": {
+              "accountKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "checkId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "checkTitle": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "connectionId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "details": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
+              "fingerprint": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "firstFoundAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "fixAppliedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastScanId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastSeenAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "provider": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "region": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "resolvedBy": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "resourceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "resourceKind": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "riskId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "service": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "severity": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "suppressed": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "suppressionReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "vendorId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "verifiedAbsent": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "verifiedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "verifiedScanId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "connection": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "connectionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Connection",
+                  "namespace": "public"
+                }
+              },
+              "risk": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "riskId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Risk",
+                  "namespace": "public"
+                }
+              },
+              "vendor": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "vendorId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Vendor",
+                  "namespace": "public"
+                }
+              },
+              "workspace": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "workspaceId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Workspace",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "accountKey": {
+                  "column": "account_key"
+                },
+                "checkId": {
+                  "column": "check_id"
+                },
+                "checkTitle": {
+                  "column": "check_title"
+                },
+                "connectionId": {
+                  "column": "connection_id"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "details": {
+                  "column": "details"
+                },
+                "fingerprint": {
+                  "column": "fingerprint"
+                },
+                "firstFoundAt": {
+                  "column": "first_found_at"
+                },
+                "fixAppliedAt": {
+                  "column": "fix_applied_at"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastScanId": {
+                  "column": "last_scan_id"
+                },
+                "lastSeenAt": {
+                  "column": "last_seen_at"
+                },
+                "provider": {
+                  "column": "provider"
+                },
+                "region": {
+                  "column": "region"
+                },
+                "resolvedBy": {
+                  "column": "resolved_by"
+                },
+                "resourceId": {
+                  "column": "resource_id"
+                },
+                "resourceKind": {
+                  "column": "resource_kind"
+                },
+                "riskId": {
+                  "column": "risk_id"
+                },
+                "service": {
+                  "column": "service"
+                },
+                "severity": {
+                  "column": "severity"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "suppressed": {
+                  "column": "suppressed"
+                },
+                "suppressionReason": {
+                  "column": "suppression_reason"
+                },
+                "updatedAt": {
+                  "column": "updated_at"
+                },
+                "vendorId": {
+                  "column": "vendor_id"
+                },
+                "verifiedAbsent": {
+                  "column": "verified_absent"
+                },
+                "verifiedAt": {
+                  "column": "verified_at"
+                },
+                "verifiedScanId": {
+                  "column": "verified_scan_id"
+                },
+                "workspaceId": {
+                  "column": "workspace_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "vendor_finding"
             }
           },
           "VendorRequirement": {
@@ -14294,6 +14925,238 @@
               },
               "namespaceId": "public",
               "table": "vendor_requirement"
+            }
+          },
+          "VendorScan": {
+            "fields": {
+              "connectionId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "coverage": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "error": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "errorCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "finishedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "fixed": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "found": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "leasedUntil": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "reopened": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "startedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "trigger": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "vendorId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "connection": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "connectionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Connection",
+                  "namespace": "public"
+                }
+              },
+              "vendor": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "vendorId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Vendor",
+                  "namespace": "public"
+                }
+              },
+              "workspace": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "workspaceId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Workspace",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "connectionId": {
+                  "column": "connection_id"
+                },
+                "coverage": {
+                  "column": "coverage"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "error": {
+                  "column": "error"
+                },
+                "errorCode": {
+                  "column": "error_code"
+                },
+                "finishedAt": {
+                  "column": "finished_at"
+                },
+                "fixed": {
+                  "column": "fixed"
+                },
+                "found": {
+                  "column": "found"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "leasedUntil": {
+                  "column": "leased_until"
+                },
+                "reopened": {
+                  "column": "reopened"
+                },
+                "startedAt": {
+                  "column": "started_at"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "trigger": {
+                  "column": "trigger"
+                },
+                "vendorId": {
+                  "column": "vendor_id"
+                },
+                "workspaceId": {
+                  "column": "workspace_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "vendor_scan"
             }
           },
           "Verification": {
@@ -17978,11 +18841,37 @@
               ]
             },
             "connection": {
+              "checks": [
+                {
+                  "expression": "last_error IS NULL OR char_length(last_error) <= 300",
+                  "name": "connection_last_error_length_33500e83",
+                  "prefix": "connection_last_error_length"
+                },
+                {
+                  "expression": "scan_interval_minutes IS NULL OR scan_interval_minutes BETWEEN 60 AND 43200",
+                  "name": "connection_scan_interval_75816bdc",
+                  "prefix": "connection_scan_interval"
+                }
+              ],
               "columns": {
                 "access": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "account_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
+                "connected_by_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -18007,6 +18896,46 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "last_error": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "last_scan_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "next_scan_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "scan_interval_minutes": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "active"
+                  },
+                  "nullable": false
+                },
                 "updated_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -18016,6 +18945,11 @@
                   }
                 },
                 "user_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "vendor_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
@@ -18049,6 +18983,26 @@
                 },
                 {
                   "index": {
+                    "name": "connection_vendor_id_idx_77af3ed6"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "vendor_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "connection"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor"
+                  }
+                },
+                {
+                  "index": {
                     "name": "connection_user_id_idx_6c952402"
                   },
                   "onDelete": "cascade",
@@ -18066,15 +19020,56 @@
                     "namespaceId": "public",
                     "tableName": "user"
                   }
+                },
+                {
+                  "index": {
+                    "name": "connection_connected_by_id_idx_d91368c4"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "connected_by_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "connection"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "user"
+                  }
                 }
               ],
               "indexes": [
                 {
-                  "expression": "split_part(credentials, ':', 1)",
-                  "name": "connection_slack_team_90f13324",
-                  "prefix": "connection_slack_team",
+                  "columns": [
+                    "connected_by_id"
+                  ],
+                  "name": "connection_connected_by_id_idx_d91368c4",
+                  "prefix": "connection_connected_by_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "next_scan_at"
+                  ],
+                  "name": "connection_next_scan_7efb1624",
+                  "prefix": "connection_next_scan",
                   "unique": false,
-                  "where": "integration = '@native/slack'"
+                  "where": "status = 'active' AND scan_interval_minutes IS NOT NULL"
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "user_id",
+                    "integration"
+                  ],
+                  "name": "connection_personal_c69066f4",
+                  "prefix": "connection_personal",
+                  "unique": true,
+                  "where": "user_id IS NOT NULL"
                 },
                 {
                   "columns": [
@@ -18086,11 +19081,40 @@
                 },
                 {
                   "columns": [
+                    "vendor_id"
+                  ],
+                  "name": "connection_vendor_id_idx_77af3ed6",
+                  "prefix": "connection_vendor_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "vendor_id",
+                    "account_key"
+                  ],
+                  "name": "connection_workspace_account_aaa12849",
+                  "prefix": "connection_workspace_account",
+                  "unique": true,
+                  "where": "user_id IS NULL"
+                },
+                {
+                  "columns": [
                     "workspace_id"
                   ],
                   "name": "connection_workspace_id_idx_90a9f461",
                   "prefix": "connection_workspace_id_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "key"
+                  ],
+                  "name": "connection_workspace_key_b6516378",
+                  "prefix": "connection_workspace_key",
+                  "unique": true,
+                  "where": "user_id IS NULL"
                 }
               ],
               "primaryKey": {
@@ -18098,15 +19122,7 @@
                   "id"
                 ]
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "workspace_id",
-                    "user_id",
-                    "integration"
-                  ]
-                }
-              ]
+              "uniques": []
             },
             "contact": {
               "columns": {
@@ -27466,6 +28482,118 @@
                 }
               ]
             },
+            "slack_member": {
+              "columns": {
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "slack_user_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "team_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "workspace_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "slack_member_workspace_id_idx_90a9f461"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "workspace_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "slack_member"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "workspace"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "slack_member_user_id_idx_6c952402"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "slack_member"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "user"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "slack_member_user_id_idx_6c952402",
+                  "prefix": "slack_member_user_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
+                  "name": "slack_member_workspace_id_idx_90a9f461",
+                  "prefix": "slack_member_workspace_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "user_id"
+                  ],
+                  "name": "slack_member_workspace_id_user_id_idx_49e01545",
+                  "prefix": "slack_member_workspace_id_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "team_id",
+                  "slack_user_id"
+                ]
+              },
+              "uniques": []
+            },
             "source_control_link": {
               "columns": {
                 "confidence": {
@@ -28544,6 +29672,11 @@
                   "dataType": "pg/date",
                   "nullable": true
                 },
+                "scope_covers_service": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "sha256": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -28680,6 +29813,321 @@
                 ]
               },
               "uniques": []
+            },
+            "vendor_finding": {
+              "columns": {
+                "account_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "check_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "check_title": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "connection_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "details": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": true
+                },
+                "fingerprint": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "first_found_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "fix_applied_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "last_scan_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "last_seen_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "provider": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "region": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "resolved_by": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "resource_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "resource_kind": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "risk_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "service": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "severity": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "open"
+                  },
+                  "nullable": false
+                },
+                "suppressed": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "suppression_reason": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "updated_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "vendor_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "verified_absent": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "verified_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "verified_scan_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "workspace_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "workspace_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_finding"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "workspace"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "vendor_finding_vendor_id_idx_77af3ed6"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "vendor_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_finding"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "vendor_finding_connection_id_idx_6326007a"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "connection_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_finding"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "connection"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "vendor_finding_risk_id_idx_7e1d15cb"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "risk_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_finding"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "risk"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "connection_id"
+                  ],
+                  "name": "vendor_finding_connection_id_idx_6326007a",
+                  "prefix": "vendor_finding_connection_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "risk_id"
+                  ],
+                  "name": "vendor_finding_risk_id_idx_7e1d15cb",
+                  "prefix": "vendor_finding_risk_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "vendor_id"
+                  ],
+                  "name": "vendor_finding_vendor_id_idx_77af3ed6",
+                  "prefix": "vendor_finding_vendor_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "vendor_id",
+                    "status"
+                  ],
+                  "name": "vendor_finding_workspace_id_vendor_id_status_idx_db5f7315",
+                  "prefix": "vendor_finding_workspace_id_vendor_id_status_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "workspace_id",
+                    "fingerprint"
+                  ]
+                }
+              ]
             },
             "vendor_requirement": {
               "columns": {
@@ -28856,6 +30304,251 @@
                   ],
                   "name": "vendor_requirement_workspace_id_idx_90a9f461",
                   "prefix": "vendor_requirement_workspace_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
+            "vendor_scan": {
+              "checks": [
+                {
+                  "expression": "error IS NULL OR char_length(error) <= 300",
+                  "name": "vendor_scan_error_length_7299c496",
+                  "prefix": "vendor_scan_error_length"
+                }
+              ],
+              "columns": {
+                "connection_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "coverage": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "error": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "error_code": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "finished_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "fixed": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "found": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "leased_until": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "reopened": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "started_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "queued"
+                  },
+                  "nullable": false
+                },
+                "trigger": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "vendor_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "workspace_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "vendor_scan_workspace_id_idx_90a9f461"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "workspace_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_scan"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "workspace"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "vendor_scan_vendor_id_idx_77af3ed6"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "vendor_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_scan"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "vendor_scan_connection_id_idx_6326007a"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "connection_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "vendor_scan"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "connection"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "connection_id"
+                  ],
+                  "name": "vendor_scan_active_4c9674d7",
+                  "prefix": "vendor_scan_active",
+                  "unique": true,
+                  "where": "status IN ('queued', 'running', 'importing')"
+                },
+                {
+                  "columns": [
+                    "connection_id"
+                  ],
+                  "name": "vendor_scan_connection_id_idx_6326007a",
+                  "prefix": "vendor_scan_connection_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "leased_until"
+                  ],
+                  "name": "vendor_scan_lease_20900153",
+                  "prefix": "vendor_scan_lease",
+                  "unique": false,
+                  "where": "status IN ('running', 'importing')"
+                },
+                {
+                  "columns": [
+                    "vendor_id"
+                  ],
+                  "name": "vendor_scan_vendor_id_idx_77af3ed6",
+                  "prefix": "vendor_scan_vendor_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
+                  "name": "vendor_scan_workspace_id_idx_90a9f461",
+                  "prefix": "vendor_scan_workspace_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "vendor_id",
+                    "created_at"
+                  ],
+                  "name": "vendor_scan_workspace_id_vendor_id_created_at_idx_8c7e3011",
+                  "prefix": "vendor_scan_workspace_id_vendor_id_created_at_idx",
                   "unique": false
                 }
               ],
@@ -30744,10 +32437,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f811c80b87d76954ed7daa14da02621db1d4cdb9bc290bcb17c2ff4d6ca18fe1"
+    "storageHash": "4fcdc866ca8e7e7425b2da6a1f160bff57118788dff81e340834ea37a5c5f09d"
   },
   "execution": {
-    "executionHash": "1e9205882bcf75387d9056a2303b57e4959830b0fecc5e586399d606bc59437c",
+    "executionHash": "487e492db1e9e59dc05071323db3702443d5c24b963e98d5a5d92d7432760c5f",
     "mutations": {
       "defaults": [
         {
@@ -31068,6 +32761,20 @@
           },
           "ref": {
             "entry": "vendor",
+            "field": "updated_at",
+            "namespace": "public"
+          }
+        },
+        {
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "vendor_finding",
             "field": "updated_at",
             "namespace": "public"
           }

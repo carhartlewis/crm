@@ -15,9 +15,13 @@ import {
   connectorNameError,
   connectorUrlError,
   customIntegration,
+  customIntegrationId,
   integrations,
   isAccess,
+  isMcpIntegration,
   type Integration,
+  type McpIntegration,
+  mcpIntegrations,
 } from "@comp/integrations";
 import type { GatewayConnection } from "@comp/integrations/gateway";
 import {
@@ -50,7 +54,8 @@ export interface Actor {
 export interface ConnectionRecord {
   readonly id: string;
   readonly workspaceId: string;
-  readonly userId: string;
+  /** Null for a workspace connection. */
+  readonly userId: string | null;
   readonly integration: string;
   readonly access: string;
   /** Sealed `Credentials` (see `Cipher`). */
@@ -65,10 +70,18 @@ type Owner = { readonly workspaceId: string; readonly userId: string };
 export interface ConnectionStore {
   isMember(owner: Owner): Promise<boolean>;
   list(owner: Owner): Promise<readonly ConnectionRecord[]>;
-  /** Creates the connection, or replaces its access and credentials when it exists. */
+  /**
+   * Creates the connection, or replaces its access and credentials when it exists. A new one
+   * belongs to the workspace vendor with the app's domain, added in review when there is none.
+   */
   save(
     owner: Owner,
-    row: { integration: string; access: Access; credentials: string },
+    row: {
+      integration: string;
+      access: Access;
+      credentials: string;
+      vendor: { name: string; domain: string };
+    },
     now: Date,
   ): Promise<void>;
   /** Writes the browser makes return their txid (ADR 0012): it awaits it in the synced rows. */
@@ -216,9 +229,9 @@ function toEntry(app: Integration): CatalogEntry {
   return {
     id: app.id,
     name: app.name,
-    vendor: app.vendor,
     domain: app.domain,
     summary: app.summary,
+    audience: app.audience,
     custom: !integrations.some((builtIn) => builtIn.id === app.id),
   };
 }
@@ -235,9 +248,12 @@ function toConnection(record: ConnectionRecord): Connection {
 export function makeConnections(deps: ConnectionsDependencies): ConnectionsService {
   const { store, kv, cipher } = deps;
 
-  /** The built-in apps plus this workspace's custom connectors. */
-  const catalogFor = async (workspaceId: string): Promise<readonly Integration[]> => [
-    ...integrations,
+  /**
+   * The built-in MCP apps plus this workspace's custom connectors: this flow connects MCP OAuth
+   * apps only, until phase 2's connect methods land.
+   */
+  const catalogFor = async (workspaceId: string): Promise<readonly McpIntegration[]> => [
+    ...mcpIntegrations,
     ...(await store.customConnectors(workspaceId)).map(customIntegration),
   ];
 
@@ -286,7 +302,7 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
   };
 
   const finish = async (
-    app: Integration,
+    app: McpIntegration,
     pending: typeof Pending.Type,
     code: string,
     iss: string | null,
@@ -302,7 +318,12 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
 
     await store.save(
       { workspaceId: pending.workspaceId, userId: pending.userId },
-      { integration: app.id, access: pending.access, credentials: await seal(credentials) },
+      {
+        integration: app.id,
+        access: pending.access,
+        credentials: await seal(credentials),
+        vendor: { name: app.name, domain: app.domain },
+      },
       deps.now(),
     );
   };
@@ -375,7 +396,7 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
         Promise.all(
           [
             { id: "google-mail", domain: "google.com" },
-            { id: "@native/slack", domain: "slack.com" },
+            ...integrations.filter((app) => !isMcpIntegration(app)),
             ...apps,
           ].map(async (app): Promise<[string, string | null]> => {
             const cached = await kv.get(logoKey(app.domain));
@@ -528,26 +549,77 @@ export function secretCipher(secret: string): Cipher {
   };
 }
 
-/** The Prisma 8 store. */
+/**
+ * The workspace vendor of an app (spec 9.1.2): the one with its domain, an active one first, or a
+ * new one in review.
+ */
+async function vendorFor(
+  db: Db,
+  workspaceId: string,
+  integration: string,
+  vendor: { name: string; domain: string },
+  now: Date,
+) {
+  const matches = await db.orm.public.Vendor.where({ workspaceId, domain: vendor.domain }).all();
+
+  const match = matches.find((row) => row.status !== "archived") ?? matches[0];
+
+  if (match) return match.id;
+
+  const id = createId(ID_PREFIXES.vendor);
+
+  await db.orm.public.Vendor.create({
+    id,
+    workspaceId,
+    name: vendor.name,
+    domain: vendor.domain,
+    integration,
+    status: "in_review",
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return id;
+}
+
+/** A stored connection as this flow reads it: its app id is its key. */
+const asRecord = <R extends { key: string }>(row: R) => ({ ...row, integration: row.key });
+
+/**
+ * The Prisma 8 store. This flow names an app by its id, which is the connection's `key` (the tool
+ * prefix): a custom connector's connection stores `custom:<connectorId>` as its integration.
+ */
 export function prismaConnectionStore(db: Db): ConnectionStore {
   const connections = db.orm.public.Connection;
+
+  /** The stored integration of an app id: `custom:<connectorId>` for a custom connector. */
+  const integrationOf = async (workspaceId: string, key: string) => {
+    const custom = await db.orm.public.CustomConnector.where({ workspaceId, key }).first();
+
+    return custom ? customIntegrationId(custom.id) : key;
+  };
 
   return {
     isMember: async ({ workspaceId, userId }) =>
       (await db.orm.public.Member.where({ organizationId: workspaceId, userId }).first()) !== null,
-    list: async ({ workspaceId, userId }) => await connections.where({ workspaceId, userId }).all(),
+    list: async ({ workspaceId, userId }) =>
+      (await connections.where({ workspaceId, userId }).all()).map(asRecord),
     save: async ({ workspaceId, userId }, row, now) => {
       const existing = await connections
-        .where({ workspaceId, userId, integration: row.integration })
+        .where({ workspaceId, userId, key: row.integration })
         .update({ access: row.access, credentials: row.credentials, updatedAt: now });
 
       if (existing) return;
 
+      const integration = await integrationOf(workspaceId, row.integration);
+
       await connections.create({
         id: createId(ID_PREFIXES.connection),
         workspaceId,
+        vendorId: await vendorFor(db, workspaceId, integration, row.vendor, now),
         userId,
-        integration: row.integration,
+        key: row.integration,
+        integration,
         access: row.access,
         credentials: row.credentials,
         createdAt: now,
@@ -555,12 +627,15 @@ export function prismaConnectionStore(db: Db): ConnectionStore {
       });
     },
     setAccess: ({ workspaceId, userId }, integration, access, now) =>
-      transactWithTxid(db, (tx) =>
-        tx.orm.public.Connection.where({ workspaceId, userId, integration }).update({
-          access,
-          updatedAt: now,
-        }),
-      ),
+      transactWithTxid(db, async (tx) => {
+        const row = await tx.orm.public.Connection.where({
+          workspaceId,
+          userId,
+          key: integration,
+        }).update({ access, updatedAt: now });
+
+        return row ? asRecord(row) : null;
+      }),
     setCredentials: async (id, credentials, now) => {
       await connections.where({ id }).update({ credentials, updatedAt: now });
     },
@@ -568,8 +643,11 @@ export function prismaConnectionStore(db: Db): ConnectionStore {
       transactWithTxid(
         db,
         async (tx) =>
-          (await tx.orm.public.Connection.where({ workspaceId, userId, integration }).delete()) !==
-          null,
+          (await tx.orm.public.Connection.where({
+            workspaceId,
+            userId,
+            key: integration,
+          }).delete()) !== null,
       ),
     customConnectors: async (workspaceId) =>
       (await db.orm.public.CustomConnector.where({ workspaceId }).all()).map(
@@ -601,7 +679,10 @@ export function prismaConnectionStore(db: Db): ConnectionStore {
 
         // Everyone's connection to it goes too, in the same transaction; the agent stops seeing
         // its tools.
-        await tx.orm.public.Connection.where({ workspaceId, integration: key }).deleteAndCount();
+        await tx.orm.public.Connection.where({
+          workspaceId,
+          integration: customIntegrationId(removed.id),
+        }).deleteAndCount();
 
         return true;
       }),

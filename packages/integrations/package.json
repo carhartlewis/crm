@@ -9,7 +9,8 @@
     "./gateway": "./src/gateway.ts",
     "./testing": "./src/fake-upstream.ts",
     "./skills-sh": "./src/skills-sh.ts",
-    "./public-fetch": "./src/public-fetch.ts"
+    "./public-fetch": "./src/public-fetch.ts",
+    "./schema": "./src/schema.ts"
   },
   "scripts": {
     "check-types": "bun check --no-script --project tsconfig.json"
@@ -17,6 +18,7 @@
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "effect": "4.1.6",
     "zod": "4.6.7"
   },
   "devDependencies": {

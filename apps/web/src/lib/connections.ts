@@ -2,7 +2,12 @@ import { desktopBridge } from "@comp/core/desktop";
 import { connectionKeys } from "./connection-logos.ts";
 import type { CatalogEntry } from "@comp/core/api";
 import { CONNECTIONS_SYNC_PATH, CUSTOM_CONNECTORS_SYNC_PATH } from "@comp/core/api";
-import { type Access, customIntegration, integrations, type Integration } from "@comp/integrations";
+import {
+  type Access,
+  customIntegration,
+  type Integration,
+  mcpIntegrations,
+} from "@comp/integrations";
 import { electricCollectionOptions } from "@tanstack/electric-db-collection";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
 import { mutationOptions } from "@tanstack/react-query";
@@ -18,16 +23,28 @@ export { connectionKeys, connectionLogosQuery } from "./connection-logos.ts";
  */
 
 /**
- * One of the caller's connections, as Electric syncs it. The API leaves out `credentials`. A
- * type alias, not an interface: TanStack DB rows need an implicit index signature.
+ * A workspace connection or one of the caller's own, as Electric syncs it (`ConnectionInfo` in
+ * `@comp/core/api`). The API leaves out `credentials`. A type alias, not an interface: TanStack
+ * DB rows need an implicit index signature.
  */
 export type Connection = {
   readonly id: string;
   readonly workspace_id: string;
-  readonly user_id: string;
-  /** Catalog id, such as "granola". */
+  readonly vendor_id: string;
+  /** Null for a workspace connection. */
+  readonly user_id: string | null;
+  /** Catalog id, such as "granola", or `custom:<connectorId>`. */
   readonly integration: string;
+  /** The tool prefix. */
+  readonly key: string;
+  readonly account_key: string;
   readonly access: Access;
+  readonly status: "active" | "needs_reconnect" | "paused";
+  readonly last_error: string | null;
+  readonly scan_interval_minutes: number | null;
+  readonly next_scan_at: string | null;
+  readonly last_scan_at: string | null;
+  readonly connected_by_id: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 };
@@ -115,15 +132,18 @@ export const connectionsCollection = perWorkspace(createConnections);
 export const customConnectorsCollection = perWorkspace(createCustomConnectors);
 
 function toEntry(app: Integration, custom: boolean): CatalogEntry {
-  const { id, name, vendor, domain, summary } = app;
+  const { id, name, domain, summary, audience } = app;
 
-  return { id, name, vendor, domain, summary, custom };
+  return { id, name, domain, summary, audience, custom };
 }
 
-/** The apps this workspace can connect: the built-in catalog, then its custom connectors. */
+/**
+ * The apps this workspace can connect here: the built-in MCP apps, then its custom connectors.
+ * Workspace entries (AWS, Google Workspace, Slack) connect on their vendor's sheet.
+ */
 export function catalogOf(custom: readonly CustomConnector[]): readonly CatalogEntry[] {
   return [
-    ...integrations.map((app) => toEntry(app, false)),
+    ...mcpIntegrations.map((app) => toEntry(app, false)),
     ...custom.map(({ key, name, mcp_url }) =>
       toEntry(customIntegration({ key, name, mcpUrl: mcp_url }), true),
     ),
@@ -145,18 +165,18 @@ export interface ConnectionHit {
 /** Every app the workspace can connect, marked with whether the caller has connected it. */
 export function connectionHits(
   catalog: readonly CatalogEntry[],
-  connections: readonly Pick<Connection, "integration">[],
+  connections: readonly Pick<Connection, "key">[],
 ): readonly ConnectionHit[] {
-  const connected = new Set(connections.map((connection) => connection.integration));
+  const connected = new Set(connections.map((connection) => connection.key));
 
-  return catalog.map(({ id, name, summary, vendor, domain }) => {
+  return catalog.map(({ id, name, summary, domain }) => {
     const isConnected = connected.has(id);
     const search = new URLSearchParams({ view: isConnected ? "yours" : "discover", q: name });
 
     return {
       id,
       name,
-      keywords: [vendor, domain, summary],
+      keywords: [domain, summary],
       connected: isConnected,
       href: `/settings/connections?${search}`,
     };

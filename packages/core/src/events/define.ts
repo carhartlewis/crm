@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { LINK_SOURCE_KINDS } from "../compliance/index.ts";
 import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
 
 /**
@@ -8,10 +9,11 @@ import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
  */
 
 /**
- * The record an event is about: a table with a record id, a better-auth user or workspace, or
- * `field` (a field definition, the name the CRM's workflow runs store).
+ * The record an event is about: a table with a record id, a better-auth user or workspace,
+ * `field` (a field definition, the name the CRM's workflow runs store), or `link_source`: a
+ * source whose control links Jev picks (`LINK_SOURCE_KINDS`), such as a vendor finding.
  */
-export type SubjectKind = keyof typeof ID_PREFIXES | "user" | "workspace" | "field";
+export type SubjectKind = keyof typeof ID_PREFIXES | "user" | "workspace" | "field" | "link_source";
 
 /** `customer` shows in the workflow trigger picker, `internal` only feeds the hub, `retired` keeps
  *  stored workflow versions decoding but is hidden from the picker. */
@@ -37,6 +39,18 @@ const isBetterAuth = (kind: SubjectKind): kind is "user" | "workspace" =>
 /** The id check for a subject kind: its record id (or an older UUID), or a better-auth id. */
 export function subjectIdSchema(kind: SubjectKind) {
   if (isBetterAuth(kind)) return Schema.String.check(Schema.isPattern(BETTER_AUTH_ID));
+
+  if (kind === "link_source") {
+    // Each link source kind is the table of its source.
+    const prefixes = LINK_SOURCE_KINDS.map((table) => ID_PREFIXES[table]);
+
+    return Schema.String.check(
+      Schema.makeFilter(
+        (value: string) =>
+          prefixes.some((prefix) => isRecordId(prefix, value)) || "not a link source id",
+      ),
+    );
+  }
 
   const prefix = ID_PREFIXES[kind === "field" ? "field_definition" : kind];
 

@@ -9,7 +9,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { createMcpHandler, Server, type CallToolResult } from "@modelcontextprotocol/server";
 import { allowsTool, type Access } from "./access.ts";
-import type { Integration } from "./catalog.ts";
+import type { McpIntegration } from "./catalog.ts";
 
 /**
  * Server-only. One MCP server in front of a user's connections. The agent connects to this
@@ -20,7 +20,7 @@ import type { Integration } from "./catalog.ts";
  */
 
 export interface GatewayConnection {
-  readonly integration: Integration;
+  readonly integration: McpIntegration;
   readonly access: Access;
   /** Token source for the upstream server (`connectionAuth` from `./oauth`). */
   readonly auth: OAuthClientProvider;
@@ -53,7 +53,7 @@ export interface Gateway<Principal> {
 
 const SEPARATOR = "__";
 
-export function toolName(integration: Integration, tool: string) {
+export function toolName(integration: { readonly id: string }, tool: string) {
   return `${integration.id}${SEPARATOR}${tool}`;
 }
 
@@ -86,7 +86,7 @@ async function withUpstream<T>(
   if (fetchFn) transportOptions.fetch = fetchFn;
 
   const transport = new StreamableHTTPClientTransport(
-    new URL(connection.integration.mcpUrl),
+    new URL(connection.integration.connect.mcpUrl),
     transportOptions,
   );
 

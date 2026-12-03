@@ -9,7 +9,7 @@ import {
   type StoredOAuthClientInformation,
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
-import type { Integration } from "./catalog.ts";
+import type { McpIntegration } from "./catalog.ts";
 
 /**
  * Server-only. The OAuth client side of a connection, generic over every MCP server: the SDK's
@@ -184,13 +184,16 @@ export interface PendingAuthorization {
  * caller checks it on the callback.
  */
 export async function startAuthorization(
-  integration: Integration,
+  integration: McpIntegration,
   config: OAuthClientConfig,
   state: string,
 ): Promise<PendingAuthorization> {
   const provider = new CredentialsProvider(config, {}, { kind: "interactive", state });
 
-  const result = await auth(provider, { serverUrl: integration.mcpUrl, fetchFn: config.fetch });
+  const result = await auth(provider, {
+    serverUrl: integration.connect.mcpUrl,
+    fetchFn: config.fetch,
+  });
 
   if (result !== "REDIRECT" || !provider.authorizationUrl) {
     throw new Error(`${integration.name} did not ask for authorization`);
@@ -207,7 +210,7 @@ export interface AuthorizationCallback {
 
 /** Step 2: redeem the callback's code. The result is what to store on the connection. */
 export async function completeAuthorization(
-  integration: Integration,
+  integration: McpIntegration,
   config: OAuthClientConfig,
   pending: Credentials,
   callback: AuthorizationCallback,
@@ -218,7 +221,7 @@ export async function completeAuthorization(
   });
 
   const options: AuthOptions = {
-    serverUrl: integration.mcpUrl,
+    serverUrl: integration.connect.mcpUrl,
     authorizationCode: callback.code,
     fetchFn: config.fetch,
   };
@@ -242,7 +245,7 @@ export async function completeAuthorization(
  * instead of starting a sign-in, because no one is there to complete it.
  */
 export function connectionAuth(
-  integration: Integration,
+  integration: McpIntegration,
   config: OAuthClientConfig,
   credentials: Credentials,
   onChange: (credentials: Credentials) => Promise<void>,
@@ -260,7 +263,7 @@ export function connectionAuth(
  * server no longer accepts the grant.
  */
 export async function refreshCredentials(
-  integration: Integration,
+  integration: McpIntegration,
   config: OAuthClientConfig,
   credentials: Credentials,
 ): Promise<Credentials> {
@@ -271,7 +274,7 @@ export async function refreshCredentials(
     integration: integration.id,
   });
 
-  await auth(provider, { serverUrl: integration.mcpUrl, fetchFn: config.fetch });
+  await auth(provider, { serverUrl: integration.connect.mcpUrl, fetchFn: config.fetch });
 
   if (!provider.credentials.tokens) throw new ReconnectRequired(integration.id);
 

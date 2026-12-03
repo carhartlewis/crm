@@ -44,11 +44,9 @@ const accessHints: Record<Access, string> = {
 
 const onError = (error: Error) => toast.error(error.message);
 
-/** Lowercased name, summary, vendor and domain, for search. */
+/** Lowercased name, summary and domain, for search. */
 function haystack(integration: CatalogEntry) {
-  return [integration.name, integration.summary, integration.vendor, integration.domain]
-    .join(" ")
-    .toLowerCase();
+  return [integration.name, integration.summary, integration.domain].join(" ").toLowerCase();
 }
 
 /**
@@ -74,12 +72,13 @@ export function ConnectorsPanel({
   view: "yours" | "discover";
   query: string;
 }) {
-  const byIntegration = new Map(connections.map((entry) => [entry.integration, entry]));
+  // A connection's key is its app's id here: the catalog id, or a custom connector's key.
+  const byIntegration = new Map(connections.map((entry) => [entry.key, entry]));
   const customIds = new Map(customConnectors.map((connector) => [connector.key, connector.id]));
   const { data: logos } = useQuery(connectionLogosQuery(userId, workspaceId));
   const needle = query.trim().toLowerCase();
 
-  const slackConnected = byIntegration.has("@native/slack");
+  const slackConnected = byIntegration.has("slack");
 
   const showSlack =
     (view === "discover" || slackConnected) && "slack comp direct messages".includes(needle);
@@ -107,9 +106,7 @@ export function ConnectorsPanel({
         </p>
       ) : (
         <CardGrid>
-          {showSlack && (
-            <SlackCard connected={slackConnected} logo={logos?.["@native/slack"] ?? null} />
-          )}
+          {showSlack && <SlackCard connected={slackConnected} logo={logos?.["slack"] ?? null} />}
           {showGoogleMail && (
             <GoogleMailCard workspaceId={workspaceId} logo={logos?.["google-mail"] ?? null} />
           )}
@@ -220,7 +217,7 @@ function IntegrationCard({
                 </span>
               </>
             )}
-            <span className="min-w-0 truncate">by {integration.vendor}</span>
+            <span className="min-w-0 truncate">{integration.domain}</span>
           </p>
         </div>
         {connection && access ? (

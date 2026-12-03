@@ -16,9 +16,12 @@ import {
   RISK_ACCEPTANCES_SYNC_PATH,
   RISK_CONTROLS_SYNC_PATH,
   RISKS_SYNC_PATH,
+  SOURCE_CONTROL_LINKS_SYNC_PATH,
   TASKS_SYNC_PATH,
   VENDOR_DOCUMENTS_SYNC_PATH,
+  VENDOR_FINDINGS_SYNC_PATH,
   VENDOR_REQUIREMENTS_SYNC_PATH,
+  VENDOR_SCANS_SYNC_PATH,
   VENDORS_SYNC_PATH,
 } from "@comp/core/api";
 import { ID_PREFIXES, isRecordId } from "@comp/core/ids";
@@ -173,15 +176,32 @@ export function activitiesSync(workspaceId: string): SyncSpec {
 }
 
 /**
- * One user's connections in one workspace. `credentials` (encrypted upstream tokens) is left
- * out, so it never reaches a browser.
+ * One workspace's connections (`user_id` null) and the user's own personal ones (spec 5.5).
+ * `credentials` (sealed upstream tokens and keys) is left out, so it never reaches a browser.
  */
 export function connectionsSync(workspaceId: string, userId: string): SyncSpec {
   return {
     table: "connection",
-    where: "workspace_id = $1 AND user_id = $2",
+    where: "workspace_id = $1 AND (user_id IS NULL OR user_id = $2)",
     params: [workspaceId, userId],
-    columns: ["id", "workspace_id", "user_id", "integration", "access", "created_at", "updated_at"],
+    columns: [
+      "id",
+      "workspace_id",
+      "vendor_id",
+      "integration",
+      "user_id",
+      "key",
+      "account_key",
+      "access",
+      "status",
+      "last_error",
+      "scan_interval_minutes",
+      "next_scan_at",
+      "last_scan_at",
+      "connected_by_id",
+      "created_at",
+      "updated_at",
+    ],
   };
 }
 
@@ -659,7 +679,8 @@ export interface SyncedTable {
  * holds long text, files or the hub's working data, the column list leaves it out, so it never
  * reaches a browser: requirement `text`, control `description` and `question`, evidence
  * `description`, proof `details` and `file_key`, signal `proof_details`, check `details` and
- * `file_key`, version `body`, and report `file_key`, `sha256` and `extracted`. The catalog
+ * `file_key`, version `body`, report `file_key`, `sha256` and `extracted`, and finding `details`
+ * (the Prowler result). `connection` syncs through `connectionsSync`. The catalog
  * (`scf_*`), `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
  */
 export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
@@ -822,12 +843,49 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "opinion",
       "exception_count",
       "status",
+      "scope_covers_service",
       "analyzed_at",
       "created_by_id",
       "created_at",
     ],
   },
   { path: VENDOR_REQUIREMENTS_SYNC_PATH, table: "vendor_requirement" },
+  { path: SOURCE_CONTROL_LINKS_SYNC_PATH, table: "source_control_link" },
+  { path: VENDOR_SCANS_SYNC_PATH, table: "vendor_scan" },
+  {
+    path: VENDOR_FINDINGS_SYNC_PATH,
+    table: "vendor_finding",
+    columns: [
+      "id",
+      "workspace_id",
+      "vendor_id",
+      "connection_id",
+      "fingerprint",
+      "provider",
+      "account_key",
+      "region",
+      "check_id",
+      "check_title",
+      "service",
+      "resource_id",
+      "resource_kind",
+      "severity",
+      "status",
+      "resolved_by",
+      "suppressed",
+      "suppression_reason",
+      "verified_absent",
+      "verified_at",
+      "verified_scan_id",
+      "fix_applied_at",
+      "first_found_at",
+      "last_seen_at",
+      "last_scan_id",
+      "risk_id",
+      "created_at",
+      "updated_at",
+    ],
+  },
   { path: RISKS_SYNC_PATH, table: "risk" },
   { path: RISK_CONTROLS_SYNC_PATH, table: "risk_control" },
   { path: RISK_ACCEPTANCES_SYNC_PATH, table: "risk_acceptance" },

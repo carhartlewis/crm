@@ -61,7 +61,7 @@ export function SidebarSlackCard({ userId, workspaceId }: { userId: string; work
     query: (q) =>
       q
         .from({ connection: connectionsCollection(workspaceId) })
-        .where(({ connection }) => eq(connection.integration, "@native/slack")),
+        .where(({ connection }) => eq(connection.integration, "slack")),
   });
 
   const { data: logos } = useQuery(connectionLogosQuery(userId, workspaceId));
@@ -76,7 +76,7 @@ export function SidebarSlackCard({ userId, workspaceId }: { userId: string; work
   return (
     <CardContent>
       <div className="flex items-center gap-3">
-        <ConnectorLogo logo={logos?.["@native/slack"] ?? null} name="Slack" whiteDisc />
+        <ConnectorLogo logo={logos?.["slack"] ?? null} name="Slack" whiteDisc />
         <div className="min-w-0">
           <CardTitle>Slack</CardTitle>
           <CardDescription>Ask Comp AI in a direct message</CardDescription>

@@ -1,4 +1,4 @@
-import { integrationById, type Integration } from "./catalog.ts";
+import { type IntegrationAudience, integrationById, type McpIntegration } from "./catalog.ts";
 
 /**
  * Client-safe rules for custom connectors: any remote MCP server a workspace adds by URL. It
@@ -69,21 +69,24 @@ export function connectorDomain(mcpUrl: string) {
     : host;
 }
 
-/** A custom connector as an `Integration`, so OAuth, the gateway and the UI treat it the same. */
+/**
+ * A custom connector as an `Integration`, so OAuth, the gateway and the UI treat it the same. The
+ * owner or admin who adds it picks its audience; personal by default.
+ */
 export function customIntegration(entry: {
   key: string;
   name: string;
   mcpUrl: string;
-}): Integration {
-  const domain = connectorDomain(entry.mcpUrl);
-
+  audience?: IntegrationAudience;
+}): McpIntegration {
   return {
     id: entry.key,
     name: entry.name,
-    vendor: domain,
-    domain,
+    domain: connectorDomain(entry.mcpUrl),
     summary: "Custom connector",
     description: `${entry.name}: an MCP server this workspace added.`,
-    mcpUrl: entry.mcpUrl,
+    audience: entry.audience ?? "personal",
+    connect: { kind: "mcp-oauth", mcpUrl: entry.mcpUrl },
+    capabilities: [{ kind: "tools", source: "mcp" }],
   };
 }

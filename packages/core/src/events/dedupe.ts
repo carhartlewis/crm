@@ -34,6 +34,20 @@ export const DEDUPE_KEYS = {
    */
   acceptance: (acceptanceId: string, kind: "expiring" | "expired", expiresAt: Date) =>
     `acceptance:${acceptanceId}:${kind}:${at(expiresAt)}`,
+  /**
+   * `vendor_finding.found`, `.reopened` and `.fix_verified`, once per finding and scan (the scan
+   * job's import).
+   */
+  scanFinding: (scanId: string, findingId: string, kind: "found" | "reopened" | "fix_verified") =>
+    `scan:${scanId}:finding:${findingId}:${kind}`,
+  /** `vendor_scan.completed`, once per scan. */
+  scanCompleted: (scanId: string) => `scan:${scanId}:completed`,
+  /** `vendor.connection_lost`, once per failure: `updatedAt` is the connection's at the failure. */
+  connectionLost: (connectionId: string, updatedAt: Date) =>
+    `lost:${connectionId}:${at(updatedAt)}`,
+  /** `vendor_document.expiring` and `vendor_document.expired` (clock). */
+  report: (documentId: string, kind: "expiring" | "expired", validUntil: Date) =>
+    `report:${documentId}:${kind}:${at(validUntil)}`,
   /** `workspace.day_closed` (clock). */
   day: (workspaceId: string, day: string) => `day:${workspaceId}:${day}`,
 } as const;

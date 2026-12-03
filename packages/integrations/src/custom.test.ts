@@ -42,7 +42,7 @@ describe("custom connector rules", () => {
     expect(connectorDomain("https://example.com/mcp")).toBe("example.com");
     expect(
       customIntegration({ key: "linear", name: "Linear", mcpUrl: "https://mcp.linear.app/mcp" }),
-    ).toMatchObject({ id: "linear", vendor: "linear.app", domain: "linear.app" });
+    ).toMatchObject({ id: "linear", domain: "linear.app", audience: "personal" });
   });
 });
 
@@ -50,7 +50,7 @@ describe("offersMcpOAuth", () => {
   test("is true for an MCP OAuth server and false otherwise", async () => {
     const upstream = fakeUpstream();
 
-    expect(await offersMcpOAuth(fakeIntegration.mcpUrl, upstream.fetch)).toBe(true);
+    expect(await offersMcpOAuth(fakeIntegration.connect.mcpUrl, upstream.fetch)).toBe(true);
     expect(await offersMcpOAuth("https://nothing.example/mcp", upstream.fetch)).toBe(false);
   });
 });
