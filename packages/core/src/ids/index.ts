@@ -68,6 +68,9 @@ export const ID_PREFIXES = {
   // Vendor scans and findings (phase 2).
   vendor_scan: "vsc",
   vendor_finding: "vfd",
+  // Pentest runs and findings (phase 3).
+  pentest_run: "ptr",
+  pentest_finding: "ptf",
   // Reserved for the trust center (phase 4).
   trust_claim: "tcl",
 } as const;

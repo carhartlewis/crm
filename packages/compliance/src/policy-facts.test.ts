@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { decodePolicyFacts, POLICY_FACTS, TOOL_OF_INTEGRATION } from "./policy-facts.ts";
+import {
+  decodePolicyFacts,
+  observedHash,
+  POLICY_FACTS,
+  TOOL_OF_INTEGRATION,
+} from "./policy-facts.ts";
 
 describe("policy facts (9.4)", () => {
   test("a policy stores only the facts its text uses, each a tool key or none", () => {
@@ -32,5 +37,16 @@ describe("policy facts (9.4)", () => {
     const covered = new Set([...TOOL_OF_INTEGRATION.values()].map((entry) => entry.fact));
 
     expect([...covered].toSorted()).toEqual([...POLICY_FACTS].toSorted());
+  });
+});
+
+describe("observedHash", () => {
+  test("the same tools in any order give the same hash; another set gives another", () => {
+    const hash = observedHash(["okta", "google-workspace"]);
+
+    expect(hash).toMatch(/^[0-9a-f]{8}$/);
+    expect(observedHash(["google-workspace", "okta", "okta"])).toBe(hash);
+    expect(observedHash(["google-workspace"])).not.toBe(hash);
+    expect(observedHash([])).not.toBe(observedHash(["none"]));
   });
 });

@@ -58,15 +58,22 @@ describe("integration catalog", () => {
     }
   });
 
-  test("MCP entries are personal with MCP tools, and only workspace entries scan", () => {
+  test("MCP entries have MCP tools, and only workspace entries scan", () => {
     for (const entry of integrations) {
       if (isMcpIntegration(entry)) {
-        expect(entry.audience).toBe("personal");
         expect(toolsCapability(entry)).toEqual({ kind: "tools", source: "mcp" });
       }
 
       if (scanCapability(entry)) expect(entry.audience).toBe("workspace");
     }
+  });
+
+  test("only the work trackers are workspace MCP entries", () => {
+    const workspaceMcp = integrations.filter(
+      (entry) => isMcpIntegration(entry) && entry.audience === "workspace",
+    );
+
+    expect(workspaceMcp.map((entry) => entry.id).toSorted()).toEqual(["jira", "linear"]);
   });
 
   test("phase 2 adds AWS, Google Workspace and Slack as workspace entries", () => {
@@ -86,6 +93,58 @@ describe("integration catalog", () => {
       audience: "workspace",
       connect: { kind: "oauth", client: "slack" },
     });
+  });
+
+  test("phase 3 adds the scan providers, Okta, GitHub, Jira and Linear as workspace entries", () => {
+    const scans = {
+      gcp: { provider: "gcp", base: "python" },
+      azure: { provider: "azure", base: "powershell" },
+      m365: { provider: "m365", base: "powershell" },
+      github: { provider: "github", base: "python" },
+    } as const;
+
+    for (const [id, scan] of Object.entries(scans)) {
+      const entry = integrationById(id);
+
+      expect(entry?.audience).toBe("workspace");
+      expect(entry?.connect.kind).toBe("api-key");
+      expect(entry && scanCapability(entry)).toMatchObject(scan);
+    }
+
+    expect(scanCapability(integrationById("aws")!)).toMatchObject({ base: "python" });
+
+    for (const id of ["okta", "github"] as const) {
+      expect(toolsCapability(integrationById(id)!)).toEqual({
+        kind: "tools",
+        source: "native",
+        module: id,
+      });
+    }
+
+    expect(integrationById("okta")).toMatchObject({
+      audience: "workspace",
+      connect: { kind: "api-key" },
+    });
+    expect(integrationById("jira")).toMatchObject({
+      audience: "workspace",
+      connect: { kind: "mcp-oauth", mcpUrl: "https://mcp.atlassian.com/v1/mcp" },
+    });
+    expect(integrationById("linear")).toMatchObject({
+      audience: "workspace",
+      connect: { kind: "mcp-oauth", mcpUrl: "https://mcp.linear.app/mcp" },
+    });
+    expect(integrationForDomain("linear.app")?.id).toBe("linear");
+  });
+
+  test("api-key entries mark exactly their secrets", () => {
+    for (const entry of integrations) {
+      if (entry.connect.kind !== "api-key") continue;
+
+      expect(entry.connect.fields.some((field) => field.secret)).toBe(true);
+      expect(new Set(entry.connect.fields.map((field) => field.key)).size).toBe(
+        entry.connect.fields.length,
+      );
+    }
   });
 
   test("the old fake ids are gone", () => {

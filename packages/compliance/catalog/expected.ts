@@ -79,7 +79,26 @@ export const EXPECTED_2026_3: ExpectedCounts = {
       none: 271,
     },
   },
-  frameworkControls: { soc2: 407, iso27001: 328, "hipaa-security": 137, gdpr: 43 },
+  frameworkControls: {
+    soc2: 407,
+    iso27001: 328,
+    "hipaa-security": 137,
+    gdpr: 43,
+    // Wave 2 (spec 6.5).
+    "pci-dss": 369,
+    "nist-csf": 251,
+    "nist-800-53": 776,
+    "nist-800-171": 414,
+    "cmmc-l2": 200,
+    "cis-csc": 242,
+    ccpa: 259,
+    "eu-ai-act": 121,
+    dora: 106,
+    nis2: 70,
+    "cyber-essentials": 27,
+    iso27701: 59,
+    iso42001: 149,
+  },
 };
 
 /** The expected counts for a release's versions, or null when none are recorded. */

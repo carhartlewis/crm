@@ -1,3 +1,4 @@
+import { POLICY_FACTS, PolicyFact, PolicyFacts, ToolKey } from "@comp/core/compliance";
 import { Result, Schema } from "effect";
 
 /**
@@ -6,29 +7,7 @@ import { Result, Schema } from "effect";
  * drift detection compares them with the tools the workspace is seen to use (phase 3).
  */
 
-export const POLICY_FACTS = [
-  "identity_provider",
-  "device_management",
-  "cloud_provider",
-  "code_host",
-  "ticketing",
-] as const;
-
-export type PolicyFact = (typeof POLICY_FACTS)[number];
-
-/** A tool key, such as `okta` or `google-workspace`, or `none` when the policy names no tool. */
-export const ToolKey = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/));
-
-/** The facts of one policy. A fact its text does not use is absent. */
-export const PolicyFacts = Schema.Struct({
-  identity_provider: Schema.optional(ToolKey),
-  device_management: Schema.optional(ToolKey),
-  cloud_provider: Schema.optional(ToolKey),
-  code_host: Schema.optional(ToolKey),
-  ticketing: Schema.optional(ToolKey),
-});
-
-export type PolicyFacts = typeof PolicyFacts.Type;
+export { POLICY_FACTS, PolicyFact, PolicyFacts, ToolKey };
 
 /** The fact and tool key a catalog integration stands for. */
 export interface ToolOfIntegration {
@@ -67,4 +46,21 @@ export function decodePolicyFacts(input: unknown) {
   return Result.isSuccess(decoded)
     ? { ok: true as const, facts: decoded.success }
     : { ok: false as const, problem: String(decoded.failure) };
+}
+
+/**
+ * The hash of the tools a workspace is seen to use for one fact, in the drift dedupe key
+ * (`drift:<policyId>:<fact>:<observedHash>`, spec 8.6): the same set in any order gives the same
+ * hash. FNV-1a over the sorted, distinct tool keys, as 8 hex digits.
+ */
+export function observedHash(tools: readonly string[]) {
+  const text = [...new Set(tools)].toSorted().join(",");
+  let hash = 0x81_1c_9d_c5;
+
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01_00_01_93);
+  }
+
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }

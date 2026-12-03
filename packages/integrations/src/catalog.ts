@@ -31,7 +31,7 @@ export const OAUTH_CLIENTS = ["slack", "google-admin"] as const;
 export type OAuthClientKey = (typeof OAUTH_CLIENTS)[number];
 
 /** Tool sets the API builds itself from a connection's credentials, as `LocalTool`s. */
-export const NATIVE_TOOL_MODULES = ["slack", "google-workspace"] as const;
+export const NATIVE_TOOL_MODULES = ["slack", "google-workspace", "okta", "github"] as const;
 
 export type NativeToolModule = (typeof NATIVE_TOOL_MODULES)[number];
 
@@ -39,6 +39,14 @@ export type NativeToolModule = (typeof NATIVE_TOOL_MODULES)[number];
 export const SCAN_PROVIDERS = ["aws", "gcp", "azure", "github", "m365", "googleworkspace"] as const;
 
 export type ScanProvider = (typeof SCAN_PROVIDERS)[number];
+
+/**
+ * The sandbox base a scan runs on: `python` is Prowler in its venv; `powershell` adds PowerShell
+ * 7 and the Microsoft modules that the Azure and Microsoft 365 checks call.
+ */
+export const SCAN_BASES = ["python", "powershell"] as const;
+
+export type ScanBase = (typeof SCAN_BASES)[number];
 
 /** Today's discovered MCP OAuth. */
 export interface McpOAuthConnect {
@@ -97,6 +105,7 @@ export interface ScanCapability {
   readonly kind: "scan";
   readonly scanner: "prowler";
   readonly provider: ScanProvider;
+  readonly base: ScanBase;
   readonly defaultIntervalMinutes: number;
 }
 
@@ -148,6 +157,17 @@ export function isScanInterval(minutes: number) {
 
 const mcpTools: McpToolsCapability = { kind: "tools", source: "mcp" };
 
+/** A daily Prowler scan of the connected account. */
+function prowlerScan(provider: ScanProvider, base: ScanBase = "python"): ScanCapability {
+  return {
+    kind: "scan",
+    scanner: "prowler",
+    provider,
+    base,
+    defaultIntervalMinutes: DEFAULT_SCAN_INTERVAL_MINUTES,
+  };
+}
+
 /** A member's own account on a remote MCP server: today's catalog apps. */
 function personalMcp<const Id extends string>(entry: {
   readonly id: Id;
@@ -180,14 +200,114 @@ export const integrations = [
       "An AWS account, scanned read-only for misconfigurations through a role that trusts Comp AI.",
     audience: "workspace",
     connect: { kind: "aws-role" },
-    capabilities: [
-      {
-        kind: "scan",
-        scanner: "prowler",
-        provider: "aws",
-        defaultIntervalMinutes: DEFAULT_SCAN_INTERVAL_MINUTES,
-      },
-    ],
+    capabilities: [prowlerScan("aws")],
+  },
+  {
+    id: "gcp",
+    name: "Google Cloud",
+    domain: "cloud.google.com",
+    summary: "Cloud security scans of Google Cloud projects.",
+    description:
+      "Google Cloud projects, scanned read-only for misconfigurations with a service account that has the Viewer and Security Reviewer roles.",
+    audience: "workspace",
+    connect: {
+      kind: "api-key",
+      fields: [{ key: "serviceAccountKey", label: "Service account key (JSON)", secret: true }],
+    },
+    capabilities: [prowlerScan("gcp")],
+  },
+  {
+    id: "azure",
+    name: "Microsoft Azure",
+    domain: "azure.microsoft.com",
+    summary: "Cloud security scans of Azure subscriptions.",
+    description:
+      "Azure subscriptions, scanned read-only for misconfigurations with an app registration that has the Reader and Security Reader roles.",
+    audience: "workspace",
+    connect: {
+      kind: "api-key",
+      fields: [
+        { key: "tenantId", label: "Directory (tenant) ID", secret: false },
+        { key: "clientId", label: "Application (client) ID", secret: false },
+        { key: "clientSecret", label: "Client secret", secret: true },
+      ],
+    },
+    capabilities: [prowlerScan("azure", "powershell")],
+  },
+  {
+    id: "m365",
+    name: "Microsoft 365",
+    domain: "microsoft.com",
+    summary: "Security scans of Microsoft 365 and Entra ID.",
+    description:
+      "The company's Microsoft 365 tenant, scanned read-only for misconfigurations in Entra ID, Exchange Online, SharePoint and Teams with an app registration that has read-only Graph permissions.",
+    audience: "workspace",
+    connect: {
+      kind: "api-key",
+      fields: [
+        { key: "tenantId", label: "Directory (tenant) ID", secret: false },
+        { key: "clientId", label: "Application (client) ID", secret: false },
+        { key: "clientSecret", label: "Client secret", secret: true },
+      ],
+    },
+    capabilities: [prowlerScan("m365", "powershell")],
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    domain: "github.com",
+    summary: "Repositories, members and organization settings, with security scans.",
+    description:
+      "The company's GitHub organization: list repositories with their branch protection, members with their two-factor state, and organization settings. Scanned read-only for misconfigurations.",
+    audience: "workspace",
+    connect: {
+      kind: "api-key",
+      fields: [
+        { key: "organization", label: "Organization", secret: false },
+        { key: "token", label: "Fine-grained access token (read-only)", secret: true },
+      ],
+    },
+    capabilities: [{ kind: "tools", source: "native", module: "github" }, prowlerScan("github")],
+  },
+  {
+    id: "okta",
+    name: "Okta",
+    domain: "okta.com",
+    summary: "Users, MFA factors and admin roles.",
+    description:
+      "The company's Okta directory: list users with their status and MFA factors, groups, and admin roles and who holds them.",
+    audience: "workspace",
+    connect: {
+      kind: "api-key",
+      // The API calls only an Okta host (`*.okta.com`, `*.oktapreview.com`), never another domain.
+      fields: [
+        { key: "domain", label: "Okta domain, such as acme.okta.com", secret: false },
+        { key: "apiToken", label: "API token (read-only administrator)", secret: true },
+      ],
+    },
+    capabilities: [{ kind: "tools", source: "native", module: "okta" }],
+  },
+  {
+    id: "jira",
+    name: "Jira",
+    domain: "atlassian.com",
+    summary: "Issues and projects for workflows.",
+    description:
+      "The company's Jira and Confluence on Atlassian Cloud: search and read issues, projects and pages, and with write access create and update issues and comments.",
+    audience: "workspace",
+    connect: { kind: "mcp-oauth", mcpUrl: "https://mcp.atlassian.com/v1/mcp" },
+    capabilities: [mcpTools],
+  },
+  {
+    id: "linear",
+    name: "Linear",
+    domain: "linear.app",
+    summary: "Issues and projects for workflows.",
+    description:
+      "The company's Linear workspace: teams, projects, cycles and issues with their state, priority and assignee, and with write access create and update issues and comments.",
+    audience: "workspace",
+    connect: { kind: "mcp-oauth", mcpUrl: "https://mcp.linear.app/mcp" },
+    capabilities: [mcpTools],
   },
   {
     id: "google-workspace",

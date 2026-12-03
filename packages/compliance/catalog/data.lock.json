@@ -1,7 +1,7 @@
 {
   "scfVersion": "2026.3",
   "strmVersion": "2026.3",
-  "importerVersion": 1,
+  "importerVersion": 2,
   "manifestSha256": "65e0e7932556093e99501a50b09030016e1150a80c9418fdcd07e2621fa74694",
   "aicpa": true,
   "counts": {
@@ -66,7 +66,7 @@
     },
     {
       "file": "requirements.json",
-      "sha256": "0df7b505397135a5e10de22b5c861d922eeb1225c506bc513185b23114a5921d"
+      "sha256": "5f2544f83a508c31c04bbcde59954f13d263af312b4e4123ada20450136e4a3f"
     },
     {
       "file": "requirement-controls.json",

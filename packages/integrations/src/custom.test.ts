@@ -13,8 +13,9 @@ import { isPublicAddress, publicFetch } from "./public-fetch.ts";
 describe("custom connector rules", () => {
   test("names become keys and can't take a catalog app's id", () => {
     expect(connectorKey("Linear Issues!")).toBe("linear-issues");
-    expect(connectorNameError("Linear")).toBeUndefined();
+    expect(connectorNameError("Notion")).toBeUndefined();
     expect(connectorNameError("Granola")).toContain("already");
+    expect(connectorNameError("Linear")).toContain("already");
     expect(connectorNameError("  ")).toBeDefined();
     expect(connectorNameError("!!!")).toBeDefined();
   });

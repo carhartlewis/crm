@@ -48,6 +48,20 @@ export const DEDUPE_KEYS = {
   /** `vendor_document.expiring` and `vendor_document.expired` (clock). */
   report: (documentId: string, kind: "expiring" | "expired", validUntil: Date) =>
     `report:${documentId}:${kind}:${at(validUntil)}`,
+  /**
+   * `policy.drift_detected`, once per policy, fact and observed set of tools (`observedHash` in
+   * `@comp/compliance/policy-facts`). Also the operation id of the drift draft's agent session.
+   */
+  drift: (policyId: string, fact: string, observedHash: string) =>
+    `drift:${policyId}:${fact}:${observedHash}`,
+  /** `policy.drift_resolved`, once per policy, fact and observed set of tools. */
+  driftResolved: (policyId: string, fact: string, observedHash: string) =>
+    `drift_resolved:${policyId}:${fact}:${observedHash}`,
+  /** `pentest.finished`, once per run. */
+  pentestFinished: (runId: string) => `pentest:${runId}:finished`,
+  /** `pentest_finding.found`, `.resolved` and `.reopened`, once per finding and run (the runner). */
+  pentestFinding: (runId: string, findingId: string, kind: "found" | "resolved" | "reopened") =>
+    `pentest:${runId}:finding:${findingId}:${kind}`,
   /** `workspace.day_closed` (clock). */
   day: (workspaceId: string, day: string) => `day:${workspaceId}:${day}`,
 } as const;

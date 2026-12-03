@@ -106,12 +106,37 @@ describe.skipIf(!hasSources)("the 2026.3 catalog", () => {
     const current = await loadRelease();
     expect(frameworkControlCount(current, fdis("iso27001"))).toBe(328);
     expect(frameworkControlCount(current, fdis("soc2", "iso27001"))).toBe(506);
-    expect(
-      frameworkControlCount(
-        current,
-        FRAMEWORKS.flatMap((item) => item.fdis),
-      ),
-    ).toBe(535);
+    expect(frameworkControlCount(current, fdis("soc2", "iso27001", "hipaa-security", "gdpr"))).toBe(
+      535,
+    );
+  });
+
+  test("every supported framework's focal documents are in the release, with links", async () => {
+    const current = await loadRelease();
+
+    for (const framework of FRAMEWORKS) {
+      for (const fdi of framework.fdis) {
+        expect(current.documents.find((document) => document.fdi === fdi)?.fdi).toBe(fdi);
+        expect(current.requirements.some((row) => row.frameworkId === fdi)).toBe(true);
+      }
+
+      expect(frameworkControlCount(current, framework.fdis)).toBeGreaterThan(0);
+    }
+  });
+
+  test("wave 2 parents: CSF subcategories under categories, Cyber Essentials items under areas, CMMC flat", async () => {
+    const { requirements } = await loadRelease();
+
+    const parentOf = (fdi: string, code: string) =>
+      requirements.find((row) => row.frameworkId === fdi && row.sourceId === code)?.parentSourceId;
+
+    expect(parentOf("general-nist-csf-2-0", "GV.OC-01")).toBe("GV.OC");
+    expect(parentOf("general-nist-csf-2-0", "GV.OC")).toBe("GV");
+    expect(parentOf("emea-gbr-cyber-essentials-requirements-3-3", "3-BP4-1")).toBe("3-BP4");
+    expect(parentOf("emea-gbr-cyber-essentials-requirements-3-3", "2-BP1")).toBe("2");
+    expect(parentOf("usa-federal-dow-cmmc-2-level-2", "ACL2.-3.1.1")).toBeNull();
+    expect(parentOf("general-nist-800-53-r5-2", "AC-02(01)")).toBe("AC-02");
+    expect(parentOf("general-iso-42001-2023", "A.6.2.5")).toBe("A.6.2");
   });
 
   test("SOC 2 reaches 288 controls through criteria rows", async () => {

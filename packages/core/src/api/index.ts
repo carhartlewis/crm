@@ -8,9 +8,18 @@ import {
   FindingStatus,
   LinkedBy,
   LinkSourceKind,
+  PentestErrorCode,
+  PentestFindingMemberStatus,
+  PentestFindingStatus,
+  PentestResolvedBy,
+  PentestRunStatus,
+  PentestRunTrigger,
   PersonCheckKind,
   PersonCheckStatus,
   PersonStatus,
+  PolicyFact,
+  PolicyFacts,
+  PolicyVersionSource,
   PROOF_SUMMARY_MAX,
   ReviewFrequency,
   RiskStatus,
@@ -2076,6 +2085,16 @@ export const DraftPolicyVersion = Schema.Struct({
   id: Schema.String,
   /** Markdown. */
   body: Schema.String.check(Schema.isMaxLength(1_000_000)),
+  /**
+   * The tool facts the draft's text uses (spec 9.4); publishing copies them to `policy.facts`.
+   * Left out, the draft keeps the policy's current facts.
+   */
+  facts: Schema.optional(PolicyFacts),
+  /**
+   * A drift draft (`source = drift`): the fact it brings back in line with the tools in use. The
+   * `policy-draft` session sends it through `comp__draft_policy_version`.
+   */
+  drift_fact: Schema.optional(PolicyFact),
 });
 
 /** A version with the body its shape leaves out. */
@@ -2084,6 +2103,9 @@ export const PolicyVersionDetail = Schema.Struct({
   policy_id: Schema.String,
   revision: Schema.Number,
   status: Schema.String,
+  source: PolicyVersionSource,
+  drift_fact: Schema.NullOr(PolicyFact),
+  facts: PolicyFacts,
   body: Schema.String,
 });
 
@@ -2125,7 +2147,10 @@ export class PoliciesApi extends HttpApiGroup.make("policies")
       success: TxId,
       error: ComplianceErrors,
     }),
-    /** Its approver, owners and admins. */
+    /**
+     * Its approver, owners and admins. Declining a drift draft emits `policy.declined`, which
+     * closes the drift task.
+     */
     HttpApiEndpoint.post("decline", "/:id/decline", {
       params: { id: Schema.String },
       payload: DecideVersion,
@@ -2753,6 +2778,189 @@ export const VENDOR_SCANS_SYNC_PATH = "/api/shapes/vendor-scans";
 
 /** Without `details`. */
 export const VENDOR_FINDINGS_SYNC_PATH = "/api/shapes/vendor-findings";
+
+// ─── Pentests (phase 3, spec 9.2, 11) ───────────────────────────────────────────────────────
+
+/** A pentest run as the shape syncs it (without the runner's sandbox and the report's key). */
+export const PentestRunInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  /** The app's address: `https://host[:port]`, lowercase, without a path. */
+  target: Schema.String,
+  trigger: PentestRunTrigger,
+  retest_of_finding_id: Schema.NullOr(Schema.String),
+  status: PentestRunStatus,
+  requested_by_id: Schema.NullOr(Schema.String),
+  current_step: Schema.NullOr(Schema.String),
+  critical: Schema.Number,
+  high: Schema.Number,
+  medium: Schema.Number,
+  low: Schema.Number,
+  info: Schema.Number,
+  leased_until: Time,
+  cancel_requested_at: Time,
+  error_code: Schema.NullOr(PentestErrorCode),
+  error: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  started_at: Time,
+  finished_at: Time,
+  updated_at: Schema.String,
+});
+
+export type PentestRunInfo = typeof PentestRunInfo.Type;
+
+/** A pentest finding as the shape syncs it (without `reproduction` and `details`). */
+export const PentestFindingInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  target: Schema.String,
+  fingerprint: Schema.String,
+  first_run_id: Schema.String,
+  last_run_id: Schema.String,
+  title: Schema.String,
+  severity: Severity,
+  status: PentestFindingStatus,
+  resolved_by: Schema.NullOr(PentestResolvedBy),
+  resolved_by_run_id: Schema.NullOr(Schema.String),
+  resolved_at: Time,
+  cvss: Schema.NullOr(Schema.Number),
+  cwe: Schema.NullOr(Schema.String),
+  endpoint: Schema.NullOr(Schema.String),
+  method: Schema.NullOr(Schema.String),
+  summary: Schema.String,
+  impact: Schema.NullOr(Schema.String),
+  remediation: Schema.NullOr(Schema.String),
+  risk_id: Schema.NullOr(Schema.String),
+  first_seen_at: Schema.String,
+  last_seen_at: Schema.String,
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type PentestFindingInfo = typeof PentestFindingInfo.Type;
+
+/** A finding with what its row leaves out of the shape: the proof of concept, the runner's record and its links. */
+export const PentestFindingDetail = Schema.Struct({
+  ...PentestFindingInfo.fields,
+  reproduction: Schema.NullOr(Schema.String),
+  details: Schema.NullOr(Schema.Unknown),
+  links: Schema.Array(ControlLinkInfo),
+});
+
+export const ListPentestRuns = Schema.Struct({
+  target: Schema.optional(Schema.String),
+  status: Schema.optional(PentestRunStatus),
+});
+
+export const ListPentestFindings = Schema.Struct({
+  target: Schema.optional(Schema.String),
+  /** The findings a run found or saw again. */
+  run_id: Schema.optional(Schema.String),
+  severity: Schema.optional(Severity),
+  status: Schema.optional(PentestFindingStatus),
+  /** An SCF control id, such as `VPM-06`: findings linked to it. */
+  control: Schema.optional(Schema.String),
+});
+
+/**
+ * Starts a run against one app. The target must be an `https` address on the workspace's own
+ * domain (`Invalid` otherwise).
+ */
+export const StartPentest = Schema.Struct({
+  /** `createId("ptr")`. */
+  id: Schema.String,
+  target: Schema.String.check(Schema.isMaxLength(300)),
+});
+
+/** Starts a retest of one open or accepted finding, on its app. */
+export const RetestPentestFinding = Schema.Struct({
+  /** `createId("ptr")`. */
+  id: Schema.String,
+});
+
+/** A run just queued, or the workspace's unfinished run when one exists (`active`). */
+export const PentestStarted = Schema.Struct({
+  run_id: Schema.String,
+  active: Schema.Boolean,
+  txid: Schema.Number,
+});
+
+export const SetPentestFindingStatus = Schema.Struct({
+  /** `open` or `accepted`; only a retest or a rerun resolves a finding. */
+  status: PentestFindingMemberStatus,
+  /** Required with `accepted` on a high or critical finding (`AcceptanceRequired`). */
+  acceptance: Schema.optional(FindingAcceptance),
+});
+
+/**
+ * Pentests and retests (spec 9.2). Any member lists runs and findings and reads reports; owners
+ * and admins start and cancel runs and retests. Any member sets a finding's status; `accepted` on
+ * a high or critical finding needs `acceptance`, which only owners and admins may send.
+ */
+export class PentestsApi extends HttpApiGroup.make("pentests")
+  .add(
+    HttpApiEndpoint.get("listRuns", "/pentest-runs", {
+      query: ListPentestRuns,
+      success: Schema.Array(PentestRunInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("getRun", "/pentest-runs/:id", {
+      params: { id: Schema.String },
+      success: PentestRunInfo,
+      error: ComplianceErrors,
+    }),
+    /** Queues a run, or returns the workspace's unfinished run. Emits nothing until it ends. */
+    HttpApiEndpoint.post("startRun", "/pentest-runs", {
+      payload: StartPentest,
+      success: PentestStarted,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("cancelRun", "/pentest-runs/:id/cancel", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /** A completed run's report, streamed after a membership check (`no-store` attachment). */
+    HttpApiEndpoint.get("report", "/pentest-runs/:id/report", {
+      params: { id: Schema.String },
+      success: FileBody,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("listFindings", "/pentest-findings", {
+      query: ListPentestFindings,
+      success: Schema.Array(PentestFindingInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("getFinding", "/pentest-findings/:id", {
+      params: { id: Schema.String },
+      success: PentestFindingDetail,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("setFindingStatus", "/pentest-findings/:id", {
+      params: { id: Schema.String },
+      payload: SetPentestFindingStatus,
+      success: TxId,
+      error: [...ComplianceErrors, AcceptanceRequired],
+    }),
+    HttpApiEndpoint.post("retest", "/pentest-findings/:id/retest", {
+      params: { id: Schema.String },
+      payload: RetestPentestFinding,
+      success: PentestStarted,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication) {}
+
+/** The phase 3 groups, to join `CompApi` once their handlers land. */
+export const PHASE_3_GROUPS = [PentestsApi] as const;
+
+// Pentest shapes (spec 5.5).
+
+/** Without `sandbox_id` and `report_file_key`. */
+export const PENTEST_RUNS_SYNC_PATH = "/api/shapes/pentest-runs";
+
+/** Without `reproduction` and `details`. */
+export const PENTEST_FINDINGS_SYNC_PATH = "/api/shapes/pentest-findings";
 
 export class CompApi extends HttpApi.make("comp")
   .add(MailApi)

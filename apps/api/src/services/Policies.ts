@@ -1,5 +1,14 @@
+import { decodePolicyFacts } from "@comp/compliance/policy-facts";
 import { addMonths } from "@comp/compliance/state";
-import { type ReviewFrequency, type PolicyVersionSource } from "@comp/core/compliance";
+import {
+  isOneOf,
+  POLICY_FACTS,
+  POLICY_VERSION_SOURCES,
+  type PolicyFact,
+  type PolicyFacts,
+  type PolicyVersionSource,
+  type ReviewFrequency,
+} from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { POLICY_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
@@ -63,6 +72,9 @@ export interface PolicyVersionDetail {
   readonly policy_id: string;
   readonly revision: number;
   readonly status: string;
+  readonly source: PolicyVersionSource;
+  readonly drift_fact: PolicyFact | null;
+  readonly facts: PolicyFacts;
   readonly body: string;
 }
 
@@ -349,11 +361,19 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
       read(actor, "read policy version", async (ctx) => {
         const version = await versionOf(ctx, policyId, versionId);
 
+        const facts = decodePolicyFacts(version.facts);
+
         return {
           id: version.id,
           policy_id: version.policyId,
           revision: version.revision,
           status: version.status,
+          source: isOneOf(POLICY_VERSION_SOURCES, version.source) ? version.source : "member",
+          drift_fact:
+            version.driftFact !== null && isOneOf(POLICY_FACTS, version.driftFact)
+              ? version.driftFact
+              : null,
+          facts: facts.ok ? facts.facts : {},
           body: version.body,
         };
       }),

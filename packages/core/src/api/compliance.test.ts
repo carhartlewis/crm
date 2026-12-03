@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HttpApi } from "effect/http-api";
-import { CompApi, COMPLIANCE_GROUPS } from "./index.ts";
+import { CompApi, COMPLIANCE_GROUPS, PHASE_3_GROUPS } from "./index.ts";
 
 describe("compliance API groups", () => {
   test("join one API with no clashing endpoint", () => {
@@ -52,5 +52,37 @@ describe("CompApi", () => {
     }
 
     expect(routes).not.toContain("POST /api/connections/:integration/authorize");
+  });
+});
+
+describe("phase 3 API groups", () => {
+  test("join CompApi with no clashing endpoint", () => {
+    const phase3 = HttpApi.make("phase3")
+      .add(...PHASE_3_GROUPS)
+      .prefix("/api");
+
+    const routes: string[] = [];
+
+    for (const group of [...Object.values(CompApi.groups), ...Object.values(phase3.groups)]) {
+      for (const endpoint of Object.values(group.endpoints)) {
+        routes.push(`${endpoint.method} ${endpoint.path}`);
+      }
+    }
+
+    expect(new Set(routes).size).toBe(routes.length);
+
+    for (const route of [
+      "GET /api/pentest-runs",
+      "POST /api/pentest-runs",
+      "POST /api/pentest-runs/:id/cancel",
+      "GET /api/pentest-runs/:id/report",
+      "GET /api/pentest-findings/:id",
+      "PATCH /api/pentest-findings/:id",
+      "POST /api/pentest-findings/:id/retest",
+      "POST /api/policies/:id/versions",
+      "POST /api/policies/:id/decline",
+    ]) {
+      expect(routes).toContain(route);
+    }
   });
 });

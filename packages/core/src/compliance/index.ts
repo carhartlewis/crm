@@ -112,7 +112,8 @@ export type Severity = typeof Severity.Type;
 
 /**
  * The kinds of source that produce signals, one per signal adapter (spec 8.10). Only the kinds
- * whose module has landed: a module adds its kind with its adapter.
+ * whose module has landed: a module adds its kind with its adapter (phase 3: `pentest_run` and
+ * `pentest_finding`, `PENTEST_SOURCE_KINDS`).
  */
 export const SOURCE_KINDS = [
   "workforce",
@@ -130,7 +131,8 @@ export type SourceKind = typeof SourceKind.Type;
 
 /**
  * The source kinds whose control links Jev picks, kept in `source_control_link` (spec 5.2), each
- * named after its table. Members edit these links through `PATCH /api/control-links`.
+ * named after its table. Members edit these links through `PATCH /api/control-links`. Phase 3
+ * adds `pentest_finding` with its adapter.
  */
 export const LINK_SOURCE_KINDS = ["vendor_finding", "vendor_requirement"] as const;
 export const LinkSourceKind = Schema.Literals(LINK_SOURCE_KINDS);
@@ -346,6 +348,115 @@ export const FindingResolvedBy = Schema.Literals(FINDING_RESOLVED_BY);
 
 export type FindingResolvedBy = typeof FindingResolvedBy.Type;
 
+// ─── Pentests (phase 3, spec 9.2) ────────────────────────────────────────────────────────────
+
+/**
+ * The pentest source kinds, each named after its table: a finished run proves the test took
+ * place (`VPM-18`, `TDA-17.4`), and each finding is its own signal. Each joins `SOURCE_KINDS`
+ * with its signal adapter, and `pentest_finding` joins `LINK_SOURCE_KINDS`.
+ */
+export const PENTEST_SOURCE_KINDS = ["pentest_run", "pentest_finding"] as const;
+export const PentestSourceKind = Schema.Literals(PENTEST_SOURCE_KINDS);
+
+export type PentestSourceKind = typeof PentestSourceKind.Type;
+
+/** What started a run: a member, the app's schedule, or a retest of one finding. */
+export const PENTEST_RUN_TRIGGERS = ["manual", "schedule", "retest"] as const;
+export const PentestRunTrigger = Schema.Literals(PENTEST_RUN_TRIGGERS);
+
+export type PentestRunTrigger = typeof PentestRunTrigger.Type;
+
+export const PENTEST_RUN_STATUSES = [
+  "queued",
+  "running",
+  "reporting",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+
+export const PentestRunStatus = Schema.Literals(PENTEST_RUN_STATUSES);
+
+export type PentestRunStatus = typeof PentestRunStatus.Type;
+
+/** The statuses of a run that has not finished: one per workspace at most. */
+export const ACTIVE_PENTEST_RUN_STATUSES = ["queued", "running", "reporting"] as const;
+
+/** How a run finished (`pentest.finished`): its last status. Only `completed` is proof. */
+export const PENTEST_OUTCOMES = ["completed", "failed", "cancelled"] as const;
+export const PentestOutcome = Schema.Literals(PENTEST_OUTCOMES);
+
+export type PentestOutcome = typeof PentestOutcome.Type;
+
+/** Why a run failed, as a fixed code; `pentest_run.error` holds the text. */
+export const PENTEST_ERROR_CODES = [
+  "runner_unavailable",
+  "target_not_owned",
+  "target_unreachable",
+  "lease_expired",
+  "timeout",
+  "output_invalid",
+  "import_failed",
+  "internal",
+] as const;
+
+export const PentestErrorCode = Schema.Literals(PENTEST_ERROR_CODES);
+
+export type PentestErrorCode = typeof PentestErrorCode.Type;
+
+/**
+ * A pentest finding's status. Only a retest or a rerun resolves it; a member opens it again or
+ * accepts it, and acceptance of a high or critical finding needs a risk acceptance.
+ */
+export const PENTEST_FINDING_STATUSES = ["open", "resolved", "accepted"] as const;
+export const PentestFindingStatus = Schema.Literals(PENTEST_FINDING_STATUSES);
+
+export type PentestFindingStatus = typeof PentestFindingStatus.Type;
+
+/** The statuses a member may set on a pentest finding. */
+export const PENTEST_FINDING_MEMBER_STATUSES = ["open", "accepted"] as const;
+export const PentestFindingMemberStatus = Schema.Literals(PENTEST_FINDING_MEMBER_STATUSES);
+
+export type PentestFindingMemberStatus = typeof PentestFindingMemberStatus.Type;
+
+/** What resolved a pentest finding: a retest of it, or a later run of its app that no longer finds it. */
+export const PENTEST_RESOLVED_BY = ["retest", "rerun"] as const;
+export const PentestResolvedBy = Schema.Literals(PENTEST_RESOLVED_BY);
+
+export type PentestResolvedBy = typeof PentestResolvedBy.Type;
+
+// ─── Policy facts (spec 9.4) ─────────────────────────────────────────────────────────────────
+
+/**
+ * The tool facts a policy's text can name. `@comp/compliance/policy-facts` holds their values
+ * and the drift rules; the list lives here, so events and the API can name a fact.
+ */
+export const POLICY_FACTS = [
+  "identity_provider",
+  "device_management",
+  "cloud_provider",
+  "code_host",
+  "ticketing",
+] as const;
+
+export const PolicyFact = Schema.Literals(POLICY_FACTS);
+
+export type PolicyFact = typeof PolicyFact.Type;
+
+/** A tool key, such as `okta` or `google-workspace`, or `none` when the policy names no tool. */
+export const ToolKey = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/));
+
+/** The facts of one policy or version. A fact its text does not use is absent. */
+export const PolicyFacts = Schema.Struct({
+  identity_provider: Schema.optional(ToolKey),
+  device_management: Schema.optional(ToolKey),
+  cloud_provider: Schema.optional(ToolKey),
+  code_host: Schema.optional(ToolKey),
+  ticketing: Schema.optional(ToolKey),
+});
+
+export type PolicyFacts = typeof PolicyFacts.Type;
+
 /** Where a risk came from; every kind but `member` is a hub risk, one per source. */
 export const RISK_SOURCE_KINDS = [
   "member",
@@ -496,4 +607,11 @@ export const COMPLIANCE_SETS = {
   "vendor_finding.severity": literals(SEVERITIES),
   "vendor_finding.status": literals(FINDING_STATUSES),
   "vendor_finding.resolved_by": literals(FINDING_RESOLVED_BY),
+  "policy_version.drift_fact": literals(POLICY_FACTS),
+  "pentest_run.trigger": literals(PENTEST_RUN_TRIGGERS),
+  "pentest_run.status": literals(PENTEST_RUN_STATUSES),
+  "pentest_run.error_code": literals(PENTEST_ERROR_CODES),
+  "pentest_finding.severity": literals(SEVERITIES),
+  "pentest_finding.status": literals(PENTEST_FINDING_STATUSES),
+  "pentest_finding.resolved_by": literals(PENTEST_RESOLVED_BY),
 } as const;

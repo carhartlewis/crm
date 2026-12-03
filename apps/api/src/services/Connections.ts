@@ -857,9 +857,11 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
       const native =
         tools.module === "google-workspace"
           ? googleWorkspaceTools(googleAdmin(token))
-          : slackTools(slackApi(await token()));
+          : tools.module === "slack"
+            ? slackTools(slackApi(await token()))
+            : null;
 
-      return { ...base, source: "native", tools: reporting(row, entry, native) };
+      return native ? { ...base, source: "native", tools: reporting(row, entry, native) } : null;
     }
 
     return null;
