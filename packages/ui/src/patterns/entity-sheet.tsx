@@ -363,28 +363,46 @@ export function EntityValue({
   );
 }
 
-/** Multi-line text you can click to edit (About, Description): padded, a hover fill, wraps. */
-export function EntityProseValue({
-  className,
-  empty = false,
-  quiet = false,
-  ...props
-}: ComponentProps<"button"> & {
-  empty?: boolean;
-  /** Muted text, for summaries such as a company's About. */
-  quiet?: boolean;
+/**
+ * Text you click to edit, which may hold controls of its own (record chips). The edit button lies
+ * under the text and takes every click the controls don't. One line that truncates, as
+ * `EntityValue` reads, or `prose` that wraps (About, Description).
+ */
+export function EntityEditableValue({
+  label,
+  onEdit,
+  children,
+  prose = false,
+  muted = false,
+}: {
+  /** The edit button's name, such as "Edit description". */
+  label: string;
+  onEdit: () => void;
+  children: ReactNode;
+  prose?: boolean;
+  /** Muted text: an empty value's dash or placeholder, or a summary such as a company's About. */
+  muted?: boolean;
 }) {
   return (
-    <button
-      className={cn(
-        "-mx-2 -my-1 self-stretch rounded-md px-2 py-1 text-left text-foreground leading-5 whitespace-pre-wrap text-pretty outline-none select-text data-[empty]:text-muted-foreground data-[quiet]:text-muted-foreground pointer-fine:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-      data-empty={empty || undefined}
-      data-quiet={quiet || undefined}
-      type="button"
-      {...props}
-    />
+    <div
+      className="relative flex h-8 w-full min-w-0 items-center rounded-md px-2 text-foreground leading-5 data-[prose]:-mx-2 data-[prose]:-my-1 data-[prose]:block data-[prose]:h-auto data-[prose]:w-auto data-[prose]:self-stretch data-[prose]:py-1 data-[muted]:text-muted-foreground pointer-fine:hover:bg-accent"
+      data-muted={muted || undefined}
+      data-prose={prose || undefined}
+      data-slot="entity-editable-value"
+    >
+      <button
+        aria-label={label}
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onEdit}
+        type="button"
+      />
+      <span
+        className="pointer-events-none relative min-w-0 truncate select-text data-[prose]:block data-[prose]:whitespace-pre-wrap data-[prose]:text-pretty"
+        data-prose={prose || undefined}
+      >
+        {children}
+      </span>
+    </div>
   );
 }
 

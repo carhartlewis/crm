@@ -21,6 +21,7 @@ import { useState } from "react";
 import type { Contact } from "../../lib/contacts.ts";
 import type { Deal } from "../../lib/deals.ts";
 import { calendarDate } from "../../lib/record-format.ts";
+import { MentionText } from "./record-mentions.tsx";
 import { TextDetail } from "./detail-fields.tsx";
 import { ContactAvatar, MemberAvatar, MoneyCell, MARK_SIZE } from "./record-visuals.tsx";
 import type { Member } from "./use-crm.ts";
@@ -134,8 +135,15 @@ function Muted({ text }: { text: string | null }) {
   return text ? <span className="truncate text-muted-foreground">{text}</span> : <EmptyCellDash />;
 }
 
+/** Free text such as a job title, with the records it names as chips. */
 function Plain({ text }: { text: string | null }) {
-  return text ? <span className="truncate text-foreground">{text}</span> : <EmptyCellDash />;
+  return text ? (
+    <span className="truncate text-foreground">
+      <MentionText text={text} />
+    </span>
+  ) : (
+    <EmptyCellDash />
+  );
 }
 
 /** A deal contact's role, edited in place (Enter saves, Escape cancels). */

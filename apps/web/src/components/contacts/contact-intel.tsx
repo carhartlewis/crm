@@ -25,6 +25,7 @@ import {
 } from "../../lib/intel.ts";
 import { calendarDate, relativeTime } from "../../lib/record-format.ts";
 import { saveRecord } from "../../lib/synced-records.ts";
+import { MentionText } from "../records/record-mentions.tsx";
 import { DetailList, DetailRow, StaticDetail } from "../records/detail-fields.tsx";
 
 const AcceptIcon = carbonIcon(checkmark16);
@@ -105,7 +106,7 @@ export function FactSuggestion({
     <div className="flex min-w-0 items-start gap-1 px-2 pb-1">
       <div className="flex min-w-0 flex-1 flex-col leading-5">
         <span className="truncate text-foreground select-text" title={fact.value}>
-          {fact.value}
+          <MentionText text={fact.value} />
         </span>
         <span className="truncate text-muted-foreground text-xs select-none">
           {fact.source_url && source ? (
@@ -173,11 +174,15 @@ export function ContactBackground({ brief }: { brief: ContactBrief }) {
     <EntitySection aside={<BriefSource brief={brief} />} label="Background">
       <div className="flex flex-col gap-3">
         <div className="select-text">
-          <EntityProse>{brief.narrative}</EntityProse>
+          <EntityProse>
+            <MentionText text={brief.narrative} />
+          </EntityProse>
         </div>
         <DetailList columns={2}>
           <DetailRow label="Current role">
-            <StaticDetail>{sections.currentRole ?? null}</StaticDetail>
+            <StaticDetail>
+              {sections.currentRole ? <MentionText text={sections.currentRole} /> : null}
+            </StaticDetail>
           </DetailRow>
           <DetailRow label="Tenure">
             <StaticDetail>{sections.tenure ?? null}</StaticDetail>
@@ -216,7 +221,7 @@ export function ContactBackground({ brief }: { brief: ContactBrief }) {
                 key={`${role.title}-${role.company}-${role.years ?? ""}`}
               >
                 <span className="truncate text-foreground">
-                  {role.title}, {role.company}
+                  {role.title}, <MentionText text={role.company} />
                 </span>
                 {role.years ? (
                   <span className="shrink-0 text-muted-foreground tabular-nums">{role.years}</span>

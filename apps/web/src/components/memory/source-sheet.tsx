@@ -21,9 +21,18 @@ import {
   type MemoryTarget,
   memorySourceQuery,
 } from "../../lib/memory.ts";
+import { RecordMentions, MentionText } from "../records/record-mentions.tsx";
+import { useCompanies, useContacts } from "../records/use-crm.ts";
 import { sourceKindLabel } from "./memory-copy.ts";
 
 type Source = MemoryGraph["documents"][number];
+
+/** The company or contact a memory is about, which its facts never chip. */
+function memorySubject(target: MemoryTarget) {
+  if ("companyId" in target) return target.companyId;
+
+  return "contactId" in target ? target.contactId : undefined;
+}
 
 type Fact = Source["memories"][number];
 
@@ -48,7 +57,11 @@ const FACT_COLUMNS: DataTableColumn<Fact, FactColumn>[] = [
     sortable: true,
     hideable: false,
     // Facts are sentences: they wrap instead of truncating.
-    cell: (fact) => <span className="block py-1 text-pretty select-text">{fact.memory}</span>,
+    cell: (fact) => (
+      <span className="block py-1 text-pretty select-text">
+        <MentionText text={fact.memory} />
+      </span>
+    ),
   },
   {
     id: "learned",
@@ -121,6 +134,8 @@ export default function SourceSheet({
     },
   });
 
+  const { companies } = useCompanies(workspaceId);
+  const { contacts } = useContacts(workspaceId);
   const facts = (source?.memories ?? []).filter((fact) => fact.isLatest && !fact.isForgotten);
   const status = row ? STATUS[row.status] : null;
 
@@ -143,89 +158,91 @@ export default function SourceSheet({
   });
 
   return (
-    <RecordSheet
-      open={source !== null}
-      onClose={() => {
-        void setTab(null);
-        onClose();
-      }}
-      label="Source"
-      tab={tab}
-      onTabChange={(next) => void setTab(next)}
-      header={
-        source ? (
-          <RecordHeader
-            // The graph's core shows the record's name; the sheet names the source itself.
-            title={row?.title ?? source.title ?? "Untitled source"}
-            menu={[
-              {
-                id: "delete",
-                label: "Delete source",
-                destructive: true,
-                disabled: remove.isPending,
-                onSelect: () => remove.mutate({ ...target, id: source.id }),
-              },
-            ]}
-          />
-        ) : null
-      }
-      tabs={[
-        {
-          id: "facts",
-          label: `Facts ${facts.length}`,
-          // The table fills the tab and pages what fits, like a page's table.
-          fills: true,
-          content: (
-            <DataTable
-              {...list.tableProps}
-              meta={null}
-              columns={FACT_COLUMNS}
-              rowActions={factMenu((fact) => forget.mutate({ ...target, factId: fact.id }))}
+    <RecordMentions companies={companies} contacts={contacts} self={memorySubject(target)}>
+      <RecordSheet
+        open={source !== null}
+        onClose={() => {
+          void setTab(null);
+          onClose();
+        }}
+        label="Source"
+        tab={tab}
+        onTabChange={(next) => void setTab(next)}
+        header={
+          source ? (
+            <RecordHeader
+              // The graph's core shows the record's name; the sheet names the source itself.
+              title={row?.title ?? source.title ?? "Untitled source"}
+              menu={[
+                {
+                  id: "delete",
+                  label: "Delete source",
+                  destructive: true,
+                  disabled: remove.isPending,
+                  onSelect: () => remove.mutate({ ...target, id: source.id }),
+                },
+              ]}
             />
-          ),
-        },
-        {
-          id: "text",
-          label: "Text",
-          content: detail.data ? (
-            <RecordSection label="What was saved">
-              <Markdown>{detail.data.content || "This source has no text."}</Markdown>
-            </RecordSection>
-          ) : detail.error ? (
-            <p className="text-pretty text-destructive">{detail.error.message}</p>
-          ) : (
-            <p className="text-muted-foreground">Loading the source…</p>
-          ),
-        },
-      ]}
-      rail={
-        source ? (
-          <RailFacts
-            facts={[
-              {
-                kind: "property",
-                label: "Type",
-                value: sourceKindLabel(row?.kind ?? source.documentType),
-              },
-              {
-                kind: "status",
-                label: "Status",
-                value: status ? (
-                  // The cell is a full-width row; inline it so the rail's right alignment holds.
-                  <span className="inline-flex">
-                    <StatusCell tone={status.tone}>{status.label}</StatusCell>
-                  </span>
-                ) : (
-                  "—"
-                ),
-              },
-              { kind: "count", label: "Facts", value: String(facts.length) },
-              { kind: "date", label: "Added", value: <DayCell value={source.createdAt} /> },
-              { kind: "date", label: "Updated", value: <DayCell value={source.updatedAt} /> },
-            ]}
-          />
-        ) : null
-      }
-    />
+          ) : null
+        }
+        tabs={[
+          {
+            id: "facts",
+            label: `Facts ${facts.length}`,
+            // The table fills the tab and pages what fits, like a page's table.
+            fills: true,
+            content: (
+              <DataTable
+                {...list.tableProps}
+                meta={null}
+                columns={FACT_COLUMNS}
+                rowActions={factMenu((fact) => forget.mutate({ ...target, factId: fact.id }))}
+              />
+            ),
+          },
+          {
+            id: "text",
+            label: "Text",
+            content: detail.data ? (
+              <RecordSection label="What was saved">
+                <Markdown>{detail.data.content || "This source has no text."}</Markdown>
+              </RecordSection>
+            ) : detail.error ? (
+              <p className="text-pretty text-destructive">{detail.error.message}</p>
+            ) : (
+              <p className="text-muted-foreground">Loading the source…</p>
+            ),
+          },
+        ]}
+        rail={
+          source ? (
+            <RailFacts
+              facts={[
+                {
+                  kind: "property",
+                  label: "Type",
+                  value: sourceKindLabel(row?.kind ?? source.documentType),
+                },
+                {
+                  kind: "status",
+                  label: "Status",
+                  value: status ? (
+                    // The cell is a full-width row; inline it so the rail's right alignment holds.
+                    <span className="inline-flex">
+                      <StatusCell tone={status.tone}>{status.label}</StatusCell>
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+                },
+                { kind: "count", label: "Facts", value: String(facts.length) },
+                { kind: "date", label: "Added", value: <DayCell value={source.createdAt} /> },
+                { kind: "date", label: "Updated", value: <DayCell value={source.updatedAt} /> },
+              ]}
+            />
+          ) : null
+        }
+      />
+    </RecordMentions>
   );
 }

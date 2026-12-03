@@ -30,6 +30,7 @@ import { calendarDate, durationSince, momentDate, plural } from "../../lib/recor
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { deleteRecords, saveRecord } from "../../lib/synced-records.ts";
 import { CustomFieldRows, FieldsSettingsLink } from "../fields/custom-field-rows.tsx";
+import { RecordMentions } from "../records/record-mentions.tsx";
 import { ConfirmDeleteDialog } from "../records/confirm-delete-dialog.tsx";
 import { ActivityFeed } from "../records/activity-feed.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
@@ -213,290 +214,295 @@ export default function DealSheet({
     : [];
 
   return (
-    <EntitySheet
-      header={
-        current ? (
-          <>
-            <EntityHeader
-              actions={<StageMenu onChange={stageChange} stage={current.stage} />}
-              leading={company ? <CompanyLogo company={company} size="lg" /> : null}
-              menu={menu}
-              status={current.archived_at ? "Archived" : null}
-              title={current.name}
-            />
-            <ConfirmDeleteDialog
-              ids={confirmDelete ? [current.id] : null}
-              kind="deal"
-              name={current.name}
-              onCancel={() => setConfirmDelete(false)}
-              onConfirm={() => {
-                setConfirmDelete(false);
-                remove.mutate(current.id);
-              }}
-            />
-          </>
-        ) : null
-      }
-      label="Deal"
-      loading={open && !current && loading}
-      onClose={() => void record.close()}
-      onTabChange={(tab) => void record.setTab(tab)}
-      open={open}
-      stats={
-        current ? (
-          <EntityStats
-            stats={[
-              { label: "Amount", value: formatMoney(current.amount, current.currency) ?? "—" },
-              { label: "Expected close", value: calendarDate(current.expected_close_date) ?? "—" },
-              isOpenStage(current.stage)
-                ? { label: "In stage", value: durationSince(current.stage_changed_at) ?? "—" }
-                : { label: "Closed", value: momentDate(current.closed_at) ?? "—" },
-              {
-                label: "Owner",
-                value: owner ? (
-                  <>
-                    <MemberAvatar member={owner} size={MARK_SIZE} />
-                    <span className="truncate">{owner.name}</span>
-                  </>
-                ) : (
-                  "Unassigned"
-                ),
-              },
-            ]}
-          />
-        ) : null
-      }
-      tab={record.tab}
-      tabs={[
-        {
-          id: "overview",
-          label: "Overview",
-          content: current ? (
+    <RecordMentions companies={companies} contacts={contacts}>
+      <EntitySheet
+        header={
+          current ? (
             <>
-              <EntitySection label="Stage">
-                <StageStepper onChange={stageChange} stage={current.stage} />
-              </EntitySection>
-              <EntitySection action={<FieldsSettingsLink entity="deal" />} label="Details">
-                <DetailList columns={2}>
-                  <DetailRow label="Name">
-                    <TextDetail
-                      onSave={(value) => value && set({ name: value })}
-                      spec={spec("name")}
-                      value={current.name}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Amount">
-                    <TextDetail
-                      display={formatMoney(current.amount, current.currency)}
-                      onSave={(value) => set({ amount: value })}
-                      spec={spec("amount")}
-                      value={current.amount}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Currency">
-                    <ChoiceDetail
-                      label="Currency"
-                      onSave={(value) => value && set({ currency: value })}
-                      options={CURRENCIES.map((currency) => ({
-                        value: currency.code,
-                        label: `${currency.code} · ${currency.name}`,
-                      }))}
-                      value={current.currency}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Close date">
-                    <DateDetail
-                      display={calendarDate(current.expected_close_date)}
-                      label="Close date"
-                      onSave={(value) => set({ expected_close_date: value })}
-                      value={current.expected_close_date}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Company">
-                    <SearchDetail
-                      label="Company"
-                      onSave={(value) => value && set({ company_id: value })}
-                      options={companies
-                        .filter((entry) => !entry.archived_at)
-                        .map((entry) => ({
-                          value: entry.id,
-                          label: entry.name,
-                          mark: <CompanyLogo company={entry} size={MARK_SIZE} />,
-                        }))}
-                      placeholder="Search companies…"
-                      value={current.company_id}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Owner">
-                    <ChoiceDetail
-                      label="Owner"
-                      none="Unassigned"
-                      onSave={(value) => set({ owner_id: value })}
-                      options={members.map((member) => ({
-                        value: member.id,
-                        label: member.name,
-                        mark: <MemberAvatar member={member} size={MARK_SIZE} />,
-                      }))}
-                      value={current.owner_id}
-                    />
-                  </DetailRow>
-                  <CustomFieldRows
-                    entity="deal"
-                    recordId={current.id}
-                    userId={userId}
-                    workspaceId={workspaceId}
-                  />
-                </DetailList>
-              </EntitySection>
-              <EntitySection label="Description">
-                <ProseDetail
-                  onSave={(value) => set({ description: value })}
-                  placeholder="Where does this deal stand? Who decides, and what's in the way?"
-                  spec={spec("description")}
-                  value={current.description}
-                />
-              </EntitySection>
-              <EntitySection label="Where it stands">
-                <DetailList columns={2}>
-                  <DetailRow label="Opened">
-                    <StaticDetail>{momentDate(current.created_at)}</StaticDetail>
-                  </DetailRow>
-                  <DetailRow label="In stage since">
-                    <StaticDetail>{momentDate(current.stage_changed_at)}</StaticDetail>
-                  </DetailRow>
-                  {current.closed_at ? (
-                    <DetailRow label="Closed">
-                      <StaticDetail>{momentDate(current.closed_at)}</StaticDetail>
-                    </DetailRow>
-                  ) : null}
-                  {isLosingStage(current.stage) ? (
-                    <DetailRow label="Reason">
-                      <TextDetail
-                        onSave={(value) => set({ closed_reason: value })}
-                        spec={DEAL_CLOSED_REASON_FIELD}
-                        value={current.closed_reason}
-                      />
-                    </DetailRow>
-                  ) : null}
-                  <DetailRow label="On it">
-                    <StaticDetail>
-                      {onIt.length
-                        ? onIt
-                            .map((contact) => {
-                              const role = dealLinks.find(
-                                (entry) => entry.contact_id === contact.id,
-                              )?.role;
-
-                              return `${contact.first_name}${role ? ` (${role})` : contact.title ? ` (${contact.title})` : ""}`;
-                            })
-                            .join(", ")
-                        : null}
-                    </StaticDetail>
-                  </DetailRow>
-                </DetailList>
-              </EntitySection>
-            </>
-          ) : null,
-        },
-        {
-          id: "contacts",
-          label: "Contacts",
-          count: onIt.length,
-          content: current ? (
-            <ListTab
-              action={
-                <AddContactRow
-                  // People at the deal's company first, then everyone else.
-                  contacts={contacts
-                    .filter((contact) => !contact.archived_at && !onIt.includes(contact))
-                    .toSorted(
-                      (left, right) =>
-                        Number(right.company_id === current.company_id) -
-                        Number(left.company_id === current.company_id),
-                    )}
-                  onCreate={() => openCreate("contact", `company:${current.company_id}`)}
-                  onPick={(contact) =>
-                    link.mutate({
-                      deal_id: current.id,
-                      contact_id: contact.id,
-                      workspace_id: workspaceId,
-                      role: null,
-                      created_at: new Date().toISOString(),
-                    })
-                  }
-                />
-              }
-              summary={plural(onIt.length, "contact")}
-            >
-              <ContactsList
-                contacts={onIt}
-                onOpen={(id) => openRecord("contact", id)}
-                onRemove={(contactId) =>
-                  unlink.mutate(dealContactKey({ deal_id: current.id, contact_id: contactId }))
-                }
-                ownerOf={memberOf}
-                role={{
-                  of: (contactId) =>
-                    dealLinks.find((entry) => entry.contact_id === contactId)?.role ?? null,
-                  onSave: (contactId, role) =>
-                    setRole.mutate({
-                      key: dealContactKey({ deal_id: current.id, contact_id: contactId }),
-                      role,
-                    }),
+              <EntityHeader
+                actions={<StageMenu onChange={stageChange} stage={current.stage} />}
+                leading={company ? <CompanyLogo company={company} size="lg" /> : null}
+                menu={menu}
+                status={current.archived_at ? "Archived" : null}
+                title={current.name}
+              />
+              <ConfirmDeleteDialog
+                ids={confirmDelete ? [current.id] : null}
+                kind="deal"
+                name={current.name}
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={() => {
+                  setConfirmDelete(false);
+                  remove.mutate(current.id);
                 }}
               />
-            </ListTab>
-          ) : null,
-        },
-        {
-          id: "activity",
-          label: "Activity",
-          content: current ? (
-            <ActivityFeed
-              dealName={() => null}
-              nameOf={nameOf}
-              onSync={() => {
-                agent.ask(syncActivityPrompt("deal", current.name));
-                void record.setTab("agent");
-              }}
-              syncing={agent.start.isPending}
-              target={{ dealId: current.id }}
-              userId={userId}
-              workspaceId={workspaceId}
+            </>
+          ) : null
+        }
+        label="Deal"
+        loading={open && !current && loading}
+        onClose={() => void record.close()}
+        onTabChange={(tab) => void record.setTab(tab)}
+        open={open}
+        stats={
+          current ? (
+            <EntityStats
+              stats={[
+                { label: "Amount", value: formatMoney(current.amount, current.currency) ?? "—" },
+                {
+                  label: "Expected close",
+                  value: calendarDate(current.expected_close_date) ?? "—",
+                },
+                isOpenStage(current.stage)
+                  ? { label: "In stage", value: durationSince(current.stage_changed_at) ?? "—" }
+                  : { label: "Closed", value: momentDate(current.closed_at) ?? "—" },
+                {
+                  label: "Owner",
+                  value: owner ? (
+                    <>
+                      <MemberAvatar member={owner} size={MARK_SIZE} />
+                      <span className="truncate">{owner.name}</span>
+                    </>
+                  ) : (
+                    "Unassigned"
+                  ),
+                },
+              ]}
             />
-          ) : null,
-        },
-        {
-          id: "agent",
-          label: "Agent",
-          onIntent: () => agent.warm(),
-          content: current ? (
-            <RecordAgentTab
-              key={current.id}
-              kind="deal"
-              recordId={current.id}
-              userId={userId}
-              workspaceId={workspaceId}
-            />
-          ) : null,
-        },
-        {
-          id: "knowledge",
-          label: "Knowledge",
-          onIntent: () => {
-            if (record.id) warmMemory(queryClient, userId, workspaceId, { dealId: record.id });
+          ) : null
+        }
+        tab={record.tab}
+        tabs={[
+          {
+            id: "overview",
+            label: "Overview",
+            content: current ? (
+              <>
+                <EntitySection label="Stage">
+                  <StageStepper onChange={stageChange} stage={current.stage} />
+                </EntitySection>
+                <EntitySection action={<FieldsSettingsLink entity="deal" />} label="Details">
+                  <DetailList columns={2}>
+                    <DetailRow label="Name">
+                      <TextDetail
+                        onSave={(value) => value && set({ name: value })}
+                        spec={spec("name")}
+                        value={current.name}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Amount">
+                      <TextDetail
+                        display={formatMoney(current.amount, current.currency)}
+                        onSave={(value) => set({ amount: value })}
+                        spec={spec("amount")}
+                        value={current.amount}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Currency">
+                      <ChoiceDetail
+                        label="Currency"
+                        onSave={(value) => value && set({ currency: value })}
+                        options={CURRENCIES.map((currency) => ({
+                          value: currency.code,
+                          label: `${currency.code} · ${currency.name}`,
+                        }))}
+                        value={current.currency}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Close date">
+                      <DateDetail
+                        display={calendarDate(current.expected_close_date)}
+                        label="Close date"
+                        onSave={(value) => set({ expected_close_date: value })}
+                        value={current.expected_close_date}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Company">
+                      <SearchDetail
+                        label="Company"
+                        onSave={(value) => value && set({ company_id: value })}
+                        options={companies
+                          .filter((entry) => !entry.archived_at)
+                          .map((entry) => ({
+                            value: entry.id,
+                            label: entry.name,
+                            mark: <CompanyLogo company={entry} size={MARK_SIZE} />,
+                          }))}
+                        placeholder="Search companies…"
+                        value={current.company_id}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Owner">
+                      <ChoiceDetail
+                        label="Owner"
+                        none="Unassigned"
+                        onSave={(value) => set({ owner_id: value })}
+                        options={members.map((member) => ({
+                          value: member.id,
+                          label: member.name,
+                          mark: <MemberAvatar member={member} size={MARK_SIZE} />,
+                        }))}
+                        value={current.owner_id}
+                      />
+                    </DetailRow>
+                    <CustomFieldRows
+                      entity="deal"
+                      recordId={current.id}
+                      userId={userId}
+                      workspaceId={workspaceId}
+                    />
+                  </DetailList>
+                </EntitySection>
+                <EntitySection label="Description">
+                  <ProseDetail
+                    onSave={(value) => set({ description: value })}
+                    placeholder="Where does this deal stand? Who decides, and what's in the way?"
+                    spec={spec("description")}
+                    value={current.description}
+                  />
+                </EntitySection>
+                <EntitySection label="Where it stands">
+                  <DetailList columns={2}>
+                    <DetailRow label="Opened">
+                      <StaticDetail>{momentDate(current.created_at)}</StaticDetail>
+                    </DetailRow>
+                    <DetailRow label="In stage since">
+                      <StaticDetail>{momentDate(current.stage_changed_at)}</StaticDetail>
+                    </DetailRow>
+                    {current.closed_at ? (
+                      <DetailRow label="Closed">
+                        <StaticDetail>{momentDate(current.closed_at)}</StaticDetail>
+                      </DetailRow>
+                    ) : null}
+                    {isLosingStage(current.stage) ? (
+                      <DetailRow label="Reason">
+                        <TextDetail
+                          onSave={(value) => set({ closed_reason: value })}
+                          spec={DEAL_CLOSED_REASON_FIELD}
+                          value={current.closed_reason}
+                        />
+                      </DetailRow>
+                    ) : null}
+                    <DetailRow label="On it">
+                      <StaticDetail>
+                        {onIt.length
+                          ? onIt
+                              .map((contact) => {
+                                const role = dealLinks.find(
+                                  (entry) => entry.contact_id === contact.id,
+                                )?.role;
+
+                                return `${contact.first_name}${role ? ` (${role})` : contact.title ? ` (${contact.title})` : ""}`;
+                              })
+                              .join(", ")
+                          : null}
+                      </StaticDetail>
+                    </DetailRow>
+                  </DetailList>
+                </EntitySection>
+              </>
+            ) : null,
           },
-          content: current ? (
-            <RecordKnowledge
-              key={current.id}
-              subject={current.name}
-              target={{ dealId: current.id }}
-              userId={userId}
-              workspaceId={workspaceId}
-            />
-          ) : null,
-        },
-      ]}
-    />
+          {
+            id: "contacts",
+            label: "Contacts",
+            count: onIt.length,
+            content: current ? (
+              <ListTab
+                action={
+                  <AddContactRow
+                    // People at the deal's company first, then everyone else.
+                    contacts={contacts
+                      .filter((contact) => !contact.archived_at && !onIt.includes(contact))
+                      .toSorted(
+                        (left, right) =>
+                          Number(right.company_id === current.company_id) -
+                          Number(left.company_id === current.company_id),
+                      )}
+                    onCreate={() => openCreate("contact", `company:${current.company_id}`)}
+                    onPick={(contact) =>
+                      link.mutate({
+                        deal_id: current.id,
+                        contact_id: contact.id,
+                        workspace_id: workspaceId,
+                        role: null,
+                        created_at: new Date().toISOString(),
+                      })
+                    }
+                  />
+                }
+                summary={plural(onIt.length, "contact")}
+              >
+                <ContactsList
+                  contacts={onIt}
+                  onOpen={(id) => openRecord("contact", id)}
+                  onRemove={(contactId) =>
+                    unlink.mutate(dealContactKey({ deal_id: current.id, contact_id: contactId }))
+                  }
+                  ownerOf={memberOf}
+                  role={{
+                    of: (contactId) =>
+                      dealLinks.find((entry) => entry.contact_id === contactId)?.role ?? null,
+                    onSave: (contactId, role) =>
+                      setRole.mutate({
+                        key: dealContactKey({ deal_id: current.id, contact_id: contactId }),
+                        role,
+                      }),
+                  }}
+                />
+              </ListTab>
+            ) : null,
+          },
+          {
+            id: "activity",
+            label: "Activity",
+            content: current ? (
+              <ActivityFeed
+                dealName={() => null}
+                nameOf={nameOf}
+                onSync={() => {
+                  agent.ask(syncActivityPrompt("deal", current.name));
+                  void record.setTab("agent");
+                }}
+                syncing={agent.start.isPending}
+                target={{ dealId: current.id }}
+                userId={userId}
+                workspaceId={workspaceId}
+              />
+            ) : null,
+          },
+          {
+            id: "agent",
+            label: "Agent",
+            onIntent: () => agent.warm(),
+            content: current ? (
+              <RecordAgentTab
+                key={current.id}
+                kind="deal"
+                recordId={current.id}
+                userId={userId}
+                workspaceId={workspaceId}
+              />
+            ) : null,
+          },
+          {
+            id: "knowledge",
+            label: "Knowledge",
+            onIntent: () => {
+              if (record.id) warmMemory(queryClient, userId, workspaceId, { dealId: record.id });
+            },
+            content: current ? (
+              <RecordKnowledge
+                key={current.id}
+                subject={current.name}
+                target={{ dealId: current.id }}
+                userId={userId}
+                workspaceId={workspaceId}
+              />
+            ) : null,
+          },
+        ]}
+      />
+    </RecordMentions>
   );
 }

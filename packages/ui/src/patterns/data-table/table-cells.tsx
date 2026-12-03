@@ -25,9 +25,18 @@ export function TitleCell({ children, leading }: { children: string; leading?: R
   );
 }
 
-export function TextCell({ children }: { children: string | null }) {
+export function TextCell({
+  children,
+  renderText,
+}: {
+  children: string | null;
+  /** Renders the text with marks of its own, such as record chips for the names it holds. */
+  renderText?: (text: string) => ReactNode;
+}) {
   return children?.trim() ? (
-    <span className="block truncate text-muted-foreground">{children}</span>
+    <span className="block truncate text-muted-foreground">
+      {renderText ? renderText(children) : children}
+    </span>
   ) : (
     <EmptyCellDash />
   );

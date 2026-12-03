@@ -18,13 +18,8 @@ import {
   CompanyPickerDialog,
   SetCompanyItem,
 } from "../records/bulk-edit.tsx";
-import {
-  CompanyCell,
-  ContactAvatar,
-  NameWithMark,
-  OwnerCell,
-  MARK_SIZE,
-} from "../records/record-visuals.tsx";
+import { CompanyLinkCell, MentionCell, RecordMentions } from "../records/record-mentions.tsx";
+import { ContactAvatar, NameWithMark, OwnerCell, MARK_SIZE } from "../records/record-visuals.tsx";
 import {
   activityAt,
   ownerFacet,
@@ -75,7 +70,7 @@ function contactColumns({
       kind: "text",
       header: "Title",
       sortable: true,
-      cell: (row) => <TextCell>{row.title}</TextCell>,
+      cell: (row) => <MentionCell skip={row.id} text={row.title} />,
     },
     {
       id: "email",
@@ -90,7 +85,7 @@ function contactColumns({
       header: "Company",
       sortable: true,
       cell: (row) => (
-        <CompanyCell company={row.company_id ? companiesById.get(row.company_id) : null} />
+        <CompanyLinkCell company={row.company_id ? companiesById.get(row.company_id) : null} />
       ),
     },
     {
@@ -183,7 +178,7 @@ export function ContactsTable({ userId, workspaceId }: { userId: string; workspa
   const columns = contactColumns({ companiesById, memberOf });
 
   return (
-    <>
+    <RecordMentions companies={companies} contacts={contacts}>
       <RecordTable
         archive={(ids, archived) => archive.mutate({ ids, archived })}
         blank={{ title: "No contacts yet", description: "Press ⌥⇧P to add your first contact." }}
@@ -285,6 +280,6 @@ export function ContactsTable({ userId, workspaceId }: { userId: string; workspa
         }}
         target={moving}
       />
-    </>
+    </RecordMentions>
   );
 }

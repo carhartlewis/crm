@@ -13,7 +13,7 @@ import { eq, useLiveQuery } from "@tanstack/react-db";
 import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type Company, companiesCollection } from "../../lib/companies.ts";
-import { contactsCollection } from "../../lib/contacts.ts";
+import { type Contact, contactsCollection } from "../../lib/contacts.ts";
 import { calendarDate } from "../../lib/record-format.ts";
 import { type RecordKind, useOpenRecord } from "../../lib/records.ts";
 import type {
@@ -22,6 +22,7 @@ import type {
   DealResultRow,
   ListResult,
 } from "../../lib/tool-results.ts";
+import { CompanyLinkCell, RecordMentions, MentionText } from "../records/record-mentions.tsx";
 import {
   CompanyCell,
   MoneyCell,
@@ -43,19 +44,25 @@ interface Column<Row> {
   readonly end?: boolean;
 }
 
-/** A company's logo and name from the synced copy, else the name the tool gave. */
+/**
+ * A company's logo and name from the synced copy, else the name the tool gave. `link` opens the
+ * synced company instead of the row's record.
+ */
 function CompanyMark({
   id,
   name,
   companies,
+  link = false,
 }: {
   id: string | null;
   name: string | null;
   companies: CompaniesById;
+  link?: boolean;
 }) {
   const company = id ? companies.get(id) : undefined;
 
-  if (company) return <CompanyCell company={company} />;
+  if (company)
+    return link ? <CompanyLinkCell company={company} /> : <CompanyCell company={company} />;
 
   if (!name) return <EmptyCellDash />;
 
@@ -70,12 +77,23 @@ function Quiet({ children }: { children: string | null }) {
   return children ? <span className="block truncate">{children}</span> : <EmptyCellDash />;
 }
 
+/** Free text such as a job title, with the synced records it names as chips. */
+function QuietMentions({ children }: { children: string | null }) {
+  return children ? (
+    <span className="block truncate">
+      <MentionText text={children} />
+    </span>
+  ) : (
+    <EmptyCellDash />
+  );
+}
+
 const DEAL_COLUMNS: readonly Column<DealResultRow>[] = [
   { header: "Deal", cell: (deal) => <span className="truncate font-medium">{deal.name}</span> },
   {
     header: "Company",
     cell: (deal, companies) => (
-      <CompanyMark companies={companies} id={deal.companyId} name={deal.companyName} />
+      <CompanyMark companies={companies} id={deal.companyId} link name={deal.companyName} />
     ),
   },
   { header: "Stage", cell: (deal) => <StageLabel stage={deal.stage} /> },
@@ -114,11 +132,11 @@ const CONTACT_COLUMNS: readonly Column<ContactResultRow>[] = [
       />
     ),
   },
-  { header: "Title", cell: (contact) => <Quiet>{contact.title}</Quiet> },
+  { header: "Title", cell: (contact) => <QuietMentions>{contact.title}</QuietMentions> },
   {
     header: "Company",
     cell: (contact, companies) => (
-      <CompanyMark companies={companies} id={contact.companyId} name={contact.companyName} />
+      <CompanyMark companies={companies} id={contact.companyId} link name={contact.companyName} />
     ),
   },
   { header: "Email", cell: (contact) => <Quiet>{contact.email}</Quiet> },
@@ -136,13 +154,20 @@ function ContactPhoto({ id, name }: { id: string; name: string }) {
   return <PersonAvatar name={name} size={MARK_SIZE} src={synced?.image_url ?? null} />;
 }
 
-/** The synced companies by id, for logos. */
-function useCompaniesById(): CompaniesById {
+/** The synced companies, for logos and the names a cell's text holds. */
+function useSyncedCompanies(): readonly Company[] {
   const { session } = useRouteContext({ from: "/_authed/_workspace" });
   const collection = companiesCollection(session.session.activeOrganizationId ?? "");
-  const rows = useLiveQuery((q) => q.from({ company: collection })).data ?? [];
 
-  return new Map(rows.map((company) => [company.id, company]));
+  return useLiveQuery((q) => q.from({ company: collection })).data ?? [];
+}
+
+/** The synced contacts, for the names a cell's text holds. */
+function useSyncedContacts(): readonly Contact[] {
+  const { session } = useRouteContext({ from: "/_authed/_workspace" });
+  const collection = contactsCollection(session.session.activeOrganizationId ?? "");
+
+  return useLiveQuery((q) => q.from({ contact: collection })).data ?? [];
 }
 
 /** A framed table whose rows open their record's sheet, with a summary footer. */
@@ -160,64 +185,73 @@ function ResultTable<Row extends { readonly id: string }>({
   footer: string;
 }) {
   const openRecord = useOpenRecord();
-  const companies = useCompaniesById();
+  const synced = useSyncedCompanies();
+  const syncedContacts = useSyncedContacts();
+  const companies: CompaniesById = new Map(synced.map((company) => [company.id, company]));
 
   return (
-    <div className="my-2 overflow-hidden rounded-lg border" data-slot="tool-result">
-      <Table aria-label={label}>
-        <TableHeader>
-          <TableRow>
-            {columns.map((column) => (
-              <TableHead key={column.header}>
-                <span className="block data-[end]:text-right" data-end={column.end || undefined}>
-                  {column.header}
-                </span>
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.slice(0, MAX_ROWS).map((row) => (
-            <TableRow
-              className="cursor-pointer"
-              key={row.id}
-              onClick={() => openRecord(kind, row.id)}
-            >
-              {columns.map((column, index) => (
-                <TableCell key={column.header}>
-                  {index === 0 ? (
-                    <button
-                      className="flex max-w-56 min-w-0 outline-none focus-visible:underline"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openRecord(kind, row.id);
-                      }}
-                      type="button"
-                    >
-                      {column.cell(row, companies)}
-                    </button>
-                  ) : (
-                    <span
-                      className="block max-w-56 min-w-0 truncate data-[end]:text-right"
-                      data-end={column.end || undefined}
-                    >
-                      {column.cell(row, companies)}
-                    </span>
-                  )}
-                </TableCell>
+    <RecordMentions companies={synced} contacts={syncedContacts}>
+      <div className="my-2 overflow-hidden rounded-lg border" data-slot="tool-result">
+        <Table aria-label={label}>
+          <TableHeader>
+            <TableRow>
+              {columns.map((column) => (
+                <TableHead key={column.header}>
+                  <span className="block data-[end]:text-right" data-end={column.end || undefined}>
+                    {column.header}
+                  </span>
+                </TableHead>
               ))}
             </TableRow>
-          ))}
-        </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell colSpan={columns.length}>
-              <span className="font-normal text-muted-foreground tabular-nums">{footer}</span>
-            </TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {rows.slice(0, MAX_ROWS).map((row) => (
+              <TableRow
+                className="cursor-pointer"
+                key={row.id}
+                onClick={(event) => {
+                  // A company link or record chip in a cell opens its own record.
+                  if (event.target instanceof Element && event.target.closest("button")) return;
+
+                  openRecord(kind, row.id);
+                }}
+              >
+                {columns.map((column, index) => (
+                  <TableCell key={column.header}>
+                    {index === 0 ? (
+                      <button
+                        className="flex max-w-56 min-w-0 outline-none focus-visible:underline"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openRecord(kind, row.id);
+                        }}
+                        type="button"
+                      >
+                        {column.cell(row, companies)}
+                      </button>
+                    ) : (
+                      <span
+                        className="block max-w-56 min-w-0 truncate data-[end]:text-right"
+                        data-end={column.end || undefined}
+                      >
+                        {column.cell(row, companies)}
+                      </span>
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableCell colSpan={columns.length}>
+                <span className="font-normal text-muted-foreground tabular-nums">{footer}</span>
+              </TableCell>
+            </TableRow>
+          </TableFooter>
+        </Table>
+      </div>
+    </RecordMentions>
   );
 }
 

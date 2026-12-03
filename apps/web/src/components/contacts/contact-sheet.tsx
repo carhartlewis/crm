@@ -31,6 +31,7 @@ import { momentDate, plural, relativeTime } from "../../lib/record-format.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { deleteRecords, saveRecord } from "../../lib/synced-records.ts";
 import { CustomFieldRows, FieldsSettingsLink } from "../fields/custom-field-rows.tsx";
+import { RecordMentions } from "../records/record-mentions.tsx";
 import { ConfirmDeleteDialog } from "../records/confirm-delete-dialog.tsx";
 import { ActivityFeed } from "../records/activity-feed.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
@@ -289,314 +290,316 @@ export default function ContactSheet({
     : [];
 
   return (
-    <EntitySheet
-      header={
-        current ? (
-          <>
-            <EntityHeader
-              actions={
-                <>
-                  <EntityAction
-                    loading={agent.start.isPending}
-                    onClick={() => askAgent(enrichContactPrompt(contactName(current)))}
-                  >
-                    <RenewIcon />
-                    Re-enrich
-                  </EntityAction>
-                  {current.email ? (
-                    <EntityAction onClick={() => window.open(`mailto:${current.email}`, "_self")}>
-                      <EmailIcon />
-                      Email
-                    </EntityAction>
-                  ) : null}
-                </>
-              }
-              leading={<ContactAvatar contact={current} size="lg" />}
-              menu={menu}
-              status={
-                current.archived_at ? (
-                  "Archived"
-                ) : (
-                  <>
-                    {isPrimary ? (
-                      <>
-                        <StatusDot tone="success" />
-                        Primary contact
-                      </>
-                    ) : null}
-                    <ResearchIndicator record={current} />
-                  </>
-                )
-              }
-              title={contactName(current)}
-            />
-            <ConfirmDeleteDialog
-              ids={confirmDelete ? [current.id] : null}
-              kind="contact"
-              name={contactName(current)}
-              onCancel={() => setConfirmDelete(false)}
-              onConfirm={() => {
-                setConfirmDelete(false);
-                remove.mutate(current.id);
-              }}
-            />
-          </>
-        ) : null
-      }
-      label="Contact"
-      loading={open && !current && loading}
-      onClose={() => void record.close()}
-      onTabChange={(tab) => void record.setTab(tab)}
-      open={open}
-      stats={
-        current ? (
-          <EntityStats
-            stats={[
-              {
-                label: "Company",
-                value: company ? (
-                  <button
-                    className="flex min-w-0 items-center gap-2 outline-none pointer-fine:hover:underline focus-visible:underline"
-                    onClick={() => openRecord("company", company.id)}
-                    type="button"
-                  >
-                    <CompanyLogo company={company} size={MARK_SIZE} />
-                    <span className="truncate">{company.name}</span>
-                  </button>
-                ) : (
-                  "—"
-                ),
-              },
-              {
-                label: "Email",
-                value: current.email ? (
-                  <a
-                    className="truncate pointer-fine:hover:underline"
-                    href={`mailto:${current.email}`}
-                  >
-                    {current.email}
-                  </a>
-                ) : (
-                  "—"
-                ),
-              },
-              {
-                label: "Phone",
-                value: current.phone ? (
-                  <a
-                    className="truncate pointer-fine:hover:underline"
-                    href={`tel:${current.phone}`}
-                  >
-                    {current.phone}
-                  </a>
-                ) : (
-                  "—"
-                ),
-              },
-              {
-                label: "Owner",
-                value: owner ? (
-                  <>
-                    <MemberAvatar member={owner} size={MARK_SIZE} />
-                    <span className="truncate">{owner.name}</span>
-                  </>
-                ) : (
-                  "Unassigned"
-                ),
-              },
-            ]}
-          />
-        ) : null
-      }
-      tab={record.tab}
-      tabs={[
-        {
-          id: "overview",
-          label: "Overview",
-          content: current ? (
+    <RecordMentions companies={companies} contacts={contacts} self={current?.id}>
+      <EntitySheet
+        header={
+          current ? (
             <>
-              <EntitySection action={<FieldsSettingsLink entity="contact" />} label="Details">
-                <DetailList columns={2}>
-                  {text("first_name")}
-                  {text("last_name")}
-                  {text("title")}
-                  {text("email")}
-                  {text("phone")}
-                  {text("linkedin_url")}
-                  {text("twitter_url")}
-                  {text("github_url")}
-                  {text("seniority")}
-                  {text("function")}
-                  <DetailRow label="Company">
-                    <SearchDetail
-                      label="Company"
-                      none="No company"
-                      onSave={(value) => set({ company_id: value })}
-                      options={companies
-                        .filter((entry) => !entry.archived_at)
-                        .map((entry) => ({
-                          value: entry.id,
-                          label: entry.name,
-                          mark: <CompanyLogo company={entry} size={MARK_SIZE} />,
-                        }))}
-                      placeholder="Search companies…"
-                      value={current.company_id}
-                    />
-                  </DetailRow>
-                  <DetailRow label="Owner">
-                    <ChoiceDetail
-                      label="Owner"
-                      none="Unassigned"
-                      onSave={(value) => set({ owner_id: value })}
-                      options={members.map((member) => ({
-                        value: member.id,
-                        label: member.name,
-                        mark: <MemberAvatar member={member} size={MARK_SIZE} />,
-                      }))}
-                      value={current.owner_id}
-                    />
-                  </DetailRow>
-                  <CustomFieldRows
-                    entity="contact"
-                    recordId={current.id}
-                    userId={userId}
-                    workspaceId={workspaceId}
-                  />
-                </DetailList>
-              </EntitySection>
-              {intel.brief ? <ContactBackground brief={intel.brief} /> : null}
-              <EntitySection label="We know them">
-                <DetailList columns={2}>
-                  <DetailRow label="Emails">
-                    <StaticDetail muted>
-                      {known.emails
-                        ? `${known.emails} · last reply ${relativeTime(known.lastEmailAt)}`
-                        : "None logged"}
-                    </StaticDetail>
-                  </DetailRow>
-                  <DetailRow label="Meetings">
-                    <StaticDetail>{String(known.meetings)}</StaticDetail>
-                  </DetailRow>
-                  <DetailRow label="Next meeting">
-                    <StaticDetail>
-                      {known.nextMeeting
-                        ? `${momentDate(known.nextMeeting.at)} · ${known.nextMeeting.subject ?? "Meeting"}`
-                        : null}
-                    </StaticDetail>
-                  </DetailRow>
-                  <DetailRow label="Colleagues">
-                    {colleagues.length ? (
-                      <span className="flex min-w-0 flex-wrap gap-x-1 px-2 py-1 text-foreground leading-5">
-                        {colleagues.slice(0, 4).map((colleague, index) => (
-                          <button
-                            className="truncate outline-none pointer-fine:hover:underline focus-visible:underline"
-                            key={colleague.id}
-                            onClick={() => openRecord("contact", colleague.id)}
-                            type="button"
-                          >
-                            {contactName(colleague)}
-                            {index < Math.min(colleagues.length, 4) - 1 ? "," : ""}
-                          </button>
-                        ))}
-                      </span>
-                    ) : (
-                      <StaticDetail>{null}</StaticDetail>
-                    )}
-                  </DetailRow>
-                </DetailList>
-              </EntitySection>
-              <WebsiteActivity
-                id={current.id}
+              <EntityHeader
+                actions={
+                  <>
+                    <EntityAction
+                      loading={agent.start.isPending}
+                      onClick={() => askAgent(enrichContactPrompt(contactName(current)))}
+                    >
+                      <RenewIcon />
+                      Re-enrich
+                    </EntityAction>
+                    {current.email ? (
+                      <EntityAction onClick={() => window.open(`mailto:${current.email}`, "_self")}>
+                        <EmailIcon />
+                        Email
+                      </EntityAction>
+                    ) : null}
+                  </>
+                }
+                leading={<ContactAvatar contact={current} size="lg" />}
+                menu={menu}
+                status={
+                  current.archived_at ? (
+                    "Archived"
+                  ) : (
+                    <>
+                      {isPrimary ? (
+                        <>
+                          <StatusDot tone="success" />
+                          Primary contact
+                        </>
+                      ) : null}
+                      <ResearchIndicator record={current} />
+                    </>
+                  )
+                }
+                title={contactName(current)}
+              />
+              <ConfirmDeleteDialog
+                ids={confirmDelete ? [current.id] : null}
                 kind="contact"
+                name={contactName(current)}
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={() => {
+                  setConfirmDelete(false);
+                  remove.mutate(current.id);
+                }}
+              />
+            </>
+          ) : null
+        }
+        label="Contact"
+        loading={open && !current && loading}
+        onClose={() => void record.close()}
+        onTabChange={(tab) => void record.setTab(tab)}
+        open={open}
+        stats={
+          current ? (
+            <EntityStats
+              stats={[
+                {
+                  label: "Company",
+                  value: company ? (
+                    <button
+                      className="flex min-w-0 items-center gap-2 outline-none pointer-fine:hover:underline focus-visible:underline"
+                      onClick={() => openRecord("company", company.id)}
+                      type="button"
+                    >
+                      <CompanyLogo company={company} size={MARK_SIZE} />
+                      <span className="truncate">{company.name}</span>
+                    </button>
+                  ) : (
+                    "—"
+                  ),
+                },
+                {
+                  label: "Email",
+                  value: current.email ? (
+                    <a
+                      className="truncate pointer-fine:hover:underline"
+                      href={`mailto:${current.email}`}
+                    >
+                      {current.email}
+                    </a>
+                  ) : (
+                    "—"
+                  ),
+                },
+                {
+                  label: "Phone",
+                  value: current.phone ? (
+                    <a
+                      className="truncate pointer-fine:hover:underline"
+                      href={`tel:${current.phone}`}
+                    >
+                      {current.phone}
+                    </a>
+                  ) : (
+                    "—"
+                  ),
+                },
+                {
+                  label: "Owner",
+                  value: owner ? (
+                    <>
+                      <MemberAvatar member={owner} size={MARK_SIZE} />
+                      <span className="truncate">{owner.name}</span>
+                    </>
+                  ) : (
+                    "Unassigned"
+                  ),
+                },
+              ]}
+            />
+          ) : null
+        }
+        tab={record.tab}
+        tabs={[
+          {
+            id: "overview",
+            label: "Overview",
+            content: current ? (
+              <>
+                <EntitySection action={<FieldsSettingsLink entity="contact" />} label="Details">
+                  <DetailList columns={2}>
+                    {text("first_name")}
+                    {text("last_name")}
+                    {text("title")}
+                    {text("email")}
+                    {text("phone")}
+                    {text("linkedin_url")}
+                    {text("twitter_url")}
+                    {text("github_url")}
+                    {text("seniority")}
+                    {text("function")}
+                    <DetailRow label="Company">
+                      <SearchDetail
+                        label="Company"
+                        none="No company"
+                        onSave={(value) => set({ company_id: value })}
+                        options={companies
+                          .filter((entry) => !entry.archived_at)
+                          .map((entry) => ({
+                            value: entry.id,
+                            label: entry.name,
+                            mark: <CompanyLogo company={entry} size={MARK_SIZE} />,
+                          }))}
+                        placeholder="Search companies…"
+                        value={current.company_id}
+                      />
+                    </DetailRow>
+                    <DetailRow label="Owner">
+                      <ChoiceDetail
+                        label="Owner"
+                        none="Unassigned"
+                        onSave={(value) => set({ owner_id: value })}
+                        options={members.map((member) => ({
+                          value: member.id,
+                          label: member.name,
+                          mark: <MemberAvatar member={member} size={MARK_SIZE} />,
+                        }))}
+                        value={current.owner_id}
+                      />
+                    </DetailRow>
+                    <CustomFieldRows
+                      entity="contact"
+                      recordId={current.id}
+                      userId={userId}
+                      workspaceId={workspaceId}
+                    />
+                  </DetailList>
+                </EntitySection>
+                {intel.brief ? <ContactBackground brief={intel.brief} /> : null}
+                <EntitySection label="We know them">
+                  <DetailList columns={2}>
+                    <DetailRow label="Emails">
+                      <StaticDetail muted>
+                        {known.emails
+                          ? `${known.emails} · last reply ${relativeTime(known.lastEmailAt)}`
+                          : "None logged"}
+                      </StaticDetail>
+                    </DetailRow>
+                    <DetailRow label="Meetings">
+                      <StaticDetail>{String(known.meetings)}</StaticDetail>
+                    </DetailRow>
+                    <DetailRow label="Next meeting">
+                      <StaticDetail>
+                        {known.nextMeeting
+                          ? `${momentDate(known.nextMeeting.at)} · ${known.nextMeeting.subject ?? "Meeting"}`
+                          : null}
+                      </StaticDetail>
+                    </DetailRow>
+                    <DetailRow label="Colleagues">
+                      {colleagues.length ? (
+                        <span className="flex min-w-0 flex-wrap gap-x-1 px-2 py-1 text-foreground leading-5">
+                          {colleagues.slice(0, 4).map((colleague, index) => (
+                            <button
+                              className="truncate outline-none pointer-fine:hover:underline focus-visible:underline"
+                              key={colleague.id}
+                              onClick={() => openRecord("contact", colleague.id)}
+                              type="button"
+                            >
+                              {contactName(colleague)}
+                              {index < Math.min(colleagues.length, 4) - 1 ? "," : ""}
+                            </button>
+                          ))}
+                        </span>
+                      ) : (
+                        <StaticDetail>{null}</StaticDetail>
+                      )}
+                    </DetailRow>
+                  </DetailList>
+                </EntitySection>
+                <WebsiteActivity
+                  id={current.id}
+                  kind="contact"
+                  userId={userId}
+                  workspaceId={workspaceId}
+                />
+                {socials.length > 0 ? (
+                  <EntitySection label="Links">
+                    <div className="flex flex-wrap gap-x-5 gap-y-1">
+                      {socials.map(([label, href]) => (
+                        <RailLink href={href} key={label}>
+                          {label}
+                        </RailLink>
+                      ))}
+                    </div>
+                  </EntitySection>
+                ) : null}
+              </>
+            ) : null,
+          },
+          {
+            id: "deals",
+            label: "Deals",
+            count: myDeals.length,
+            content: current ? (
+              <ListTab
+                action={
+                  <AddButton
+                    label="Add deal"
+                    onClick={() => openCreate("deal", `contact:${current.id}`)}
+                  />
+                }
+                summary={plural(myDeals.length, "deal")}
+              >
+                <DealsList
+                  deals={myDeals}
+                  onOpen={(id) => openRecord("deal", id)}
+                  onStage={(id, change) => saveDeal.mutate({ id, patch: change })}
+                  ownerOf={memberOf}
+                  roleOf={(dealId) => myLinks.find((link) => link.deal_id === dealId)?.role ?? null}
+                />
+              </ListTab>
+            ) : null,
+          },
+          {
+            id: "activity",
+            label: "Activity",
+            content: current ? (
+              <ActivityFeed
+                dealName={(id) => dealsById.get(id)?.name ?? null}
+                nameOf={nameOf}
+                onSync={() => askAgent(syncActivityPrompt("contact", contactName(current)))}
+                syncing={agent.start.isPending}
+                target={{ contactId: current.id }}
                 userId={userId}
                 workspaceId={workspaceId}
               />
-              {socials.length > 0 ? (
-                <EntitySection label="Links">
-                  <div className="flex flex-wrap gap-x-5 gap-y-1">
-                    {socials.map(([label, href]) => (
-                      <RailLink href={href} key={label}>
-                        {label}
-                      </RailLink>
-                    ))}
-                  </div>
-                </EntitySection>
-              ) : null}
-            </>
-          ) : null,
-        },
-        {
-          id: "deals",
-          label: "Deals",
-          count: myDeals.length,
-          content: current ? (
-            <ListTab
-              action={
-                <AddButton
-                  label="Add deal"
-                  onClick={() => openCreate("deal", `contact:${current.id}`)}
-                />
-              }
-              summary={plural(myDeals.length, "deal")}
-            >
-              <DealsList
-                deals={myDeals}
-                onOpen={(id) => openRecord("deal", id)}
-                onStage={(id, change) => saveDeal.mutate({ id, patch: change })}
-                ownerOf={memberOf}
-                roleOf={(dealId) => myLinks.find((link) => link.deal_id === dealId)?.role ?? null}
-              />
-            </ListTab>
-          ) : null,
-        },
-        {
-          id: "activity",
-          label: "Activity",
-          content: current ? (
-            <ActivityFeed
-              dealName={(id) => dealsById.get(id)?.name ?? null}
-              nameOf={nameOf}
-              onSync={() => askAgent(syncActivityPrompt("contact", contactName(current)))}
-              syncing={agent.start.isPending}
-              target={{ contactId: current.id }}
-              userId={userId}
-              workspaceId={workspaceId}
-            />
-          ) : null,
-        },
-        {
-          id: "agent",
-          label: "Agent",
-          onIntent: () => agent.warm(),
-          content: current ? (
-            <RecordAgentTab
-              key={current.id}
-              kind="contact"
-              recordId={current.id}
-              userId={userId}
-              workspaceId={workspaceId}
-            />
-          ) : null,
-        },
-        {
-          id: "knowledge",
-          label: "Knowledge",
-          onIntent: () => {
-            if (record.id) warmMemory(queryClient, userId, workspaceId, { contactId: record.id });
+            ) : null,
           },
-          content: current ? (
-            <RecordKnowledge
-              key={current.id}
-              researching={researchActive(current)}
-              subject={contactName(current)}
-              target={{ contactId: current.id }}
-              userId={userId}
-              workspaceId={workspaceId}
-            />
-          ) : null,
-        },
-      ]}
-    />
+          {
+            id: "agent",
+            label: "Agent",
+            onIntent: () => agent.warm(),
+            content: current ? (
+              <RecordAgentTab
+                key={current.id}
+                kind="contact"
+                recordId={current.id}
+                userId={userId}
+                workspaceId={workspaceId}
+              />
+            ) : null,
+          },
+          {
+            id: "knowledge",
+            label: "Knowledge",
+            onIntent: () => {
+              if (record.id) warmMemory(queryClient, userId, workspaceId, { contactId: record.id });
+            },
+            content: current ? (
+              <RecordKnowledge
+                key={current.id}
+                researching={researchActive(current)}
+                subject={contactName(current)}
+                target={{ contactId: current.id }}
+                userId={userId}
+                workspaceId={workspaceId}
+              />
+            ) : null,
+          },
+        ]}
+      />
+    </RecordMentions>
   );
 }
 

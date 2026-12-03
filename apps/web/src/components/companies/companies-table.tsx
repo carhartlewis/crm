@@ -12,6 +12,7 @@ import { useCustomColumns } from "../records/use-custom-columns.ts";
 import { ResearchIndicator } from "../records/research-indicator.tsx";
 import { researchingPeople } from "../../lib/research-status.ts";
 import { AssignOwnerMenu } from "../records/bulk-edit.tsx";
+import { RecordMentions } from "../records/record-mentions.tsx";
 import { CompanyLogo, NameWithMark, OwnerCell, MARK_SIZE } from "../records/record-visuals.tsx";
 import {
   activityAt,
@@ -225,70 +226,75 @@ export function CompaniesTable({ userId, workspaceId }: CompaniesTableProps) {
   });
 
   return (
-    <RecordTable
-      archive={(ids, archived) => archive.mutate({ ids, archived })}
-      blank={{ title: "No companies yet", description: "Press ⌥⇧C to add your first company." }}
-      columns={[...columns, ...custom.columns]}
-      facetOf={{
-        ...custom.facetOf,
-        owner: (row) => row.owner_id ?? "none",
-        industry: (row) => row.industry ?? "",
-        enrichment: (row) => row.enrichment_status,
-        activity: (row) => activityBuckets(row.last_activity_at, today),
-        status: statusOf,
-      }}
-      facets={[
-        ownerFacet(members),
-        {
-          id: "industry",
-          label: "Industry",
-          options: industries.map((industry) => ({ value: industry, label: industry })),
-        },
-        {
-          id: "enrichment",
-          label: "Enrichment",
-          options: ENRICHMENT_STATUSES.map((status) => ({ value: status.id, label: status.label })),
-        },
-        ACTIVITY_FACET,
-        STATUS_FACET,
-        ...custom.facets,
-      ]}
-      haystack={(row) =>
-        `${row.name} ${row.domain ?? ""} ${row.industry ?? ""} ${nameOf(row.owner_id) ?? ""}`
-      }
-      renderBulkActions={(ids, clear) => (
-        <AssignOwnerMenu
-          members={members}
-          onAssign={(ownerId) => {
-            assignOwner.mutate({ ids, ownerId });
-            clear();
-          }}
-        />
-      )}
-      deleteImpact={deleteImpact}
-      kind="company"
-      label={(row) => row.name}
-      loading={loading}
-      noun={{ one: "company", many: "companies" }}
-      remove={(ids) => remove.mutate(ids)}
-      removing={remove.isPending || archive.isPending || assignOwner.isPending}
-      rows={companies}
-      saved={{ workspaceId, userId }}
-      searchParams={custom.searchParams}
-      searchPlaceholder="Search companies by name or domain…"
-      sortValues={{
-        ...custom.sortValues,
-        name: (row) => row.name.toLowerCase(),
-        domain: (row) => row.domain ?? "",
-        industry: (row) => row.industry ?? "",
-        owner: (row) => nameOf(row.owner_id) ?? "",
-        contacts: (row) => contactCounts.get(row.id) ?? 0,
-        openDeals: (row) => openDealCounts.get(row.id) ?? 0,
-        createdAt: (row) => row.created_at,
-        lastActivity: activityAt,
-        enrichment: (row) => row.enrichment_status,
-      }}
-      tableId="companies"
-    />
+    <RecordMentions companies={companies} contacts={contacts}>
+      <RecordTable
+        archive={(ids, archived) => archive.mutate({ ids, archived })}
+        blank={{ title: "No companies yet", description: "Press ⌥⇧C to add your first company." }}
+        columns={[...columns, ...custom.columns]}
+        facetOf={{
+          ...custom.facetOf,
+          owner: (row) => row.owner_id ?? "none",
+          industry: (row) => row.industry ?? "",
+          enrichment: (row) => row.enrichment_status,
+          activity: (row) => activityBuckets(row.last_activity_at, today),
+          status: statusOf,
+        }}
+        facets={[
+          ownerFacet(members),
+          {
+            id: "industry",
+            label: "Industry",
+            options: industries.map((industry) => ({ value: industry, label: industry })),
+          },
+          {
+            id: "enrichment",
+            label: "Enrichment",
+            options: ENRICHMENT_STATUSES.map((status) => ({
+              value: status.id,
+              label: status.label,
+            })),
+          },
+          ACTIVITY_FACET,
+          STATUS_FACET,
+          ...custom.facets,
+        ]}
+        haystack={(row) =>
+          `${row.name} ${row.domain ?? ""} ${row.industry ?? ""} ${nameOf(row.owner_id) ?? ""}`
+        }
+        renderBulkActions={(ids, clear) => (
+          <AssignOwnerMenu
+            members={members}
+            onAssign={(ownerId) => {
+              assignOwner.mutate({ ids, ownerId });
+              clear();
+            }}
+          />
+        )}
+        deleteImpact={deleteImpact}
+        kind="company"
+        label={(row) => row.name}
+        loading={loading}
+        noun={{ one: "company", many: "companies" }}
+        remove={(ids) => remove.mutate(ids)}
+        removing={remove.isPending || archive.isPending || assignOwner.isPending}
+        rows={companies}
+        saved={{ workspaceId, userId }}
+        searchParams={custom.searchParams}
+        searchPlaceholder="Search companies by name or domain…"
+        sortValues={{
+          ...custom.sortValues,
+          name: (row) => row.name.toLowerCase(),
+          domain: (row) => row.domain ?? "",
+          industry: (row) => row.industry ?? "",
+          owner: (row) => nameOf(row.owner_id) ?? "",
+          contacts: (row) => contactCounts.get(row.id) ?? 0,
+          openDeals: (row) => openDealCounts.get(row.id) ?? 0,
+          createdAt: (row) => row.created_at,
+          lastActivity: activityAt,
+          enrichment: (row) => row.enrichment_status,
+        }}
+        tableId="companies"
+      />
+    </RecordMentions>
   );
 }

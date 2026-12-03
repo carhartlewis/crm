@@ -26,7 +26,8 @@ import {
   LosingReasonDialog,
   SetStageMenu,
 } from "../records/bulk-edit.tsx";
-import { CompanyCell, MoneyCell, OwnerCell } from "../records/record-visuals.tsx";
+import { CompanyLinkCell, RecordMentions } from "../records/record-mentions.tsx";
+import { MoneyCell, OwnerCell } from "../records/record-visuals.tsx";
 import {
   activityAt,
   ownerFacet,
@@ -35,7 +36,14 @@ import {
   statusOf,
 } from "../records/record-table.tsx";
 import { type StageChange, StageMenu } from "../records/stage-menu.tsx";
-import { byId, useCompanies, useDeals, useMembers, type Member } from "../records/use-crm.ts";
+import {
+  byId,
+  useCompanies,
+  useContacts,
+  useDeals,
+  useMembers,
+  type Member,
+} from "../records/use-crm.ts";
 
 type Facet = "owner" | "stage" | "closing" | "status";
 
@@ -83,7 +91,7 @@ function dealColumns({
       kind: "text",
       header: "Company",
       sortable: true,
-      cell: (row) => <CompanyCell company={companiesById.get(row.company_id)} />,
+      cell: (row) => <CompanyLinkCell company={companiesById.get(row.company_id)} />,
     },
     {
       id: "stage",
@@ -159,6 +167,7 @@ export function DealsTable({ userId, workspaceId }: { userId: string; workspaceI
   const collection = dealsCollection(workspaceId);
   const { deals, loading } = useDeals(workspaceId);
   const { companies } = useCompanies(workspaceId);
+  const { contacts } = useContacts(workspaceId);
   const { members, memberOf, nameOf } = useMembers(userId, workspaceId);
 
   const custom = useCustomColumns<Deal, "view", Facet>({
@@ -234,7 +243,7 @@ export function DealsTable({ userId, workspaceId }: { userId: string; workspaceI
   const columns = dealColumns({ companiesById, memberOf, stageChange });
 
   return (
-    <>
+    <RecordMentions companies={companies} contacts={contacts}>
       <RecordTable
         archive={(ids, archived) => archive.mutate({ ids, archived })}
         blank={{ title: "No deals yet", description: "Press ⌥⇧D to open your first deal." }}
@@ -321,6 +330,6 @@ export function DealsTable({ userId, workspaceId }: { userId: string; workspaceI
         }}
         target={losing}
       />
-    </>
+    </RecordMentions>
   );
 }

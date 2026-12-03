@@ -30,6 +30,7 @@ import { type Activity, activitiesCollection, newActivity } from "../../lib/acti
 import { dayHeading, daysSince, isPast, timeOfDay } from "../../lib/record-format.ts";
 import { deleteRecords, saveRecord } from "../../lib/synced-records.ts";
 import { useOpenRecord } from "../../lib/records.ts";
+import { MentionText } from "./record-mentions.tsx";
 import { useActivities } from "./use-crm.ts";
 
 const ICONS = {
@@ -401,7 +402,7 @@ function ActivityRow({
       : activity.subject
         ? activity.body
         : null,
-  ].filter(Boolean);
+  ].filter((detail): detail is string => Boolean(detail));
 
   const meta = (
     <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
@@ -438,18 +439,18 @@ function ActivityRow({
               className="min-w-0 flex-1 font-medium text-foreground data-[done]:text-muted-foreground data-[done]:line-through"
               data-done={isTask && activity.completed_at ? true : undefined}
             >
-              {title}
+              <MentionText text={title} />
             </p>
           ) : (
             <p className="min-w-0 flex-1 whitespace-pre-wrap text-pretty text-muted-foreground">
-              {activity.body}
+              {activity.body ? <MentionText text={activity.body} /> : null}
             </p>
           )}
           {meta}
         </div>
         {details.map((detail) => (
           <p className="whitespace-pre-wrap text-pretty text-muted-foreground" key={detail}>
-            {detail}
+            <MentionText text={detail} />
           </p>
         ))}
         {activity.meta?.googleMail ? (

@@ -24,18 +24,22 @@ import { SelectField } from "@crm/ui/components/select-field";
 import { Textarea } from "@crm/ui/components/textarea";
 import { EmptyCellDash } from "@crm/ui/patterns/empty-cell";
 import {
+  EntityEditableValue,
   EntityProperties,
   EntityProperty,
-  EntityProseValue,
   EntityText,
   EntityValue,
 } from "@crm/ui/patterns/entity-sheet";
 import { type ReactNode, useState } from "react";
+import { MentionText } from "./record-mentions.tsx";
 
 const CheckIcon = carbonIcon(checkmark16);
 
 /** Focuses a click-to-edit field when it replaces its value button. */
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
+
+/** Free text, where a company's or contact's name shows as its chip; emails, links and numbers stay as typed. */
+const MENTION_KINDS: ReadonlySet<FieldSpec["kind"]> = new Set(["title", "text", "prose"]);
 
 /**
  * A record's details as label/value rows. `columns={2}` lays two rows side by side (contact and
@@ -88,14 +92,17 @@ export function TextDetail({
   };
 
   if (draft === null) {
+    const shown =
+      display ?? (value && MENTION_KINDS.has(spec.kind) ? <MentionText text={value} /> : value);
+
     return (
-      <EntityValue
-        aria-label={`Edit ${spec.label.toLowerCase()}`}
+      <EntityEditableValue
+        label={`Edit ${spec.label.toLowerCase()}`}
         muted={!value}
-        onClick={() => setDraft(value ?? "")}
+        onEdit={() => setDraft(value ?? "")}
       >
-        <span className="min-w-0 truncate">{value ? (display ?? value) : <EmptyCellDash />}</span>
-      </EntityValue>
+        {value ? shown : <EmptyCellDash />}
+      </EntityEditableValue>
     );
   }
 
@@ -169,9 +176,14 @@ export function ProseDetail({
 
   if (draft === null) {
     return (
-      <EntityProseValue empty={!value} quiet={quiet} onClick={() => setDraft(value ?? "")}>
-        {value ?? placeholder}
-      </EntityProseValue>
+      <EntityEditableValue
+        label={`Edit ${spec.label.toLowerCase()}`}
+        muted={!value || quiet}
+        onEdit={() => setDraft(value ?? "")}
+        prose
+      >
+        {value ? <MentionText text={value} /> : placeholder}
+      </EntityEditableValue>
     );
   }
 
@@ -406,7 +418,7 @@ export function CheckboxDetail({
   );
 }
 
-/** A read-only value, or a dash. */
+/** A read-only value, or a dash. Pass text through `MentionText` to chip the records it names. */
 export function StaticDetail({
   children,
   muted = false,

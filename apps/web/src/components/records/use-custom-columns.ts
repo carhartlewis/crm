@@ -15,6 +15,7 @@ import {
   fieldText,
 } from "../../lib/field-format.ts";
 import { FieldFillHeader } from "../fields/field-fill.tsx";
+import { MentionCell } from "./record-mentions.tsx";
 import { useEntityFields, useValuesByRecord } from "../fields/use-fields.ts";
 import { useMembers } from "./use-crm.ts";
 
@@ -37,6 +38,9 @@ function columnKind(type: string): ColumnKind {
       return "text";
   }
 }
+
+/** Free-text field types, whose values show the companies they name as chips. */
+const PROSE_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
 
 /**
  * A table's search params with its custom facets added. Made once per set of facet ids, so the
@@ -121,12 +125,17 @@ export function useCustomColumns<
       : field.label,
     label: field.label,
     sortable: true,
-    cell: (row: R) =>
-      createElement(
-        TextCell,
-        null,
-        fieldText(field, valueOf(row, field.id), optionLabel, memberName),
-      ),
+    cell: (row: R) => {
+      const text = fieldText(field, valueOf(row, field.id), optionLabel, memberName);
+
+      // A company's or contact's own row never chips itself.
+      return PROSE_TYPES.has(field.type)
+        ? createElement(MentionCell, {
+            text,
+            skip: row.id,
+          })
+        : createElement(TextCell, null, text);
+    },
   }));
 
   const sortValues: Partial<Record<CustomId, (row: R) => string | number>> = Object.fromEntries(

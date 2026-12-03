@@ -64,7 +64,8 @@ export function RecordList({
 
 /**
  * A record named in a sentence or a table cell: its mark (a logo or avatar), then its name in
- * medium weight. The button opens the record.
+ * medium weight. The button opens the record. It takes the pointer even inside text that lets
+ * clicks through to a control beneath (`EntityEditableValue`).
  */
 export function RecordChip({
   label,
@@ -80,7 +81,7 @@ export function RecordChip({
       type="button"
       data-slot="record-chip"
       onClick={onOpen}
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-ring"
+      className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-ring"
     >
       {icon && (
         <span className="inline-flex size-4 shrink-0 items-center justify-center">{icon}</span>
