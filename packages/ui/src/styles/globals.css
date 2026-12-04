@@ -1030,8 +1030,3 @@ html[data-desktop] [data-slot="sidebar-menu-button"] {
   color: var(--popover-foreground);
   box-shadow: var(--shadow-md);
 }
-
-html[data-desktop] [data-slot="prompt-input-submit"]:enabled {
-  background-color: AccentColor;
-  color: AccentColorText;
-}

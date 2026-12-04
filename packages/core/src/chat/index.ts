@@ -357,6 +357,7 @@ export function chatFileTypeOf(filename: string): string | null {
 export {
   composerPrompts,
   mentionedFramework,
+  localComposerPrompts,
   type ComposerFramework,
   type ComposerContext,
 } from "./recommendations.ts";

@@ -89,3 +89,40 @@ export function composerPrompts(context?: ComposerContext | null): string[] {
       ];
   }
 }
+
+/** Local topic matches use domain words so filler such as “can you” never opens the list. */
+const topics = new Set(
+  "access audit check compliance control department device evidence finding framework policy acknowledgement readiness report requirement review risk run signature spend step task trigger vendor workflow".split(
+    " ",
+  ),
+);
+
+function topicWords(text: string) {
+  return (text.toLowerCase().match(/[a-z]+/g) ?? []).map((word) =>
+    word.replace(/ies$/, "y").replace(/s$/, ""),
+  );
+}
+
+export function localComposerPrompts(
+  prompts: readonly string[],
+  draft: string,
+  frameworkMentioned: boolean,
+) {
+  const prefix = draft.trim().toLowerCase();
+
+  if (prefix.length < 2) return [];
+
+  const words = new Set(topicWords(prefix).filter((word) => topics.has(word)));
+
+  return prompts.filter((prompt) => {
+    const label = prompt.toLowerCase();
+
+    if (label === prefix) return false;
+
+    return (
+      frameworkMentioned ||
+      label.startsWith(prefix) ||
+      topicWords(label).some((word) => words.has(word))
+    );
+  });
+}

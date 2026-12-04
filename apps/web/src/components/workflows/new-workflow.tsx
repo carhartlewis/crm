@@ -70,7 +70,6 @@ export function NewWorkflowPage({ workspaceId }: { workspaceId: string }) {
         </h1>
         <div className="animate-enter enter-delay-1 flex w-full max-w-3xl flex-col gap-4">
           <PromptInput
-            beam
             onSubmit={({ text }) => {
               const message = text.trim();
 

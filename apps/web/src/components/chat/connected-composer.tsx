@@ -23,5 +23,5 @@ export function ConnectedComposer({
     )
     .map((row) => row.key);
 
-  return <Composer {...props} connections={connections} />;
+  return <Composer showUpload {...props} connections={connections} />;
 }

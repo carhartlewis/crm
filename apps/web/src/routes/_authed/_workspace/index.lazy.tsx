@@ -92,7 +92,6 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
               workspaceId={workspaceId}
               userId={userId}
               draftKey={`comp:draft:${userId}:${workspaceId}:new`}
-              showUpload
               frameworks={frameworks?.filter((framework) => framework.status === "active")}
               focusOnMount
               status={start.isPending || start.isSuccess ? "submitted" : "ready"}

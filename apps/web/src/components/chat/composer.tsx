@@ -1,6 +1,7 @@
 import {
   composerPrompts,
   mentionedFramework,
+  localComposerPrompts,
   type ComposerFramework,
   type ComposerContext,
 } from "@comp/core/chat";
@@ -211,10 +212,8 @@ function ComposerEditor({
     enabled: suggest && !!intent && intent === value.trim(),
   });
 
-  const completions = (initial.data ?? composerPrompts(subject)).filter(
-    (prompt) =>
-      (framework || prompt.toLowerCase().startsWith(prefix)) && prompt.toLowerCase() !== prefix,
-  );
+  const presets = initial.data ?? composerPrompts(subject);
+  const completions = suggest ? localComposerPrompts(presets, value, !!framework) : [];
 
   const semantic = intent === value.trim() ? ranked.data?.[0] : undefined;
 
@@ -256,7 +255,8 @@ function ComposerEditor({
 
   const actions = palette
     ? [
-        ...("upload files".includes(search.toLowerCase()) ? ["Upload files"] : []),
+        ...(showUpload && "upload a file".includes(search.toLowerCase()) ? ["Upload a file"] : []),
+        ...presets.filter((prompt) => prompt.toLowerCase().includes(search.toLowerCase())),
         ...matches.map((command) => command.name),
         ...connections
           .filter((key) => key.includes(search.toLowerCase()))
@@ -320,7 +320,7 @@ function ComposerEditor({
           !/[\r\n]/.test(text) &&
           !/^[:/]/.test(text.trim())
         )
-          timer.current = setTimeout(() => setIntent(text.trim()), 420);
+          timer.current = setTimeout(() => setIntent(text.trim()), 150);
 
         if (text) onTypingStart?.();
       },
@@ -404,7 +404,9 @@ function ComposerEditor({
     setPalette(false);
     editor?.commands.focus();
 
-    if (action === "Upload files") picker.current?.click();
+    if (action === "Upload a file") picker.current?.click();
+    else if (action && presets.includes(action))
+      setText(value.trim() ? `${value}\n${action}` : action);
     else if (action?.startsWith("Use ") && connections.includes(action.slice(4)))
       setText(value ? `${value} (using ${action.slice(4)})` : `${action} to `);
     else pick(commands.find((cmd) => cmd.name === action));
@@ -614,30 +616,28 @@ function ComposerEditor({
         <PromptInputTools>
           {showUpload && (
             <PromptInputButton
-              tooltip="Upload files"
-              aria-label="Upload files"
+              tooltip="Upload a file"
+              aria-label="Upload a file"
               disabled={disabled}
               onClick={() => picker.current?.click()}
             >
-              <AttachmentIcon />
+              <AttachmentIcon /> Upload a file
             </PromptInputButton>
           )}
-          {(!showUpload || commands.length > 0 || connections.length > 0) && (
-            <PromptInputButton
-              tooltip="Add to message"
-              aria-label="Add to message"
-              disabled={disabled}
-              onClick={() => {
-                setSearch("");
-                setPalette(!palette);
-                setActive(0);
+          <PromptInputButton
+            tooltip="Add to message"
+            aria-label="Add to message"
+            disabled={disabled}
+            onClick={() => {
+              setSearch("");
+              setPalette(!palette);
+              setActive(0);
 
-                if (palette) editor?.commands.focus();
-              }}
-            >
-              {palette ? <CloseIcon /> : <AddIcon />}
-            </PromptInputButton>
-          )}
+              if (palette) editor?.commands.focus();
+            }}
+          >
+            {palette ? <CloseIcon /> : <AddIcon />}
+          </PromptInputButton>
           <input
             ref={picker}
             type="file"

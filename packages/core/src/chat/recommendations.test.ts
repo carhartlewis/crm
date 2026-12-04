@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mentionedFramework, composerPrompts } from "./recommendations.ts";
+import { localComposerPrompts, mentionedFramework, composerPrompts } from "./recommendations.ts";
 
 test("a question can name a workspace framework inside a sentence", () => {
   const soc = { id: "fw1", key: "soc2", name: "SOC 2" };
@@ -13,4 +13,17 @@ test("a question can name a workspace framework inside a sentence", () => {
   expect(mentionedFramework("soc20", [soc])).toBeUndefined();
   expect(mentionedFramework("just saying hello", [soc])).toBeUndefined();
   expect(composerPrompts({ ...soc, kind: "framework" })[0]).toBe("Assess our SOC 2 readiness");
+});
+
+test("topic matches are available while Jev is pending and ignore incidental substrings", () => {
+  const presets = composerPrompts();
+
+  expect(localComposerPrompts(presets, "Can we review our vendors?", false)).toContain(
+    "Review vendors that need attention",
+  );
+  expect(localComposerPrompts(presets, "any evidence?", false)).toEqual([
+    "Find controls with missing evidence",
+  ]);
+  expect(localComposerPrompts(presets, "can you", false)).toEqual([]);
+  expect(localComposerPrompts(presets, "risky business", false)).toEqual([]);
 });
