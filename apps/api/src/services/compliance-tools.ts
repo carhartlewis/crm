@@ -137,11 +137,18 @@ export function complianceTools(
       {
         name: "list_evidence",
         description:
-          "Every evidence item the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls>`. Read it whole before attaching a capture or file, and attach it to every item it proves.",
+          "The evidence items the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls> — <what it must show>`. Pass the SCF domains the page or file touches (a users page: IAC and HRS) to get only theirs, with what each must show. Read every line before attaching, and attach to every item it proves.",
         readOnly: true,
-        input: Schema.Struct({}),
+        input: Schema.Struct({
+          domains: Schema.optional(
+            Schema.Array(Schema.String).annotate({
+              description:
+                "SCF domain codes, such as IAC (identity and access) or HRS (people). Empty: every item, without what it must show.",
+            }),
+          ),
+        }),
       },
-      () => run(deps.reads.evidence(actor)),
+      (input) => run(deps.reads.evidence(actor, input.domains)),
     ),
     tool(
       {

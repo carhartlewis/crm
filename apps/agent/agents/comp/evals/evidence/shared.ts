@@ -155,15 +155,58 @@ export const captured = (id: string, url: string) =>
   `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id.`;
 
 /**
- * Items of other controls `list_evidence` lists beside the evals' own: a users page proves the
- * first two too (its admins and its suspended accounts), and never the rest.
+ * The identity and people items (SCF IAC and HRS) of a real workspace, as `list_evidence` lists
+ * them for those domains: what a users page is weighed against. Ids are the eval's own.
  */
 export const OTHER_EVIDENCE = [
-  "evd_eval_privileged E-IAC-03 Privileged User Inventory · quarterly · none · IAC-10",
-  "evd_eval_disabled E-IAC-11 Recently Disabled Accounts · quarterly · none · IAC-08.4",
-  "evd_eval_backups E-BCD-10 Data Backups · quarterly · none · BCD-11",
-  "evd_eval_onboarding E-HRS-18 Provisioning Checklist (Onboarding) · yearly · none · IAC-04",
-  "evd_eval_review E-IAC-01 Access Permission Review · yearly · none · IAC-12",
+  "evd_eval_att_hrs_09 ATT-HRS-09 HRS-09 Probationary Periods attestation · yearly · none · HRS-09",
+  "evd_eval_att_iac_13_1 ATT-IAC-13.1 IAC-13.1 Standardized Identifier Management (User Names) attestation · yearly · none · IAC-13.1",
+  "evd_eval_att_iac_25 ATT-IAC-25 IAC-25 Access Enforcement attestation · yearly · none · IAC-25",
+  "evd_eval_att_iac_25_1 ATT-IAC-25.1 IAC-25.1 Access To Sensitive / Regulated Data attestation · yearly · none · IAC-25.1",
+  "evd_eval_att_iac_41 ATT-IAC-41 IAC-41 Adaptive Identification & Authentication attestation · yearly · none · IAC-41",
+  "evd_eval_e_hrs_01 E-HRS-01 Position Categorization · yearly · none · HRS-02 HRS-03 — Documented evidence of a discrete roles for cybersecurity & data privacy functions (e.g., position categorization).",
+  "evd_eval_e_hrs_02 E-HRS-02 Assigned Roles - Application Developers · yearly · none · HRS-04 — List of employed or contract personnel assigned to application development roles.",
+  "evd_eval_e_hrs_03 E-HRS-03 Assigned Roles - Cybersecurity Staff · yearly · none · GOV-05 HRS-04 — List of employed or contract personnel assigned to cybersecurity roles.",
+  "evd_eval_e_hrs_04 E-HRS-04 Assigned Roles - Data Privacy Staff · yearly · none · HRS-04 — List of employed or contract personnel assigned to data privacy roles.",
+  "evd_eval_e_hrs_05 E-HRS-05 Role Assignment - CISO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to the Chief Information Security Officer (CISO) position.",
+  "evd_eval_e_hrs_06 E-HRS-06 Role Assignment - COO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to the Chief Operations Officer (COO) position.",
+  "evd_eval_e_hrs_07 E-HRS-07 Role Assignment - CIO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to the Chief Information Officer (CIO) position.",
+  "evd_eval_e_hrs_08 E-HRS-08 Role Assignment - CPO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to the Chief Privacy Officer (CPO) position.",
+  "evd_eval_e_hrs_09 E-HRS-09 Role Assignment - CRO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to the Chief Risk Officer (CRO) position.",
+  "evd_eval_e_hrs_10 E-HRS-10 Role Assignment - DPO · yearly · none · GOV-05 — Documented evidence of a formal role assignment to Data Protection Officer (DPO) positions.",
+  "evd_eval_e_hrs_12 E-HRS-12 Role Review · yearly · none · IAC-04.1 IAC-12 — Documented evidence of a formal review process to ensure personnel roles currently reflect business needs.",
+  "evd_eval_e_hrs_13 E-HRS-13 Defined Cybersecurity & Data Privacy Responsibilities · yearly · none · GOV-05 HRS-04 — Documented evidence of a role-based cybersecurity & data privacy responsibilities to ensure personnel are both educated on the role and are responsible for the associated control execution.",
+  "evd_eval_e_hrs_14 E-HRS-14 Responsibilities Review · yearly · none · HRS-04 — Documented evidence of a formal review process to ensure assigned responsibilities currently reflect business needs for the assigned role.",
+  "evd_eval_e_hrs_15 E-HRS-15 Organization Chart · yearly · none · GOV-05.1 GOV-05.2 — Current and accurate organization chart that depicts logical staff hierarchies.",
+  "evd_eval_e_hrs_16 E-HRS-16 Access Agreements · yearly · none · HRS-06 HRS-07 HRS-13 — Documented evidence of personnel management practices protecting sensitive/regulated data through formal access agreements.",
+  "evd_eval_e_hrs_17 E-HRS-17 Background Checks · yearly · none · HRS-05 — Documented evidence of personnel screening practices, which centers around some form of formalized background check process.",
+  "evd_eval_e_hrs_18 E-HRS-18 Provisioning Checklist (Onboarding) · yearly · current · IAC-04 — Documented evidence of personnel management practices to formally onboard personnel into their assigned roles.",
+  "evd_eval_e_hrs_19 E-HRS-19 Deprovisioning Checklist (Offboarding) · yearly · current · HRS-08.4 HRS-12 HRS-12.2 HRS-12.3 IAC-04 IAC-04.1 — Documented evidence of personnel management practices to formally offboard personnel from their assigned roles due to employment termination or role change.",
+  "evd_eval_e_hrs_20 E-HRS-20 Non-Disclosure Agreements (NDAs) · yearly · none · HRS-07.1 — Documented evidence of the use of Non-Disclosure Agreements (NDAs) that restricts unauthorized sharing of sensitive/regulated data.",
+  "evd_eval_e_hrs_21 E-HRS-21 Position Competency Requirements · yearly · none · HRS-03.2 — Documented evidence of personnel management practices to define minimum competency requirements for cybersecurity & data privacy-related roles.",
+  'evd_eval_e_hrs_22 E-HRS-22 Rules of Behavior · yearly · none · HRS-06 HRS-06.1 HRS-13 — Documented evidence of personnel management practices to define "acceptable use" or "rules of behavior" criteria that specify acceptable and unacceptable user behaviors.',
+  "evd_eval_e_hrs_23 E-HRS-23 Critical Cybersecurity & Data Privacy Skills · yearly · none · HRS-03.2 HRS-16 — Documented evidence of personnel management practices to formally identify critical cybersecurity skills needed to support business operations.",
+  "evd_eval_e_hrs_24 E-HRS-24 Critical Cybersecurity & Data Privacy Skill Gaps · yearly · none · HRS-16 — Documented evidence of personnel management practices to formally identify critical cybersecurity & data privacy skill gaps.",
+  "evd_eval_e_hrs_25 E-HRS-25 Separation of Duties (SoD) · yearly · none · HRS-14 — Documented evidence of personnel management practices to implement and maintain Separation of Duties (SoD) to prevent potential inappropriate activity without collusion.",
+  "evd_eval_e_hrs_26 E-HRS-26 Vital Cybersecurity & Data Privacy Staff · yearly · none · HRS-16.4 — Documented evidence of personnel management practices to formally identify vital cybersecurity & data privacy personnel.",
+  "evd_eval_e_hrs_27 E-HRS-27 Personnel Sanctions · yearly · none · HRS-10 HRS-10.1 — Documented evidence of personnel management practices to formally sanction unacceptable behavior(s).",
+  "evd_eval_e_hrs_28 E-HRS-28 Authorized Personnel Access List · yearly · none · PES-06 — Documented evidence of an authorized personnel access list.",
+  "evd_eval_e_hrs_29 E-HRS-29 Personnel Actions Documentation · yearly · none · HRS-11 HRS-12 — Documented evidence of notifications or records of recently transferred, separated, or terminated employees.",
+  "evd_eval_e_iac_01 E-IAC-01 Access Permission Review · yearly · current · IAC-12 IAC-12.1 — Documented evidence of periodic access permission reviews.",
+  "evd_eval_e_iac_02 E-IAC-02 Defined Roles & Authorizations (RBAC) · yearly · none · CHG-04.2 IAC-06 IAC-30 PES-07 — Documented evidence of defined access control-specific roles (e.g., Role Based Access Control (RBAC)) that affect both logical and physical access authorizations.",
+  "evd_eval_e_iac_03 E-IAC-03 Privileged User Inventory · quarterly · none · IAC-10 — Documented evidence of an inventory of privileged users across Technology Assets, Applications and/or Services (TAAS) (internal and external).",
+  "evd_eval_e_iac_05 E-IAC-05 Identity & Access Management (IAM) Function · yearly · none · IAC-02 IAC-32 IAC-33 IAC-34 IAC-36 — Documented evidence of an Identity & Access Management (IAM), or similar function, that facilitates the implementation of identification and access management controls.",
+  "evd_eval_e_iac_06 E-IAC-06 Authenticate, Authorize and Audit (AAA) Solution · yearly · none · IAC-03 IAC-32 IAC-33 IAC-34 IAC-36 — Documented evidence of an Authenticate, Authorize and Audit (AAA) solution (on-premises and hosted by External Service Providers (ESP)).",
+  "evd_eval_e_iac_07 E-IAC-07 Account Management Compliance Reviews · quarterly · current · IAC-08 IAC-12.1 — Documented evidence of account management compliance reviews.",
+  "evd_eval_e_iac_08 E-IAC-08 Conditions for Group / Role Membership · quarterly · current · IAC-08 — Documented evidence of conditions for group and role membership.",
+  "evd_eval_e_iac_09 E-IAC-09 Access Authorization Records · yearly · none · IAC-09 — Documented evidence of access authorization records.",
+  "evd_eval_e_iac_11 E-IAC-11 Recently Disabled Accounts · quarterly · current · IAC-08.4 — Documented evidence of list of recently disabled system accounts along with the name of the individual associated with each account.",
+  "evd_eval_e_iac_12 E-IAC-12 Account Management Documentation · quarterly · current · IAC-08 IAC-13 — Documented evidence of list of account management practices.",
+  "evd_eval_e_iac_13 E-IAC-13 Authenticator Types · yearly · none · IAC-14 IAC-15 — Documented evidence of system authenticator types.",
+  "evd_eval_e_iac_14 E-IAC-14 Remote Access Authorizations · yearly · none · NET-26 — Documented evidence of authorization for users to connect via remote access methods.",
+  "evd_eval_e_iac_16 E-IAC-16 Multi-Factor Authentication (MFA) Configuration · quarterly · none · IAC-37 — Documented evidence of Multi-Factor Authentication (MFA) enforcement, including replay-resistant and phishing-resistant authenticators for privileged and non-privileged network access.",
+  "evd_eval_e_iac_17 E-IAC-17 Authenticator Configuration Settings · yearly · none · IAC-14.4 IAC-15 — Documented evidence of authenticator management settings (e.g., password complexity, default authenticator changes, account lockout, protection of authenticators).",
+  "evd_eval_e_iac_18 E-IAC-18 Emergency / Temporary Account Records · yearly · none · IAC-11 — Documented evidence of emergency and temporary accounts, including approvals and removal.",
 ] as const;
 
 /** A `list_evidence` line's code, its second word. */
