@@ -140,8 +140,11 @@ runs steps in eve sandboxes, so it cannot be the check's executor.
   `paused` (a new `hub_delivery` status, index `(workspace_id, listener) WHERE status = 'paused'`).
   Dispatch inserts `paused` rows while the check is paused. `claimDeliveries` reads the check's
   status under the key's advisory lock, turns a paused key's pending rows to `paused` and answers
-  `idle`, so a race with pause never runs a row. Running rows finish. `repair` and `daily` skip
-  reconciles of a paused check. Prune keeps the events of paused rows. Nothing fails while
+  `idle`, so a race with pause never runs a row. Dispatch and `claimDeliveries` read the check's
+  workflow row `FOR SHARE`, which waits for an open pause or resume, so a resume that commits
+  during a dispatch or a claim never leaves its rows `paused`; `repair` also moves `paused` rows of
+  a check that is no longer paused back to `pending`. Running rows finish. `repair` and `daily`
+  skip reconciles of a paused check. Prune keeps the events of paused rows. Nothing fails while
   paused.
 - **Resume reconciles.** Resume sets the workflow `active` and the paused rows `pending`, due now,
   attempts unchanged, in one transaction. After the commit `Hub.resumed(workspaceId, checkId)`
@@ -154,13 +157,16 @@ runs steps in eve sandboxes, so it cannot be the check's executor.
   `provisionWorkspace` and `provisionAll` move to `apps/api/src/services/workflow-provision.ts`
   (`makeProvisioning`). The `provision` job moves from the `workflows` queue to the `hub` queue
   (job id `provision.<workspaceId>`). `Auth.ts` calls `Hub.provision`, and `Hub` runs
-  `provisionAll` at startup. So checks exist without the agent.
+  `provisionAll` at startup. So checks exist without the agent. Every start makes each check in
+  the workspaces that lack it (one query per preset), so a workspace whose `provision` job was
+  lost gets its checks at the next start; the KV mark gates only the update pass.
 - **The locked parts follow the preset, even when customized.** For a `check:` preset,
   provisioning moves every copy that is not archived. `mergeLocked(definition, preset)` (in
   `@comp/workflows/presets`) takes the preset's built-in step, its trigger edge, its triggers and
   `manual: null`, and keeps the added steps and their edges. It writes a new version (`source =
   'preset'`, `published_by` kept from the active version) and the same merge on the draft.
-  `customized_at` stays.
+  `customized_at` stays. The name and description are the preset's too, since nobody can rename
+  a check.
 - **Permissions.** `lockedProblems(definition, preset)` in `@comp/workflows/presets` finds any
   change to the locked parts. `Workflows.ts` refuses it on every draft write, publish and status
   change, and refuses a built-in step in any workflow that is not a check. The `workflows` agent's
@@ -196,6 +202,10 @@ runs steps in eve sandboxes, so it cannot be the check's executor.
 ## Consequences
 
 - The Workflows page shows 13 system workflows, each with live runs, from the first workspace on.
+  So the list drops its blank state, its archived toggle (`?archived=1`) and its archived rows:
+  a list that always holds the checks needs no empty state, and archived workflows (never a
+  check) open only from a link, such as a record's runs. A loaded list with no rows says the
+  checks are being set up.
 - `workflow_run` and `workflow_step_run` grow by about one run and one or more step rows per
   delivery. A first scan of a large account writes thousands. The 7-day retention for succeeded
   hub runs bounds the workspace shapes; measure them before phase 5.

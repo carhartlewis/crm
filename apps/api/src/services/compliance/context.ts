@@ -89,18 +89,18 @@ export function requireId(prefix: IdPrefix, id: string, what: string) {
 
 const ROLES: readonly MemberRole[] = ["owner", "admin", "member"];
 
-/**
- * The caller's role in a workspace, or null when they are not a member. better-auth stores a
- * comma-separated list; the strongest role counts.
- */
+/** A stored member role: better-auth keeps a comma-separated list; the strongest role counts. */
+export function strongestRole(stored: string): MemberRole {
+  const roles = new Set(stored.split(",").map((role) => role.trim()));
+
+  return ROLES.find((role) => roles.has(role)) ?? "member";
+}
+
+/** The caller's role in a workspace (`strongestRole`), or null when they are not a member. */
 export async function roleIn(tx: DbTx, workspaceId: string, userId: string) {
   const member = await tx.orm.public.Member.where({ organizationId: workspaceId, userId }).first();
 
-  if (!member) return null;
-
-  const roles = new Set(member.role.split(",").map((role) => role.trim()));
-
-  return ROLES.find((role) => roles.has(role)) ?? "member";
+  return member ? strongestRole(member.role) : null;
 }
 
 /** The verified caller, or a refusal when they have no active workspace or are not its member. */

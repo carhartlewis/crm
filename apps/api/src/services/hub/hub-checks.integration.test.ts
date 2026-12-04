@@ -376,6 +376,113 @@ describe.skipIf(!infra)("checks on Postgres (ADR 0057)", () => {
     expect((await deliveries()).filter((row) => row.status === "paused")).toEqual([]);
   });
 
+  /**
+   * Runs `during` while a resume's transaction (what `updateWorkflow` writes) is open, and
+   * commits the resume once `during` waits on it or has settled.
+   */
+  const raceResume = async <T>(workflowId: string, during: () => Promise<T>) => {
+    const resume = await pool.connect();
+
+    try {
+      await resume.query("BEGIN");
+      await resume.query(
+        "UPDATE workflow SET status = 'active', updated_at = now() WHERE id = $1",
+        [workflowId],
+      );
+      await resume.query(
+        `UPDATE hub_delivery SET status = 'pending', next_attempt_at = now()
+          WHERE workspace_id = $1 AND listener = 'evidence' AND status = 'paused'`,
+        [workspaceId],
+      );
+
+      const pid = (await resume.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]
+        ?.pid;
+
+      const state = { settled: false };
+
+      const result = during().finally(() => {
+        state.settled = true;
+      });
+
+      for (let tries = 0; !state.settled && tries < 200; tries += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- waits for `during` to block on the resume.
+        const blocked = await pool.query(
+          "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+          [pid],
+        );
+
+        if ((blocked.rowCount ?? 0) > 0) break;
+
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await Bun.sleep(10);
+      }
+
+      await resume.query("COMMIT");
+
+      return await result;
+    } finally {
+      resume.release();
+    }
+  };
+
+  test("a dispatch that reads the check while a resume commits writes pending rows", async () => {
+    const workflowId = await checkId();
+
+    await admin.updateWorkflow(
+      workspaceId,
+      workflowId,
+      { status: "paused", deliveries: { listener: "evidence", hold: true } },
+      ["active"],
+    );
+
+    const control = createId(ID_PREFIXES.control);
+
+    await record(control);
+    await raceResume(workflowId, () => hub.dispatch());
+
+    const { rows } = await pool.query<{ status: string }>(
+      "SELECT d.status FROM hub_delivery d JOIN workflow_event e ON e.id = d.event_id WHERE e.subject_id = $1",
+      [control],
+    );
+
+    expect(rows.map((row) => row.status)).toEqual(["pending"]);
+    expect(await hub.deliver(key(control))).toBe("done");
+    expect(applied).toContain(control);
+  });
+
+  test("a claim that reads the check while a resume commits runs its rows", async () => {
+    const workflowId = await checkId();
+    const control = createId(ID_PREFIXES.control);
+
+    await record(control);
+    await hub.dispatch();
+    // A pause that committed after the dispatch: the row is still pending.
+    await pool.query("UPDATE workflow SET status = 'paused' WHERE id = $1", [workflowId]);
+
+    expect(await raceResume(workflowId, () => hub.deliver(key(control)))).toBe("done");
+    expect(applied).toContain(control);
+  });
+
+  test("repair moves paused rows of a check that is no longer paused back to pending", async () => {
+    const control = createId(ID_PREFIXES.control);
+
+    await record(control);
+    await hub.dispatch();
+    // A paused row the resume missed, under an active check.
+    await pool.query(
+      `UPDATE hub_delivery SET status = 'paused'
+        WHERE event_id IN (SELECT id FROM workflow_event WHERE subject_id = $1)`,
+      [control],
+    );
+
+    delivers.length = 0;
+
+    expect((await hub.repair()).unpaused).toBeGreaterThanOrEqual(1);
+    expect(delivers.map((entry) => entry.subjectKey)).toContain(control);
+    expect(await hub.deliver(key(control))).toBe("done");
+    expect(applied).toContain(control);
+  });
+
   test("the engine's store reads only runs it drives", async () => {
     const workflowId = await checkId();
     const old = new Date(Date.now() - 3_600_000);

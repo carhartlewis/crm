@@ -18,6 +18,9 @@ import {
   type MemoryRunSink,
 } from "./hub/hub-store-memory.ts";
 
+/** A workflow row as the memory store keeps it: with its name and description, as Postgres. */
+type StoredWorkflow = WorkflowRow & { readonly name: string; readonly description: string };
+
 /** A trigger config as stored JSON. */
 function configJson(config: TriggerConfig): JsonValue {
   const json: JsonValue = JSON.parse(JSON.stringify(config));
@@ -61,7 +64,7 @@ export function createMemoryWorkflowStore(options: {
 }) {
   const { now } = options;
   const members = new Set(options.members ?? []);
-  const workflows = new Map<string, WorkflowRow>();
+  const workflows = new Map<string, StoredWorkflow>();
   const versions = new Map<string, VersionRow>();
   const triggers = new Map<string, TriggerRow>();
   const outbox = options.outbox ?? createMemoryOutbox(now);
@@ -577,6 +580,15 @@ export function createMemoryWorkflowStore(options: {
       });
     },
     workspaces: async () => [...new Set([...members].map((pair) => pair.split(":")[0] ?? ""))],
+    workspacesWithout: async (presetKey) =>
+      [...new Set([...members].map((pair) => pair.split(":")[0] ?? ""))]
+        .filter(
+          (workspaceId) =>
+            ![...workflows.values()].some(
+              (w) => w.workspaceId === workspaceId && w.presetKey === presetKey,
+            ),
+        )
+        .toSorted(),
     archivePresetWorkflows: async (presetKeys, workspaceId) => {
       let archived = 0;
 
@@ -679,6 +691,9 @@ export function createMemoryWorkflowStore(options: {
       workflows.set(workflowId, {
         ...workflow,
         ...plan.workflowPatch,
+        // A check's name and description follow the preset (nobody can rename one).
+        name: locked ? locked.name : workflow.name,
+        description: locked ? locked.description : workflow.description,
         draftDefinition: locked
           ? definitionJson(locked.merge(workflow.draftDefinition))
           : keepDraft
@@ -843,7 +858,8 @@ export function createMemoryWorkflowStore(options: {
     outbox,
     runSink,
     /** Test setup and reads. */
-    addWorkflow: (row: WorkflowRow) => workflows.set(row.id, row),
+    addWorkflow: (row: WorkflowRow & Partial<Pick<StoredWorkflow, "name" | "description">>) =>
+      workflows.set(row.id, { name: "", description: "", ...row }),
     addVersion: (row: VersionRow, createdAt = now()) => {
       versions.set(row.id, row);
       versionCreatedAt.set(row.id, createdAt);

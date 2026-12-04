@@ -246,6 +246,11 @@ export interface HubStore<Tx> {
 
   /** Rows whose lease ended go back to `pending`, due now. The number moved. */
   expireLeases(now: Date): Promise<number>;
+  /**
+   * Paused rows whose check is no longer paused go back to `pending`, due now (ADR 0057): a
+   * backstop for a resume that raced a dispatch or a claim. The number moved.
+   */
+  unpauseDeliveries(now: Date): Promise<number>;
   /** Open rows of listeners the registry no longer lists become `failed` (`unknown_listener`). */
   failUnknownListeners(known: readonly string[], now: Date): Promise<number>;
   /** Keys with a pending row that is due, oldest first. */

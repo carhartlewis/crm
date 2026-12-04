@@ -477,6 +477,18 @@ export function createMemoryHubStore(options: {
       return moved;
     },
 
+    unpauseDeliveries: async (at) => {
+      let moved = 0;
+
+      for (const row of deliveries.values())
+        if (row.status === "paused" && !paused(row.workspaceId, row.listener)) {
+          patch(row.id, { status: "pending", nextAttemptAt: at });
+          moved += 1;
+        }
+
+      return moved;
+    },
+
     failUnknownListeners: async (known, at) => {
       let failed = 0;
 

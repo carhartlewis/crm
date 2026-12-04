@@ -378,6 +378,8 @@ export interface WorkflowStore {
   // Presets (spec 5.4).
 
   workspaces(): Promise<readonly string[]>;
+  /** Workspaces with no workflow made from this preset key (in any status), oldest id first. */
+  workspacesWithout(presetKey: string): Promise<readonly string[]>;
   /**
    * Archives the system workflows made from these preset keys, in one workspace or in every one
    * (null). Archived ones stay as they are. The number archived.
@@ -431,10 +433,12 @@ export interface WorkflowStore {
  * A check's update (ADR 0057): it moves a customized copy too. `merge` takes the preset's locked
  * parts into a stored definition and keeps its added steps; the new version is the active
  * version merged, published by the active version's publisher, and the draft is merged too.
- * `customized_at` stays.
+ * `customized_at` stays. The name and description are the preset's: nobody can rename a check.
  */
 export interface LockedMerge {
   readonly merge: (stored: JsonValue | null) => WorkflowDefinition;
+  readonly name: string;
+  readonly description: string;
 }
 
 /**

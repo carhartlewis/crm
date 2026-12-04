@@ -603,12 +603,14 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
   // Repair, reconcile and the clock (spec 8.5, 8.7, 8.8, 8.9).
 
   /**
-   * The minute job: ended leases back to pending, rows of unknown listeners failed, due keys
-   * queued, reconciles for listeners whose version rose, and the prune.
+   * The minute job: ended leases back to pending, paused rows of checks no longer paused back to
+   * pending, rows of unknown listeners failed, due keys queued, reconciles for listeners whose
+   * version rose, and the prune.
    */
   async function repair() {
     const at = new Date(now());
     const leases = await store.expireLeases(at);
+    const unpaused = await store.unpauseDeliveries(at);
     const unknown = await store.failUnknownListeners([...byId.keys()], at);
     const due = await store.dueKeys(at, DUE_KEYS_PER_REPAIR);
 
@@ -635,7 +637,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
       new Date(at.getTime() - DONE_RETENTION_MS),
     );
 
-    return { leases, unknown, due: due.length, reconciles: stale.length, pruned };
+    return { leases, unpaused, unknown, due: due.length, reconciles: stale.length, pruned };
   }
 
   /**

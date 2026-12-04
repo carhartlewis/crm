@@ -167,4 +167,50 @@ describe("provisioning the checks (ADR 0057)", () => {
       await make([{ ...research, version: research.version + 1 }], []).provisionAll(),
     ).toMatchObject({ updated: 0 });
   });
+
+  test("a check's new name and description reach the workspaces that have it", async () => {
+    const { store, make } = setup([]);
+
+    await make([evidence(1)], []).provisionWorkspace(WS);
+    await make(
+      [{ ...evidence(2), name: "Prove controls", description: "A clearer description." }],
+      [],
+    ).provisionWorkspace(WS);
+
+    const workflow = await store.store.presetWorkflow(WS, checkPresetKey("evidence"));
+
+    expect(workflow).toMatchObject({
+      presetVersion: 2,
+      name: "Prove controls",
+      description: "A clearer description.",
+    });
+  });
+
+  test("a later start makes the checks of a workspace whose provision job was lost", async () => {
+    const kv = createMemoryKv();
+    const preset = evidence(1);
+    let ids = 0;
+
+    const start = (store: ReturnType<typeof createMemoryWorkflowStore>) =>
+      makeProvisioning({
+        store: store.store,
+        kv,
+        newId: (kind) => `${kind}_${(ids += 1)}`,
+        now: () => T0,
+        log: () => {},
+        presets: [preset],
+        retired: [],
+      }).provisionAll();
+
+    // The first start sees one workspace and marks the preset version done.
+    await start(createMemoryWorkflowStore({ now: () => T0, members: ["ws_a:u_1"] }));
+
+    // ws_b was made since and its `provision` job failed for good (a fresh store, so ws_a has
+    // no copy either): the next start makes both although the mark is set, and once only.
+    const later = createMemoryWorkflowStore({ now: () => T0, members: ["ws_a:u_1", "ws_b:u_2"] });
+
+    expect(await start(later)).toMatchObject({ created: 2 });
+    expect(await later.store.presetWorkflow("ws_b", preset.key)).not.toBeNull();
+    expect(await start(later)).toMatchObject({ created: 0 });
+  });
 });

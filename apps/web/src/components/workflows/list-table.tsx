@@ -23,6 +23,7 @@ import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { relativeTime } from "../../lib/record-format.ts";
 import { useRecordRuns } from "../../lib/record-runs.ts";
 import { useRecordStack } from "../../lib/records.ts";
+import { isManager } from "../../lib/roles.ts";
 import {
   bulkWorkflowsMutation,
   setWorkflowStatusMutation,
@@ -37,7 +38,6 @@ import {
   bulkActions,
   bulkMessage,
   listedRows,
-  managesSystemWorkflows,
   pauseConfirm,
   rowActions,
   statusRank,
@@ -192,7 +192,7 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
   const [pausing, setPausing] = useState<PendingPause | null>(null);
   // Owners and admins change system workflows; members see them (spec 10.5).
   const role = useWorkspaceMembers(workspaceId).find((member) => member.userId === userId)?.role;
-  const manager = managesSystemWorkflows(role);
+  const manager = isManager(role);
   const frame = useRef<HTMLDivElement>(null);
 
   const workflows = useLiveQuery({
@@ -236,7 +236,13 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
     tieBreak: (left, right) => right.createdAt.localeCompare(left.createdAt),
     noun: "workflows",
     searchPlaceholder: "Search workflows",
-    // No blank state: every workspace has its system checks (ADR 0057).
+    // Every workspace has its system checks (ADR 0057): a loaded list with none is a workspace
+    // whose checks the hub is still making. Loading rows show while the shape syncs.
+    blank: {
+      title: "Setting up your system checks",
+      description: "Comp AI's checks appear here as soon as they are made.",
+      busy: true,
+    },
     filtered: "No matching workflows.",
   });
 
@@ -299,7 +305,7 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
   // Pausing a check stops its evidence, tasks or claims: its warning asks first.
   const pause = (chosen: readonly WorkflowListRow[], fromBulk: boolean) => {
     const pausable = actionIds(chosen, "pause", manager);
-    const warn = pauseConfirm(chosen, checkPauseWarning);
+    const warn = pauseConfirm(chosen, manager, checkPauseWarning);
 
     if (warn) return setPausing({ ids: pausable, ...warn, bulk: fromBulk });
 

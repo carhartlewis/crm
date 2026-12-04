@@ -100,15 +100,6 @@ export function listedRows(rows: readonly WorkflowListRow[]) {
   return rows.filter((row) => !row.archived);
 }
 
-/** Whether a member's role changes system workflows: owners and admins (spec 10.5). */
-export function managesSystemWorkflows(role: string | null | undefined): boolean {
-  return (role ?? "").split(",").some((part) => {
-    const name = part.trim();
-
-    return name === "owner" || name === "admin";
-  });
-}
-
 /** Whether the viewer may change this row: anyone a workspace workflow, managers a system one. */
 const changeable = (row: Pick<WorkflowListRow, "system">, manager: boolean) =>
   !row.system || manager;
@@ -160,15 +151,19 @@ export function actionIds(
 }
 
 /**
- * The warning before pausing (spec 10.3), when a check is among the rows: its evidence, tasks or
- * claims stop until resume. `warningOf` gives a check's `pauseWarning` by its preset key. Null
- * when no check would pause, so the pause runs at once.
+ * The warning before pausing (spec 10.3), when a check the viewer may pause is among the rows:
+ * its evidence, tasks or claims stop until resume. `warningOf` gives a check's `pauseWarning` by
+ * its preset key. Null when no check would pause, so the pause runs at once.
  */
 export function pauseConfirm(
-  rows: readonly Pick<WorkflowListRow, "name" | "check" | "presetKey" | "status">[],
+  rows: readonly Pick<
+    WorkflowListRow,
+    "name" | "check" | "presetKey" | "status" | "archived" | "system"
+  >[],
+  manager: boolean,
   warningOf: (presetKey: string | null) => string | null,
 ): { readonly title: string; readonly warnings: readonly string[] } | null {
-  const checks = rows.filter((row) => row.check && row.status.key === "active");
+  const checks = rows.filter((row) => row.check && rowActions(row, manager).pause);
 
   if (checks.length === 0) return null;
 

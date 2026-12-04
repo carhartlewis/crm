@@ -148,7 +148,7 @@ The `com_` record id prefix and the name comp-neo are not `crm` names. Keep them
 
 **Steps.** One pull request renames the code. One deploy ships the API, the agent, the web app and the runner together. They share the token prefix, the headers, the grant kind, the tool prefix and the eve auth names. Never reset or drop a database.
 
-1. **Code.** Rename every row of the map. Run `bun install` to write `bun.lock`, then `bun run generate:runner-source` in `packages/workflows`, then `bun run check`. The retired presets need no new `version`, because `SYSTEM_PRESETS` is empty (10).
+1. **Code.** Rename every row of the map. Run `bun install` to write `bun.lock`, then `bun run generate:runner-source` in `packages/workflows`, then `bun run check`. The retired presets need no new `version`, because `SYSTEM_PRESETS` was empty in phase 1 (10); ADR 0057 later fills it with the system checks, which are new presets.
 2. **Postgres values.** Add one data migration, `<timestamp>_rename_comp`, under `packages/core/migrations/app/`. It changes values only:
    - In the stored definitions (`workflow_version`, `workflow.draft_definition`, `workflow.draft_graph` and `workflow_draft_checkpoint`), it changes the grant kind `crm` to `comp`.
    - In stored step code, it changes `{ inputs, crm }` to `{ inputs, comp }`, `crm.<sdk call>` to `comp.<sdk call>` and `CrmError` to `CompError`. It changes only the names of row 8. A test runs it on fixture rows and parses each result.
@@ -1873,13 +1873,13 @@ Each hub delivery is one run, and each scan is one run. Runs are small: no code,
 ### 10.3 Pause and resume
 
 - **Where.** `workflow.status = 'paused'` on the check's workflow. No other flag.
-- **Pause** (owner or admin). In one transaction: the workflow becomes `paused`, and that workspace's `pending` deliveries of the listener become `paused` (index `hub_delivery_paused` on `(workspace_id, listener) WHERE status = 'paused'`). Dispatch inserts `paused` rows while it is paused, and `claimDeliveries` re-checks under the key's lock (8.1). Running rows finish. Reconciles skip it. The UI shows `CHECKS[id].pauseWarning` first, for example "Evidence stops updating for this workspace until you resume."
+- **Pause** (owner or admin). In one transaction: the workflow becomes `paused`, and that workspace's `pending` deliveries of the listener become `paused` (index `hub_delivery_paused` on `(workspace_id, listener) WHERE status = 'paused'`). Dispatch inserts `paused` rows while it is paused, and `claimDeliveries` re-checks under the key's lock (8.1). Both read the workflow row `FOR SHARE`, which waits for an open pause or resume, so a resume never leaves rows `paused`; `repair` moves `paused` rows of a check that is no longer paused back to `pending` as a backstop. Running rows finish. Reconciles skip it. The UI shows `CHECKS[id].pauseWarning` first, for example "Evidence stops updating for this workspace until you resume."
 - **Resume.** In one transaction: the workflow becomes `active`, and its paused rows become `pending`, due now, attempts unchanged. After the commit, `Hub.resumed(workspaceId, checkId)` queues a `deliver` job per key and a `reconcile` tagged `resume.<epoch ms>`. Paused rows run in order, because `control-link`, `vendor-reports`, `policy-draft` and `score-history` have no full rebuild.
 - **Vendor scans.** Pause stops scheduled scans (`scan-tick` skips that workspace's connections, which stay due) and Scan now answers `paused` ("Vendor scans are paused in Workflows."). Resume needs nothing more.
 
 ### 10.4 Provisioning
 
-- The engine's provisioning moves to `apps/api/src/services/workflow-provision.ts` (`makeProvisioning`: `provisionWorkspace`, `provisionAll`), run by the hub: the `provision` job on the `hub` queue (8.5) and `provisionAll` at the hub's start. `Auth.ts` calls `Hub.provision(workspaceId)`. Checks exist with the agent off.
+- The engine's provisioning moves to `apps/api/src/services/workflow-provision.ts` (`makeProvisioning`: `provisionWorkspace`, `provisionAll`), run by the hub: the `provision` job on the `hub` queue (8.5) and `provisionAll` at the hub's start. `Auth.ts` calls `Hub.provision(workspaceId)`. Checks exist with the agent off. Each start makes every check in the workspaces that lack it, so a lost `provision` job heals at the next start; the per-version KV mark gates only the update pass. A check's update also takes the preset's name and description.
 - A new workspace gets every check. A newer preset version moves an unchanged check, as in ADR 0038. A customized check also moves: `mergeLocked(definition, preset)` takes the preset's built-in step, trigger edge, triggers and `manual: null`, keeps the added steps and their edges, and writes a new version (`source = 'preset'`, `published_by` from the active version) and the same merge on the draft. `customized_at` stays.
 - The retired CRM presets stay archived (`RETIRED_PRESETS`, 4.10).
 
@@ -2023,7 +2023,7 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
   - A risk acceptance with an expiry sets `accepted_until` on its controls. The clock expires it, and the task opens.
   - An API crash during a delivery loses nothing. The lease ends, and the delivery runs again with no duplicate proof or task.
   - No `crm` name is left in the code outside the "Names that stay" table of 4.1. A dev machine keeps its data after the steps of 4.1.
-  - `SYSTEM_PRESETS` is empty, and every workspace has the CRM presets archived.
+  - `SYSTEM_PRESETS` is empty, and every workspace has the CRM presets archived. (Was empty in phase 1; ADR 0057 fills it with the system checks, 10.1.)
   - `bun run check` passes, and the cold entry budget holds.
 
 **Phase 2: vendor integrations, scans and vendor reports**

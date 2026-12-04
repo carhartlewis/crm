@@ -83,6 +83,11 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
     );
 
     expect(await store.role(workspaceId, userId)).toBe("admin");
+
+    // A combined role reads as its strongest, as in the compliance API and the web list.
+    await pool.query(`UPDATE "member" SET role = 'member,admin' WHERE "userId" = $1`, [userId]);
+
+    expect(await store.role(workspaceId, userId)).toBe("admin");
     expect((await store.users([userId])).get(userId)?.name).toBe("Tess");
 
     const created = await store.createWorkflow({

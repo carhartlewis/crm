@@ -987,6 +987,17 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
     workspaces: () =>
       many(pool, "SELECT id FROM workspace ORDER BY id", [], (row: { id: string }) => row.id),
 
+    workspacesWithout: (presetKey) =>
+      many(
+        pool,
+        `SELECT s.id FROM workspace s
+          WHERE NOT EXISTS (
+            SELECT 1 FROM workflow w WHERE w.workspace_id = s.id AND w.preset_key = $1)
+          ORDER BY s.id`,
+        [presetKey],
+        (row: { id: string }) => row.id,
+      ),
+
     archivePresetWorkflows: async (presetKeys, workspaceId) =>
       (
         await pool.query(
@@ -1158,8 +1169,14 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
               : undefined,
         );
 
+        // A check's name and description follow the preset (nobody can rename one).
+        const renamed = options
+          ? `, name = $${values.push(options.name)}, description = $${values.push(options.description)}`
+          : "";
+
         await client.query(
-          `UPDATE workflow SET ${active}, preset_version = $2, concurrency = $3, updated_at = now()
+          `UPDATE workflow SET ${active}, preset_version = $2, concurrency = $3${renamed},
+                  updated_at = now()
             WHERE id = $1`,
           values,
         );

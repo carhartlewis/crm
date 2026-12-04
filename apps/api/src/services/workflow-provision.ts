@@ -39,7 +39,7 @@ export interface ProvisioningDeps {
     | "triggers"
     | "applyPresetUpdate"
     | "archivePresetWorkflows"
-    | "workspaces"
+    | "workspacesWithout"
     | "outdatedPresetWorkflows"
   >;
   /** Marks, so `provisionAll` works through each preset version once. */
@@ -56,6 +56,8 @@ export interface ProvisioningDeps {
 /** A check's locked merge onto a stored definition; one that no longer reads keeps nothing. */
 function lockedMerge(preset: WorkflowPreset): LockedMerge {
   return {
+    name: preset.name,
+    description: preset.description,
     merge: (stored) => {
       const decoded = stored === null ? null : decodeDefinition(stored);
 
@@ -149,8 +151,9 @@ export function makeProvisioning(deps: ProvisioningDeps) {
   }
 
   /**
-   * At startup, once per preset version: materialize where missing, move the copies on. Once per
-   * retired list, the retired presets' workflows are archived in every workspace.
+   * At startup: every preset is materialized in the workspaces that lack it (one whose
+   * `provision` job was lost gets its checks here), and, once per preset version, the copies
+   * move on. Once per retired list, the retired presets' workflows are archived everywhere.
    */
   async function provisionAll() {
     const summary = { created: 0, updated: 0, archived: 0 };
@@ -161,13 +164,10 @@ export function makeProvisioning(deps: ProvisioningDeps) {
     }
 
     for (const preset of presets) {
-      // oxlint-disable-next-line no-await-in-loop -- one preset after another.
-      if (await kv.get(presetMark(preset))) continue;
-
       let failed = false;
 
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      for (const workspaceId of await store.workspaces()) {
+      // oxlint-disable-next-line no-await-in-loop -- one preset after another.
+      for (const workspaceId of await store.workspacesWithout(preset.key)) {
         try {
           // oxlint-disable-next-line no-await-in-loop -- as above.
           if (await materializeIn(workspaceId, preset)) summary.created += 1;
@@ -176,6 +176,9 @@ export function makeProvisioning(deps: ProvisioningDeps) {
           deps.log(`workflows: ${preset.key} in ${workspaceId} failed`, cause);
         }
       }
+
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      if (await kv.get(presetMark(preset))) continue;
 
       // oxlint-disable-next-line no-await-in-loop -- as above.
       for (const workflow of await store.outdatedPresetWorkflows(preset.key, preset.version)) {

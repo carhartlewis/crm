@@ -99,11 +99,15 @@ async function checkTargets(
 
   if (workspaceIds.length === 0 || listeners.length === 0) return targets;
 
+  // `FOR SHARE` waits for an open pause or resume (its UPDATE holds the row), so the status read
+  // below is the committed one and the resume's `paused -> pending` sees the rows written here.
   const ids = await many(
     db,
     `SELECT id FROM workflow
       WHERE workspace_id = ANY($1::text[]) AND preset_key = ANY($2::text[])
-        AND owner_kind = 'system' AND status <> 'archived'`,
+        AND owner_kind = 'system' AND status <> 'archived'
+      ORDER BY id
+      FOR SHARE`,
     [[...new Set(workspaceIds)], [...new Set(listeners)].map(checkKey)],
     (row: { id: string }) => row.id,
   );
@@ -480,16 +484,18 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
         const params = [key.listener, key.workspaceId, key.subjectKey] as const;
 
         // A paused check holds its rows (ADR 0057): read under the key's lock, so a pause that
-        // committed after dispatch never lets a row run.
-        const paused = await client.query(
-          `SELECT 1 FROM workflow
+        // committed after dispatch never lets a row run. `FOR SHARE` waits for an open pause or
+        // resume, so the status is the committed one and the resume's `paused -> pending` sees
+        // the rows this claim pauses.
+        const check = await client.query<{ status: string }>(
+          `SELECT status FROM workflow
             WHERE workspace_id = $1 AND preset_key = $2 AND owner_kind = 'system'
-              AND status = 'paused'
-            LIMIT 1`,
+            ORDER BY id
+            FOR SHARE`,
           [key.workspaceId, checkKey(key.listener)],
         );
 
-        if ((paused.rowCount ?? 0) > 0) {
+        if (check.rows.some((row) => row.status === "paused")) {
           await client.query(
             `UPDATE hub_delivery SET status = 'paused'
               WHERE listener = $1 AND workspace_id = $2 AND subject_key = $3
@@ -707,6 +713,22 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
          )
          SELECT 1 FROM d`,
         [at, BUILTIN_STEP_KEY],
+      ),
+
+    unpauseDeliveries: (at) =>
+      count(
+        pool,
+        `WITH d AS (
+           UPDATE hub_delivery d SET status = 'pending', next_attempt_at = $1
+            WHERE d.status = 'paused'
+              AND NOT EXISTS (
+                SELECT 1 FROM workflow f
+                 WHERE f.workspace_id = d.workspace_id AND f.preset_key = 'check:' || d.listener
+                   AND f.owner_kind = 'system' AND f.status = 'paused')
+           RETURNING 1
+         )
+         SELECT 1 FROM d`,
+        [at],
       ),
 
     failUnknownListeners: (known, at) =>

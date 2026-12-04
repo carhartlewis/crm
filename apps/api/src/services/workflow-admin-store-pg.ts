@@ -3,6 +3,7 @@ import type { JsonValue } from "@comp/workflows/json";
 import type { SuspendedReason, WorkflowStatusValue } from "@comp/workflows/model";
 import type { StoredTrigger } from "@comp/workflows/presets";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
+import { strongestRole } from "./compliance/context.ts";
 import type {
   AdminItem,
   AdminRun,
@@ -262,8 +263,8 @@ export function pgWorkflowAdminStore(
         pool,
         'SELECT role FROM "member" WHERE "organizationId" = $1 AND "userId" = $2 LIMIT 1',
         [workspaceId, userId],
-        (row: { role: string }): MemberRole =>
-          row.role === "owner" || row.role === "admin" ? row.role : "member",
+        // A comma-separated list, as the compliance API reads it: the strongest role counts.
+        (row: { role: string }): MemberRole => strongestRole(row.role),
       ),
 
     users: async (ids) => {

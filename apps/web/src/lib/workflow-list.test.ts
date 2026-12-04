@@ -8,7 +8,6 @@ import {
   NOT_PUBLISHED,
   actionIds,
   listedRows,
-  managesSystemWorkflows,
   pauseConfirm,
   rowActions,
   statusRank,
@@ -256,23 +255,20 @@ describe("system checks in the list", () => {
     expect(actionIds([signals, mine], "pause", false)).toEqual(["mine"]);
   });
 
-  test("owners and admins are managers, also in a combined role", () => {
-    expect(managesSystemWorkflows("owner")).toBe(true);
-    expect(managesSystemWorkflows("member, admin")).toBe(true);
-    expect(managesSystemWorkflows("member")).toBe(false);
-    expect(managesSystemWorkflows(null)).toBe(false);
-  });
-
   test("pausing a check warns first that its work stops", () => {
-    expect(pauseConfirm([mine], warningOf)).toBeNull();
+    expect(pauseConfirm([mine], true, warningOf)).toBeNull();
     // Already paused: nothing to warn about.
-    expect(pauseConfirm([scans], warningOf)).toBeNull();
-    expect(pauseConfirm([signals, mine], warningOf)).toEqual({
+    expect(pauseConfirm([scans], true, warningOf)).toBeNull();
+    expect(pauseConfirm([signals, mine], true, warningOf)).toEqual({
       title: "Pause Collect control signals?",
       warnings: ["Signals stop until you resume."],
     });
     expect(
-      pauseConfirm([signals, { ...scans, status: { key: "active", word: "Active" } }], warningOf),
+      pauseConfirm(
+        [signals, { ...scans, status: { key: "active", word: "Active" } }],
+        true,
+        warningOf,
+      ),
     ).toEqual({
       title: "Pause 2 system checks?",
       warnings: [
@@ -280,6 +276,23 @@ describe("system checks in the list", () => {
         "Scan connected vendors: It stops for this workspace until you resume it.",
       ],
     });
+  });
+});
+
+describe("a member's bulk pause", () => {
+  test("warns about no check the member cannot pause", () => {
+    // A member selects an active check and their own workflow: only their own pauses, so no
+    // warning that evidence stops.
+    const check = { name: "Collect control signals", check: true, system: true, archived: false };
+    const own = { name: "Mine", check: false, system: false, archived: false };
+    const active = { key: "active", word: "Active" } as const;
+
+    const rows = [
+      { ...check, presetKey: "check:signals", status: active },
+      { ...own, presetKey: null, status: active },
+    ];
+
+    expect(pauseConfirm(rows, false, () => "Signals stop until you resume.")).toBeNull();
   });
 });
 
