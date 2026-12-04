@@ -97,7 +97,8 @@ export function PersonMark({
 
 /**
  * A person's avatar or a vendor's logo, as its table row shows it. A person's mark carries the
- * picture `personImage` resolved for it (`useMembers(…).imageOf`), as `PersonMark` shows it.
+ * picture `personImage` resolved for it (`imageOf` from `useMemberDirectory`, which `useMembers`
+ * and ⌘K share), as `PersonMark` shows it.
  */
 export function RecordMarkView({
   mark,

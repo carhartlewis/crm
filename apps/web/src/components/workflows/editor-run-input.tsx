@@ -15,7 +15,8 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId } from "react";
 import { useFieldDefinitions } from "../fields/use-fields.ts";
 import { type ChoiceOption, SearchDetail } from "../records/detail-fields.tsx";
-import { CompanyLogo, ContactAvatar, MARK_SIZE } from "../records/record-visuals.tsx";
+import { MARK_SIZE } from "../compliance/visuals.tsx";
+import { CompanyLogo, ContactAvatar } from "../records/record-visuals.tsx";
 import { useCompanies, useContacts, useDeals } from "../records/use-comp.ts";
 import { TextField } from "../text-field.tsx";
 import {

@@ -4,6 +4,7 @@ import {
   WORKSPACE_DIRECTORY_SYNC_PATH,
 } from "@comp/core/api";
 import { eq, useLiveQuery } from "@tanstack/react-db";
+import { personImage } from "./compliance/person-image.ts";
 import { readOnly } from "./read-only-collection.ts";
 
 type Workspace = { id: string; name: string; website: string; logo: string | null };
@@ -57,4 +58,33 @@ export function useWorkspaceMembers(workspaceId: string) {
           })),
     }).data ?? []
   );
+}
+
+/** A workspace member as owner chips, pickers and avatars show them. */
+export interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly image: string | null;
+}
+
+/**
+ * The workspace's members and the one lookup from a person to their picture (`personImage`), for
+ * tables, sheets, chips and ⌘K alike, so every person mark resolves its avatar the same way.
+ */
+export function useMemberDirectory(workspaceId: string) {
+  const rows = useWorkspaceMembers(workspaceId);
+
+  const members: readonly Member[] = rows.map((member) => ({
+    id: member.userId,
+    name: member.user.name,
+    image: member.user.image ?? null,
+  }));
+
+  const memberOf = (id: string | null | undefined) =>
+    id ? (members.find((member) => member.id === id) ?? null) : null;
+
+  /** A person's picture for chips and ⌘K: their member account's, or null for initials. */
+  const imageOf = (person: { readonly user_id: string | null }) => personImage(person, memberOf);
+
+  return { rows, members, memberOf, imageOf };
 }

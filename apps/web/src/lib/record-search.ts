@@ -34,11 +34,10 @@ import {
   taskLinks,
   vendorMark,
 } from "./compliance/marks.ts";
-import { personImage } from "./compliance/person-image.ts";
 import { tasksCollection } from "./compliance/tasks.ts";
 import { vendorsCollection } from "./compliance/vendors.ts";
 import { deviceEntries, type RecordEntry, type RecordKind } from "./records.ts";
-import { useWorkspaceMembers } from "./workspace-directory.ts";
+import { useMemberDirectory } from "./workspace-directory.ts";
 
 /** A record ⌘K can find; choosing it opens the record's sheet. */
 export interface RecordHit {
@@ -307,15 +306,7 @@ export function useRecordHits(workspaceId: string) {
   const devices = live(useLiveQuery((q) => q.from({ row: devicesCollection(workspaceId) })).data);
 
   // Members are synced too: a person's avatar is their member account's picture.
-  const members = new Map(
-    useWorkspaceMembers(workspaceId).map((member) => [member.userId, member.user]),
-  );
-
-  const memberOf = (userId: string | null) => {
-    const user = userId ? members.get(userId) : undefined;
-
-    return user ? { image: user.image ?? null } : null;
-  };
+  const { imageOf } = useMemberDirectory(workspaceId);
 
   return {
     hits: recordHits({
@@ -329,7 +320,7 @@ export function useRecordHits(workspaceId: string) {
       pentestRuns,
       pentestFindings,
       devices,
-      imageOf: (person) => personImage(person, memberOf),
+      imageOf,
     }),
     controls,
   };

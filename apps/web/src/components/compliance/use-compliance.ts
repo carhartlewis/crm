@@ -39,9 +39,8 @@ import { devicesCollection } from "../../lib/compliance/devices.ts";
 import { trustClaimsCollection } from "../../lib/compliance/trust-center.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
 import { taskLinks } from "../../lib/compliance/marks.ts";
-import { personImage } from "../../lib/compliance/person-image.ts";
-import type { Person, Task } from "../../lib/compliance/rows.ts";
-import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
+import type { Task } from "../../lib/compliance/rows.ts";
+import { type Member, useMemberDirectory } from "../../lib/workspace-directory.ts";
 
 /**
  * Live reads of a workspace's synced compliance rows. Each hook subscribes to one collection
@@ -289,32 +288,16 @@ export function useTrustClaims(workspaceId: string) {
   return { rows: data, loading: isLoading };
 }
 
-export interface Member {
-  readonly id: string;
-  readonly name: string;
-  readonly image: string | null;
-}
+export type { Member };
 
 /** The workspace's members, for assignee and owner names and pickers. */
 export function useMembers(workspaceId: string) {
-  const rows = useWorkspaceMembers(workspaceId);
-
-  const members: readonly Member[] = rows.map((member) => ({
-    id: member.userId,
-    name: member.user.name,
-    image: member.user.image ?? null,
-  }));
-
-  const memberOf = (id: string | null | undefined) =>
-    id ? (members.find((member) => member.id === id) ?? null) : null;
+  const { rows, members, memberOf, imageOf } = useMemberDirectory(workspaceId);
 
   const nameOf = (id: string | null | undefined) => memberOf(id)?.name ?? null;
 
   /** The viewer's role, for actions only owners and admins see. */
   const roleOf = (userId: string) => rows.find((member) => member.userId === userId)?.role ?? null;
-
-  /** A person's picture for chips and ⌘K: their member account's, or null for initials. */
-  const imageOf = (person: Pick<Person, "user_id">) => personImage(person, memberOf);
 
   return { members, memberOf, nameOf, roleOf, imageOf };
 }
