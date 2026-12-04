@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { cdpConnection, type BrowserTab, type BrowserTabs, type CdpParams } from "./cdp.ts";
+import {
+  CAPTURE_WIDTH,
+  cdpConnection,
+  type BrowserTab,
+  type BrowserTabs,
+  type CdpParams,
+  wideScreenshot,
+} from "./cdp.ts";
 
 /** A chat's tabs in memory: each tab echoes the commands it gets and can emit events. */
 function memoryTabs() {
@@ -160,7 +167,13 @@ test("an evidence capture's full-page screenshot reaches the tab (ADR 0058)", as
       sessionId,
     }),
   ).toEqual({ id: 4, result: { echoed: "Page.captureScreenshot" }, sessionId });
-  expect(tabs[0]?.sent).toEqual(["Page.getLayoutMetrics", "Page.captureScreenshot"]);
+  // The bridge measures the page itself before the shot (`wideScreenshot`); this tab reports no
+  // layout, so the shot goes through as sent.
+  expect(tabs[0]?.sent).toEqual([
+    "Page.getLayoutMetrics",
+    "Page.getLayoutMetrics",
+    "Page.captureScreenshot",
+  ]);
 });
 
 test("createTarget opens a tab; closing it detaches its sessions", async () => {
@@ -231,4 +244,66 @@ test("when the agent's driver disconnects, the tabs it attached to release their
   if (tab) tab.release = () => void released++;
   connection.close();
   expect(released).toBe(1);
+});
+
+/** A tab whose page lays out at `width` until an override says otherwise; it records each call. */
+function layoutTab(width: number) {
+  const calls: { method: string; params: CdpParams | undefined }[] = [];
+  let shown = width;
+
+  const tab: BrowserTab = {
+    id: "TAB1",
+    url: () => "https://admin.google.com/ac/users",
+    title: () => "Users",
+    async send(method, params): Promise<CdpParams> {
+      calls.push({ method, params });
+
+      if (method === "Emulation.setDeviceMetricsOverride") shown = Number(params?.["width"]);
+
+      if (method === "Emulation.clearDeviceMetricsOverride") shown = width;
+
+      if (method === "Page.getLayoutMetrics")
+        return {
+          cssLayoutViewport: { clientWidth: shown, clientHeight: 700 },
+          cssContentSize: { width: shown, height: shown < 1000 ? 4000 : 2400 },
+        };
+
+      return { data: "png" };
+    },
+    onEvent: () => () => undefined,
+  };
+
+  return { tab, calls };
+}
+
+test("a screenshot of a narrow pane lays the page out at desktop width, then gives the pane back", async () => {
+  const { tab, calls } = layoutTab(620);
+
+  await wideScreenshot(tab, { format: "png", captureBeyondViewport: true }, async () => {});
+
+  expect(calls.map((call) => call.method)).toEqual([
+    "Page.getLayoutMetrics",
+    "Emulation.setDeviceMetricsOverride",
+    "Page.getLayoutMetrics",
+    "Page.captureScreenshot",
+    "Emulation.clearDeviceMetricsOverride",
+  ]);
+  expect(calls[1]?.params).toMatchObject({ width: CAPTURE_WIDTH, height: 900, mobile: false });
+  // The whole page, measured at the capture width.
+  expect(calls[3]?.params).toMatchObject({
+    format: "png",
+    captureBeyondViewport: true,
+    clip: { x: 0, y: 0, width: CAPTURE_WIDTH, height: 2400, scale: 1 },
+  });
+});
+
+test("a pane already as wide as a desktop is captured as it is", async () => {
+  const { tab, calls } = layoutTab(1600);
+
+  await wideScreenshot(tab, { format: "png" }, async () => {});
+
+  expect(calls.map((call) => call.method)).toEqual([
+    "Page.getLayoutMetrics",
+    "Page.captureScreenshot",
+  ]);
 });

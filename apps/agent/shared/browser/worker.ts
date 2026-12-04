@@ -383,6 +383,18 @@ const pageProbe = z.object({
 
 const screenshotResult = z.object({ data: z.object({ path: z.string() }) });
 
+/** The width evidence is captured at, as the desktop app's `CAPTURE_WIDTH`. */
+const CAPTURE_WIDTH = 1440;
+
+/** A PNG's width from its header, or null for anything else. */
+function pngWidth(png: Uint8Array) {
+  const signature = [0x89, 0x50, 0x4e, 0x47];
+
+  if (png.length < 24 || signature.some((byte, index) => png[index] !== byte)) return null;
+
+  return new DataView(png.buffer, png.byteOffset, png.byteLength).getUint32(16);
+}
+
 /**
  * A `capture` step (ADR 0058): a screenshot from the browser, and the page's address, title,
  * viewport and a hash of its text, read from the browser itself. The answer is one marker line
@@ -397,6 +409,13 @@ async function captureStep(args: readonly string[]) {
   const path = `${CAPTURE_DIR}/${randomBytes(16).toString("hex")}.png`;
   const capturedAt = new Date().toISOString();
 
+  // Evidence is captured at a desktop width, not the pane's: a narrow pane shows a page's compact
+  // layout, without its columns. The desktop app widens a native tab for the shot itself; the
+  // sandbox browser is widened here and given back to the pane after.
+  const widened = !native && Number(paneSize?.[0] ?? 0) < CAPTURE_WIDTH;
+
+  if (widened) await run(agentSession, ["set", "viewport", String(CAPTURE_WIDTH), "900"]);
+
   const shot = screenshotResult.parse(
     JSON.parse(
       // PNG whatever the session's default: the sandbox sets JPEG for the pane's frames.
@@ -406,7 +425,10 @@ async function captureStep(args: readonly string[]) {
         "--screenshot-format",
         "png",
         path,
-      ]),
+      ]).finally(async () => {
+        if (widened && paneSize)
+          await run(agentSession, ["set", "viewport", ...paneSize]).catch(() => undefined);
+      }),
     ),
   );
 
@@ -421,13 +443,17 @@ async function captureStep(args: readonly string[]) {
 
   const page = pageProbe.parse(JSON.parse(probe.data.result));
 
+  // The page's width as captured: the shot's own width, since the page went back to the pane's.
+  const shotWidth = pngWidth(await readFile(shot.data.path));
+  const width = Math.max(page.width, shotWidth ? shotWidth / (page.scale || 1) : 0);
+
   const facts = {
     url: page.url,
     title: page.title.slice(0, 500),
     capturedAt,
     fullPage: request.fullPage,
     viewport: {
-      width: Math.max(1, Math.round(page.width)),
+      width: Math.max(1, Math.round(width)),
       height: Math.max(1, Math.round(page.height)),
       deviceScale: page.scale,
     },

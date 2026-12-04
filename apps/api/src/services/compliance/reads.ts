@@ -308,16 +308,15 @@ export function makeComplianceReads(deps: ComplianceDeps) {
 
         const shows = new Map(requests.map((request) => [request.id, request.description]));
 
-        return {
-          count: items.length,
-          // `<id> <code> <name> · <frequency> · <status> · <controls>[ — <what it must show>]`
-          items: items.map((item) => {
-            const line = `${item.id} ${item.code} ${item.name} · ${item.frequency} · ${item.status} · ${(controlsOf.get(item.id) ?? []).toSorted().join(" ")}`;
-            const description = shows.get(item.code);
-
-            return description ? `${line} — ${description}` : line;
-          }),
-        };
+        return items.map((item) => ({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          frequency: item.frequency,
+          status: item.status,
+          controls: (controlsOf.get(item.id) ?? []).toSorted(),
+          shows: shows.get(item.code) ?? null,
+        }));
       }),
 
     control: (actor: Actor, id: string) =>

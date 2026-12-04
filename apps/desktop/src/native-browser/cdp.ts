@@ -107,6 +107,68 @@ const SESSION_NO_OPS = new Set([
   "Browser.setWindowBounds",
 ]);
 
+/** The width a screenshot lays the page out at, whatever the person's pane is (ADR 0058). */
+export const CAPTURE_WIDTH = 1440;
+
+/** The shortest window a widened screenshot lays out in. */
+const CAPTURE_MIN_HEIGHT = 900;
+
+/** How long a page gets to lay out again at the capture width (resize handlers, media queries). */
+export const CAPTURE_SETTLE_MS = 400;
+
+const LayoutMetrics = Schema.Struct({
+  cssLayoutViewport: Schema.Struct({ clientWidth: Schema.Number, clientHeight: Schema.Number }),
+  cssContentSize: Schema.Struct({ width: Schema.Number, height: Schema.Number }),
+});
+
+const decodeLayoutMetrics = Schema.decodeUnknownOption(LayoutMetrics);
+
+async function layoutOf(tab: BrowserTab) {
+  return Option.getOrNull(decodeLayoutMetrics(await tab.send("Page.getLayoutMetrics", undefined)));
+}
+
+/**
+ * A screenshot at a desktop width: a pane narrower than `CAPTURE_WIDTH` shows a page's compact
+ * layout (Google Admin drops its columns), which is weaker evidence and not what an auditor
+ * sees. The page is laid out at `CAPTURE_WIDTH` for the shot, then goes back to the pane's size;
+ * a full-page shot takes the whole height at that width.
+ */
+export async function wideScreenshot(
+  tab: BrowserTab,
+  params: CdpParams,
+  settle: () => Promise<void> = () => new Promise((done) => setTimeout(done, CAPTURE_SETTLE_MS)),
+) {
+  const before = await layoutOf(tab);
+
+  if (!before || before.cssLayoutViewport.clientWidth >= CAPTURE_WIDTH)
+    return tab.send("Page.captureScreenshot", params);
+
+  const height = Math.max(Math.round(before.cssLayoutViewport.clientHeight), CAPTURE_MIN_HEIGHT);
+
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width: CAPTURE_WIDTH,
+    height,
+    deviceScaleFactor: 0,
+    mobile: false,
+  });
+
+  try {
+    await settle();
+
+    const after = await layoutOf(tab);
+    const full = params["captureBeyondViewport"] === true;
+    const shotHeight = full && after ? Math.ceil(after.cssContentSize.height) : height;
+
+    return await tab.send("Page.captureScreenshot", {
+      ...params,
+      captureBeyondViewport: full,
+      clip: { x: 0, y: 0, width: CAPTURE_WIDTH, height: shotHeight, scale: 1 },
+    });
+  } finally {
+    await tab.send("Emulation.clearDeviceMetricsOverride", undefined).catch(() => undefined);
+  }
+}
+
 /**
  * One CDP connection from the agent's browser driver (agent-browser over the relay, ADR 0049),
  * acting as a browser whose pages are a chat's webviews, as T3 Code's `CdpRelay` does. It answers
@@ -281,7 +343,12 @@ export function cdpConnection(
         return;
       }
 
-      reply({ id, result: await session.tab.send(method, params), sessionId });
+      const result =
+        method === "Page.captureScreenshot"
+          ? await wideScreenshot(session.tab, params)
+          : await session.tab.send(method, params);
+
+      reply({ id, result, sessionId });
     } catch (error) {
       const failure = {
         id,
