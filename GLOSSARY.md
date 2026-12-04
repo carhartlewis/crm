@@ -222,9 +222,9 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Score**: A framework's weighted share of met requirements, 0 to 100.
 
-**Device**: A laptop or desktop enrolled by the device agent for one person, with its newest checks (table `device`). A removed device keeps its row.
+**Device**: A laptop or desktop enrolled by the Comp AI desktop app for one person, with its newest checks (table `device`). A removed device keeps its row.
 
-**Device agent**: The small app (`apps/device-agent`) that checks a device's security settings, such as disk encryption and the firewall (each platform has its own checks), and reports them with their evidence. It enrols with a one-time code and checks in with its own token, never a session.
+**Device checks**: The checks the Comp AI desktop app runs on the computer it is installed on, such as disk encryption and the firewall (each platform has its own checks), reported with their evidence (ADR 0056). The app enrols itself with a one-time code and checks in with its own token, never a session. There is no separate device agent app.
 
 **Fleet signal**: The `device` adapter's signal for one check kind: it passes when every device of an active person passed that check at a check-in within 7 days.
 

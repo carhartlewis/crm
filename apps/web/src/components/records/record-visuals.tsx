@@ -2,19 +2,12 @@ import { contactName, dealStage, formatMoney } from "@comp/core/records";
 import { EntityLogo } from "@comp/ui/components/entity-logo";
 import { StatusDot } from "@comp/ui/components/status-dot";
 import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
-import type { ReactNode } from "react";
 import type { Company } from "../../lib/companies.ts";
 import type { Contact } from "../../lib/contacts.ts";
 import { researchActive, type ResearchRecord } from "../../lib/research-status.ts";
-import type { Member } from "./use-comp.ts";
+import { MARK_SIZE } from "../compliance/visuals.tsx";
 
 type LogoSize = "xs" | "sm" | "default" | "lg" | "xl";
-
-/**
- * The one size for every logo and photo in a row: table cells, sheet fields and stats, related
- * lists and pickers. Only a sheet's header mark is larger (`lg`).
- */
-export const MARK_SIZE = "sm" satisfies LogoSize;
 
 type CompanyMark = Pick<Company, "name" | "icon_url" | "logo_url" | "icon_dark_url" | "icon_tone"> &
   Partial<ResearchRecord>;
@@ -42,24 +35,6 @@ export function CompanyLogo({
   );
 }
 
-/** A person's picture, or their initials in a circle. */
-export function PersonAvatar({
-  name,
-  src = null,
-  size = MARK_SIZE,
-}: {
-  name: string;
-  src?: string | null;
-  size?: LogoSize;
-}) {
-  return <EntityLogo kind="person" name={name} size={size} src={src} />;
-}
-
-/** A workspace member's picture, or their initials. */
-export function MemberAvatar({ member, size }: { member: Member; size?: LogoSize }) {
-  return <PersonAvatar name={member.name} size={size} src={member.image} />;
-}
-
 /** A CRM contact's photo, or their initials, in the same rounded square as a company logo. */
 export function ContactAvatar({
   contact,
@@ -77,43 +52,6 @@ export function ContactAvatar({
       loading={researchActive(contact)}
     />
   );
-}
-
-/** A logo (or avatar) and a name on one line that truncates. */
-export function NameWithMark({
-  mark,
-  name,
-  strong,
-  status,
-}: {
-  mark: ReactNode;
-  name: string;
-  strong?: boolean;
-  status?: ReactNode;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="flex shrink-0">{mark}</span>
-      <span className={strong ? "truncate font-medium" : "truncate text-foreground"}>{name}</span>
-      {status}
-    </span>
-  );
-}
-
-/** A company in a table cell: its logo and name, or a dash. */
-export function CompanyCell({ company }: { company: CompanyMark | null | undefined }) {
-  if (!company) return <EmptyCellDash />;
-
-  return (
-    <NameWithMark mark={<CompanyLogo company={company} size={MARK_SIZE} />} name={company.name} />
-  );
-}
-
-/** A workspace member in a table cell: picture and name, or a dash when unassigned. */
-export function OwnerCell({ owner }: { owner: Member | null | undefined }) {
-  if (!owner) return <EmptyCellDash />;
-
-  return <NameWithMark mark={<MemberAvatar member={owner} size={MARK_SIZE} />} name={owner.name} />;
 }
 
 /** A deal stage: its colour and label. */

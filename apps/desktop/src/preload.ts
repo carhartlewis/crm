@@ -6,6 +6,7 @@ import {
   type DesktopBridge,
   type DesktopHandoff,
   type DesktopUpdateState,
+  type DeviceChecksBridge,
   type NativeBrowserBridge,
   type NativeChat,
 } from "@comp/core/desktop";
@@ -108,6 +109,29 @@ const nativeBrowser: NativeBrowserBridge = {
   clearCookies: (partition) => ipcRenderer.invoke(DESKTOP_IPC.nativeClearCookies, partition),
 };
 
+/** Device checks (ADR 0056): the window says who is signed in and hands main enrolment codes. */
+const deviceChecks: DeviceChecksBridge = {
+  setAccount(account) {
+    ipcRenderer.send(
+      DESKTOP_IPC.deviceChecksAccount,
+      account ? { userId: account.userId, workspaceId: account.workspaceId } : null,
+    );
+  },
+  onCodeRequest(listener) {
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the IPC boundary; checked below.
+    const handler = (_event: IpcRendererEvent, challenge: unknown) => {
+      if (String(challenge) === challenge) listener(challenge);
+    };
+
+    ipcRenderer.on(DESKTOP_IPC.deviceChecksCodeRequest, handler);
+
+    return () => {
+      ipcRenderer.off(DESKTOP_IPC.deviceChecksCodeRequest, handler);
+    };
+  },
+  enrol: (challenge, code) => ipcRenderer.invoke(DESKTOP_IPC.deviceChecksEnrol, challenge, code),
+};
+
 async function invokeUpdateState(channel: string, ...args: readonly string[]) {
   const state: unknown = await ipcRenderer.invoke(channel, ...args);
 
@@ -155,6 +179,7 @@ const bridge: DesktopBridge = {
   importBrowserCookies: (chatId, sessionId, sites, partition) =>
     ipcRenderer.invoke(DESKTOP_IPC.importBrowserCookies, chatId, sessionId, sites, partition),
   nativeBrowser,
+  deviceChecks,
   haptic() {
     ipcRenderer.send(DESKTOP_IPC.haptic);
   },

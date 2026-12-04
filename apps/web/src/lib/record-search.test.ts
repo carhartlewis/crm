@@ -19,6 +19,19 @@ const ada = newPerson("ws_a", {
   started_at: null,
 });
 
+const lewis = {
+  ...newPerson("ws_a", {
+    name: "Lewis Carhart",
+    email: "lewis@example.com",
+    title: null,
+    department: null,
+    manager_person_id: null,
+    employment: "employee",
+    started_at: null,
+  }),
+  user_id: "usr_lewis",
+};
+
 const aws = newVendor("ws_a", {
   name: "Amazon Web Services",
   domain: "aws.amazon.com",
@@ -149,16 +162,21 @@ const controls = [
   control("CRY-09", "Cryptographic key management", false),
 ];
 
+const task = (title: string) =>
+  newTask("ws_a", "usr", { title, description: null, assignee_user_id: null, due_at: null });
+
+const backgroundCheck = {
+  ...task("Run a background check for Lewis Carhart"),
+  person_id: lewis.id,
+};
+
+const awsReview = { ...task("Review Amazon Web Services' SOC 2 report"), vendor_id: aws.id };
+
+const images = new Map([["usr_lewis", "https://storage.test/users/usr_lewis/avatar"]]);
+
 const hits: readonly RecordHit[] = recordHits({
-  tasks: [
-    newTask("ws_a", "usr", {
-      title: "Rotate the root keys",
-      description: null,
-      assignee_user_id: null,
-      due_at: null,
-    }),
-  ],
-  people: [ada],
+  tasks: [task("Rotate the root keys"), backgroundCheck, awsReview],
+  people: [ada, lewis],
   policies: [
     newPolicy("ws_a", {
       name: "Access control policy",
@@ -186,7 +204,10 @@ const hits: readonly RecordHit[] = recordHits({
     device("dev_1", "Studio laptop"),
     device("dev_2", "Old desktop", "2026-12-02T00:00:00Z"),
   ],
+  imageOf: (person) => (person.user_id ? (images.get(person.user_id) ?? null) : null),
 });
+
+const hitOf = (kind: string, id: string) => hits.find((one) => one.kind === kind && one.id === id);
 
 const searchable = hits.map((hit) => Object.assign({ section: hit.kind }, hit));
 
@@ -242,11 +263,58 @@ describe("⌘K record search", () => {
     expect(found("old desktop")).not.toContain("device:Old desktop");
   });
 
-  test("shows a vendor's logo only when it has one", () => {
-    expect(vendorHit(aws).mark).toBeNull();
+  test("a vendor leads with its logo, or its initials until it has one", () => {
+    expect(vendorHit(aws).mark).toEqual({ kind: "vendor", name: aws.name, logo: null });
 
-    const withLogo = { ...aws, logo: "https://cdn.test/aws.png" };
+    const withLogo = { ...aws, logo: "https://storage.test/logos/aws.amazon.com" };
 
-    expect(vendorHit(withLogo).mark).toEqual({ kind: "vendor", vendor: withLogo });
+    expect(vendorHit(withLogo).mark).toEqual({
+      kind: "vendor",
+      name: aws.name,
+      logo: "https://storage.test/logos/aws.amazon.com",
+    });
+  });
+
+  test("a person leads with their member account's picture, or initials when not a member", () => {
+    expect(hitOf("person", lewis.id)?.mark).toEqual({
+      kind: "person",
+      name: "Lewis Carhart",
+      image: "https://storage.test/users/usr_lewis/avatar",
+    });
+
+    expect(hitOf("person", ada.id)?.mark).toEqual({
+      kind: "person",
+      name: "Ada Park",
+      image: null,
+    });
+  });
+
+  test("a task links the person or vendor it is about, with their avatar or logo, for chips", () => {
+    expect(hitOf("task", backgroundCheck.id)?.links).toEqual([
+      {
+        kind: "person",
+        id: lewis.id,
+        name: "Lewis Carhart",
+        mark: {
+          kind: "person",
+          name: "Lewis Carhart",
+          image: "https://storage.test/users/usr_lewis/avatar",
+        },
+      },
+    ]);
+
+    expect(hitOf("task", awsReview.id)?.links.map((link) => link.id)).toEqual([aws.id]);
+    expect(found("lewis")).toContain("task:Run a background check for Lewis Carhart");
+  });
+
+  test("a record opens its own sheet; a device opens over its person's Devices tab", () => {
+    expect(hitOf("task", backgroundCheck.id)?.sheets).toEqual([
+      { kind: "task", id: backgroundCheck.id, tab: "overview" },
+    ]);
+
+    expect(hitOf("device", "dev_1")?.sheets).toEqual([
+      { kind: "person", id: ada.id, tab: "devices" },
+      { kind: "device", id: "dev_1", tab: "overview" },
+    ]);
   });
 });

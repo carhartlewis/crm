@@ -64,29 +64,52 @@ export function RecordList({
 
 /**
  * A record named in a sentence or a table cell: its mark (a logo or avatar), then its name in
- * medium weight. The button opens the record. It takes the pointer even inside text that lets
- * clicks through to a control beneath (`EntityEditableValue`).
+ * medium weight. The button opens the record, and only it: a click doesn't reach the row or card
+ * around it. It takes the pointer even inside text that lets clicks through to a control beneath
+ * (`EntityEditableValue`). Without `onOpen` it is the same chip as plain content, for a row that
+ * is itself the action, such as a ⌘K result.
  */
 export function RecordChip({
   label,
   icon,
   onOpen,
 }: {
-  label: string;
+  /** The record's name; a string, or the name with its search highlight. */
+  label: ReactNode;
   icon?: ReactNode;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
+  const content = (
+    <>
+      {icon && (
+        <span className="inline-flex size-4 shrink-0 items-center justify-center">{icon}</span>
+      )}
+      <span className="min-w-0 self-baseline truncate">{label}</span>
+    </>
+  );
+
+  if (!onOpen) {
+    return (
+      <span
+        data-slot="record-chip"
+        className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-medium text-foreground select-text"
+      >
+        {content}
+      </span>
+    );
+  }
+
   return (
     <button
       type="button"
       data-slot="record-chip"
-      onClick={onOpen}
-      className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen();
+      }}
+      className="pointer-events-auto inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-ring"
     >
-      {icon && (
-        <span className="inline-flex size-4 shrink-0 items-center justify-center">{icon}</span>
-      )}
-      <span className="self-baseline">{label}</span>
+      {content}
     </button>
   );
 }

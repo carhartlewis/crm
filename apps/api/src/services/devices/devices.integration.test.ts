@@ -210,7 +210,7 @@ describe.skipIf(!infra)("devices on Postgres", () => {
       devices.startEnrolment(asMember, { code_challenge: challengeOf(VERIFIER) }),
     );
 
-    expect(enrolment.workspace.name).toBe("Fixture");
+    expect(enrolment.workspace).toEqual({ id: workspaceId, name: "Fixture" });
 
     const enrolled = await ok(
       devices.enrol({
@@ -232,6 +232,7 @@ describe.skipIf(!infra)("devices on Postgres", () => {
 
     expect(enrolled).toMatchObject({
       expected_checks: ["disk_encryption", "firewall", "os_up_to_date"],
+      workspace: { id: workspaceId, name: "Fixture" },
       person: { name: "Pat Person" },
     });
 

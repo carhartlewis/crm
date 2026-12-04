@@ -18,6 +18,7 @@ import { makePolicies } from "../Policies.ts";
 import { makeRisks } from "../Risks.ts";
 import { makeTasks } from "../Tasks.ts";
 import { makeVendors } from "../Vendors.ts";
+import { ensureVendorLogo, pgVendorLogoStore } from "../vendor-logos.ts";
 import { pgWorkflowStore } from "../workflow-store-pg.ts";
 import type { ComplianceDeps } from "./context.ts";
 import { createMemoryComplianceFiles } from "./files.ts";
@@ -846,6 +847,43 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
         [vendorId],
       ),
     ).toEqual([{ integration: null }]);
+    await drain();
+  });
+
+  test("a vendor's domain copies its logo after the write, and a new domain copies a new one", async () => {
+    const vendorId = createId(ID_PREFIXES.vendor);
+    const copies: Promise<void>[] = [];
+
+    const logos = {
+      store: pgVendorLogoStore(deps.db),
+      logo: async (website: string) => `https://blob.example/logos/${new URL(website).host}`,
+    };
+
+    const withLogos = makeVendors(deps, {
+      domainSet: (workspace, id) => void copies.push(ensureVendorLogo(logos, workspace, id)),
+    });
+
+    const logoOf = async () =>
+      (
+        await rows<{ logo: string | null }>(
+          "SELECT logo FROM vendor WHERE workspace_id = $1 AND id = $2",
+          [vendorId],
+        )
+      )[0]?.logo;
+
+    await ok(withLogos.create(asMember, { id: vendorId, name: "Slack", domain: "slack.com" }));
+    await Promise.all(copies);
+
+    expect(await logoOf()).toBe("https://blob.example/logos/slack.com");
+
+    // A rename keeps the logo; a new domain replaces it.
+    await ok(withLogos.update(asMember, vendorId, { name: "Slack Technologies" }));
+    expect(copies).toHaveLength(1);
+
+    await ok(withLogos.update(asMember, vendorId, { domain: "slack-gov.com" }));
+    await Promise.all(copies);
+
+    expect(await logoOf()).toBe("https://blob.example/logos/slack-gov.com");
     await drain();
   });
 

@@ -12,9 +12,12 @@ import {
 import { EntityLogo } from "@comp/ui/components/entity-logo";
 import { carbonIcon } from "@comp/ui/components/icon";
 import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
+import { RecordChip } from "@comp/ui/patterns/record-list";
 import type { ReactNode } from "react";
 import { CONTROL_STATE_LABELS, labelOf } from "../../lib/compliance/labels.ts";
+import { personImage } from "../../lib/compliance/person-image.ts";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
+import { type LinkedRecord, type RecordMark, titleParts } from "../../lib/compliance/marks.ts";
 import { useOpenRecord } from "../../lib/records.ts";
 import type { Member } from "./use-compliance.ts";
 
@@ -74,16 +77,80 @@ export function MemberAvatar({
   return <EntityLogo kind="person" name={member.name} size={size} src={member.image} />;
 }
 
-/** A person's initials, or a picture when they have one. */
+/**
+ * A person's picture, or their initials. A person who is a member shows their member account's
+ * picture (`personImage`), as `MemberAvatar` does; `memberOf` comes from `useMembers`.
+ */
 export function PersonMark({
-  name,
+  person,
+  memberOf,
   size = MARK_SIZE,
 }: {
-  name: string;
+  person: { readonly name: string; readonly user_id: string | null };
+  memberOf: (id: string | null) => Member | null;
   size?: "xs" | "sm" | "lg";
 }) {
-  return <EntityLogo kind="person" name={name} size={size} src={null} />;
+  return (
+    <EntityLogo kind="person" name={person.name} size={size} src={personImage(person, memberOf)} />
+  );
 }
+
+/**
+ * A person's avatar or a vendor's logo, as its table row shows it. A person's mark carries the
+ * picture `personImage` resolved for it (`imageOf` from `useMemberDirectory`, which `useMembers`
+ * and ⌘K share), as `PersonMark` shows it.
+ */
+export function RecordMarkView({
+  mark,
+  size = MARK_SIZE,
+}: {
+  mark: RecordMark;
+  size?: "xs" | "sm" | "lg";
+}) {
+  return mark.kind === "person" ? (
+    <EntityLogo kind="person" name={mark.name} size={size} src={mark.image} />
+  ) : (
+    <VendorLogo size={size} vendor={mark} />
+  );
+}
+
+/**
+ * A title that names a linked record, such as a hub task's "Run a background check for Ada
+ * Lovelace": the name shows as the record's chip, with its avatar or logo, and the rest as text.
+ * `text` renders each run, such as ⌘K's match highlight from its share of `ranges`. With
+ * `onOpen`, a chip opens its record; without it the chip is content, for a row that is itself the
+ * action (⌘K).
+ */
+export function LinkedTitle({
+  title,
+  links,
+  ranges = null,
+  text = plainRun,
+  onOpen,
+}: {
+  title: string;
+  links: readonly LinkedRecord[];
+  ranges?: readonly number[] | null;
+  text?: (run: string, ranges: readonly number[] | null) => ReactNode;
+  onOpen?: (link: LinkedRecord) => void;
+}) {
+  return titleParts(title, links, ranges).map((part) => {
+    const { link } = part;
+
+    return link ? (
+      <RecordChip
+        icon={<RecordMarkView mark={link.mark} size="xs" />}
+        key={part.start}
+        label={text(part.text, part.ranges)}
+        onOpen={onOpen ? () => onOpen(link) : undefined}
+      />
+    ) : (
+      <span key={part.start}>{text(part.text, part.ranges)}</span>
+    );
+  });
+}
+
+const plainRun = (run: string) => run;
 
 /** A logo (or avatar) and a name on one line that truncates. */
 export function NameWithMark({

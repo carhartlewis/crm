@@ -60,6 +60,7 @@ import { AppConfig } from "../config.ts";
 import { Database } from "./Database.ts";
 import { Hub } from "./hub/Hub.ts";
 import { Images } from "./Images.ts";
+import { ensureVendorLogo, pgVendorLogoStore } from "./vendor-logos.ts";
 import { Kv } from "./Kv.ts";
 import {
   type AwsSts,
@@ -270,6 +271,8 @@ export interface ConnectionsDependencies {
   readonly checkServer: (mcpUrl: string) => Promise<boolean>;
   /** Copies a domain's logo into our storage (`ImageCache.logo`). */
   readonly logo: (website: string) => Promise<string | null>;
+  /** After a save commits: gives the connection's vendor its logo when it has none yet. */
+  readonly vendorLogo?: (workspaceId: string, vendorId: string) => void;
   readonly sts: AwsSts;
   /** Where the CloudFormation template lives; null without AWS connections. */
   readonly aws: { readonly region: string; readonly templateBaseUrl: string } | null;
@@ -694,11 +697,22 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
       payload: { connectionId: id, integration: resolved.integration },
     });
 
-    return { id, scan: scan !== undefined };
+    return { id, scan: scan !== undefined, workspaceId: pending.workspaceId, vendorId };
   };
 
-  /** After a save commits: a fresh tool list, and the first scan of a scan entry. */
-  const afterSave = async (connectionId: string, scan: boolean) => {
+  /**
+   * After a save commits: a fresh tool list, the vendor's logo (a vendor this connection made has
+   * none yet), and the first scan of a scan entry.
+   */
+  const afterSave = async (saved: {
+    readonly id: string;
+    readonly scan: boolean;
+    readonly workspaceId: string;
+    readonly vendorId: string;
+  }) => {
+    const { id: connectionId, scan } = saved;
+
+    deps.vendorLogo?.(saved.workspaceId, saved.vendorId);
     await dropToolsCache(connectionId);
 
     if (!scan) return;
@@ -965,7 +979,7 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
       return saved;
     });
 
-    await afterSave(result.id, result.scan);
+    await afterSave(result);
 
     return result;
   };
@@ -1319,7 +1333,7 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
 
       yield* Effect.promise(async () => {
         await kv.delete(startKey(connectionId));
-        await afterSave(saved.result.id, saved.result.scan);
+        await afterSave(saved.result);
       });
 
       return { connection_id: saved.result.id, txid: saved.txid };
@@ -1783,6 +1797,12 @@ const connectionsDependencies = Effect.gen(function* () {
     newId: (prefix) =>
       createId(prefix === "cnx" ? ID_PREFIXES.connection : ID_PREFIXES.custom_connector),
     logo: (website) => images.logo(website),
+    vendorLogo: (workspaceId, vendorId) =>
+      void ensureVendorLogo(
+        { store: pgVendorLogoStore(db), logo: images.logo },
+        workspaceId,
+        vendorId,
+      ),
     checkServer: (mcpUrl) => offersMcpOAuth(mcpUrl, oauthFetch),
     sts,
     apiKeys,

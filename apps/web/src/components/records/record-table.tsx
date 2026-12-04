@@ -51,7 +51,7 @@ export interface RecordTableProps<
   readonly label: (row: R) => string;
   readonly noun: { readonly one: string; readonly many: string };
   readonly searchPlaceholder: string;
-  readonly blank: { title: string; description: string };
+  readonly blank: { title: string; description: string; action?: ReactNode };
   /** Each row's `…` menu after View details, such as Assign or Archive. */
   readonly rowMenu?: (row: R) => readonly RecordMenuItem[];
   /** Menus at the top of the selection's actions (Assign, Set due date). */

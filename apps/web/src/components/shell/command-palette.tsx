@@ -38,9 +38,10 @@ import { accessLabels, connectMutation, useConnectionHits } from "../../lib/conn
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
 import { pageById, pageForPath, pages, type Page } from "../../lib/pages.ts";
-import { VendorLogo } from "../compliance/visuals.tsx";
-import { controlByScfId, type RecordMark, useRecordHits } from "../../lib/record-search.ts";
-import { useOpenRecord, type RecordKind } from "../../lib/records.ts";
+import { LinkedTitle, RecordMarkView } from "../compliance/visuals.tsx";
+import type { LinkedRecord } from "../../lib/compliance/marks.ts";
+import { controlByScfId, useRecordHits } from "../../lib/record-search.ts";
+import { useOpenRecord, useOpenRecords, type RecordKind } from "../../lib/records.ts";
 import type { Control } from "../../lib/compliance/rows.ts";
 import { useVisibleChats } from "../../lib/visible-chats.ts";
 import { workflowsCollection } from "../../lib/synced-workflows.ts";
@@ -85,9 +86,7 @@ type Unlisted =
   | "/chats/$chatId"
   // New workflow opens with ⌥⇧W and from the Workflows page; a workflow needs an id.
   | "/workflows/new"
-  | "/workflows/$workflowId"
-  // The device agent opens it with its pairing request.
-  | "/device-connect";
+  | "/workflows/$workflowId";
 
 type Fails<Missing extends never> = Missing;
 
@@ -120,10 +119,10 @@ const recordPages = {
   readonly [K in RecordKind]: { readonly label: string; readonly icon: ComponentType };
 };
 
-/** A record's picture at icon size, as its table row shows it. */
-function markFor(mark: RecordMark | null) {
-  return mark ? <VendorLogo size="xs" vendor={mark.vendor} /> : undefined;
-}
+/** One run of a result's title with its share of the match highlight. */
+const matchedRun = (run: string, ranges: readonly number[] | null) => (
+  <CommandMatch ranges={ranges} text={run} />
+);
 
 /** At most this many results render while typing; the rest are a narrower query away. */
 const RESULT_LIMIT = 50;
@@ -135,8 +134,10 @@ const FACT_RESULTS = 8;
 interface PaletteCommand extends Searchable {
   readonly id: string;
   readonly icon: ComponentType;
-  /** A record's logo or photo, shown in place of the icon. */
+  /** A record's avatar or logo, shown in place of the icon. */
   readonly mark?: ReactNode;
+  /** Records the label names, shown as their chips with the match highlight kept. */
+  readonly links?: readonly LinkedRecord[];
   readonly shortcut?: Shortcut;
   /** The active workspace: shown checked, and not selectable. */
   readonly current?: boolean;
@@ -198,18 +199,21 @@ export default function CommandPalette({
 
   const activeId = session?.session.activeOrganizationId;
   const openRecord = useOpenRecord();
+  const openRecords = useOpenRecords();
 
   const { hits, controls } = useRecordHits(workspaceId);
 
-  // Records are searched, never listed: a workspace can hold thousands.
+  // Records are searched, never listed: a workspace can hold thousands. A person leads with
+  // their avatar and a vendor with its logo, from synced rows; a device opens over its person.
   const records: PaletteCommand[] = hits.map((hit) => ({
     id: `${hit.kind}:${hit.id}`,
     label: hit.label,
     section: recordPages[hit.kind].label,
     keywords: hit.keywords,
     icon: recordPages[hit.kind].icon,
-    mark: markFor(hit.mark),
-    run: () => void openRecord(hit.kind, hit.id),
+    mark: hit.mark ? <RecordMarkView mark={hit.mark} size="xs" /> : undefined,
+    links: hit.links,
+    run: () => void openRecords(hit.sheets),
   }));
 
   // The workspace's copied memory facts (ADR 0017, 0037), current ones only: forgotten and
@@ -504,7 +508,18 @@ function PaletteSearch({
         onSelect={select(command)}
       >
         {command.mark ?? <Icon />}
-        <CommandMatch text={command.label} ranges={ranges} />
+        {command.links && command.links.length > 0 ? (
+          <span className="min-w-0 truncate">
+            <LinkedTitle
+              links={command.links}
+              ranges={ranges}
+              text={matchedRun}
+              title={command.label}
+            />
+          </span>
+        ) : (
+          <CommandMatch text={command.label} ranges={ranges} />
+        )}
         {hint ? <CommandItemHint>{command.section}</CommandItemHint> : null}
         <Keys shortcut={command.shortcut} />
       </CommandItem>

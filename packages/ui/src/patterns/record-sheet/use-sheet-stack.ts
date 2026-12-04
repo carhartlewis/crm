@@ -1,7 +1,7 @@
 import { useQueryState } from "nuqs";
 import {
   poppedSheet,
-  pushedSheet,
+  pushedSheets,
   SHEET_PARAM,
   type SheetEntry,
   type SheetStackParser,
@@ -13,8 +13,11 @@ export type SheetStack = {
   readonly entries: readonly SheetEntry[];
   /** Opens one sheet on its own, as from a list: a new history entry. */
   readonly open: (entry: SheetEntry) => void;
-  /** Opens a sheet over the open ones (from a sheet, ⌘K or a chat): a new history entry. */
-  readonly push: (entry: SheetEntry) => void;
+  /**
+   * Opens a sheet over the open ones (from a sheet, ⌘K or a chat): a new history entry. Several
+   * open in order, each over the one before, in that one entry.
+   */
+  readonly push: (...entries: readonly SheetEntry[]) => void;
   /** Closes the top sheet and shows the one it was opened from: a new history entry. */
   readonly pop: () => void;
   /** Switches the top sheet's tab in place. */
@@ -28,7 +31,8 @@ export function useSheetStack(parser: SheetStackParser): SheetStack {
   return {
     entries,
     open: (entry) => void setEntries([entry], { history: "push" }),
-    push: (entry) => void setEntries((current) => pushedSheet(current, entry), { history: "push" }),
+    push: (...added) =>
+      void setEntries((current) => pushedSheets(current, added), { history: "push" }),
     pop: () => void setEntries(poppedSheet, { history: "push" }),
     setTab: (tab) => void setEntries((current) => withTopTab(current, tab), { history: "replace" }),
   };

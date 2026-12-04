@@ -1,5 +1,7 @@
 import { TASK_FIELDS } from "@comp/core/records";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@comp/core/compliance";
+import { RecordChip } from "@comp/ui/patterns/record-list";
+import type { ReactNode } from "react";
 import {
   EntityHeader,
   EntitySection,
@@ -25,15 +27,14 @@ import {
   useDevices,
   useEvidence,
   useMembers,
-  usePeople,
   usePentestFindings,
   usePentestRuns,
   usePolicies,
   useRisks,
+  useTaskLinks,
   useTasks,
-  useVendors,
 } from "../compliance/use-compliance.ts";
-import { MemberAvatar, RecordLink } from "../compliance/visuals.tsx";
+import { LinkedTitle, MemberAvatar, RecordLink, RecordMarkView } from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
   DetailList,
@@ -51,6 +52,8 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
   const record = useRecordSheet("task");
   const { rows: tasks, loading } = useTasks(workspaceId);
   const { members, memberOf } = useMembers(workspaceId);
+  const linksOf = useTaskLinks(workspaceId);
+  const openRecord = useOpenRecord();
   const current = tasks.find((row) => row.id === record.id);
   const { set } = useSave<Task>(tasksCollection(workspaceId), current?.id ?? null);
   const hub = current ? isHubTask(current) : false;
@@ -73,6 +76,15 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
 
   const assignee = memberOf(current?.assignee_user_id);
 
+  // The person or vendor a hub task is about shows as its chip in the title, which opens it.
+  const title = current ? (
+    <LinkedTitle
+      links={linksOf(current)}
+      onOpen={(link) => void openRecord(link.kind, link.id)}
+      title={current.title}
+    />
+  ) : null;
+
   return (
     <EntitySheet
       header={
@@ -84,6 +96,7 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
                 ? "Archived"
                 : taskSourceLabel(current.producer, current.subject_ref)
             }
+            heading={title}
             title={current.title}
           />
         ) : null
@@ -133,7 +146,7 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
                 <DetailList columns={2}>
                   <DetailRow label="Title">
                     {hub ? (
-                      <StaticDetail>{current.title}</StaticDetail>
+                      <StaticDetail>{title}</StaticDetail>
                     ) : (
                       <TextDetail
                         onSave={(value) => value && set({ title: value })}
@@ -211,8 +224,7 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const controls = byId(useControls(workspaceId).rows);
   const evidence = byId(useEvidence(workspaceId).rows);
   const risks = byId(useRisks(workspaceId).rows);
-  const people = byId(usePeople(workspaceId).rows);
-  const vendors = byId(useVendors(workspaceId).rows);
+  const linksOf = useTaskLinks(workspaceId);
   const policies = byId(usePolicies(workspaceId).rows);
   const pentestRuns = byId(usePentestRuns(workspaceId).rows);
   const pentestFindings = byId(usePentestFindings(workspaceId).rows);
@@ -233,7 +245,15 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
     return id && found ? [{ label, name: found, open: () => void openRecord(kind, id) }] : [];
   };
 
-  const links: readonly { label: string; name: string; open?: () => void }[] = [
+  // The person and vendor show as their chips, with their avatar or logo.
+  const chips = linksOf(task).map((link) => ({
+    label: link.kind === "person" ? "Person" : "Vendor",
+    name: link.name,
+    mark: <RecordMarkView mark={link.mark} size="xs" />,
+    open: () => void openRecord(link.kind, link.id),
+  }));
+
+  const links: readonly { label: string; name: string; mark?: ReactNode; open?: () => void }[] = [
     ...(control
       ? [
           {
@@ -245,8 +265,7 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
       : []),
     ...(item ? [{ label: "Evidence", name: `${item.code} ${item.name}` }] : []),
     ...named("Risk", "risk", task.risk_id, (id) => risks.get(id)?.title),
-    ...named("Person", "person", task.person_id, (id) => people.get(id)?.name),
-    ...named("Vendor", "vendor", task.vendor_id, (id) => vendors.get(id)?.name),
+    ...chips,
     ...named("Policy", "policy", task.policy_id, (id) => policies.get(id)?.name),
     ...(source?.kind === "pentest"
       ? named("Pentest", "pentest", source.id, (id) => {
@@ -269,7 +288,9 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
         {links.map((entry) => (
           <DetailRow key={entry.label} label={entry.label}>
             <span className="flex min-w-0 px-2 py-1">
-              {entry.open ? (
+              {entry.mark && entry.open ? (
+                <RecordChip icon={entry.mark} label={entry.name} onOpen={entry.open} />
+              ) : entry.open ? (
                 <RecordLink onOpen={entry.open}>{entry.name}</RecordLink>
               ) : (
                 <span className="truncate select-text">{entry.name}</span>

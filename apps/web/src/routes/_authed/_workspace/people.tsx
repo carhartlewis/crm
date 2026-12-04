@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 /**
  * People. The loader starts the people, check and device syncs as soon as the route preloads
  * (hover, predicted click), through dynamic imports so TanStack DB and Electric stay out of the
- * cold-entry bundle. The page and its Devices view are in people.lazy.tsx.
+ * cold-entry bundle; devices are for the person sheet's Devices tab. The page is in
+ * people.lazy.tsx.
  */
 export const Route = createFileRoute("/_authed/_workspace/people")({
   loader: async ({ context: { session } }) => {

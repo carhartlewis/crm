@@ -27,9 +27,17 @@ import type {
   Task,
   Vendor,
 } from "./compliance/rows.ts";
+import {
+  type LinkedRecord,
+  personMark,
+  type RecordMark,
+  taskLinks,
+  vendorMark,
+} from "./compliance/marks.ts";
 import { tasksCollection } from "./compliance/tasks.ts";
 import { vendorsCollection } from "./compliance/vendors.ts";
-import type { RecordKind } from "./records.ts";
+import { deviceEntries, type RecordEntry, type RecordKind } from "./records.ts";
+import { useMemberDirectory } from "./workspace-directory.ts";
 
 /** A record ⌘K can find; choosing it opens the record's sheet. */
 export interface RecordHit {
@@ -41,34 +49,47 @@ export interface RecordHit {
    * such as a person's email or a vendor's domain.
    */
   readonly keywords: readonly string[];
-  /** The picture its table row shows, when there is one: a vendor's logo. */
+  /**
+   * The mark its table row leads with: a person's avatar, a vendor's logo (or their initials).
+   * Null for kinds that show their tab's icon.
+   */
   readonly mark: RecordMark | null;
+  /** Records its label names, shown as their chips: a hub task's person or vendor. */
+  readonly links: readonly LinkedRecord[];
+  /** The sheets choosing it opens, bottom first: usually its own. */
+  readonly sheets: readonly RecordEntry[];
 }
-
-export type RecordMark = { readonly kind: "vendor"; readonly vendor: Vendor };
 
 /** The values that are set, so empty fields add nothing to search. */
 const present = (values: readonly (string | null | undefined)[]) =>
   values.flatMap((value) => (value?.trim() ? [value.trim()] : []));
 
-export function taskHit(task: Task): RecordHit {
+/** A task; the person or vendor its title names (a hub task's source) shows as their chip. */
+export function taskHit(task: Task, links: readonly LinkedRecord[] = []): RecordHit {
   return {
     kind: "task",
     id: task.id,
     label: task.title,
     keywords: present([labelOf(TASK_STATUS_LABELS, task.status)]),
     mark: null,
+    links,
+    sheets: [{ kind: "task", id: task.id, tab: "overview" }],
   };
 }
 
-/** A person, found by name or by their email, title or department. */
-export function personHit(person: Person): RecordHit {
+/**
+ * A person, found by name or by their email, title or department, shown with their avatar: their
+ * member account's picture (`image`), or initials.
+ */
+export function personHit(person: Person, image: string | null = null): RecordHit {
   return {
     kind: "person",
     id: person.id,
     label: person.name,
     keywords: present([person.email, person.title, person.department]),
-    mark: null,
+    mark: personMark(person, image),
+    links: [],
+    sheets: [{ kind: "person", id: person.id, tab: "overview" }],
   };
 }
 
@@ -79,17 +100,21 @@ export function policyHit(policy: Policy): RecordHit {
     label: policy.name,
     keywords: present([policy.description]),
     mark: null,
+    links: [],
+    sheets: [{ kind: "policy", id: policy.id, tab: "overview" }],
   };
 }
 
-/** A vendor, found by name or domain, shown with its logo when it has one. */
+/** A vendor, found by name or domain, shown with its logo, or initials until it has one. */
 export function vendorHit(vendor: Vendor): RecordHit {
   return {
     kind: "vendor",
     id: vendor.id,
     label: vendor.name,
     keywords: present([vendor.domain]),
-    mark: vendor.logo ? { kind: "vendor", vendor } : null,
+    mark: vendorMark(vendor),
+    links: [],
+    sheets: [{ kind: "vendor", id: vendor.id, tab: "overview" }],
   };
 }
 
@@ -100,11 +125,21 @@ export function riskHit(risk: Risk): RecordHit {
     label: risk.title,
     keywords: present([risk.scf_risk_id, risk.category]),
     mark: null,
+    links: [],
+    sheets: [{ kind: "risk", id: risk.id, tab: "overview" }],
   };
 }
 
 export function frameworkHit(framework: Framework): RecordHit {
-  return { kind: "framework", id: framework.id, label: framework.name, keywords: [], mark: null };
+  return {
+    kind: "framework",
+    id: framework.id,
+    label: framework.name,
+    keywords: [],
+    mark: null,
+    links: [],
+    sheets: [{ kind: "framework", id: framework.id, tab: "overview" }],
+  };
 }
 
 /** A control, found by its SCF id (`IAC-02`) or its name. */
@@ -119,6 +154,8 @@ export function controlHit(control: Control): RecordHit {
       labelOf(CONTROL_STATE_LABELS, control.state),
     ]),
     mark: null,
+    links: [],
+    sheets: [{ kind: "control", id: control.id, tab: "overview" }],
   };
 }
 
@@ -130,6 +167,8 @@ export function pentestHit(run: PentestRun): RecordHit {
     label: runLabel(run),
     keywords: present([run.target, labelOf(PENTEST_RUN_STATUS_LABELS, run.status)]),
     mark: null,
+    links: [],
+    sheets: [{ kind: "pentest", id: run.id, tab: "overview" }],
   };
 }
 
@@ -147,12 +186,15 @@ export function pentestFindingHit(finding: PentestFinding): RecordHit {
       labelOf(PENTEST_FINDING_STATUS_LABELS, finding.status),
     ]),
     mark: null,
+    links: [],
+    sheets: [{ kind: "pentest_finding", id: finding.id, tab: "overview" }],
   };
 }
 
 /**
  * A device, found by its name, hostname, serial number or platform, or by its person's name
- * ("ada's macbook" finds Ada's Mac).
+ * ("ada's macbook" finds Ada's Mac). It opens on its person's Devices tab, the one list of their
+ * devices, with its own sheet over it.
  */
 export function deviceHit(device: Device, personName: string | null): RecordHit {
   return {
@@ -167,6 +209,8 @@ export function deviceHit(device: Device, personName: string | null): RecordHit 
       personName,
     ]),
     mark: null,
+    links: [],
+    sheets: deviceEntries(device),
   };
 }
 
@@ -182,7 +226,10 @@ export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
     : undefined;
 }
 
-/** Records ⌘K offers: active ones, only the controls a framework maps, and enrolled devices. */
+/**
+ * Records ⌘K offers: active ones, only the controls a framework maps, and enrolled devices. A
+ * person's avatar comes from `imageOf` (their member account's picture).
+ */
 export function recordHits(rows: {
   readonly tasks: readonly Task[];
   readonly people: readonly Person[];
@@ -194,12 +241,20 @@ export function recordHits(rows: {
   readonly pentestRuns: readonly PentestRun[];
   readonly pentestFindings: readonly PentestFinding[];
   readonly devices: readonly Device[];
+  readonly imageOf?: (person: Pick<Person, "user_id">) => string | null;
 }): readonly RecordHit[] {
+  const imageOf = rows.imageOf ?? (() => null);
   const names = new Map(rows.people.map((person) => [person.id, person.name]));
+  const people = new Map(rows.people.map((person) => [person.id, person]));
+  const vendors = new Map(rows.vendors.map((vendor) => [vendor.id, vendor]));
 
   const byKind = {
-    task: rows.tasks.filter((task) => !task.archived_at).map(taskHit),
-    person: rows.people.filter((person) => !person.archived_at).map(personHit),
+    task: rows.tasks
+      .filter((task) => !task.archived_at)
+      .map((task) => taskHit(task, taskLinks(task, people, vendors, imageOf))),
+    person: rows.people
+      .filter((person) => !person.archived_at)
+      .map((person) => personHit(person, imageOf(person))),
     policy: rows.policies.filter((policy) => policy.status !== "archived").map(policyHit),
     vendor: rows.vendors.filter((vendor) => vendor.status !== "archived").map(vendorHit),
     risk: rows.risks.filter((risk) => !risk.archived_at).map(riskHit),
@@ -250,6 +305,9 @@ export function useRecordHits(workspaceId: string) {
 
   const devices = live(useLiveQuery((q) => q.from({ row: devicesCollection(workspaceId) })).data);
 
+  // Members are synced too: a person's avatar is their member account's picture.
+  const { imageOf } = useMemberDirectory(workspaceId);
+
   return {
     hits: recordHits({
       tasks,
@@ -262,6 +320,7 @@ export function useRecordHits(workspaceId: string) {
       pentestRuns,
       pentestFindings,
       devices,
+      imageOf,
     }),
     controls,
   };

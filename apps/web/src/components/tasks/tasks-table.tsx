@@ -24,9 +24,12 @@ import {
   useMembers,
   useRequirementControls,
   useRequirements,
+  useTaskLinks,
   useTasks,
 } from "../compliance/use-compliance.ts";
-import { ControlLink, DueDate, MemberCell, Word } from "../compliance/visuals.tsx";
+import { ControlLink, DueDate, LinkedTitle, MemberCell, Word } from "../compliance/visuals.tsx";
+import type { LinkedRecord } from "../../lib/compliance/marks.ts";
+import { useOpenRecord } from "../../lib/records.ts";
 import { memberFacet, RecordTable } from "../records/record-table.tsx";
 
 type Facet = "status" | "assignee" | "source" | "framework" | "priority";
@@ -76,10 +79,14 @@ function taskColumns({
   memberOf,
   controlsById,
   taskFrameworks,
+  linksOf,
+  openLink,
 }: {
   readonly memberOf: (id: string | null) => Member | null;
   readonly controlsById: ReadonlyMap<string, Control>;
   readonly taskFrameworks: (task: Task) => readonly Framework[];
+  readonly linksOf: (task: Task) => readonly LinkedRecord[];
+  readonly openLink: (link: LinkedRecord) => void;
 }): DataTableColumn<Task, Column>[] {
   return [
     {
@@ -88,8 +95,11 @@ function taskColumns({
       header: "Title",
       sortable: true,
       hideable: false,
+      // The person or vendor a hub task is about shows as its chip, which opens it.
       cell: (row) => (
-        <span className="block min-w-0 truncate font-medium select-text">{row.title}</span>
+        <span className="block min-w-0 truncate font-medium select-text">
+          <LinkedTitle links={linksOf(row)} onOpen={openLink} title={row.title} />
+        </span>
       ),
     },
     {
@@ -166,6 +176,8 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
   const { rows: requirements } = useRequirements(workspaceId);
   const { rows: links } = useRequirementControls(workspaceId);
   const { members, memberOf, nameOf } = useMembers(workspaceId);
+  const linksOf = useTaskLinks(workspaceId);
+  const openRecord = useOpenRecord();
 
   const controlsById = byId(controls);
   const frameworksOf = frameworksByControl(frameworks, requirements, links);
@@ -194,7 +206,13 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
       return task !== undefined && !isHubTask(task);
     });
 
-  const columns = taskColumns({ memberOf, controlsById, taskFrameworks });
+  const columns = taskColumns({
+    memberOf,
+    controlsById,
+    taskFrameworks,
+    linksOf,
+    openLink: (link) => void openRecord(link.kind, link.id),
+  });
 
   return (
     <RecordTable

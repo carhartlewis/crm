@@ -70,6 +70,14 @@ export function pushedSheet(entries: readonly SheetEntry[], entry: SheetEntry): 
   return [...(at === -1 ? entries : entries.slice(0, at)), entry];
 }
 
+/** Opens `added` on top of the stack in order, each as `pushedSheet` would. */
+export function pushedSheets(
+  entries: readonly SheetEntry[],
+  added: readonly SheetEntry[],
+): SheetEntry[] {
+  return added.reduce<SheetEntry[]>(pushedSheet, [...entries]);
+}
+
 /** Closes the top sheet, showing the one it was opened from. */
 export function poppedSheet(entries: readonly SheetEntry[]): SheetEntry[] {
   return entries.slice(0, -1);

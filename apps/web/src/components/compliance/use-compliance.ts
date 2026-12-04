@@ -38,7 +38,9 @@ import { pentestFindingsCollection, pentestRunsCollection } from "../../lib/comp
 import { devicesCollection } from "../../lib/compliance/devices.ts";
 import { trustClaimsCollection } from "../../lib/compliance/trust-center.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
-import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
+import { taskLinks } from "../../lib/compliance/marks.ts";
+import type { Task } from "../../lib/compliance/rows.ts";
+import { type Member, useMemberDirectory } from "../../lib/workspace-directory.ts";
 
 /**
  * Live reads of a workspace's synced compliance rows. Each hook subscribes to one collection
@@ -286,31 +288,30 @@ export function useTrustClaims(workspaceId: string) {
   return { rows: data, loading: isLoading };
 }
 
-export interface Member {
-  readonly id: string;
-  readonly name: string;
-  readonly image: string | null;
-}
+export type { Member };
 
 /** The workspace's members, for assignee and owner names and pickers. */
 export function useMembers(workspaceId: string) {
-  const rows = useWorkspaceMembers(workspaceId);
-
-  const members: readonly Member[] = rows.map((member) => ({
-    id: member.userId,
-    name: member.user.name,
-    image: member.user.image ?? null,
-  }));
-
-  const memberOf = (id: string | null | undefined) =>
-    id ? (members.find((member) => member.id === id) ?? null) : null;
+  const { rows, members, memberOf, imageOf } = useMemberDirectory(workspaceId);
 
   const nameOf = (id: string | null | undefined) => memberOf(id)?.name ?? null;
 
   /** The viewer's role, for actions only owners and admins see. */
   const roleOf = (userId: string) => rows.find((member) => member.userId === userId)?.role ?? null;
 
-  return { members, memberOf, nameOf, roleOf };
+  return { members, memberOf, nameOf, roleOf, imageOf };
+}
+
+/**
+ * The records each task is about that its title can show as chips (a hub task's person or
+ * vendor), with their avatar or logo, all from synced rows.
+ */
+export function useTaskLinks(workspaceId: string) {
+  const people = byId(usePeople(workspaceId).rows);
+  const vendors = byId(useVendors(workspaceId).rows);
+  const { imageOf } = useMembers(workspaceId);
+
+  return (task: Pick<Task, "person_id" | "vendor_id">) => taskLinks(task, people, vendors, imageOf);
 }
 
 /** Whether a role may adopt, archive, accept risks and change access (owners and admins). */

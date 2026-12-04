@@ -50,7 +50,7 @@ import {
   useTasks,
 } from "../compliance/use-compliance.ts";
 import { CheckInTime, DeviceStateMark } from "../devices/device-visuals.tsx";
-import { EnrolDeviceButton } from "../devices/enrol-device-button.tsx";
+import { DESKTOP_DEVICE_HINT, DesktopDownloadLink } from "../devices/desktop-download.tsx";
 import { DueDate, MemberCell, PersonMark, Word } from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
@@ -106,7 +106,7 @@ export default function PersonSheet({
               actions={
                 <EntityAction onClick={() => setRecording(true)}>Record a check</EntityAction>
               }
-              leading={<PersonMark name={current.name} size="lg" />}
+              leading={<PersonMark memberOf={memberOf} person={current} size="lg" />}
               menu={
                 active
                   ? [{ id: "leave", label: "Mark as left", onSelect: () => setLeaving(true) }]
@@ -180,7 +180,7 @@ export default function PersonSheet({
                         .map((person) => ({
                           value: person.id,
                           label: person.name,
-                          mark: <PersonMark name={person.name} />,
+                          mark: <PersonMark memberOf={memberOf} person={person} />,
                         }))}
                       placeholder="Search people…"
                       value={current.manager_person_id}
@@ -244,15 +244,15 @@ export default function PersonSheet({
             content: current ? (
               <SheetList
                 actions={
-                  current.user_id === userId ? (
-                    <EnrolDeviceButton inSheet userId={userId} workspaceId={workspaceId} />
+                  current.user_id === userId && myDevices.length === 0 ? (
+                    <DesktopDownloadLink />
                   ) : null
                 }
                 columns={deviceColumns({ now })}
                 empty={
                   current.user_id === userId
-                    ? "No devices yet. Enrol the computer you work on."
-                    : "No devices enrolled."
+                    ? `No devices yet. ${DESKTOP_DEVICE_HINT}`
+                    : "No devices yet. They show once this person signs in to the Comp AI desktop app."
                 }
                 getRowId={(row) => row.id}
                 label="Devices"
