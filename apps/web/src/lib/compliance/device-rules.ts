@@ -1,10 +1,9 @@
 import { DEVICE_CHECK_KINDS, DEVICE_STALE_DAYS, type DeviceCheckKind } from "@comp/core/compliance";
-import { isChallenge } from "../device-connect.ts";
 import type { Device, Person } from "./rows.ts";
 
 /**
- * Device rules for the People page, the person sheet and the device sheet (spec 9.6), and the
- * pairing code of a hand enrolment. Pure, so tested.
+ * Device rules for the People page, the person sheet and the device sheet (spec 9.6). Pure, so
+ * tested.
  */
 
 const DAY_MS = 86_400_000;
@@ -107,20 +106,4 @@ export function taskDeviceId(subjectRef: string | null) {
   const [rule, id] = subjectRef?.split(":") ?? [];
 
   return (rule === "device" || rule === "device_return") && id ? id : null;
-}
-
-/** A pairing code pasted from the agent: its PKCE challenge, without spaces. */
-export function pairingChallenge(value: string) {
-  const challenge = value.replace(/\s+/g, "");
-
-  return isChallenge(challenge) ? challenge : null;
-}
-
-/** The pairing code field's error, or none. */
-export function pairingError(value: string) {
-  if (!value.trim()) return "Paste the pairing code the agent shows.";
-
-  return pairingChallenge(value)
-    ? undefined
-    : "That isn't a pairing code. Copy it from the agent again.";
 }

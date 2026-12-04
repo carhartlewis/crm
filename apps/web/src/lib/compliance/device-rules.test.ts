@@ -9,16 +9,12 @@ import {
   deviceState,
   isStale,
   ownPerson,
-  pairingChallenge,
-  pairingError,
   personDevices,
   taskDeviceId,
 } from "./device-rules.ts";
 import type { Device } from "./rows.ts";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
-
-const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
 const device = (overrides: Partial<Device> = {}): Device => ({
   id: "dev_1",
@@ -176,16 +172,5 @@ describe("device tasks", () => {
   test("their source is Devices", () => {
     expect(taskSourceLabel("hub:tasks", "device:dev_1:firewall")).toBe("Devices");
     expect(taskSourceLabel("hub:tasks", "device_return:dev_1")).toBe("Devices");
-  });
-});
-
-describe("enrolment", () => {
-  test("a pasted pairing code is the agent's PKCE challenge, spaces ignored", () => {
-    expect(pairingChallenge(` ${CHALLENGE.slice(0, 20)} ${CHALLENGE.slice(20)}\n`)).toBe(CHALLENGE);
-    expect(pairingChallenge("de1_not-a-challenge")).toBeNull();
-    expect(pairingChallenge(`${CHALLENGE}x`)).toBeNull();
-    expect(pairingError(" ")).toBe("Paste the pairing code the agent shows.");
-    expect(pairingError("nope")).toStartWith("That isn't a pairing code.");
-    expect(pairingError(CHALLENGE)).toBeUndefined();
   });
 });

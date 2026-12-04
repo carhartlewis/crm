@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 /**
  * One writer per derived column (spec 5.6): only `columns.ts` holds SQL that writes a hub column,
  * a signal, a source link, a signal proof, a hub task, a hub risk or its control links, a trust
- * claim, a score day or a policy drift. Writers and the API services that need one call it as a library.
+ * claim, a trust center's `stale_at`, a score day or a policy drift. Writers and the API services that need one call it as a library.
  */
 
 const SRC = join(import.meta.dir, "../../..");
@@ -79,6 +79,15 @@ export function hubWrites(text: string): string[] {
     found.push("Evidence status");
   }
 
+  if (setClauses(text, "trust_center").some((set) => /\bstale_at\s*=/.test(set))) {
+    found.push("trust_center stale_at");
+  }
+
+  // A site's row is written from an object as often as inline: any `staleAt:` next to the model.
+  if (/\.TrustCenter\b/.test(text) && /\bstaleAt\s*:/.test(text)) {
+    found.push("TrustCenter staleAt");
+  }
+
   const proofs = [...text.matchAll(/(INSERT\s+INTO|UPDATE)\s+evidence_proof\b[\s\S]*?`/gi)];
 
   if (proofs.some((match) => /'signal'/.test(match[0]))) found.push("signal proofs");
@@ -150,6 +159,7 @@ describe("one writer per derived column (spec 5.6)", () => {
         "evidence status",
         "control_signal",
         "trust_claim",
+        "trust_center stale_at",
         "framework_score_day",
         "signal proofs",
         "hub tasks",
@@ -178,6 +188,17 @@ describe("one writer per derived column (spec 5.6)", () => {
     ).toEqual(["trust_claim"]);
     expect(
       hubWrites("await tx.orm.public.TrustClaim.where({ workspaceId, eligible: true }).all();"),
+    ).toEqual([]);
+    expect(
+      hubWrites("await site.TrustCenter.where({ workspaceId }).update({ staleAt: null });"),
+    ).toEqual(["TrustCenter staleAt"]);
+    expect(
+      hubWrites(
+        "const published = { revision, staleAt: null };\nawait tx.orm.public.TrustCenter.where({ workspaceId }).update(published);",
+      ),
+    ).toEqual(["TrustCenter staleAt"]);
+    expect(
+      hubWrites("await tx.orm.public.TrustCenter.where({ workspaceId }).update({ revision });"),
     ).toEqual([]);
     expect(
       hubWrites("await tx.orm.public.ControlSignal.where({ workspaceId }).select('id').all();"),

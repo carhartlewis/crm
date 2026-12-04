@@ -2,6 +2,7 @@
 key: asset-management
 name: Asset Management Policy
 description: How devices, systems and other assets are inventoried, owned and disposed of.
+evidence: E-GOV-01.3
 facts: device_management, cloud_provider
 ---
 # Asset Management Policy

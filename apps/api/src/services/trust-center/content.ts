@@ -5,7 +5,8 @@ import type { DbTx } from "../txid.ts";
 
 /**
  * What a trust center shows (spec 9.7), read from current rows: each active framework with the
- * controls of its eligible claims, the subprocessors (vendors with `is_subprocessor` that are not
+ * controls of its eligible claims whose control still passes (a claim waits for its sync, the
+ * control's state does not), the subprocessors (vendors with `is_subprocessor` that are not
  * archived) and the published policies. The `trust-claims` listener compares it with the live
  * site to mark it stale; publishing copies it into `trust_center.content`. Every list has a fixed
  * order, so the same rows always give the same content.
@@ -39,7 +40,7 @@ export async function readTrustContent(
   const controls =
     controlIds.length === 0
       ? []
-      : await orm.Control.where({ workspaceId })
+      : await orm.Control.where({ workspaceId, state: "passing" })
           .where((row) => row.id.in(controlIds))
           .select("id", "scfId", "name")
           .all();

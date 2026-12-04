@@ -3060,7 +3060,13 @@ export class DevicesApi extends HttpApiGroup.make("devices")
 /** The device a valid agent token names, after its workspace membership was checked. */
 export class CurrentDevice extends Context.Service<
   CurrentDevice,
-  { readonly deviceId: string; readonly workspaceId: string; readonly personId: string }
+  {
+    readonly deviceId: string;
+    readonly workspaceId: string;
+    readonly personId: string;
+    /** The token is the one a rotation replaced: the check-in hands out a new one again. */
+    readonly viaPreviousToken: boolean;
+  }
 >()("@comp/core/api/CurrentDevice") {}
 
 /**
@@ -3314,6 +3320,8 @@ export const PolicyTemplateInfo = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
   description: Schema.String,
+  /** The SCF evidence request list items a policy made from it proves, such as `E-GOV-01.16`. */
+  evidence: Schema.Array(Schema.String),
   /** The tool facts the body names, in catalog order. */
   facts: Schema.Array(PolicyFact),
 });

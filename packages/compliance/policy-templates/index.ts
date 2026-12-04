@@ -19,8 +19,9 @@ import vendorManagement from "./vendor-management.md" with { type: "text" };
 
 /**
  * The policy template set (spec 13, phase 3): the policies SOC 2 and ISO 27001 audits expect, as
- * Markdown. Each file starts with its key, name, description and the facts its text uses (spec
- * 9.4). The body names the company as `{{company}}` and each tool fact as `{{<fact>}}`, such as
+ * Markdown. Each file starts with its key, name, description, the evidence request list items it
+ * serves (such as `E-GOV-01.16`, so a published policy made from it proves them, spec 9.8) and
+ * the facts its text uses (spec 9.4). The body names the company as `{{company}}` and each tool fact as `{{<fact>}}`, such as
  * `{{identity_provider}}`. The `draft-policy` skill fills them in and saves the draft with the
  * facts it chose, so drift detection can compare them with the tools in use.
  */
@@ -30,6 +31,8 @@ export interface PolicyTemplate {
   readonly key: string;
   readonly name: string;
   readonly description: string;
+  /** The ERL items a policy made from it proves, such as `E-GOV-01.16`; at least one. */
+  readonly evidence: readonly string[];
   /** The tool facts the body names, in catalog order. */
   readonly facts: readonly PolicyFact[];
   /** Markdown with `{{company}}` and `{{<fact>}}` placeholders. */
@@ -40,6 +43,9 @@ export interface PolicyTemplate {
 export const TEMPLATE_PLACEHOLDERS: readonly string[] = ["company", ...POLICY_FACTS];
 
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n+/;
+
+/** An evidence request list item code, such as `E-GOV-01.16` or `E-HRS-22`. */
+const ERL_CODE = /^E-[A-Z]{3}-\d{2}(?:\.\d+)?$/;
 
 /** A template file as a template; throws on a file that breaks the format. */
 export function parseTemplate(file: string): PolicyTemplate {
@@ -63,10 +69,20 @@ export function parseTemplate(file: string): PolicyTemplate {
     return value;
   };
 
-  const listed = (fields.get("facts") ?? "")
-    .split(",")
-    .map((fact) => fact.trim())
-    .filter((fact) => fact !== "");
+  const list = (name: string) =>
+    (fields.get(name) ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== "");
+
+  const listed = list("facts");
+  const evidence = list("evidence");
+
+  if (evidence.length === 0) throw new Error("A policy template names the evidence it serves.");
+
+  const badCodes = evidence.filter((code) => !ERL_CODE.test(code));
+
+  if (badCodes.length > 0) throw new Error(`Unknown evidence codes: ${badCodes.join(", ")}.`);
 
   const facts = POLICY_FACTS.filter((fact) => listed.includes(fact));
   const unknown = listed.filter((fact) => !isOneOf(POLICY_FACTS, fact));
@@ -77,6 +93,7 @@ export function parseTemplate(file: string): PolicyTemplate {
     key: field("key"),
     name: field("name"),
     description: field("description"),
+    evidence,
     facts,
     body: file.slice(match[0].length).trimEnd(),
   };

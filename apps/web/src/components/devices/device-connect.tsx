@@ -14,14 +14,19 @@ import { startEnrolmentMutation } from "../../lib/compliance/devices.ts";
 import { useWorkspaces } from "../../lib/workspace-directory.ts";
 import { usePeople } from "../compliance/use-compliance.ts";
 
-/** A page that can only explain: a bad link, or a viewer who can't enrol here. */
-function Notice({ title, description }: { title: string; description: string }) {
+/**
+ * A page that can only explain: a bad link, or a viewer who can't enrol here. Card text stays on
+ * one line, so the explanation is a paragraph under the title.
+ */
+function Notice({ title, explanation }: { title: string; explanation: string }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
       </CardHeader>
+      <CardContent>
+        <p className="text-pretty text-muted-foreground">{explanation}</p>
+      </CardContent>
     </Card>
   );
 }
@@ -61,7 +66,7 @@ export function DeviceConnect({
   if (!request.ok) {
     return (
       <Notice
-        description={
+        explanation={
           request.reason === "missing"
             ? "This link is missing what the agent sends. Open the agent and connect again."
             : "This link isn't one the agent made. Open the agent and connect again."
@@ -74,7 +79,7 @@ export function DeviceConnect({
   if (!ownPerson(people, userId)) {
     return (
       <Notice
-        description="Devices belong to people, and this workspace has no person for your account yet. Ask an owner or admin to add you on People, then connect again."
+        explanation="Devices belong to people, and this workspace has no person for your account yet. Ask an owner or admin to add you on People, then connect again."
         title="You're not on People yet"
       />
     );
@@ -85,7 +90,7 @@ export function DeviceConnect({
   if (enrol.isSuccess) {
     return (
       <Notice
-        description="The agent finishes connecting and runs its first checks. You can close this tab."
+        explanation="The agent finishes connecting and runs its first checks. You can close this tab."
         title={`${name} is connecting`}
       />
     );
@@ -95,17 +100,21 @@ export function DeviceConnect({
     <Card>
       <CardHeader>
         <CardTitle>{`Connect ${name}`}</CardTitle>
-        <CardDescription>
-          {`The agent on ${name} checks its disk encryption, screen lock, password policy, firewall and antivirus every hour, for ${workspace?.name ?? "this workspace"}. Connect only a computer you use.`}
-        </CardDescription>
+        <CardDescription>{`For ${workspace?.name ?? "this workspace"}`}</CardDescription>
       </CardHeader>
-      {enrol.error ? (
-        <CardContent>
-          <p className="text-pretty text-muted-foreground select-text" role="alert">
-            {enrol.error.message}
+      <CardContent>
+        <div className="flex flex-col gap-2">
+          <p className="text-pretty text-muted-foreground">
+            {`The agent on ${name} checks its security settings, such as disk encryption and the firewall, every hour.`}
           </p>
-        </CardContent>
-      ) : null}
+          <p className="text-pretty font-medium">Connect only a computer you use.</p>
+          {enrol.error ? (
+            <p className="text-pretty text-muted-foreground select-text" role="alert">
+              {enrol.error.message}
+            </p>
+          ) : null}
+        </div>
+      </CardContent>
       <CardFooter>
         <div className="flex w-full justify-end">
           <Button

@@ -50,4 +50,9 @@ describe("device.stale from the clock (8.9)", () => {
     expect(DEVICE_CLOCK_ROWS).toContain("removed_at IS NULL AND last_check_in_at IS NOT NULL");
     expect(DEVICE_CLOCK_ROWS).toContain("interval '7 days'");
   });
+
+  test("a device that never checked in counts from its enrolment", () => {
+    expect(DEVICE_CLOCK_ROWS).toContain("removed_at IS NULL AND last_check_in_at IS NULL");
+    expect(DEVICE_CLOCK_ROWS).toContain("created_at AS at");
+  });
 });

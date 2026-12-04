@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TrustCenterContent, TrustCenterState } from "@comp/core/api";
 import type { Control, Framework, TrustClaim } from "./rows.ts";
 import {
+  type ClaimState,
   claimState,
   frameworkClaims,
   listChanges,
@@ -175,21 +176,35 @@ const state = (overrides: Partial<TrustCenterState>): TrustCenterState => ({
   ...overrides,
 });
 
+/** Synced claims in the given states, as one framework's rows. */
+const claimRows = (...states: ClaimState[]) => [
+  { rows: states.map((entry) => ({ state: entry })) },
+];
+
 describe("the site's state", () => {
   test("a published site is up to date until its claims, subprocessors or policies change", () => {
-    expect(siteSummary(state({}))).toEqual({
+    expect(siteSummary(state({}), [])).toEqual({
       label: "Published revision 3 · up to date",
       stale: false,
     });
-    expect(siteSummary(state({ stale_at: "2026-12-02T00:00:00Z" }))).toEqual({
+    expect(siteSummary(state({ stale_at: "2026-12-02T00:00:00Z" }), [])).toEqual({
       label: "Published revision 3 · changed since",
       stale: true,
     });
   });
 
+  test("a synced claim that turned lost or eligible marks it changed before stale_at is read", () => {
+    expect(siteSummary(state({}), claimRows("shown", "ineligible")).stale).toBe(false);
+    expect(siteSummary(state({}), claimRows("shown", "lost"))).toEqual({
+      label: "Published revision 3 · changed since",
+      stale: true,
+    });
+    expect(siteSummary(state({}), claimRows("eligible")).stale).toBe(true);
+  });
+
   test("a withdrawn or never published site has something to publish", () => {
-    expect(siteSummary(state({ status: "withdrawn", live: null })).stale).toBe(true);
-    expect(siteSummary(state({ status: "never_published", revision: 0, live: null }))).toEqual({
+    expect(siteSummary(state({ status: "withdrawn", live: null }), []).stale).toBe(true);
+    expect(siteSummary(state({ status: "never_published", revision: 0, live: null }), [])).toEqual({
       label: "Not published",
       stale: true,
     });

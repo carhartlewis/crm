@@ -16,9 +16,12 @@ import {
   type PolicyInput,
 } from "../../lib/compliance/policies.ts";
 import {
+  type EvidenceRows,
   policyTemplatesQuery,
   templateChoices,
+  templateControls,
   templatedName,
+  templateLinks,
 } from "../../lib/compliance/policy-templates.ts";
 import type { Control } from "../../lib/compliance/rows.ts";
 import { lastPermissionMode } from "../../lib/permission-mode.ts";
@@ -30,7 +33,14 @@ import {
   CreateForm,
   CreateSheetFrame,
 } from "../compliance/create-frame.tsx";
-import { type Member, useControls, useMembers, usePolicies } from "../compliance/use-compliance.ts";
+import {
+  type Member,
+  useControls,
+  useEvidence,
+  useEvidenceControls,
+  useMembers,
+  usePolicies,
+} from "../compliance/use-compliance.ts";
 import { MemberAvatar } from "../compliance/visuals.tsx";
 import { ChoiceDetail, SearchDetail } from "../records/detail-fields.tsx";
 import { TextField } from "../text-field.tsx";
@@ -45,9 +55,10 @@ interface Submit {
 }
 
 /**
- * New policy (⌥⇧O), from anywhere. It can start from one of the policy templates (spec 9.4),
- * which names it and describes it; "Draft it for me" then drafts the body from that template.
- * The body starts empty, or from the agent.
+ * New policy (⌥⇧O), from anywhere. It can start from one of the policy templates (spec 9.4) the
+ * workspace's frameworks ask for, which names it, describes it and links the controls its
+ * evidence items prove; "Draft it for me" then drafts the body from that template. The body
+ * starts empty, or from the agent.
  */
 export default function CreatePolicySheet({
   open,
@@ -57,10 +68,13 @@ export default function CreatePolicySheet({
 }: CreateSheetProps) {
   const { rows: controls } = useControls(workspaceId);
   const { rows: policies } = usePolicies(workspaceId);
+  const { rows: evidence } = useEvidence(workspaceId);
+  const { rows: evidenceControls } = useEvidenceControls(workspaceId);
   const { members } = useMembers(workspaceId);
   // The sheet stays mounted while closed: read the templates only once it opens.
   const { data: allTemplates = [] } = useQuery({ ...policyTemplatesQuery, enabled: open });
-  const templates = templateChoices(allTemplates, policies);
+  const evidenceRows: EvidenceRows = { evidence, evidenceControls };
+  const templates = templateChoices(allTemplates, policies, evidenceRows);
   const openRecord = useOpenRecord();
   const queryClient = useQueryClient();
 
@@ -85,7 +99,7 @@ export default function CreatePolicySheet({
       collection: policiesCollection(workspaceId),
       workspaceId,
       input,
-      controls: controlIds.map((control_id) => ({ control_id, evidence_code: null })),
+      controls: templateControls(templateLinks(template, evidenceRows), controlIds),
     });
 
     onOpenChange(false);
@@ -112,6 +126,7 @@ export default function CreatePolicySheet({
     <CreateSheetFrame onOpenChange={onOpenChange} open={open}>
       <PolicyForm
         controls={pickableControls(controls)}
+        evidenceRows={evidenceRows}
         members={members}
         onCancel={() => onOpenChange(false)}
         onSubmit={submit}
@@ -127,6 +142,7 @@ const NO_CONTROLS: readonly string[] = [];
 
 function PolicyForm({
   controls,
+  evidenceRows,
   members,
   templates,
   userId,
@@ -134,6 +150,7 @@ function PolicyForm({
   onCancel,
 }: {
   controls: readonly Control[];
+  evidenceRows: EvidenceRows;
   members: readonly Member[];
   templates: readonly PolicyTemplateInfo[];
   userId: string;
@@ -177,7 +194,7 @@ function PolicyForm({
     <form.Subscribe selector={(state) => state.isSubmitting}>
       {(submitting) => (
         <CreateForm
-          description="Start from a template or a blank policy. Write its body on the Document tab, or let Comp AI draft it."
+          description="Start from a policy your frameworks ask for, or a blank one. Write its body on the Document tab, or let Comp AI draft it."
           extra={
             <Button
               disabled={submitting}
@@ -217,6 +234,10 @@ function PolicyForm({
                       form.setFieldValue(
                         "name",
                         templatedName(form.getFieldValue("name"), previous, chosen),
+                      );
+                      form.setFieldValue(
+                        "control_ids",
+                        chosen ? templateLinks(chosen, evidenceRows).controlIds : NO_CONTROLS,
                       );
                     }}
                     options={templates.map((template) => ({

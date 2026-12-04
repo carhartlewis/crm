@@ -207,6 +207,7 @@ const facts = (change: {
     id: "dev_1",
     name: "Work MacBook",
     removed: false,
+    enrolledAt: addDays(now, -30),
     lastCheckInAt: hours(-1),
     checks: { disk_encryption: "pass", screen_lock: "pass", os_up_to_date: "pass" },
     ...change.device,
@@ -223,6 +224,10 @@ const facts = (change: {
   openSince: change.openSince ?? {},
   workspaceOwnerUserId: "user_owner",
 });
+
+/** A device enrolled at `enrolledAt` that has not checked in since. */
+const neverCheckedIn = (enrolledAt: Date) =>
+  facts({ device: { enrolledAt, lastCheckInAt: null, checks: {} } });
 
 const ensured = (ops: readonly DeviceTaskOp[]) =>
   ops.flatMap((op) => (op.op === "ensure" ? [op.task] : []));
@@ -332,6 +337,73 @@ describe("the Device check rule (8.4.1)", () => {
 
     expect(ensured(planDeviceChecks(stale, addDays(now, -1)))).toEqual([]);
     expect(ensured(planDeviceChecks(facts({}), now))).toEqual([]);
+  });
+
+  test("a result the API could not verify, or the agent did not report, opens a task too", () => {
+    const ops = planDeviceChecks(
+      facts({ device: { checks: { disk_encryption: "unknown", firewall: "pass" } } }),
+      now,
+    );
+
+    expect(ensured(ops)).toEqual([
+      expect.objectContaining({
+        subjectRef: "device:dev_1:disk_encryption",
+        title: "Check disk encryption on Work MacBook",
+        assigneeUserId: "user_pat",
+      }),
+    ]);
+  });
+
+  test("a device that never checked in opens a check-in task 7 days after its enrolment", () => {
+    expect(ensured(planDeviceChecks(neverCheckedIn(addDays(now, -6)), now))).toEqual([]);
+    expect(ensured(planDeviceChecks(neverCheckedIn(addDays(now, -7)), now))).toEqual([
+      expect.objectContaining({
+        subjectRef: "device:dev_1:check_in",
+        title: "Get Work MacBook checking in",
+      }),
+    ]);
+  });
+
+  test("every device that fails the fleet signal has a Device check task (9.6)", () => {
+    const statuses = ["pass", "fail", "unknown", null] as const;
+    const seen = [hours(-1), addDays(now, -8), null] as const;
+
+    for (const kind of DEVICE_CHECK_KINDS) {
+      for (const status of statuses) {
+        for (const lastCheckInAt of seen) {
+          // A check-in stores every kind the device's platform expects, so a device that checked
+          // in has a result for each; one with no result never checked in.
+          if (status === null && lastCheckInAt !== null) continue;
+
+          const failing = deviceSignals(
+            { kind, devices: [device("dev_1", { status, lastCheckInAt })] },
+            now,
+          ).every((draft) => draft.outcome === "fail");
+
+          // The clock reaches a device that never checked in 7 days after its enrolment, which
+          // is when its task opens.
+          const tasks = ensured(
+            planDeviceChecks(
+              facts({
+                device: {
+                  enrolledAt: addDays(now, -7),
+                  lastCheckInAt,
+                  checks: status === null ? {} : { [kind]: status },
+                },
+              }),
+              now,
+            ),
+          );
+
+          expect({ kind, status, lastCheckInAt, opens: tasks.length > 0 }).toEqual({
+            kind,
+            status,
+            lastCheckInAt,
+            opens: failing,
+          });
+        }
+      }
+    }
   });
 });
 

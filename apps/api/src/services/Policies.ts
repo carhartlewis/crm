@@ -9,6 +9,7 @@ import {
   type PolicyVersionSource,
   type ReviewFrequency,
 } from "@comp/core/compliance";
+import type { POLICY_CHANGES } from "@comp/core/events";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { POLICY_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
@@ -133,6 +134,8 @@ function requireDecider(caller: Caller, approverUserId: string | null) {
 }
 
 /** A policy change that its signals read, recomputed here as a `SignalWriter` library call. */
+type PolicyChange = (typeof POLICY_CHANGES)[number];
+
 async function refreshPolicySignals(ctx: WriteCtx, policyId: string) {
   await refreshSource(
     ctx.tx,
@@ -228,22 +231,32 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
             ? policy.nextReviewAt
             : (parseTime(input.next_review_at, "The review date") ?? null);
 
+        const name =
+          input.name === undefined ? policy.name : requiredValue(POLICY_FIELDS.name, input.name);
+
+        const description =
+          input.description === undefined
+            ? policy.description
+            : (fieldValue(POLICY_FIELDS.description, input.description) ?? null);
+
+        const ownerUserId =
+          input.owner_user_id === undefined
+            ? policy.ownerUserId
+            : await requireMember(tx, workspaceId, input.owner_user_id);
+
+        const approverUserId =
+          input.approver_user_id === undefined
+            ? policy.approverUserId
+            : await requireMember(tx, workspaceId, input.approver_user_id);
+
+        const frequency = input.review_frequency ?? policy.reviewFrequency;
+
         await tx.orm.public.Policy.where({ id }).update({
-          name:
-            input.name === undefined ? policy.name : requiredValue(POLICY_FIELDS.name, input.name),
-          description:
-            input.description === undefined
-              ? policy.description
-              : (fieldValue(POLICY_FIELDS.description, input.description) ?? null),
-          ownerUserId:
-            input.owner_user_id === undefined
-              ? policy.ownerUserId
-              : await requireMember(tx, workspaceId, input.owner_user_id),
-          approverUserId:
-            input.approver_user_id === undefined
-              ? policy.approverUserId
-              : await requireMember(tx, workspaceId, input.approver_user_id),
-          reviewFrequency: input.review_frequency ?? policy.reviewFrequency,
+          name,
+          description,
+          ownerUserId,
+          approverUserId,
+          reviewFrequency: frequency,
           nextReviewAt,
           status: archiving
             ? "archived"
@@ -338,6 +351,26 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
           (nextReviewAt?.getTime() ?? null) !== (policy.nextReviewAt?.getTime() ?? null);
 
         if (linksChanged || reviewChanged || restoring) await refreshPolicySignals(ctx, id);
+
+        // The change that matters most, when one did: a restored or renamed policy changes what
+        // a published trust center lists (spec 9.7).
+        const change: PolicyChange | null = restoring
+          ? "restored"
+          : name !== policy.name
+            ? "name"
+            : description !== policy.description
+              ? "description"
+              : ownerUserId !== policy.ownerUserId
+                ? "owner"
+                : approverUserId !== policy.approverUserId
+                  ? "approver"
+                  : reviewChanged || frequency !== policy.reviewFrequency
+                    ? "review"
+                    : linksChanged
+                      ? "controls"
+                      : null;
+
+        if (change) await event({ type: "policy.updated", subjectId: id, payload: { change } });
       }).pipe(Effect.map(txidOf)),
 
     draftVersion: (actor, policyId, input, source = "member") =>

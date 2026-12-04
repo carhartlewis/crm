@@ -62,6 +62,7 @@ async function factsOf(tx: DbTx, workspaceId: string, device: DeviceRow) {
       id: device.id,
       name: device.name,
       removed: device.removedAt !== null,
+      enrolledAt: device.createdAt,
       lastCheckInAt: device.lastCheckInAt,
       checks,
     },

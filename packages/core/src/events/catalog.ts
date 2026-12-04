@@ -59,6 +59,17 @@ export const VENDOR_CHANGES = [
 
 const vendorChange = { change: eventField.optional(eventField.code(VENDOR_CHANGES)) };
 
+/** What a policy update changed: the field that matters most, when one did. */
+export const POLICY_CHANGES = [
+  "restored",
+  "name",
+  "description",
+  "owner",
+  "approver",
+  "review",
+  "controls",
+] as const;
+
 /** A catalog id of `@comp/integrations`, or `custom:<connectorId>`. */
 const INTEGRATION = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*|custom:[A-Za-z0-9_-]+)$/;
 
@@ -83,6 +94,13 @@ export const EVENTS = {
     subject: "framework",
     audience: "customer",
     label: "When a framework is archived",
+    payload: { key: frameworkKey },
+  }),
+  // A member's new framework order changes the order a trust center lists them in.
+  "framework.reordered": defineEvent({
+    subject: "framework",
+    audience: "internal",
+    label: "When frameworks are reordered",
     payload: { key: frameworkKey },
   }),
   "control.updated": defineEvent({
@@ -195,6 +213,12 @@ export const EVENTS = {
     audience: "customer",
     label: "When a policy draft is declined",
     payload: { versionId: eventField.id("policy_version") },
+  }),
+  "policy.updated": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is updated",
+    payload: { change: eventField.code(POLICY_CHANGES) },
   }),
   "policy.archived": defineEvent({
     subject: "policy",

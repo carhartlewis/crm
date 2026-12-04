@@ -2,6 +2,7 @@
 key: acceptable-use
 name: Acceptable Use Policy
 description: How people may use company devices, accounts and data.
+evidence: E-HRS-22
 facts: device_management
 ---
 # Acceptable Use Policy

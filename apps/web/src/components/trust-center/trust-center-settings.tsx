@@ -81,9 +81,9 @@ export function TrustCenterSettings({
   const { roleOf, nameOf } = useMembers(workspaceId);
   const canManage = isManager(roleOf(userId));
   const [withdrawing, setWithdrawing] = useState(false);
-  const summary = siteSummary(state);
   const live = state.status === "published" ? state.live : null;
   const byFramework = frameworkClaims({ frameworks, controls, claims, live });
+  const summary = siteSummary(state, byFramework);
 
   const publish = useMutation({
     ...publishTrustCenterMutation,
@@ -103,8 +103,8 @@ export function TrustCenterSettings({
   const published = state.status === "published";
 
   const hint = published
-    ? state.stale_at
-      ? `Changed since ${shortDate(state.stale_at)}. Publish to show the new claims, subprocessors and policies.`
+    ? summary.stale
+      ? `Changed since ${state.stale_at ? shortDate(state.stale_at) : "it was published"}. Publish to show the new claims, subprocessors and policies.`
       : `Published ${shortDate(state.published_at)}${nameOf(state.published_by_id) ? ` by ${nameOf(state.published_by_id)}` : ""}.`
     : state.status === "withdrawn"
       ? `Withdrawn ${shortDate(state.withdrawn_at)}. Publish to show it again.`

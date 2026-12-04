@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import type { TrustCenterState } from "@comp/core/api";
 import { createDb } from "@comp/core/db";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Effect } from "effect";
@@ -61,6 +62,12 @@ const ok = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const fails = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect));
 
 const infraDb = infra ? createDb(infra) : null;
+
+/** The SCF ids the live site shows. */
+const shownControls = (state: TrustCenterState) =>
+  (state.live?.frameworks ?? []).flatMap((framework) =>
+    framework.controls.map((control) => control.scf_id),
+  );
 
 describe.skipIf(!infra)("trust claims on Postgres", () => {
   // SAFETY: the suite is skipped when `infra` is null, so its tests only run with it set.
@@ -215,6 +222,32 @@ describe.skipIf(!infra)("trust claims on Postgres", () => {
         "SELECT stale_at FROM trust_center WHERE workspace_id = $1",
       )
     )[0]?.stale_at;
+
+  /**
+   * Like `drain`, but holds back one listener's deliveries, as a queue that has not run them yet,
+   * and returns them.
+   */
+  async function drainExcept(listenerId: string) {
+    const held: DeliveryKey[] = [];
+
+    for (let round = 0; round < 40; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one round after another.
+      const dispatched = await hub.dispatch();
+
+      const keys = delivers.splice(0).filter((key) => key.workspaceId === workspaceId);
+
+      held.push(...keys.filter((key) => key.listener === listenerId));
+
+      for (const key of keys.filter((entry) => entry.listener !== listenerId)) {
+        // oxlint-disable-next-line no-await-in-loop -- in order, as the queue would.
+        await hub.deliver(key);
+      }
+
+      if (dispatched.events === 0 && keys.length === 0) break;
+    }
+
+    return held;
+  }
 
   let frameworkId = "";
 
@@ -399,5 +432,92 @@ describe.skipIf(!infra)("trust claims on Postgres", () => {
 
     expect(state).toMatchObject({ status: "withdrawn", revision: 2, live: null });
     expect(state.withdrawn_at).not.toBeNull();
+  });
+
+  test("publishing never shows a control that stopped passing before its claim's sync ran", async () => {
+    await ok(compliance.adopt(asOwner, { key: "soc2" }));
+    await drain();
+
+    expect((await ok(trust.publish(asOwner))).revision).toBe(3);
+    expect(shownControls(await ok(trust.state(asMember)))).toEqual(["RSK-09"]);
+
+    // RSK-09 stops passing; every listener has run but `trust-claims`.
+    await ok(controls.updateControl(asOwner, await controlId("RSK-09"), { status: "in_progress" }));
+    const held = await drainExcept("trust-claims");
+
+    expect(
+      await rows("SELECT state FROM control WHERE workspace_id = $1 AND scf_id = 'RSK-09'"),
+    ).not.toEqual([{ state: "passing" }]);
+    expect(await claimOf("RSK-09")).toMatchObject({ eligible: true });
+
+    // Publishing syncs the claims first: the site never shows it, and its loss is recorded.
+    expect((await ok(trust.publish(asOwner))).revision).toBe(4);
+    expect(shownControls(await ok(trust.state(asMember)))).toEqual([]);
+    expect(await claimOf("RSK-09")).toMatchObject({ eligible: false });
+    expect(await staleAt()).toBeNull();
+
+    const rsk = await claimOf("RSK-09");
+
+    expect((await lostEvents()).filter((event) => event.subject_id === rsk?.id).length).toBe(2);
+
+    // The held delivery runs late and finds nothing to change.
+    for (const key of held) {
+      // oxlint-disable-next-line no-await-in-loop -- in order, as the queue would.
+      await hub.deliver(key);
+    }
+
+    await drain();
+
+    expect(await staleAt()).toBeNull();
+  });
+
+  test("renaming or restoring a published policy marks the site stale", async () => {
+    const [policy] = await rows<{ id: string }>(
+      "SELECT id FROM policy WHERE workspace_id = $1 AND status = 'published'",
+    );
+
+    const policyId = policy?.id ?? "";
+
+    await ok(policies.update(asOwner, policyId, { name: "Identity and Access Policy" }));
+    await drain();
+
+    expect(await staleAt()).toBeInstanceOf(Date);
+    expect((await ok(trust.content(asMember))).policies.map((entry) => entry.name)).toEqual([
+      "Identity and Access Policy",
+    ]);
+
+    await ok(trust.publish(asOwner));
+    await ok(policies.update(asOwner, policyId, { archived: true }));
+    await drain();
+    await ok(trust.publish(asOwner));
+
+    expect((await ok(trust.state(asMember))).live?.policies).toEqual([]);
+
+    await ok(policies.update(asOwner, policyId, { archived: false }));
+    await drain();
+
+    expect(await staleAt()).toBeInstanceOf(Date);
+    expect(
+      (
+        await rows<{ payload: object }>(
+          `SELECT payload FROM workflow_event
+          WHERE workspace_id = $1 AND type = 'policy.updated' ORDER BY occurred_at`,
+        )
+      ).map((event) => event.payload),
+    ).toEqual([{ change: "name" }, { change: "restored" }]);
+  });
+
+  test("a new framework order records framework.reordered for each framework that moved", async () => {
+    await pool.query("UPDATE framework SET sort = 5 WHERE id = $1", [frameworkId]);
+    await ok(compliance.order(asOwner, [frameworkId]));
+    await ok(compliance.order(asOwner, [frameworkId]));
+
+    expect(
+      await rows(
+        "SELECT subject_id FROM workflow_event WHERE workspace_id = $1 AND type = 'framework.reordered'",
+      ),
+    ).toEqual([{ subject_id: frameworkId }]);
+
+    await drain();
   });
 });

@@ -2,6 +2,7 @@
 key: vendor-management
 name: Vendor Management Policy
 description: How vendors are assessed before they get data, and reviewed after.
+evidence: E-GOV-01.31
 facts:
 ---
 # Vendor Management Policy

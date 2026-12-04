@@ -1,3 +1,4 @@
+import type { TrustCenterContent } from "@comp/core/api";
 import { DEDUPE_KEYS } from "@comp/core/events";
 import { Option } from "effect";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
@@ -30,7 +31,8 @@ import type { WriteScope } from "./scope.ts";
  *
  * A claim the published site shows that stops being eligible records `trust_center.claim_lost`,
  * keyed by the claim's `updated_at` at the loss, so a rerun records nothing new. The site is
- * stale while publishing now would change it.
+ * stale while publishing now would change it. `TrustCenter.publish` publishes through
+ * `publishTrustContent`, a library call in its own transaction (spec 5.6).
  */
 
 /** The lock a sync and a publish share: a publish sees claims before or after a sync, never half. */
@@ -173,4 +175,25 @@ export async function syncTrustClaims(tx: DbTx, scope: WriteScope) {
   await setTrustCenterStale(tx, workspaceId, current ? null : (site.staleAt ?? now));
 
   return plan.lost.map((claim) => claim.id);
+}
+
+/**
+ * Publishes a workspace's trust center for `TrustCenter.publish`, in its transaction: brings the
+ * claims to current control states first, so the site never shows a claim its sync has not
+ * caught up with, has `store` write the content as the live site, and clears `stale_at`, since
+ * the site now shows what publishing would. Returns the content `store` wrote.
+ */
+export async function publishTrustContent(
+  tx: DbTx,
+  scope: WriteScope,
+  store: (content: TrustCenterContent) => Promise<void>,
+) {
+  await syncTrustClaims(tx, scope);
+
+  const content = await readTrustContent(tx, scope.workspaceId);
+
+  await store(content);
+  await setTrustCenterStale(tx, scope.workspaceId, null);
+
+  return content;
 }

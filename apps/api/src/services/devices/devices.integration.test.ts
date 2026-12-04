@@ -26,10 +26,10 @@ import { challengeOf } from "./tokens.ts";
 /**
  * Devices on local Postgres (spec 9.6, 13 phase 4 exit): a Mac enrols with a one-time code and
  * its PKCE verifier, checks in with FileVault off, and its row, its person's check and one
- * `device.checked` per run land; the fleet signal fails `CRY-07.1`, and one task opens for its
- * person. The clock finds it 7 days later; its person leaving opens Collect or wipe, which its
- * removal closes. The same check-in also runs through the real hub. It skips without the local
- * database of `turbo dev`.
+ * `device.checked` per run land; the fleet signal fails `CRY-07.1`, and its person gets a task
+ * for each check that does not pass. The clock finds it 7 days later; its person leaving opens
+ * Collect or wipe, which its removal closes. The same check-in also runs through the real hub.
+ * It skips without the local database of `turbo dev`.
  */
 
 const DATABASE_URL =
@@ -256,10 +256,10 @@ describe.skipIf(!infra)("devices on Postgres", () => {
     expect(stored?.token_hash).not.toBe(token);
   });
 
-  test("a device that fails disk encryption fails CRY-07.1 and opens one task for its person", async () => {
+  test("a device that fails disk encryption fails CRY-07.1 and opens a task per check that does not pass", async () => {
     const device = await ok(devices.authenticate(token));
 
-    expect(device).toEqual({ deviceId, workspaceId, personId });
+    expect(device).toEqual({ deviceId, workspaceId, personId, viaPreviousToken: false });
 
     const runId = crypto.randomUUID();
     const input = { run_id: runId, agent_version: "0.1.0", checks: [fileVault("fail")] };
@@ -287,6 +287,11 @@ describe.skipIf(!infra)("devices on Postgres", () => {
       await rows("SELECT kind, subject_id, status FROM person_check WHERE workspace_id = $1"),
     ).toEqual([{ kind: "device", subject_id: deviceId, status: "failed" }]);
 
+    // The person check's decision is recorded once: the retry changed nothing.
+    expect((await events("person_check.decided")).map((row) => row.payload)).toEqual([
+      { kind: "device", status: "failed" },
+    ]);
+
     const state = await db.transaction((tx) =>
       deviceSourceReaders.device.read(tx, workspaceId, "disk_encryption"),
     );
@@ -306,18 +311,26 @@ describe.skipIf(!infra)("devices on Postgres", () => {
       op.op === "ensure" ? [op.task] : [],
     );
 
+    // The firewall the agent did not report fails the fleet too, so it gets its own task.
     expect(opened).toEqual([
       expect.objectContaining({
         rule: "device_check",
         subjectRef: `device:${deviceId}:disk_encryption`,
+        title: "Turn on disk encryption on Work MacBook",
         assigneeUserId: member.userId,
         links: { personId },
+      }),
+      expect.objectContaining({
+        rule: "device_check",
+        subjectRef: `device:${deviceId}:firewall`,
+        title: "Check firewall on Work MacBook",
+        assigneeUserId: member.userId,
       }),
     ]);
   });
 
   test("the me endpoint shows the device, its person and its checks", async () => {
-    const me = await ok(devices.me({ deviceId, workspaceId, personId }));
+    const me = await ok(devices.me({ deviceId, workspaceId, personId, viaPreviousToken: false }));
 
     expect(me).toMatchObject({
       device: { id: deviceId, name: "Work MacBook", platform: "macos" },
@@ -361,7 +374,7 @@ describe.skipIf(!infra)("devices on Postgres", () => {
     );
 
     expect(checked.token).toMatch(/^da1_/);
-    expect(await ok(devices.authenticate(token))).toEqual(device);
+    expect(await ok(devices.authenticate(token))).toEqual({ ...device, viaPreviousToken: true });
     expect(await ok(devices.authenticate(checked.token ?? ""))).toEqual(device);
 
     clock = new Date(clock.getTime() + 8 * 86_400_000);
@@ -369,6 +382,63 @@ describe.skipIf(!infra)("devices on Postgres", () => {
     expect(Exit.isFailure(await Effect.runPromiseExit(devices.authenticate(token)))).toBe(true);
 
     token = checked.token ?? "";
+  });
+
+  test("a rotation whose answer is lost never locks the agent out", async () => {
+    clock = new Date(clock.getTime() + 31 * 86_400_000);
+
+    const old = token;
+
+    const input = {
+      run_id: crypto.randomUUID(),
+      agent_version: "0.1.0",
+      checks: [fileVault("fail")],
+    };
+
+    // The check-in rotates the token, and its answer never reaches the agent.
+    const lost = await ok(devices.checkIn(await ok(devices.authenticate(old)), input));
+
+    expect(lost.token).toMatch(/^da1_/);
+
+    // The agent retries the run with the token it holds: the stored answer comes with a new one.
+    const retried = await ok(devices.checkIn(await ok(devices.authenticate(old)), input));
+
+    expect(retried.token).toMatch(/^da1_/);
+    expect(retried.token).not.toBe(lost.token);
+    expect(
+      Exit.isFailure(await Effect.runPromiseExit(devices.authenticate(lost.token ?? ""))),
+    ).toBe(true);
+
+    // That answer is lost too: a later run with the old token gets another, and the old token
+    // keeps a fresh grace period.
+    clock = new Date(clock.getTime() + 6 * 86_400_000);
+
+    const later = await ok(
+      devices.checkIn(await ok(devices.authenticate(old)), {
+        ...input,
+        run_id: crypto.randomUUID(),
+      }),
+    );
+
+    expect(later.token).toMatch(/^da1_/);
+
+    clock = new Date(clock.getTime() + 6 * 86_400_000);
+
+    expect(await ok(devices.authenticate(old))).toMatchObject({ viaPreviousToken: true });
+
+    // Once the agent uses the new token, the old one ends with its grace period.
+    const current = await ok(devices.authenticate(later.token ?? ""));
+
+    expect(current).toMatchObject({ deviceId, viaPreviousToken: false });
+    expect(
+      (await ok(devices.checkIn(current, { ...input, run_id: crypto.randomUUID() }))).token,
+    ).toBeUndefined();
+
+    clock = new Date(clock.getTime() + 2 * 86_400_000);
+
+    expect(Exit.isFailure(await Effect.runPromiseExit(devices.authenticate(old)))).toBe(true);
+
+    token = later.token ?? "";
   });
 
   test("a person leaving opens Collect or wipe; removing the device closes it", async () => {
@@ -407,14 +477,22 @@ describe.skipIf(!infra)("devices on Postgres", () => {
       subjectRef: `device_return:${deviceId}`,
     });
 
-    // The removed device's token ends with it.
+    // The removed device's token ends with it. Its person check stays, expired, and the end
+    // is recorded once.
     expect(Exit.isFailure(await Effect.runPromiseExit(devices.authenticate(token)))).toBe(true);
     expect(
-      await rows("SELECT kind FROM person_check WHERE workspace_id = $1 AND kind = 'device'"),
-    ).toEqual([]);
+      await rows(
+        "SELECT kind, subject_id, status FROM person_check WHERE workspace_id = $1 AND kind = 'device'",
+      ),
+    ).toEqual([{ kind: "device", subject_id: deviceId, status: "expired" }]);
+    const decisions = (await events("person_check.decided")).map((row) => row.payload);
+    const expired = { kind: "device", status: "expired" };
+
+    expect(decisions.at(-1)).toEqual(expired);
+    expect(decisions.filter((payload) => Bun.deepEquals(payload, expired))).toHaveLength(1);
   });
 
-  test("through the hub: the check-in fails CRY-07.1 and opens one task for the person", async () => {
+  test("through the hub: the check-in fails CRY-07.1 and opens its person's tasks", async () => {
     // SOC 2 adopted, with CRY-07.1 linked to CC6.1 in the fixture release.
     const releaseId = `fixture-devices-${run}`;
 
@@ -461,6 +539,8 @@ describe.skipIf(!infra)("devices on Postgres", () => {
         },
       }),
     );
+
+    token = enrolled.token;
 
     const device = await ok(devices.authenticate(enrolled.token));
 
@@ -516,6 +596,64 @@ describe.skipIf(!infra)("devices on Postgres", () => {
         subject_ref: `device:${enrolled.device_id}:disk_encryption`,
         assignee_user_id: member.userId,
       },
+      {
+        subject_ref: `device:${enrolled.device_id}:firewall`,
+        assignee_user_id: member.userId,
+      },
     ]);
+  });
+
+  test("the clock finds a device that never checked in 7 days after its enrolment", async () => {
+    const enrolment = await ok(
+      devices.startEnrolment(asMember, { code_challenge: challengeOf(VERIFIER) }),
+    );
+
+    const enrolled = await ok(
+      devices.enrol({
+        code: enrolment.code,
+        code_verifier: VERIFIER,
+        device: {
+          device_key: `0B1C-${run}`,
+          name: "Spare MacBook",
+          hostname: "spare-macbook",
+          platform: "macos",
+          os_version: "26.1",
+          agent_version: "0.1.0",
+        },
+      }),
+    );
+
+    const [created] = await rows<{ created_at: Date }>(
+      "SELECT created_at FROM device WHERE workspace_id = $1 AND id = $2",
+      [enrolled.device_id],
+    );
+
+    const moment = new Date((created?.created_at ?? clock).getTime() + 7 * 86_400_000);
+
+    const found = await pool.query<{ kind: string; id: string } & QueryResultRow>(
+      DEVICE_CLOCK_ROWS,
+      [new Date(moment.getTime() - 300_000), moment],
+    );
+
+    expect(
+      found.rows.filter((row) => row.id === enrolled.device_id).map((row) => row.kind),
+    ).toEqual(["device_last_check_in"]);
+  });
+
+  test("a device stops working when its person's user is deleted", async () => {
+    expect(await ok(devices.authenticate(token))).toMatchObject({ personId });
+
+    await pool.query(`DELETE FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [
+      workspaceId,
+      member.userId,
+    ]);
+    await pool.query(`DELETE FROM "user" WHERE id = $1`, [member.userId]);
+
+    expect(
+      await rows("SELECT user_id, status FROM person WHERE workspace_id = $1 AND id = $2", [
+        personId,
+      ]),
+    ).toEqual([{ user_id: null, status: "active" }]);
+    expect(Exit.isFailure(await Effect.runPromiseExit(devices.authenticate(token)))).toBe(true);
   });
 });

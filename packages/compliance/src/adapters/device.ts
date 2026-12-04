@@ -23,8 +23,8 @@ import {
  * The `device` rule adapter (spec 9.6): one fleet source per workspace and check kind
  * (`source_id = <kind>`), so one signal per workspace, kind and control. It passes when every
  * active device of an active person passed the check at its newest check-in within 7 days. Its
- * task rules open one task per failing device and check kind, and one per device to collect when
- * its person leaves; the Fail signal rule leaves device signals out.
+ * task rules open one task per device and check kind that does not pass, and one per device to
+ * collect when its person leaves; the Fail signal rule leaves device signals out.
  */
 
 /** The SCF controls (2026.3) each check kind proves. */
@@ -156,8 +156,10 @@ export interface DeviceTaskFacts {
     readonly id: string;
     readonly name: string;
     readonly removed: boolean;
+    /** When it was enrolled: a device that never checks in goes stale 7 days after it. */
+    readonly enrolledAt: Date;
     readonly lastCheckInAt: Date | null;
-    /** The newest result of each kind the device reports. */
+    /** The newest result of each kind the device reports: every kind its platform expects. */
     readonly checks: Partial<Readonly<Record<DeviceCheckKind, DeviceCheckStatus>>>;
   };
   readonly person: {
@@ -200,10 +202,11 @@ function ensure(
 }
 
 /**
- * The Device check rule: one task per device and failing check kind, and one for a device that
- * has not checked in for 7 days, for the person's member account, else their manager, due 14
- * days after the task opened. A check-in that passes the kind, the device's removal or its
- * person leaving closes it.
+ * The Device check rule: one task per device and check kind that does not pass (a fail, or a
+ * result the API could not verify or the agent did not report: the fleet signal fails on both),
+ * and one for a device that has not checked in for 7 days, or not once in the 7 days since it
+ * was enrolled. For the person's member account, else their manager, due 14 days after the task
+ * opened. A check-in that passes the kind, the device's removal or its person leaving closes it.
  */
 export function planDeviceChecks(facts: DeviceTaskFacts, now: Date): readonly DeviceTaskOp[] {
   const { device, person } = facts;
@@ -213,11 +216,19 @@ export function planDeviceChecks(facts: DeviceTaskFacts, now: Date): readonly De
 
   const kinds = DEVICE_CHECK_KINDS.map((kind): DeviceTaskOp => {
     const subjectRef = deviceCheckRef(device.id, kind);
+    const status = device.checks[kind];
 
-    if (!active || device.checks[kind] !== "fail") return close("device_check", subjectRef);
+    if (!active || status === undefined || status === "pass") {
+      return close("device_check", subjectRef);
+    }
+
+    const label = DEVICE_CHECK_LABELS[kind];
 
     return ensure("device_check", subjectRef, {
-      title: `Turn on ${DEVICE_CHECK_LABELS[kind]} on ${device.name}`,
+      title:
+        status === "fail"
+          ? `Turn on ${label} on ${device.name}`
+          : `Check ${label} on ${device.name}`,
       closesWhen: "Closes when the device checks in and passes this check.",
       assigneeUserId,
       dueAt: dueAt(subjectRef),
@@ -227,13 +238,16 @@ export function planDeviceChecks(facts: DeviceTaskFacts, now: Date): readonly De
   });
 
   const staleRef = deviceCheckRef(device.id, STALE_CHECK);
-  const stale = active && device.lastCheckInAt !== null && !isFresh(device.lastCheckInAt, now);
+  const stale = active && !isFresh(device.lastCheckInAt ?? device.enrolledAt, now);
 
   return [
     ...kinds,
     stale
       ? ensure("device_check", staleRef, {
-          title: `Get ${device.name} checking in again`,
+          title:
+            device.lastCheckInAt === null
+              ? `Get ${device.name} checking in`
+              : `Get ${device.name} checking in again`,
           closesWhen: "Closes when the device checks in, or when it is removed.",
           assigneeUserId,
           dueAt: dueAt(staleRef),
@@ -289,6 +303,7 @@ export const deviceAdapter: SignalAdapter<"device", DeviceState> = {
   },
   signals: deviceSignals,
   tasks: [DEVICE_TASK_RULES.device_check, DEVICE_TASK_RULES.device_return],
+  // `last_check_in_at`, or `created_at` for a device that never checked in.
   clock: [
     {
       table: "device",

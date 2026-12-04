@@ -11,8 +11,7 @@ import {
   requireManager,
   txidOf,
 } from "../compliance/context.ts";
-import { advisoryLock } from "../hub/writers/columns.ts";
-import { trustLockKey } from "../hub/writers/trust.ts";
+import { publishTrustContent } from "../hub/writers/trust.ts";
 import type { Actor } from "../record-writes.ts";
 import { decodeTrustContent, readTrustContent } from "./content.ts";
 
@@ -21,7 +20,8 @@ import { decodeTrustContent, readTrustContent } from "./content.ts";
  * content that publishing now would show. Owners and admins publish, which copies that content
  * into `trust_center.content`: the record of which claims, subprocessors and policies the site
  * shows, which `trust-claims` compares with to mark the site stale and to tell a lost claim.
- * Publishing takes the trust lock, so it never copies claims that a sync is halfway through.
+ * Publishing syncs the claims under the trust lock first (`publishTrustContent`), so it never
+ * copies claims that a sync is halfway through or has not run for yet.
  * The public site itself is its own spec.
  */
 
@@ -134,34 +134,34 @@ export function makeTrustCenter(deps: ComplianceDeps): TrustCenterService {
       ),
 
     publish: (actor) =>
-      write(actor, "publish trust center", async ({ tx, caller, now }) => {
+      write(actor, "publish trust center", async ({ tx, caller, now, event }) => {
         requireManager(caller, "publish the trust center");
 
         const workspaceId = caller.workspaceId;
-
-        await advisoryLock(tx, trustLockKey(workspaceId));
-
-        const content = await readTrustContent(tx, workspaceId);
         const site = tx.orm.public.TrustCenter;
-        const current = await site.where({ workspaceId }).select("revision").first();
-        const revision = (current?.revision ?? 0) + 1;
+        let revision = 0;
 
-        const published = {
-          status: "published",
-          revision,
-          content,
-          publishedAt: now,
-          publishedById: caller.userId,
-          withdrawnAt: null,
-          staleAt: null,
-          updatedAt: now,
-        };
+        await publishTrustContent(tx, { workspaceId, now, emit: event }, async (content) => {
+          const current = await site.where({ workspaceId }).select("revision").first();
 
-        if (current) {
-          await site.where({ workspaceId }).update(published);
-        } else {
-          await site.create({ workspaceId, ...published });
-        }
+          revision = (current?.revision ?? 0) + 1;
+
+          const published = {
+            status: "published",
+            revision,
+            content,
+            publishedAt: now,
+            publishedById: caller.userId,
+            withdrawnAt: null,
+            updatedAt: now,
+          };
+
+          if (current) {
+            await site.where({ workspaceId }).update(published);
+          } else {
+            await site.create({ workspaceId, ...published });
+          }
+        });
 
         return revision;
       }).pipe(Effect.map((written) => ({ revision: written.result, txid: written.txid }))),

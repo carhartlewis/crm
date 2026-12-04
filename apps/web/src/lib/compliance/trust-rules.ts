@@ -120,15 +120,29 @@ export interface SiteSummary {
   readonly stale: boolean;
 }
 
-export function siteSummary(state: TrustCenterState): SiteSummary {
+/**
+ * The site's state. `stale_at` comes with the trust center's state, which is read, not synced;
+ * the claims are synced, so a claim that turns lost, or a new eligible one, marks the site
+ * changed at once, before that read catches up with the hub.
+ */
+export function siteSummary(
+  state: TrustCenterState,
+  claims: readonly { readonly rows: readonly Pick<ClaimRow, "state">[] }[],
+): SiteSummary {
   if (state.status === "never_published") return { label: "Not published", stale: true };
 
   if (state.status === "withdrawn") return { label: "Withdrawn", stale: true };
 
+  const stale =
+    state.stale_at !== null ||
+    claims.some((entry) =>
+      entry.rows.some((row) => row.state === "lost" || row.state === "eligible"),
+    );
+
   return {
-    label: state.stale_at
+    label: stale
       ? `Published revision ${state.revision} · changed since`
       : `Published revision ${state.revision} · up to date`,
-    stale: state.stale_at !== null,
+    stale,
   };
 }

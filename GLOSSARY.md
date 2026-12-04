@@ -224,7 +224,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Device**: A laptop or desktop enrolled by the device agent for one person, with its newest checks (table `device`). A removed device keeps its row.
 
-**Device agent**: The small app (`apps/device-agent`) that checks a device's disk encryption, screen lock, firewall, antivirus and password policy and reports them with their evidence. It enrols with a one-time code and checks in with its own token, never a session.
+**Device agent**: The small app (`apps/device-agent`) that checks a device's security settings, such as disk encryption and the firewall (each platform has its own checks), and reports them with their evidence. It enrols with a one-time code and checks in with its own token, never a session.
 
 **Fleet signal**: The `device` adapter's signal for one check kind: it passes when every device of an active person passed that check at a check-in within 7 days.
 

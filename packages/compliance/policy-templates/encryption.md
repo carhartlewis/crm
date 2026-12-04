@@ -2,6 +2,7 @@
 key: encryption
 name: Encryption Policy
 description: How data is encrypted at rest and in transit, and how keys are managed.
+evidence: E-GOV-01.11
 facts: cloud_provider, device_management
 ---
 # Encryption Policy

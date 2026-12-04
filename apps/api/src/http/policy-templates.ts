@@ -15,6 +15,7 @@ const infoOf = (template: PolicyTemplate): PolicyTemplateInfo => ({
   key: template.key,
   name: template.name,
   description: template.description,
+  evidence: [...template.evidence],
   facts: [...template.facts],
 });
 

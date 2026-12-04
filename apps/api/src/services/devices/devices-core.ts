@@ -61,6 +61,8 @@ export interface AgentDevice {
   readonly deviceId: string;
   readonly workspaceId: string;
   readonly personId: string;
+  /** The request came with the token a rotation replaced: the agent never got the new one. */
+  readonly viaPreviousToken: boolean;
 }
 
 export interface DevicesService {
@@ -169,49 +171,65 @@ function storedJson(checks: readonly StoredCheck[]) {
   return { results, details };
 }
 
-/** Whether a device's person may still use it: a person who has not left, and is still a member. */
+/**
+ * Whether a device's person may still use it: a person who has not left and is still a member.
+ * A device is enrolled by its person's member account, so a person without one (its user was
+ * deleted, which clears `person.user_id`) has no device that works.
+ */
 async function personActive(tx: DbTx, workspaceId: string, personId: string) {
   const person = await tx.orm.public.Person.where({ workspaceId, id: personId }).first();
 
   if (!person || person.archivedAt !== null || person.status === "left") return null;
 
-  if (person.userId !== null) {
-    const member = await tx.orm.public.Member.where({
-      organizationId: workspaceId,
-      userId: person.userId,
-    }).first();
+  if (person.userId === null) return null;
 
-    if (!member) return null;
-  }
+  const member = await tx.orm.public.Member.where({
+    organizationId: workspaceId,
+    userId: person.userId,
+  }).first();
 
-  return person;
+  return member ? person : null;
 }
 
 async function workspaceName(tx: DbTx, workspaceId: string) {
   return (await tx.orm.public.Workspace.where({ id: workspaceId }).first())?.name ?? "";
 }
 
+/** A person check's status from its device's: passed while it passes, failed while one fails. */
+const personCheckStatus = (status: DeviceCheckStatus) =>
+  status === "pass" ? "passed" : status === "fail" ? "failed" : "pending";
+
 /**
- * The person's `device` check for one device (person_check kind `device`, subject the device):
- * passed while the device passes, else failed. Ended with the device: a removal deletes it.
+ * Writes the person's `device` check for one device (person_check kind `device`, subject the
+ * device): passed while the device passes, failed while a check fails, else pending, and
+ * `expired` once the device is removed; the row stays. Returns its id and whether its status
+ * changed, which the caller records as `person_check.decided`.
  */
 async function writePersonCheck(
   tx: DbTx,
   row: { id: string; workspaceId: string; personId: string },
-  status: DeviceCheckStatus,
+  status: "pending" | "passed" | "failed" | "expired",
   now: Date,
   newId: () => string,
 ) {
+  const before = await tx.orm.public.PersonCheck.where({
+    personId: row.personId,
+    kind: "device",
+    subjectId: row.id,
+  })
+    .select("status")
+    .first();
+
   const record = JSON.stringify({
     id: newId(),
     workspace_id: row.workspaceId,
     person_id: row.personId,
     subject_id: row.id,
-    status: status === "pass" ? "passed" : status === "fail" ? "failed" : "pending",
+    status,
     decided_at: now.toISOString(),
   });
 
-  await tx.query(
+  const rows = await tx.query(
     tx.raw.sql`INSERT INTO person_check (id, workspace_id, person_id, kind, subject_id, status,
         decided_at, created_at, updated_at)
       SELECT r.id, r.workspace_id, r.person_id, 'device', r.subject_id, r.status, r.decided_at,
@@ -224,7 +242,23 @@ async function writePersonCheck(
       .returnsRow({ id: TEXT })
       .build(),
   );
+
+  const id = [...rows][0]?.id;
+
+  if (id === undefined) throw new Error("The device's person check was not written.");
+
+  return { id, changed: before?.status !== status };
 }
+
+/** `person_check.decided` for a device check whose status changed. */
+const decided = (
+  check: { readonly id: string },
+  status: "pending" | "passed" | "failed" | "expired",
+) => ({
+  type: "person_check.decided" as const,
+  subjectId: check.id,
+  payload: { kind: "device" as const, status },
+});
 
 const unauthorized = (message: string) => new Unauthorized({ message });
 
@@ -247,6 +281,53 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
     const token = newDeviceToken(random);
 
     return { token, tokenHash: hashSecret(token), tokenIssuedAt: now };
+  };
+
+  /**
+   * The new token a check-in hands out, if any, and the columns that store it. A token older
+   * than its rotation age is replaced, and the old one keeps a grace period. A check-in that
+   * still comes with the replaced token never got the answer that carried the new one (a lost
+   * response, or a retried run answered from storage): it gets another new token, and the token
+   * it holds keeps working for a fresh grace period, so a lost response never locks it out.
+   */
+  const rotation = (
+    row: Pick<DeviceRow, "tokenHash" | "tokenIssuedAt" | "previousTokenHash">,
+    device: AgentDevice,
+    now: Date,
+  ) => {
+    const grace = new Date(now.getTime() + DEVICE_TOKEN_GRACE_DAYS * DAY_MS);
+
+    if (device.viaPreviousToken && row.previousTokenHash !== null) {
+      const issued = issueToken(now);
+
+      return {
+        token: issued.token,
+        columns: {
+          tokenHash: issued.tokenHash,
+          tokenIssuedAt: issued.tokenIssuedAt,
+          previousTokenExpiresAt: grace,
+        },
+      };
+    }
+
+    const due =
+      row.tokenHash !== null &&
+      (row.tokenIssuedAt === null ||
+        now.getTime() - row.tokenIssuedAt.getTime() >= DEVICE_TOKEN_ROTATE_DAYS * DAY_MS);
+
+    if (!due) return null;
+
+    const issued = issueToken(now);
+
+    return {
+      token: issued.token,
+      columns: {
+        tokenHash: issued.tokenHash,
+        tokenIssuedAt: issued.tokenIssuedAt,
+        previousTokenHash: row.tokenHash,
+        previousTokenExpiresAt: grace,
+      },
+    };
   };
 
   return {
@@ -313,11 +394,12 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
           updatedAt: now,
         });
 
-        await tx.orm.public.PersonCheck.where({
-          personId: row.personId,
-          kind: "device",
-          subjectId: id,
-        }).delete();
+        // The device's check ends with it, and stays as the record of what it showed.
+        const check = await writePersonCheck(tx, row, "expired", now, () =>
+          deps.newId(ID_PREFIXES.person_check),
+        );
+
+        if (check.changed) await event(decided(check, "expired"));
 
         await event({
           type: "device.removed",
@@ -426,7 +508,12 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
 
             if (!(await personActive(tx, row.workspaceId, row.personId))) return null;
 
-            return { deviceId: row.id, workspaceId: row.workspaceId, personId: row.personId };
+            return {
+              deviceId: row.id,
+              workspaceId: row.workspaceId,
+              personId: row.personId,
+              viaPreviousToken: !current,
+            };
           }),
         );
 
@@ -447,30 +534,27 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
 
           const platform = platformOf(row.platform);
           const expected = expectedChecks(platform);
+          const issued = rotation(row, device, now);
+
+          if (issued) await tx.orm.public.Device.where({ id: row.id }).update(issued.columns);
 
           // A retried check-in records nothing new and answers what the first one stored.
           if (row.lastRunId === input.run_id) {
-            return {
+            const stored: DeviceCheckedIn = {
               device_id: row.id,
               status: statusOf(row.status),
               checks: outcomesOf(row),
               next_check_in_seconds: DEVICE_CHECK_IN_SECONDS,
               expected_checks: expected,
             };
+
+            return issued ? { ...stored, token: issued.token } : stored;
           }
 
           const osVersion = input.os_version ?? row.osVersion;
           const checks = verdictOf(input.checks, platform, osVersion, now);
           const status = overallStatus(checks);
           const { results, details } = storedJson(checks);
-
-          // A token older than its rotation age is replaced; the old one keeps a grace period.
-          const rotate =
-            row.tokenHash !== null &&
-            (row.tokenIssuedAt === null ||
-              now.getTime() - row.tokenIssuedAt.getTime() >= DEVICE_TOKEN_ROTATE_DAYS * DAY_MS);
-
-          const issued = rotate ? issueToken(now) : null;
 
           await tx.orm.public.Device.where({ id: row.id }).update({
             osVersion,
@@ -483,16 +567,18 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
             updatedAt: now,
           });
 
-          if (issued) {
-            await tx.orm.public.Device.where({ id: row.id }).update({
-              tokenHash: issued.tokenHash,
-              tokenIssuedAt: issued.tokenIssuedAt,
-              previousTokenHash: row.tokenHash,
-              previousTokenExpiresAt: new Date(now.getTime() + DEVICE_TOKEN_GRACE_DAYS * DAY_MS),
+          const checkStatus = personCheckStatus(status);
+
+          const personCheck = await writePersonCheck(tx, row, checkStatus, now, () =>
+            deps.newId(ID_PREFIXES.person_check),
+          );
+
+          if (personCheck.changed) {
+            await deps.hub.record(tx, {
+              workspaceId: row.workspaceId,
+              ...decided(personCheck, checkStatus),
             });
           }
-
-          await writePersonCheck(tx, row, status, now, () => deps.newId(ID_PREFIXES.person_check));
 
           await deps.hub.record(tx, {
             workspaceId: row.workspaceId,

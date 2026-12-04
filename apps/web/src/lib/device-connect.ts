@@ -8,8 +8,6 @@
 /** An S256 PKCE challenge: 43 base64url characters, as the API takes it. */
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
-export const isChallenge = (value: string) => CHALLENGE.test(value);
-
 /** The agent listens on an ephemeral port, never a privileged one. */
 const PORT_MIN = 1024;
 const PORT_MAX = 65_535;

@@ -2,6 +2,7 @@
 key: information-security
 name: Information Security Policy
 description: The security program's goals, roles and the policies under it.
+evidence: E-GOV-01.1
 facts: identity_provider, cloud_provider
 ---
 # Information Security Policy

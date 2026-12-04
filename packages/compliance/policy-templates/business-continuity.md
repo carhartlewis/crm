@@ -2,6 +2,7 @@
 key: business-continuity
 name: Business Continuity and Disaster Recovery Policy
 description: How the business keeps running, and how systems are restored, after a disruption.
+evidence: E-GOV-01.4
 facts: cloud_provider
 ---
 # Business Continuity and Disaster Recovery Policy
