@@ -384,6 +384,22 @@ export function makeComplianceReads(deps: ComplianceDeps) {
         }));
       }),
 
+    /** The SCF domains of the workspace's catalog release, code to name. */
+    scfDomains: (actor: Actor) =>
+      read(actor, "list SCF domains", async ({ tx, caller }) => {
+        const control = await tx.orm.public.Control.where({ workspaceId: caller.workspaceId })
+          .select("releaseId")
+          .first();
+
+        if (!control) return new Map<string, string>();
+
+        const domains = await tx.orm.public.ScfDomain.where({ releaseId: control.releaseId })
+          .select("code", "name")
+          .all();
+
+        return new Map(domains.map((domain) => [domain.code, domain.name]));
+      }),
+
     control: (actor: Actor, id: string) =>
       read(actor, "read control", async ({ tx, caller }) => {
         const { workspaceId } = caller;

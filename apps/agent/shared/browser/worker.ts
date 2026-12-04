@@ -26,7 +26,9 @@ import {
 import {
   BROWSER_ACTION_FAILED,
   CAPTURE_MARKER,
+  EXPAND_SCROLLERS,
   PAGE_SETTLE_MS,
+  RESTORE_SCROLLERS,
   STILL_LOADING,
   AWAIT_SIGNIN,
   SIGNIN_CHECK_MS,
@@ -416,6 +418,10 @@ async function captureStep(args: readonly string[]) {
 
   if (widened) await run(agentSession, ["set", "viewport", String(CAPTURE_WIDTH), "900"]);
 
+  // A list that scrolls inside its own panel grows to its full height for a full-page capture,
+  // so every row is in it; its styles come back right after.
+  if (request.fullPage) await run(agentSession, ["eval", EXPAND_SCROLLERS]).catch(() => undefined);
+
   const shot = screenshotResult.parse(
     JSON.parse(
       // PNG whatever the session's default: the sandbox sets JPEG for the pane's frames.
@@ -426,6 +432,9 @@ async function captureStep(args: readonly string[]) {
         "png",
         path,
       ]).finally(async () => {
+        if (request.fullPage)
+          await run(agentSession, ["eval", RESTORE_SCROLLERS]).catch(() => undefined);
+
         if (widened && paneSize)
           await run(agentSession, ["set", "viewport", ...paneSize]).catch(() => undefined);
       }),

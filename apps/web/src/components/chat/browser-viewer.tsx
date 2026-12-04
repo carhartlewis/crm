@@ -581,11 +581,6 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
             );
           }}
         </addressForm.Field>
-        {waitingForSignin ? (
-          <span className="shrink-0 text-sm text-muted-foreground select-none">
-            Sign in here. Comp AI continues when you're done.
-          </span>
-        ) : null}
       </form>
       <input
         ref={file}

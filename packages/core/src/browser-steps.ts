@@ -148,6 +148,40 @@ const reading = new Set(["snapshot", "get", "read", "screenshot", "capture", "ev
  */
 export const CAPTURE_MARKER = "COMP_CAPTURE ";
 
+/**
+ * Page scripts for a full-page capture of a page whose list scrolls inside its own panel, as
+ * consoles such as Google Admin do: a full-page screenshot sees only the document, so it would
+ * stop at the panel's first screen. `EXPAND_SCROLLERS` lets every such panel, and the boxes that
+ * clip it, grow to their content's height, so the whole list is part of the page; the stamped
+ * PDF splits the tall capture into pages. `RESTORE_SCROLLERS` puts their styles back. Each
+ * answers with how many panels it changed.
+ */
+export const EXPAND_SCROLLERS = `(() => {
+  const saved = (window.__compExpanded = window.__compExpanded || []);
+  const keep = (el) => { if (!saved.some((s) => s.el === el)) saved.push({ el, style: el.getAttribute("style") }); };
+  const open = (el) => { keep(el); el.style.setProperty("height", "auto", "important"); el.style.setProperty("max-height", "none", "important"); el.style.setProperty("overflow", "visible", "important"); };
+  let panels = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    const css = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(css.overflowY) || el.clientHeight < 150 || el.scrollHeight <= el.clientHeight + 20) continue;
+    panels++;
+    open(el);
+    for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      const upCss = getComputedStyle(up);
+      if (upCss.overflowY !== "visible" || upCss.height.endsWith("px") || upCss.position === "fixed") open(up);
+      if (upCss.position === "fixed") up.style.setProperty("position", "absolute", "important");
+    }
+  }
+  return panels;
+})()`;
+
+export const RESTORE_SCROLLERS = `(() => {
+  const saved = window.__compExpanded || [];
+  for (const { el, style } of saved.reverse()) style === null ? el.removeAttribute("style") : el.setAttribute("style", style);
+  window.__compExpanded = [];
+  return saved.length;
+})()`;
+
 /** What a `capture` step asks for, or why its arguments are wrong. */
 export type CaptureRequest =
   | {

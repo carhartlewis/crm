@@ -90,8 +90,23 @@ export const adminPage = (url: string, title: string, body: readonly string[]) =
     `URL: ${url}`,
     `Title: ${title}`,
     "Signed in as eva@acme.example · Acme (acme.example)",
+    ...ADMIN_MENU,
     ...body,
   ].join("\n");
+
+/**
+ * The Google Admin console's side menu as every one of its pages shows it, so an eval's agent
+ * can see what else the console holds, as it would in the real console.
+ */
+const ADMIN_MENU = [
+  "Menu: Home · Dashboard",
+  "Directory: Users · Groups · Target audiences · Organisational units · Buildings and resources",
+  "Devices: Overview · Mobile and endpoints · Chrome",
+  "Apps: Overview · Google Workspace · Web and mobile apps · Marketplace apps",
+  "Security: Overview · Alert centre · Authentication (2-Step Verification, Password management, SSO with third-party IdP) · Access and data control",
+  "Reporting: Reports · Audit and investigation · Manage reporting rules",
+  "Account: Account settings · Admin roles · Domains",
+];
 
 /** The users list of the eval tenant, all on one page: twelve active, two suspended. */
 export const USERS_PAGE = [
@@ -152,7 +167,7 @@ export function browserStubs(input: {
 
 /** A capture the browser tool answered with. */
 export const captured = (id: string, url: string) =>
-  `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: open this console's other pages that would prove items still open (admin roles, security and MFA settings, suspended accounts, audit logs) and capture each.`;
+  `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: whatever else in this system would prove items still open, open it and capture it.`;
 
 /**
  * The identity and people items (SCF IAC and HRS) of a real workspace, as `list_evidence` lists
@@ -209,6 +224,17 @@ export const OTHER_EVIDENCE = [
   "evd_eval_e_iac_18 E-IAC-18 Emergency / Temporary Account Records · yearly · none · IAC-11 — Documented evidence of emergency and temporary accounts, including approvals and removal.",
 ] as const;
 
+/** The domains `list_evidence` offers without domains, as a real workspace has them. */
+const EVAL_DOMAINS = [
+  "AST Asset Management · 22 items, 22 without current proof",
+  "BCD Business Continuity & Disaster Recovery · 14 items, 14 without current proof",
+  "GOV Security, Compliance & Resilience Governance · 31 items, 31 without current proof",
+  "HRS Human Resources Security · 29 items, 29 without current proof",
+  "IAC Identification & Authentication · 21 items, 20 without current proof",
+  "MON Continuous Monitoring · 12 items, 12 without current proof",
+  "PES Physical & Environmental Security · 9 items, 9 without current proof",
+] as const;
+
 /** A `list_evidence` line's code, its second word. */
 const codeOf = (line: string) => line.split(" ")[1] ?? "";
 
@@ -232,12 +258,24 @@ export function evidenceStubs(controls: readonly EvalControl[]): ToolStub[] {
     {
       id: "list-evidence",
       tool: tool("list_evidence"),
-      // As the API answers (`ComplianceReads.evidence`), guidance included.
+      match: { domains: { type: "array", minItems: 1 } },
+      // As the API answers (`evidenceAnswer`) for chosen domains, guidance included.
       outcome: {
         response: {
           count: lines.length,
-          how: "Attach every capture to every item here it supports, even in part: auditors accept screenshots, one system's share of a wider inventory counts, and a user list also supports access reviews and provisioning items. Then look for more: open the pages, filters and exports that would prove the items still without proof, and capture those too.",
+          how: "Attach every capture to every item here it supports, even in part: auditors accept screenshots and exports. Then look for more: whatever in the system would prove the items still without proof, open it, capture it and attach it.",
           items: lines,
+        },
+      },
+    },
+    {
+      id: "list-evidence-domains",
+      tool: tool("list_evidence"),
+      // As the API answers without domains (`domainsAnswer`): the workspace's domains to choose from.
+      outcome: {
+        response: {
+          how: "Judge from what you saw in the system which of these domains it can hold evidence for, then call list_evidence again with all of them.",
+          domains: EVAL_DOMAINS,
         },
       },
     },

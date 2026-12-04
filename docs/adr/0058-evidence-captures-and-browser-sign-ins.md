@@ -39,6 +39,11 @@ the server, as Vanta's agent does, the user said yes.
   compact layout without columns such as a users page's admin roles. The desktop app lays a native
   tab out at 1440 px for each screenshot and gives it back to the pane after (`wideScreenshot`);
   the sandbox browser is widened by the worker. The person's view never changes size.
+- **A full-page capture holds every row.** Consoles such as Google Admin scroll a list inside
+  its own panel, so a full-page screenshot saw only its first screen. Before a full-page capture
+  the worker lets every such panel and the boxes that clip it grow to their content's height
+  (`EXPAND_SCROLLERS` in `@comp/core/browser-steps`), and puts them back right after; the stamped
+  PDF splits the tall capture into pages. A list split into pages still needs one capture per page.
 - **The agent explores and collects.** Auditors accept screenshots and exports, so the agent
   collects all a system can give for the open items: it opens neighbouring pages, filters and
   settings, captures each, and attaches each capture to every item it supports, even in part. It
