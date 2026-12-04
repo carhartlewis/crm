@@ -54,19 +54,53 @@ export interface ComplianceToolDeps {
 /** An evidence row as `ComplianceReads.evidence` gives it. */
 type EvidenceRow = Effect.Success<ReturnType<ComplianceReads["evidence"]>>[number];
 
-/** What the agent does with the list; a tool answer is read when the choice is made. */
+/** What the agent does with a domain's items; a tool answer is read when the choice is made. */
 const EVIDENCE_HOW =
-  "Attach every capture to every item here it supports, even in part: auditors accept screenshots, one system's share of a wider inventory counts, and a user list also supports access reviews and provisioning items. Then look for more: open the pages, filters and exports that would prove the items still without proof, and capture those too.";
+  "Attach every capture to every item here it supports, even in part: auditors accept screenshots and exports. Then look for more: whatever in the system would prove the items still without proof, open it, capture it and attach it.";
+
+/** What the agent does with the domains. */
+const DOMAINS_HOW =
+  "Judge from what you saw in the system which of these domains it can hold evidence for, then call list_evidence again with all of them.";
 
 const evidenceLine = (row: EvidenceRow) =>
   `${row.id} ${row.code} ${row.name} · ${row.frequency} · ${row.status} · ${row.controls.join(" ")}${row.shows ? ` — ${row.shows}` : ""}`;
 
-/** `list_evidence`'s answer: every row as one line, and what to do with them. */
+/** An item's SCF domain: `E-IAC-04` and `ATT-IAC-13.1` are both IAC's. */
+const domainOf = (code: string) => code.split("-")[1] ?? "";
+
+/** `list_evidence` for some domains: every row as one line, and what to do with them. */
 export const evidenceAnswer = (rows: readonly EvidenceRow[]) => ({
   count: rows.length,
   how: EVIDENCE_HOW,
   items: rows.map(evidenceLine),
 });
+
+/**
+ * `list_evidence` without domains: the domains the workspace has items in, with their names and
+ * how many lack current proof, so the agent chooses where a system's evidence belongs.
+ */
+export function domainsAnswer(rows: readonly EvidenceRow[], names: ReadonlyMap<string, string>) {
+  const counts = new Map<string, { total: number; open: number }>();
+
+  for (const row of rows) {
+    const count = counts.get(domainOf(row.code)) ?? { total: 0, open: 0 };
+
+    counts.set(domainOf(row.code), {
+      total: count.total + 1,
+      open: count.open + (row.status === "current" ? 0 : 1),
+    });
+  }
+
+  return {
+    how: DOMAINS_HOW,
+    domains: [...counts.entries()]
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([code, count]) =>
+          `${code} ${names.get(code) ?? code} · ${count.total} ${count.total === 1 ? "item" : "items"}, ${count.open} without current proof`,
+      ),
+  };
+}
 
 const Id = (description: string) => Schema.String.annotate({ description });
 
@@ -154,18 +188,24 @@ export function complianceTools(
       {
         name: "list_evidence",
         description:
-          "The evidence items the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls> — <what it must show>`. Pass the SCF domains the request touches (users: IAC and HRS) to get only theirs, with what each must show.",
+          "The workspace's evidence items. Without `domains`: its SCF domains with their names and how many items lack current proof, to choose from. With `domains`: their items, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls> — <what it must show>`.",
         readOnly: true,
         input: Schema.Struct({
           domains: Schema.optional(
             Schema.Array(Schema.String).annotate({
-              description:
-                "SCF domain codes, such as IAC (identity and access) or HRS (people). Empty: every item, without what it must show.",
+              description: "SCF domain codes from the first call's answer.",
             }),
           ),
         }),
       },
-      (input) => run(deps.reads.evidence(actor, input.domains).pipe(Effect.map(evidenceAnswer))),
+      (input) =>
+        input.domains?.length
+          ? run(deps.reads.evidence(actor, input.domains).pipe(Effect.map(evidenceAnswer)))
+          : run(
+              Effect.all([deps.reads.evidence(actor), deps.reads.scfDomains(actor)]).pipe(
+                Effect.map(([rows, names]) => domainsAnswer(rows, names)),
+              ),
+            ),
     ),
     tool(
       {

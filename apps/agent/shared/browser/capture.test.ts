@@ -102,7 +102,7 @@ describe("captureLine", () => {
     });
 
     expect(line).toBe(
-      "Captured cap_abc at 14:02:11 UTC from https://admin.google.com/ac/users. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: open this console's other pages that would prove items still open (admin roles, security and MFA settings, suspended accounts, audit logs) and capture each.",
+      "Captured cap_abc at 14:02:11 UTC from https://admin.google.com/ac/users. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: whatever else in this system would prove items still open, open it and capture it.",
     );
     expect(line).not.toContain(path);
   });
