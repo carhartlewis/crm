@@ -1,4 +1,5 @@
 import type { EnrolDevice } from "@comp/core/api";
+import type { DeviceChecksState, DeviceChecksStatus } from "@comp/core/desktop";
 import { type DeviceFacts, enrolBody, type RedeemOutcome } from "./enrolment.ts";
 import { challengeOf, createVerifier } from "./pkce.ts";
 import { type CheckInOutcome, toCheckIn } from "./reporter.ts";
@@ -18,8 +19,31 @@ import type { DeviceTokenStore } from "./store.ts";
  * stored token, the checks run shortly after and then on the API's interval. Without one, main
  * makes a PKCE verifier, sends the window only its challenge (`requestCode`), and trades the code
  * the window hands back (`enrol`) with the verifier for a token. A sign-out or a workspace switch
- * stops the old pair's checks; a 401 drops the pair's token and asks for a new enrolment.
+ * stops the old pair's checks; a 401 drops the pair's token and asks for a new enrolment. Each
+ * change of where this computer stands goes to `report`, for the window's Devices tab.
  */
+
+/**
+ * Without a keystore the checks still run, but the token stays in memory (a token on disk would
+ * sit unguarded), so the computer enrols again each time the app opens.
+ */
+export const NO_KEYSTORE_MESSAGE =
+  "This computer has no system keychain Comp AI can use, so it keeps the device token only while Comp AI is open and adds this computer again next time.";
+
+/** The token could not be written for another reason; it still works until the app quits. */
+export const TOKEN_NOT_KEPT_MESSAGE =
+  "Comp AI couldn't keep this computer's device token, so it adds this computer again next time it opens.";
+
+/** Why checks can't run without a hardware id: the API tells computers apart by it. */
+export const NO_HARDWARE_ID_MESSAGE = "Comp AI couldn't read this computer's hardware id.";
+
+/** Before the window says who is signed in. */
+export const SIGNED_OUT_STATE: DeviceChecksState = {
+  status: "signed-out",
+  account: null,
+  checkedInAt: null,
+  message: null,
+};
 
 export interface DeviceChecksDeps {
   readonly store: DeviceTokenStore;
@@ -48,6 +72,8 @@ export interface DeviceChecksDeps {
   readonly random?: (bytes: Uint8Array) => Uint8Array;
   readonly firstCheckDelayMs?: number;
   readonly log: (message: string) => void;
+  /** Called with each new state of this computer's checks; main sends it to the window. */
+  readonly report?: (state: DeviceChecksState) => void;
 }
 
 /** An enrolment main asked the window for. The verifier stays here. */
@@ -71,6 +97,10 @@ interface Pair {
   redeeming: boolean;
   /** 401s since the last delivered check-in; only the first asks for a new enrolment at once. */
   refusals: number;
+  /** Epoch milliseconds of the pair's last delivered check-in since launch. */
+  checkedInAt: number | null;
+  /** Why the pair's token lives only in memory, or null when it is kept. */
+  unkept: string | null;
   cancelStart: (() => void) | null;
   readonly scheduler: ReturnType<typeof createScheduler>;
 }
@@ -80,7 +110,39 @@ export const sameAccount = (a: DeviceAccount | null, b: DeviceAccount | null) =>
 
 export function createDeviceChecks(deps: DeviceChecksDeps) {
   let pair: Pair | null = null;
+  let state = SIGNED_OUT_STATE;
   const firstCheckDelay = deps.firstCheckDelayMs ?? FIRST_CHECK_DELAY_MS;
+
+  const publish = (next: DeviceChecksState) => {
+    state = next;
+    deps.report?.(next);
+  };
+
+  /** The signed-in pair's state; a pair that ended says nothing. */
+  const show = (current: Pair, status: DeviceChecksStatus, message: string | null = null) => {
+    if (pair !== current || current.ended) return;
+
+    publish({ status, account: current.account, checkedInAt: current.checkedInAt, message });
+  };
+
+  /** Enrolled, saying why the token isn't kept when it lives only in memory. */
+  const showEnrolled = (current: Pair) => show(current, "enrolled", current.unkept);
+
+  /**
+   * Keeps the pair's token. When it can't (no keystore, or the write failed), the checks go on
+   * with the token in memory, and the reason is shown with the enrolled state.
+   */
+  const keep = async (current: Pair, device: StoredDevice) => {
+    try {
+      await deps.store.save(current.account, device);
+      current.unkept = null;
+    } catch (error) {
+      deps.log(`device checks: could not keep the token (${thrownMessage(error)})`);
+      current.unkept = (await deps.store.available().catch(() => false))
+        ? TOKEN_NOT_KEPT_MESSAGE
+        : NO_KEYSTORE_MESSAGE;
+    }
+  };
 
   const end = (ending: Pair) => {
     ending.ended = true;
@@ -116,6 +178,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       if (!facts) {
         deps.log("device checks: this computer's hardware id could not be read");
         current.requestedAt = deps.now();
+        show(current, "unavailable", NO_HARDWARE_ID_MESSAGE);
 
         return;
       }
@@ -127,6 +190,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       if (current.ended || current.device || current.redeeming) return;
 
       current.pending = { challenge, verifier, facts };
+      show(current, "enrolling");
 
       if (deps.requestCode(challenge)) current.requestedAt = deps.now();
     } finally {
@@ -154,6 +218,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       switch (outcome.kind) {
         case "delivered": {
           current.refusals = 0;
+          current.checkedInAt = deps.now();
 
           const next: StoredDevice = {
             deviceId: device.deviceId,
@@ -163,11 +228,8 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
           };
 
           current.device = next;
-          await deps.store
-            .save(current.account, next)
-            .catch((error: Parameters<typeof thrownMessage>[0]) => {
-              deps.log(`device checks: could not keep the token (${thrownMessage(error)})`);
-            });
+          await keep(current, next);
+          showEnrolled(current);
 
           return { next: "after", seconds: outcome.answer.next_check_in_seconds };
         }
@@ -176,6 +238,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
           // The device was removed, or its person left: this token is done.
           current.device = null;
           current.refusals += 1;
+          show(current, "enrolling");
           await deps.store.remove(current.account).catch(() => undefined);
 
           if (current.refusals === 1) await requestEnrolment(current, true);
@@ -206,6 +269,8 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       requesting: false,
       redeeming: false,
       refusals: 0,
+      checkedInAt: null,
+      unkept: null,
       cancelStart: null,
       scheduler: createScheduler({
         runCycle: (runId) => cycle(opened, runId),
@@ -233,7 +298,11 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
       pair = null;
 
-      if (!account) return;
+      if (!account) {
+        publish(SIGNED_OUT_STATE);
+
+        return;
+      }
 
       const current = open(account);
 
@@ -245,6 +314,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
       if (stored) {
         current.device = stored;
+        show(current, "enrolled");
         startChecks(current, firstCheckDelay);
 
         return;
@@ -294,19 +364,19 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       }
 
       // The token belongs to the pair the code was asked for, even if the window moved on.
-      await deps.store
-        .save(current.account, outcome.device)
-        .catch((error: Parameters<typeof thrownMessage>[0]) => {
-          deps.log(`device checks: could not keep the token (${thrownMessage(error)})`);
-        });
+      await keep(current, outcome.device);
 
       if (current.ended) return false;
 
       current.device = outcome.device;
+      showEnrolled(current);
       startChecks(current, 0);
 
       return true;
     },
+
+    /** Where this computer's checks stand now. */
+    state: () => state,
 
     /** Stops every check; the app is quitting. */
     stop: () => {

@@ -74,6 +74,7 @@ import {
   decodeAccount,
   decodeChallenge,
   decodeCode,
+  DEVICE_CHECKS_OFF,
   deviceChecksEnabled,
 } from "./device-checks/ipc.ts";
 import { sendCheckIn } from "./device-checks/reporter.ts";
@@ -975,7 +976,7 @@ ipcMain.handle(DESKTOP_IPC.setUpdateTrack, (event, track: string) => {
 });
 
 // Device checks (ADR 0056): this computer's security settings, reported to the signed-in member's
-// workspace with the device's own token. Packaged builds only, or dev with COMP_DEVICE_CHECKS=1.
+// workspace with the device's own token. Every packaged build, and dev unless COMP_DEVICE_CHECKS=0.
 const devicePlatform = toDevicePlatform(process.platform);
 
 /**
@@ -1020,8 +1021,21 @@ const deviceChecks = deviceChecksEnabled({
       timers: realTimers,
       now: Date.now,
       log: (message) => console.log(`[device-checks] ${message}`),
+      // The Devices tab shows where this computer stands; only the app's own page hears it.
+      report: (state) => {
+        const contents = window?.webContents;
+
+        if (contents && !contents.isDestroyed() && isAppUrl(contents.getURL(), WEB_URL.origin))
+          contents.send(DESKTOP_IPC.deviceChecksStateChanged, state);
+      },
     })
   : null;
+
+ipcMain.handle(DESKTOP_IPC.deviceChecksState, (event) => {
+  assertTrustedSender(event);
+
+  return deviceChecks?.state() ?? DEVICE_CHECKS_OFF;
+});
 
 ipcMain.on(DESKTOP_IPC.deviceChecksAccount, (event, account: DeviceChecksAccount | null) => {
   assertTrustedSender(event);

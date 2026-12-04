@@ -122,6 +122,35 @@ export interface DeviceChecksAccount {
 }
 
 /**
+ * Where this computer's device checks stand, as main reports them (ADR 0056):
+ * - `off`: this build runs none (a dev build started with `COMP_DEVICE_CHECKS=0`).
+ * - `signed-out`: no member and workspace in the window yet.
+ * - `unavailable`: they can't run here; `message` says why (no hardware id).
+ * - `enrolling`: main is adding this computer for the member and workspace.
+ * - `enrolled`: it has a device token and checks in while the app is open; `message` says why
+ *   the token is not kept (no keystore), so the computer enrols again next launch.
+ */
+export type DeviceChecksStatus = "off" | "signed-out" | "unavailable" | "enrolling" | "enrolled";
+
+export const DEVICE_CHECKS_STATUSES: readonly DeviceChecksStatus[] = [
+  "off",
+  "signed-out",
+  "unavailable",
+  "enrolling",
+  "enrolled",
+];
+
+export interface DeviceChecksState {
+  readonly status: DeviceChecksStatus;
+  /** The member and workspace the state is for; null when off or signed out. */
+  readonly account: DeviceChecksAccount | null;
+  /** Epoch milliseconds of the last check-in the API took since the app started. */
+  readonly checkedInAt: number | null;
+  /** Why checks are off or unavailable, or why an enrolled token isn't kept, for the person. */
+  readonly message: string | null;
+}
+
+/**
  * Device checks in the desktop app (ADR 0056). The window says who is signed in; when this
  * computer has no device token for that member and workspace, main asks for an enrolment code
  * bound to a PKCE challenge. The window gets it with its session (`POST /api/devices/enrolments`)
@@ -134,6 +163,10 @@ export interface DeviceChecksBridge {
   onCodeRequest(listener: (challenge: string) => void): () => void;
   /** Hands main the one-time code the API gave for `challenge`. */
   enrol(challenge: string, code: string): Promise<void>;
+  /** This computer's device checks now; absent in builds before it was added. */
+  readonly state?: () => Promise<DeviceChecksState>;
+  /** Calls `listener` with every later state; returns the unsubscribe. Absent in older builds. */
+  readonly onState?: (listener: (state: DeviceChecksState) => void) => () => void;
 }
 
 /**
@@ -228,6 +261,8 @@ export const DESKTOP_IPC = {
   deviceChecksAccount: "device-checks:account",
   deviceChecksCodeRequest: "device-checks:code-request",
   deviceChecksEnrol: "device-checks:enrol",
+  deviceChecksState: "device-checks:state",
+  deviceChecksStateChanged: "device-checks:state-changed",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

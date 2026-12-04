@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { DeviceCheckedIn, EnrolDevice } from "@comp/core/api";
-import { createDeviceChecks } from "./controller.ts";
+import type { DeviceChecksState } from "@comp/core/desktop";
+import {
+  createDeviceChecks,
+  NO_HARDWARE_ID_MESSAGE,
+  NO_KEYSTORE_MESSAGE,
+  TOKEN_NOT_KEPT_MESSAGE,
+} from "./controller.ts";
 import type { DeviceFacts, RedeemOutcome } from "./enrolment.ts";
 import { challengeOf } from "./pkce.ts";
 import type { CheckInOutcome } from "./reporter.ts";
@@ -86,12 +92,14 @@ function manualTimers() {
   };
 }
 
-function memoryKeystore() {
+function memoryKeystore(keystore = true, failWrites = false) {
   const data = new Map<string, Buffer>();
 
   const files: StoreFiles = {
     read: async (path) => data.get(path) ?? null,
     write: async (path, value) => {
+      if (failWrites) throw new Error("The disk is full.");
+
       data.set(path, Buffer.from(value));
     },
     remove: async (path) => {
@@ -100,7 +108,7 @@ function memoryKeystore() {
   };
 
   const box: SecretBox = {
-    isAsyncEncryptionAvailable: async () => true,
+    isAsyncEncryptionAvailable: async () => keystore,
     encryptStringAsync: async (text) => Buffer.from([...text].toReversed().join("")),
     decryptStringAsync: async (bytes) => ({
       shouldReEncrypt: false,
@@ -127,9 +135,12 @@ function harness(
     deviceFacts?: () => Promise<DeviceFacts | null>;
     redeemGate?: Promise<void>;
     now?: () => number;
+    keystore?: boolean;
+    failWrites?: boolean;
   } = {},
 ) {
-  const store = memoryKeystore();
+  const store = memoryKeystore(options.keystore, options.failWrites);
+  const reports: DeviceChecksState[] = [];
   const clock = manualTimers();
   const challenges: string[] = [];
   const redeemed: (typeof EnrolDevice.Type)[] = [];
@@ -181,6 +192,7 @@ function harness(
     now: options.now ?? (() => 0),
     firstCheckDelayMs: 15_000,
     log: () => undefined,
+    report: (state) => reports.push(state),
   });
 
   /** The window's part: a code for the newest challenge, handed back. */
@@ -192,7 +204,7 @@ function harness(
     return checks.enrol(challenge, code);
   };
 
-  return { checks, store, clock, challenges, redeemed, sent, answerNewest };
+  return { checks, store, clock, challenges, redeemed, sent, answerNewest, reports };
 }
 
 const stored: StoredDevice = {
@@ -476,5 +488,139 @@ describe("device checks in the desktop app", () => {
     await checks.setAccount(pat);
 
     expect(challenges).toEqual([]);
+  });
+});
+
+const statuses = (reports: readonly DeviceChecksState[]) => reports.map((state) => state.status);
+
+describe("where this computer's checks stand, for the window", () => {
+  test("signed out until the window names a member; enrolling, then enrolled, then checked in", async () => {
+    let clock = 1_000;
+    const subject = harness({ now: () => clock });
+
+    expect(subject.checks.state()).toMatchObject({ status: "signed-out", account: null });
+
+    await subject.checks.setAccount(pat);
+
+    expect(subject.checks.state()).toEqual({
+      status: "enrolling",
+      account: pat,
+      checkedInAt: null,
+      message: null,
+    });
+
+    await subject.answerNewest();
+
+    expect(subject.checks.state()).toMatchObject({ status: "enrolled", checkedInAt: null });
+
+    clock = 5_000;
+    await subject.clock.fire();
+
+    expect(subject.checks.state()).toEqual({
+      status: "enrolled",
+      account: pat,
+      checkedInAt: 5_000,
+      message: null,
+    });
+    expect(subject.reports.at(-1)).toEqual(subject.checks.state());
+    expect(statuses(subject.reports)).toEqual(["enrolling", "enrolled", "enrolled"]);
+  });
+
+  test("a stored token reports enrolled at once; a sign-out reports signed out", async () => {
+    const subject = harness();
+
+    await subject.store.save(pat, stored);
+    await subject.checks.setAccount(pat);
+
+    expect(statuses(subject.reports)).toEqual(["enrolled"]);
+
+    await subject.checks.setAccount(null);
+
+    expect(subject.checks.state()).toEqual({
+      status: "signed-out",
+      account: null,
+      checkedInAt: null,
+      message: null,
+    });
+  });
+
+  test("a 401 reports enrolling again", async () => {
+    const subject = harness({ checkIns: [{ kind: "unauthorized" }] });
+
+    await subject.store.save(pat, stored);
+    await subject.checks.setAccount(pat);
+    await subject.clock.fire();
+
+    expect(subject.checks.state()).toMatchObject({ status: "enrolling", account: pat });
+    expect(subject.challenges).toHaveLength(1);
+  });
+
+  test("without a keystore the checks still run, with the token only in memory", async () => {
+    const subject = harness({ keystore: false });
+
+    await subject.checks.setAccount(pat);
+
+    expect(subject.challenges).toHaveLength(1);
+    expect(await subject.answerNewest()).toBe(true);
+    expect(subject.checks.state()).toEqual({
+      status: "enrolled",
+      account: pat,
+      checkedInAt: null,
+      message: NO_KEYSTORE_MESSAGE,
+    });
+
+    await subject.clock.fire();
+
+    expect(subject.sent).toEqual([{ token: "da1_token1", kinds: ["disk_encryption"] }]);
+    expect(subject.checks.state()).toMatchObject({
+      status: "enrolled",
+      checkedInAt: 0,
+      message: NO_KEYSTORE_MESSAGE,
+    });
+    // Nothing reached the disk: the next launch enrols again.
+    expect(await subject.store.load(pat)).toBeNull();
+  });
+
+  test("a token that can't be written still checks in, and says it isn't kept", async () => {
+    const subject = harness({ failWrites: true });
+
+    await subject.checks.setAccount(pat);
+    await subject.answerNewest();
+
+    expect(subject.checks.state()).toMatchObject({
+      status: "enrolled",
+      message: TOKEN_NOT_KEPT_MESSAGE,
+    });
+
+    await subject.clock.fire();
+
+    expect(subject.sent).toHaveLength(1);
+  });
+
+  test("without a hardware id the reason is reported", async () => {
+    const subject = harness({ deviceFacts: async () => null });
+
+    await subject.checks.setAccount(pat);
+
+    expect(subject.checks.state()).toMatchObject({
+      status: "unavailable",
+      message: NO_HARDWARE_ID_MESSAGE,
+    });
+  });
+
+  test("a pair that ended reports nothing more", async () => {
+    const gateRedeem = gate<void>();
+    const subject = harness({ redeemGate: gateRedeem.promise });
+
+    await subject.checks.setAccount(pat);
+
+    const enrolling = subject.answerNewest();
+
+    await subject.checks.setAccount(null);
+    gateRedeem.open();
+    await enrolling;
+
+    expect(subject.checks.state()).toMatchObject({ status: "signed-out" });
+    expect(statuses(subject.reports)).toEqual(["enrolling", "signed-out"]);
   });
 });

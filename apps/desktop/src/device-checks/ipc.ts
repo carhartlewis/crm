@@ -1,4 +1,5 @@
 import { DEVICE_ENROLMENT_PREFIX } from "@comp/core/compliance";
+import type { DeviceChecksState } from "@comp/core/desktop";
 import { Schema } from "effect";
 import type { DeviceAccount } from "./shared/types.ts";
 
@@ -35,12 +36,21 @@ export const decodeChallenge = Schema.decodeUnknownSync(Challenge);
 export const decodeCode = Schema.decodeUnknownSync(Code);
 
 /**
- * Device checks run in a packaged app, or in a dev build started with `COMP_DEVICE_CHECKS=1`, so
- * a developer's machine never reports to a workspace by accident.
+ * Device checks run in every packaged build, and in dev builds unless started with
+ * `COMP_DEVICE_CHECKS=0`, so `turbo dev --filter=@comp/desktop` enrols the developer's computer
+ * against the local API.
  */
 export function deviceChecksEnabled(input: {
   readonly packaged: boolean;
   readonly flag: string | undefined;
 }) {
-  return input.packaged || input.flag === "1";
+  return input.packaged || input.flag !== "0";
 }
+
+/** What main reports when this build runs no device checks. */
+export const DEVICE_CHECKS_OFF: DeviceChecksState = {
+  status: "off",
+  account: null,
+  checkedInAt: null,
+  message: "Device checks are off in this build of Comp AI (COMP_DEVICE_CHECKS=0).",
+};

@@ -5,18 +5,17 @@ import { carbonIcon } from "@comp/ui/components/icon";
 
 const LaunchIcon = carbonIcon(launch16);
 
-/** What a person does to add a device (ADR 0056): the desktop app checks the computer it runs on. */
-export const DESKTOP_DEVICE_HINT =
-  "Install the Comp AI desktop app and sign in. It checks the computer's security settings, such as disk encryption and the firewall.";
-
-/** A link to the newest desktop app release, as an outline button. */
+/**
+ * A link to the newest desktop app release, as an outline button. Only a browser shows it: the
+ * desktop app is Comp AI itself, with device checks (ADR 0056).
+ */
 export function DesktopDownloadLink() {
   return (
     <Button
       nativeButton={false}
       render={
         <a
-          aria-label="Download the desktop app"
+          aria-label="Download Comp AI for desktop"
           href={DESKTOP_DOWNLOAD_URL}
           rel="noreferrer"
           target="_blank"
@@ -26,7 +25,7 @@ export function DesktopDownloadLink() {
       variant="outline"
     >
       <LaunchIcon />
-      Download the desktop app
+      Download Comp AI for desktop
     </Button>
   );
 }
