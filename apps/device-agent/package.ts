@@ -1,6 +1,7 @@
 /*
- * `bun run package [--mac | --win | --linux] [--dir] [--unsigned]`: a release build of the device
- * agent in release/. It never publishes. Needs COMP_WEB_URL and COMP_API_URL (the production
+ * `bun run package [--mac | --win | --linux] [--dir] [--unsigned] [--version X.Y.Z]`: a release build
+ * of the device agent in release/, at `--version` or package.json's version. It never publishes;
+ * `.github/workflows/release-device-agent.yml` does. Needs COMP_WEB_URL and COMP_API_URL (the production
  * origins, baked in). Runs under Node, the runtime electron-builder supports.
  */
 import electronBuilder from "electron-builder";
@@ -19,6 +20,7 @@ const { values: flags } = parseArgs({
     linux: { type: "boolean" },
     dir: { type: "boolean" },
     unsigned: { type: "boolean" },
+    version: { type: "string" },
   },
 });
 
@@ -60,7 +62,7 @@ try {
     JSON.stringify({
       name: "comp-ai-device-agent",
       productName: NAME,
-      version: String(agent.version),
+      version: flags.version ?? String(agent.version),
       description: String(agent.description),
       author: "Bubba AI, Inc.",
       main: "dist/index.cjs",

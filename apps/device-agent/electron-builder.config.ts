@@ -15,7 +15,14 @@ export const NAME = "Comp AI Device Agent";
 
 export const APP_ID = "ai.trycomp.device-agent";
 
-/** The GitHub repository whose releases are the update feed, as for the desktop app. */
+/** The one GitHub release that holds the newest build of every platform. */
+export const RELEASE_TAG = "device-agent";
+
+/**
+ * The GitHub repository whose `device-agent` release is the update feed. The desktop app owns the
+ * repository's latest release, so the agent reads one fixed release tag through the generic provider:
+ * `release-device-agent.yml` replaces its files on each release.
+ */
 const UPDATE_REPOSITORY = process.env["COMP_DEVICE_AGENT_UPDATE_REPOSITORY"] ?? "carhartlewis/crm";
 
 export function builderConfig(input: {
@@ -24,8 +31,6 @@ export function builderConfig(input: {
   readonly electronVersion: string;
   readonly signed: boolean;
 }): Configuration {
-  const [owner = "", repo = ""] = UPDATE_REPOSITORY.split("/");
-
   return {
     appId: APP_ID,
     productName: NAME,
@@ -51,7 +56,10 @@ export function builderConfig(input: {
       grantFileProtocolExtraPrivileges: false,
       resetAdHocDarwinSignature: !input.signed,
     },
-    publish: { provider: "github", owner, repo, channel: "device-agent", releaseType: "release" },
+    publish: {
+      provider: "generic",
+      url: `https://github.com/${UPDATE_REPOSITORY}/releases/download/${RELEASE_TAG}`,
+    },
     mac: {
       category: "public.app-category.utilities",
       icon: `${input.assets}/icon.icns`,

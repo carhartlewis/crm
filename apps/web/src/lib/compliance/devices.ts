@@ -15,7 +15,7 @@ export const devicesCollection = readOnly<Device>("devices", DEVICES_SYNC_PATH);
 
 /** Where people download the device agent: the newest build of each platform. */
 export const DEVICE_AGENT_DOWNLOAD_URL =
-  "https://github.com/carhartlewis/crm/releases?q=device-agent&expanded=true";
+  "https://github.com/carhartlewis/crm/releases/tag/device-agent";
 
 /**
  * Asks for a one-time enrolment code for the viewer's own person, bound to the agent's PKCE
