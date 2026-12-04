@@ -12,20 +12,24 @@ const DAY_MS = 86_400_000;
 export type DeviceState = "pass" | "fail" | "unknown" | "stale" | "removed";
 
 /**
- * A device that has checked in, but not for `DEVICE_STALE_DAYS`: the clock emits `device.stale`
- * then, and the fleet stops counting it as passing. A device that never checked in is waiting,
- * not stale.
+ * A device that has not checked in for `DEVICE_STALE_DAYS`, counted from its newest check-in or,
+ * when it never checked in, from its enrolment: the clock emits `device.stale` then, and the
+ * fleet stops counting it as passing.
  */
-export function isStale(device: Pick<Device, "removed_at" | "last_check_in_at">, now: Date) {
+export function isStale(
+  device: Pick<Device, "removed_at" | "last_check_in_at" | "created_at">,
+  now: Date,
+) {
+  const since = device.last_check_in_at ?? device.created_at;
+
   return (
     device.removed_at === null &&
-    device.last_check_in_at !== null &&
-    now.getTime() - new Date(device.last_check_in_at).getTime() >= DEVICE_STALE_DAYS * DAY_MS
+    now.getTime() - new Date(since).getTime() >= DEVICE_STALE_DAYS * DAY_MS
   );
 }
 
 export function deviceState(
-  device: Pick<Device, "removed_at" | "last_check_in_at" | "status">,
+  device: Pick<Device, "removed_at" | "last_check_in_at" | "created_at" | "status">,
   now: Date,
 ): DeviceState {
   if (device.removed_at !== null) return "removed";

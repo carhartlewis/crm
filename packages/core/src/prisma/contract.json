@@ -22346,6 +22346,15 @@
                 },
                 {
                   "columns": [
+                    "created_at"
+                  ],
+                  "name": "device_never_checked_in_d09c08fe",
+                  "prefix": "device_never_checked_in",
+                  "unique": false,
+                  "where": "removed_at IS NULL AND last_check_in_at IS NULL"
+                },
+                {
+                  "columns": [
                     "removed_by_id"
                   ],
                   "name": "device_removed_by_id_idx_3d3b16e1",
@@ -35100,7 +35109,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "527b88357b1787d561cf8b34dd48036f17977b9ec23e0d5586edd45598c1e3ce"
+    "storageHash": "af0a8cee8238cb0291ffd6505626e1dc6ede618c8dbcf775317ef3989783c86d"
   },
   "execution": {
     "executionHash": "388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104",

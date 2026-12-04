@@ -2827,6 +2827,8 @@ model Device {
   @@index([workspaceId, personId])
   // The clock finds devices that stopped checking in through this index (`device.stale`).
   @@index([lastCheckInAt], where: sql`removed_at IS NULL AND last_check_in_at IS NOT NULL`, name: "device_last_check_in")
+  // The clock finds devices that never checked in through this index (`device.stale` from enrolment).
+  @@index([createdAt], where: sql`removed_at IS NULL AND last_check_in_at IS NULL`, name: "device_never_checked_in")
   @@check(expression: sql`platform IN ('macos', 'windows', 'linux')`, name: "device_platform")
   @@check(expression: sql`status IN ('pass', 'fail', 'unknown')`, name: "device_status")
   @@check(expression: sql`char_length(device_key) BETWEEN 1 AND 255 AND char_length(name) BETWEEN 1 AND 200 AND char_length(hostname) BETWEEN 1 AND 255 AND char_length(os_version) BETWEEN 1 AND 255 AND char_length(coalesce(hardware_model, '')) <= 200 AND char_length(coalesce(serial_number, '')) <= 200 AND char_length(coalesce(agent_version, '')) <= 100 AND char_length(coalesce(last_run_id, '')) <= 64`, name: "device_fields")

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'527b88357b1787d561cf8b34dd48036f17977b9ec23e0d5586edd45598c1e3ce'>;
+  StorageHashBase<'af0a8cee8238cb0291ffd6505626e1dc6ede618c8dbcf775317ef3989783c86d'>;
 export type ExecutionHash =
   ExecutionHashBase<'388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104'>;
 export type ProfileHash =
@@ -4846,6 +4846,13 @@ type ContractBase = Omit<
                   readonly prefix: 'device_last_check_in';
                   readonly columns: readonly ['last_check_in_at'];
                   readonly where: 'removed_at IS NULL AND last_check_in_at IS NOT NULL';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'device_never_checked_in_d09c08fe';
+                  readonly prefix: 'device_never_checked_in';
+                  readonly columns: readonly ['created_at'];
+                  readonly where: 'removed_at IS NULL AND last_check_in_at IS NULL';
                   readonly unique: false;
                 },
                 {

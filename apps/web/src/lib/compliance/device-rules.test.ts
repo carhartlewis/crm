@@ -36,7 +36,7 @@ const device = (overrides: Partial<Device> = {}): Device => ({
   previous_token_expires_at: null,
   removed_at: null,
   removed_by_id: null,
-  created_at: "2026-12-01T00:00:00Z",
+  created_at: "2026-12-05T00:00:00Z",
   updated_at: "2026-12-10T11:00:00Z",
   ...overrides,
 });
@@ -53,10 +53,13 @@ describe("device state", () => {
     expect(isStale(device({ last_check_in_at: "2026-12-03T12:00:00Z" }), NOW)).toBe(true);
   });
 
-  test("a device that never checked in is waiting, not stale; a removed one is never stale", () => {
+  test("a device that never checked in is stale 7 days after enrolment; a removed one never", () => {
     expect(
-      isStale(device({ last_check_in_at: null, created_at: "2026-01-01T00:00:00Z" }), NOW),
+      isStale(device({ last_check_in_at: null, created_at: "2026-12-03T12:00:01Z" }), NOW),
     ).toBe(false);
+    expect(
+      isStale(device({ last_check_in_at: null, created_at: "2026-12-03T12:00:00Z" }), NOW),
+    ).toBe(true);
     expect(
       isStale(
         device({ last_check_in_at: "2026-01-01T00:00:00Z", removed_at: "2026-02-01T00:00:00Z" }),
