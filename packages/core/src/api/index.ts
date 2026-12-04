@@ -3,6 +3,14 @@ import { StoredFolders, StoredPinned, StoredRecent } from "../chat/index.ts";
 import {
   ConnectionStatus,
   ControlStatus,
+  DEVICE_REPORTABLE_CHECK_KINDS,
+  DeviceAgentReason,
+  DeviceCheckKind,
+  DeviceCheckResult,
+  DeviceChecks,
+  DeviceCheckStatus,
+  DevicePlatform,
+  DeviceReportableCheckKind,
   Employment,
   FindingResolvedBy,
   FindingStatus,
@@ -35,6 +43,8 @@ import {
   Soc2Profile,
   TaskPriority,
   TaskStatus,
+  TrustCenterStatus,
+  TrustClaimReason,
   VendorCriticality,
   VendorDocumentKind,
   VendorRequirementStatus,
@@ -2958,6 +2968,396 @@ export const PENTEST_RUNS_SYNC_PATH = "/api/shapes/pentest-runs";
 
 /** Without `reproduction` and `details`. */
 export const PENTEST_FINDINGS_SYNC_PATH = "/api/shapes/pentest-findings";
+
+// ─── Devices (phase 4, spec 9.6, 11) ─────────────────────────────────────────────────────────
+//
+// A member enrols a device for themselves: the agent opens the web app with a PKCE challenge, the
+// page asks for an enrolment code (`POST /api/devices/enrolments`) and hands it to the agent's
+// loopback callback, and the agent trades code and verifier for its own token
+// (`POST /api/device-agent/enrolments`). From then on the agent checks in with that token as a
+// bearer credential (`DeviceAgentAuthentication`), never with a session.
+
+/** PostgreSQL text cannot hold a NUL byte: refuse it as `Invalid`, not a failed write. */
+const NO_NUL = /^[^\0]*$/;
+
+/** Text the agent reports: trimmed by the agent, 1 to `max` characters, no NUL. */
+const agentText = (max: number) =>
+  Schema.String.check(Schema.isBetweenLength(1, max), Schema.isPattern(NO_NUL));
+
+/** A device as the shape syncs it, without its token hashes and check details. */
+export const DeviceInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  person_id: Schema.String,
+  device_key: Schema.String,
+  name: Schema.String,
+  hostname: Schema.String,
+  platform: DevicePlatform,
+  os_version: Schema.String,
+  hardware_model: Schema.NullOr(Schema.String),
+  serial_number: Schema.NullOr(Schema.String),
+  agent_version: Schema.NullOr(Schema.String),
+  status: DeviceCheckStatus,
+  checks: DeviceChecks,
+  last_run_id: Schema.NullOr(Schema.String),
+  last_check_in_at: Time,
+  token_issued_at: Time,
+  previous_token_expires_at: Time,
+  removed_at: Time,
+  removed_by_id: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type DeviceInfo = typeof DeviceInfo.Type;
+
+export const ListDevices = Schema.Struct({
+  person_id: Schema.optional(Schema.String),
+  status: Schema.optional(DeviceCheckStatus),
+  /** `true` includes removed devices. */
+  removed: Schema.optional(Schema.Literals(["true", "false"])),
+});
+
+/** An S256 PKCE challenge: 43 base64url characters. */
+export const StartDeviceEnrolment = Schema.Struct({
+  code_challenge: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
+});
+
+/** A one-time enrolment code for the caller's own person, for the agent's loopback callback. */
+export const DeviceEnrolment = Schema.Struct({
+  /** `de1_…`; works once, for `DEVICE_ENROLMENT_TTL_SECONDS`. */
+  code: Schema.String,
+  expires_at: Schema.String,
+  workspace: Schema.Struct({ name: Schema.String }),
+});
+
+/**
+ * Devices (spec 9.6). Any member lists devices and enrols one for themselves (`NotFound` when
+ * they have no person row). The device's person, owners and admins remove one: the row stays,
+ * its token ends, and `device.removed` follows.
+ */
+export class DevicesApi extends HttpApiGroup.make("devices")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      query: ListDevices,
+      success: Schema.Array(DeviceInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("startEnrolment", "/enrolments", {
+      payload: StartDeviceEnrolment,
+      success: DeviceEnrolment,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("remove", "/:id/remove", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/devices") {}
+
+/** The device a valid agent token names, after its workspace membership was checked. */
+export class CurrentDevice extends Context.Service<
+  CurrentDevice,
+  { readonly deviceId: string; readonly workspaceId: string; readonly personId: string }
+>()("@comp/core/api/CurrentDevice") {}
+
+/**
+ * Resolves the agent's `Authorization: Bearer da1_…` token into `CurrentDevice`, or fails with
+ * 401: an unknown, rotated-out, or removed device's token, or one whose person left the
+ * workspace.
+ */
+export class DeviceAgentAuthentication extends HttpApiMiddleware.Service<
+  DeviceAgentAuthentication,
+  { provides: CurrentDevice; requires: never }
+>()("@comp/core/api/DeviceAgentAuthentication", { error: Unauthorized }) {}
+
+/** The facts the agent reports when it enrols. A Mac must send its hardware UUID as `device_key`. */
+export const DeviceFacts = Schema.Struct({
+  /** The hardware UUID on macOS; the platform's stable hardware id elsewhere. */
+  device_key: agentText(255),
+  name: agentText(200),
+  hostname: agentText(255),
+  platform: DevicePlatform,
+  os_version: agentText(255),
+  hardware_model: Schema.optional(agentText(200)),
+  serial_number: Schema.optional(agentText(200)),
+  agent_version: agentText(100),
+});
+
+export type DeviceFacts = typeof DeviceFacts.Type;
+
+export const EnrolDevice = Schema.Struct({
+  code: Schema.String.check(Schema.isBetweenLength(1, 2048)),
+  /** The PKCE verifier: 43 to 128 characters of its alphabet. */
+  code_verifier: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9\-._~]{43,128}$/)),
+  device: DeviceFacts,
+});
+
+/** The agent's token, shown once; the API keeps only its hash. */
+export const DeviceEnrolled = Schema.Struct({
+  token: Schema.String,
+  device_id: Schema.String,
+  /** The checks the API expects on every check-in from this device. */
+  expected_checks: Schema.Array(DeviceCheckKind),
+  workspace: Schema.Struct({ name: Schema.String }),
+  person: Schema.Struct({ name: Schema.String }),
+});
+
+/** What a check read: the evidence its verdict rests on, such as `fdesetup status`. */
+export const DeviceCheckEvidence = Schema.Struct({
+  command: agentText(100),
+  exit_code: Schema.NullOr(Schema.Int),
+  stdout: Schema.String.check(Schema.isMaxLength(2000), Schema.isPattern(NO_NUL)),
+  stderr: Schema.optional(Schema.String.check(Schema.isMaxLength(1000), Schema.isPattern(NO_NUL))),
+  duration_ms: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 600_000 })),
+});
+
+/** One check the agent ran. The API confirms the status against the evidence. */
+export const DeviceCheckClaim = Schema.Struct({
+  kind: DeviceReportableCheckKind,
+  status: DeviceCheckStatus,
+  observed_at: Schema.String,
+  evidence: DeviceCheckEvidence,
+  reason: Schema.optional(DeviceAgentReason),
+});
+
+export type DeviceCheckClaim = typeof DeviceCheckClaim.Type;
+
+export const DeviceCheckIn = Schema.Struct({
+  /** The agent's id for this run (a UUID): a retried check-in records nothing new. */
+  run_id: Schema.String.check(Schema.isUUID()),
+  agent_version: agentText(100),
+  os_version: Schema.optional(agentText(255)),
+  /** Each kind at most once. */
+  checks: Schema.Array(DeviceCheckClaim).check(
+    Schema.isMaxLength(DEVICE_REPORTABLE_CHECK_KINDS.length),
+    Schema.makeFilter(
+      (checks: ReadonlyArray<DeviceCheckClaim>) =>
+        new Set(checks.map((check) => check.kind)).size === checks.length ||
+        "A check-in may report each check once.",
+    ),
+  ),
+});
+
+export type DeviceCheckIn = typeof DeviceCheckIn.Type;
+
+/** One stored check as the agent sees it back. */
+export const DeviceCheckOutcome = Schema.Struct({
+  kind: DeviceCheckKind,
+  ...DeviceCheckResult.fields,
+});
+
+export const DeviceCheckedIn = Schema.Struct({
+  device_id: Schema.String,
+  status: DeviceCheckStatus,
+  checks: Schema.Array(DeviceCheckOutcome),
+  next_check_in_seconds: Schema.Int,
+  /** The oldest agent version the API accepts; an older agent updates now. */
+  minimum_agent_version: Schema.optional(Schema.String),
+  /** A new token when the current one is old; the old one works for a grace period. */
+  token: Schema.optional(Schema.String),
+  expected_checks: Schema.Array(DeviceCheckKind),
+});
+
+export type DeviceCheckedIn = typeof DeviceCheckedIn.Type;
+
+/** What the agent shows its person: the device, its workspace and its newest checks. */
+export const DeviceAgentMe = Schema.Struct({
+  device: Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    hostname: Schema.String,
+    platform: DevicePlatform,
+    os_version: Schema.String,
+    agent_version: Schema.NullOr(Schema.String),
+  }),
+  workspace: Schema.Struct({ name: Schema.String }),
+  person: Schema.Struct({ name: Schema.String }),
+  status: DeviceCheckStatus,
+  checks: Schema.Array(DeviceCheckOutcome),
+});
+
+/**
+ * The device agent's own endpoints. Enrolment takes the one-time code and the PKCE verifier as
+ * its credential; check-ins and `me` take the agent's token (`DeviceAgentAuthentication`). A
+ * check-in replaces the device's checks with the whole expected set, writes its person's
+ * `device` check, and records `device.checked` with `DEDUPE_KEYS.deviceCheckIn`.
+ */
+export class DeviceAgentApi extends HttpApiGroup.make("deviceAgent")
+  .add(
+    HttpApiEndpoint.post("enrol", "/enrolments", {
+      payload: EnrolDevice,
+      success: DeviceEnrolled,
+      error: [Unauthorized, Invalid],
+    }),
+    HttpApiEndpoint.post("checkIn", "/check-ins", {
+      payload: DeviceCheckIn,
+      success: DeviceCheckedIn,
+      error: [Invalid],
+    }).middleware(DeviceAgentAuthentication),
+    HttpApiEndpoint.get("me", "/me", {
+      success: DeviceAgentMe,
+    }).middleware(DeviceAgentAuthentication),
+  )
+  .prefix("/device-agent") {}
+
+// ─── Trust center (phase 4, spec 9.7, 11) ────────────────────────────────────────────────────
+
+/** A trust claim as the shape syncs it. */
+export const TrustClaimInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  framework_id: Schema.String,
+  control_id: Schema.String,
+  eligible: Schema.Boolean,
+  reason: TrustClaimReason,
+  updated_at: Schema.String,
+});
+
+export type TrustClaimInfo = typeof TrustClaimInfo.Type;
+
+export const ListTrustClaims = Schema.Struct({
+  framework_id: Schema.optional(Schema.String),
+  eligible: Schema.optional(Schema.Literals(["true", "false"])),
+});
+
+/**
+ * What a trust center shows: each active framework with its eligible controls, the subprocessors
+ * (vendors with `is_subprocessor` that are not archived) and the published policies. Ids, names
+ * and dates only; never a control's notes, a proof or a policy's text.
+ */
+export const TrustCenterContent = Schema.Struct({
+  frameworks: Schema.Array(
+    Schema.Struct({
+      framework_id: Schema.String,
+      key: Schema.String,
+      name: Schema.String,
+      controls: Schema.Array(
+        Schema.Struct({ control_id: Schema.String, scf_id: Schema.String, name: Schema.String }),
+      ),
+    }),
+  ),
+  subprocessors: Schema.Array(
+    Schema.Struct({
+      vendor_id: Schema.String,
+      name: Schema.String,
+      domain: Schema.NullOr(Schema.String),
+      logo: Schema.NullOr(Schema.String),
+      data_shared: Schema.Array(Schema.String),
+    }),
+  ),
+  policies: Schema.Array(
+    Schema.Struct({ policy_id: Schema.String, name: Schema.String, published_at: Schema.String }),
+  ),
+});
+
+export type TrustCenterContent = typeof TrustCenterContent.Type;
+
+/**
+ * The publish state. `never_published` has no other field set. `stale_at` is the first change to
+ * the claims, subprocessors or policies since the last publish; `live` is what the site shows.
+ */
+export const TrustCenterState = Schema.Struct({
+  status: Schema.Union([TrustCenterStatus, Schema.Literal("never_published")]),
+  revision: Schema.Number,
+  published_at: Time,
+  published_by_id: Schema.NullOr(Schema.String),
+  withdrawn_at: Time,
+  stale_at: Time,
+  live: Schema.NullOr(TrustCenterContent),
+});
+
+export type TrustCenterState = typeof TrustCenterState.Type;
+
+export const TrustCenterPublished = Schema.Struct({ revision: Schema.Number, txid: Schema.Number });
+
+/**
+ * The trust center (spec 9.7). Any member reads the publish state, the claims and the content
+ * that publishing now would show (`GET /api/trust-center/content`, built from current rows).
+ * Owners and admins publish and withdraw. The public site is its own spec.
+ */
+export class TrustCenterApi extends HttpApiGroup.make("trustCenter")
+  .add(
+    HttpApiEndpoint.get("state", "/", {
+      success: TrustCenterState,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("claims", "/claims", {
+      query: ListTrustClaims,
+      success: Schema.Array(TrustClaimInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("content", "/content", {
+      success: TrustCenterContent,
+      error: ComplianceErrors,
+    }),
+    /** Copies the current content into the live site, and clears `stale_at`. */
+    HttpApiEndpoint.post("publish", "/publish", {
+      success: TrustCenterPublished,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("withdraw", "/withdraw", {
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/trust-center") {}
+
+// ─── Policy templates (spec 9.4) ─────────────────────────────────────────────────────────────
+
+/** A template of `@comp/compliance/policy-templates`, for the web picker. */
+export const PolicyTemplateInfo = Schema.Struct({
+  /** Kebab case, such as `access-control`. */
+  key: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+  /** The tool facts the body names, in catalog order. */
+  facts: Schema.Array(PolicyFact),
+});
+
+export type PolicyTemplateInfo = typeof PolicyTemplateInfo.Type;
+
+/** A template with its Markdown: `{{company}}` and `{{<fact>}}` placeholders. */
+export const PolicyTemplateDetail = Schema.Struct({
+  ...PolicyTemplateInfo.fields,
+  body: Schema.String,
+});
+
+export type PolicyTemplateDetail = typeof PolicyTemplateDetail.Type;
+
+/** The policy template set. Any member reads it. */
+export class PolicyTemplatesApi extends HttpApiGroup.make("policyTemplates")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      success: Schema.Array(PolicyTemplateInfo),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("get", "/:key", {
+      params: { key: Schema.String },
+      success: PolicyTemplateDetail,
+      error: ComplianceErrors,
+    }),
+  )
+  .middleware(Authentication)
+  .prefix("/policy-templates") {}
+
+/** The phase 4 groups, to join `CompApi` once their handlers land. */
+export const PHASE_4_GROUPS = [
+  DevicesApi,
+  DeviceAgentApi,
+  TrustCenterApi,
+  PolicyTemplatesApi,
+] as const;
+
+// Phase 4 shapes (spec 5.5).
+
+/** Without `token_hash`, `previous_token_hash` and `check_details`. */
+export const DEVICES_SYNC_PATH = "/api/shapes/devices";
+
+export const TRUST_CLAIMS_SYNC_PATH = "/api/shapes/trust-claims";
 
 export class CompApi extends HttpApi.make("comp")
   .add(MailApi)

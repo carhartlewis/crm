@@ -367,6 +367,35 @@ export const EVENTS = {
     payload: { status: eventField.code(PENTEST_FINDING_STATUSES) },
   }),
 
+  // Devices (phase 4, spec 9.6). A check-in, a removal or a week without a check-in changes the
+  // device's person's checks and the workspace's fleet signals.
+  "device.checked": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device checks in",
+    payload: { compliant: eventField.code(["yes", "no"]) },
+  }),
+  "device.removed": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device is removed",
+    payload: {},
+  }),
+  "device.stale": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device stops checking in",
+    payload: {},
+  }),
+
+  // Trust center (phase 4, spec 9.7): a claim the published site shows is no longer eligible.
+  "trust_center.claim_lost": defineEvent({
+    subject: "trust_claim",
+    audience: "customer",
+    label: "When the trust center loses a claim",
+    payload: { frameworkId: eventField.id("framework") },
+  }),
+
   // Control links (phase 2, spec 9.1.6). The subject is the source whose links a member edited.
   "control_link.changed": defineEvent({
     subject: "link_source",

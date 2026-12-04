@@ -71,7 +71,8 @@ export const ID_PREFIXES = {
   // Pentest runs and findings (phase 3).
   pentest_run: "ptr",
   pentest_finding: "ptf",
-  // Reserved for the trust center (phase 4).
+  // Devices and the trust center (phase 4).
+  device: "dev",
   trust_claim: "tcl",
 } as const;
 
@@ -122,6 +123,7 @@ export const ID_EXEMPTIONS = {
   slack_member: "one row per linked Slack user",
   framework_score_day: "one row per framework and day",
   policy_drift: "one row per policy and fact",
+  trust_center: "one row per workspace, keyed by workspace_id",
 } as const;
 
 export type IdPrefix = (typeof ID_PREFIXES)[keyof typeof ID_PREFIXES];
