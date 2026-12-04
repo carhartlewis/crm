@@ -1,4 +1,5 @@
 import plug from "@carbon/icons/es/plug/16.js";
+import { buttonVariants } from "@comp/ui/components/button";
 import { carbonIcon } from "@comp/ui/components/icon";
 import {
   Sidebar,
@@ -16,9 +17,13 @@ import {
 import { preloadable } from "@comp/ui/lib/preloadable";
 import { Link } from "@tanstack/react-router";
 import { Suspense } from "react";
+import { prewarmChat } from "../../lib/chat-api.ts";
 import { haptic } from "../../lib/haptics.ts";
+import { askCompAi } from "../../lib/pages.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { isSettingsPath } from "../../lib/settings.ts";
+import { CompLogo } from "../brand.tsx";
+import { HotkeyTooltip } from "../hotkey-tooltip.tsx";
 import { SettingsNav } from "../settings/settings-nav.tsx";
 import { TabNav } from "./tab-nav.tsx";
 import { SidebarToggle, trafficLights } from "./sidebar-toggle.tsx";
@@ -99,6 +104,22 @@ function WideContent({
           </div>
           <TitleBarControls onSearch={onSearch} onSearchIntent={onSearchIntent} />
         </div>
+        <HotkeyTooltip shortcut={askCompAi.shortcut} side="right">
+          {/* A link styled as a button: it navigates, so it keeps the link role. */}
+          <Link
+            to={askCompAi.to}
+            className={buttonVariants({
+              variant: "outline",
+              className: "app-region-no-drag w-full",
+            })}
+            // A session is made ready while the pointer travels; the first answer comes sooner.
+            onPointerEnter={() => prewarmChat()}
+            onFocus={() => prewarmChat()}
+          >
+            <CompLogo />
+            {askCompAi.label}
+          </Link>
+        </HotkeyTooltip>
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
         {inSettings ? (
@@ -134,8 +155,8 @@ function WideContent({
 }
 
 /**
- * The icon rail, the closed sidebar on every desktop page: the seven tabs (or settings' pages)
- * and the footer, each an icon with its name in a tooltip or peek, in the page's colour so
+ * The icon rail, the closed sidebar on every desktop page: Ask Comp AI, the seven tabs (or
+ * settings' pages) and the footer, each an icon with its name in a tooltip or peek, in the page's colour so
  * the window reads as one surface. The toggle, search, back and forward lead the page header
  * (page-header.tsx); in a narrow window the toggle and search sit at the rail's top instead, and
  * back and forward stay on ⌘[ and ⌘] (ADR 0036). ⌘B widens it.
@@ -160,6 +181,21 @@ function RailContent({
             <SearchButton {...controls} named />
           </div>
         )}
+        <HotkeyTooltip shortcut={askCompAi.shortcut} side="right" label={askCompAi.label}>
+          <Link
+            to={askCompAi.to}
+            aria-label={askCompAi.label}
+            className={buttonVariants({
+              variant: "outline",
+              size: "icon",
+              className: "app-region-no-drag",
+            })}
+            onPointerEnter={() => prewarmChat()}
+            onFocus={() => prewarmChat()}
+          >
+            <CompLogo />
+          </Link>
+        </HotkeyTooltip>
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
         {inSettings ? (
