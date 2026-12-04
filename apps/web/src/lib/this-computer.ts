@@ -134,9 +134,12 @@ export function thisComputerLine(
         now,
       );
 
-      if (!checked) return `${REPORTS} Its first check runs shortly.`;
+      const line = checked
+        ? `${REPORTS} Last checked in ${checked === "now" ? "just now" : checked}.`
+        : `${REPORTS} Its first check runs shortly.`;
 
-      return `${REPORTS} Last checked in ${checked === "now" ? "just now" : checked}.`;
+      // An enrolled computer that can't keep its token says so (no keystore, ADR 0056).
+      return state.message ? `${line} ${state.message}` : line;
     }
   }
 }

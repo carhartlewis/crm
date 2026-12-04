@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { DeviceCheckedIn, EnrolDevice } from "@comp/core/api";
 import type { DeviceChecksState } from "@comp/core/desktop";
-import { createDeviceChecks, NO_HARDWARE_ID_MESSAGE, NO_KEYSTORE_MESSAGE } from "./controller.ts";
+import {
+  createDeviceChecks,
+  NO_HARDWARE_ID_MESSAGE,
+  NO_KEYSTORE_MESSAGE,
+  TOKEN_NOT_KEPT_MESSAGE,
+} from "./controller.ts";
 import type { DeviceFacts, RedeemOutcome } from "./enrolment.ts";
 import { challengeOf } from "./pkce.ts";
 import type { CheckInOutcome } from "./reporter.ts";
@@ -87,12 +92,14 @@ function manualTimers() {
   };
 }
 
-function memoryKeystore(keystore = true) {
+function memoryKeystore(keystore = true, failWrites = false) {
   const data = new Map<string, Buffer>();
 
   const files: StoreFiles = {
     read: async (path) => data.get(path) ?? null,
     write: async (path, value) => {
+      if (failWrites) throw new Error("The disk is full.");
+
       data.set(path, Buffer.from(value));
     },
     remove: async (path) => {
@@ -129,9 +136,10 @@ function harness(
     redeemGate?: Promise<void>;
     now?: () => number;
     keystore?: boolean;
+    failWrites?: boolean;
   } = {},
 ) {
-  const store = memoryKeystore(options.keystore);
+  const store = memoryKeystore(options.keystore, options.failWrites);
   const reports: DeviceChecksState[] = [];
   const clock = manualTimers();
   const challenges: string[] = [];
@@ -547,18 +555,46 @@ describe("where this computer's checks stand, for the window", () => {
     expect(subject.challenges).toHaveLength(1);
   });
 
-  test("without a keystore nothing enrols, and the reason is reported", async () => {
+  test("without a keystore the checks still run, with the token only in memory", async () => {
     const subject = harness({ keystore: false });
 
     await subject.checks.setAccount(pat);
 
-    expect(subject.challenges).toEqual([]);
+    expect(subject.challenges).toHaveLength(1);
+    expect(await subject.answerNewest()).toBe(true);
     expect(subject.checks.state()).toEqual({
-      status: "unavailable",
+      status: "enrolled",
       account: pat,
       checkedInAt: null,
       message: NO_KEYSTORE_MESSAGE,
     });
+
+    await subject.clock.fire();
+
+    expect(subject.sent).toEqual([{ token: "da1_token1", kinds: ["disk_encryption"] }]);
+    expect(subject.checks.state()).toMatchObject({
+      status: "enrolled",
+      checkedInAt: 0,
+      message: NO_KEYSTORE_MESSAGE,
+    });
+    // Nothing reached the disk: the next launch enrols again.
+    expect(await subject.store.load(pat)).toBeNull();
+  });
+
+  test("a token that can't be written still checks in, and says it isn't kept", async () => {
+    const subject = harness({ failWrites: true });
+
+    await subject.checks.setAccount(pat);
+    await subject.answerNewest();
+
+    expect(subject.checks.state()).toMatchObject({
+      status: "enrolled",
+      message: TOKEN_NOT_KEPT_MESSAGE,
+    });
+
+    await subject.clock.fire();
+
+    expect(subject.sent).toHaveLength(1);
   });
 
   test("without a hardware id the reason is reported", async () => {

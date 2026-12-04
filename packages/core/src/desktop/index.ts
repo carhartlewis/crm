@@ -125,9 +125,10 @@ export interface DeviceChecksAccount {
  * Where this computer's device checks stand, as main reports them (ADR 0056):
  * - `off`: this build runs none (a dev build started with `COMP_DEVICE_CHECKS=0`).
  * - `signed-out`: no member and workspace in the window yet.
- * - `unavailable`: they can't run here; `message` says why (no keystore, no hardware id).
+ * - `unavailable`: they can't run here; `message` says why (no hardware id).
  * - `enrolling`: main is adding this computer for the member and workspace.
- * - `enrolled`: it has a device token and checks in while the app is open.
+ * - `enrolled`: it has a device token and checks in while the app is open; `message` says why
+ *   the token is not kept (no keystore), so the computer enrols again next launch.
  */
 export type DeviceChecksStatus = "off" | "signed-out" | "unavailable" | "enrolling" | "enrolled";
 
@@ -145,7 +146,7 @@ export interface DeviceChecksState {
   readonly account: DeviceChecksAccount | null;
   /** Epoch milliseconds of the last check-in the API took since the app started. */
   readonly checkedInAt: number | null;
-  /** Why checks are off or unavailable, in words for the person. */
+  /** Why checks are off or unavailable, or why an enrolled token isn't kept, for the person. */
   readonly message: string | null;
 }
 

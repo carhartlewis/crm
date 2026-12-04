@@ -204,6 +204,10 @@ describe("what the Devices tab says", () => {
     expect(
       thisComputerLine(state({ status: "unavailable", message: "No keychain." }), viewer, NOW),
     ).toBe("This computer can't report its checks. No keychain.");
+    // Enrolled without a keystore: the checks run, and the line says the token isn't kept.
+    expect(
+      thisComputerLine(state({ checkedInAt: null, message: "No keychain." }), viewer, NOW),
+    ).toBe(`${reports} Its first check runs shortly. No keychain.`);
     // A state for another member or workspace says nothing about this viewer's computer.
     expect(
       thisComputerLine(

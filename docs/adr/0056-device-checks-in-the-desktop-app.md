@@ -30,9 +30,10 @@ Two apps means two installs, two update paths and two security reviews.
   the window. The IPC is checked like every other: only from the app's top-level frame, and every
   argument is decoded.
 - **One token per member and workspace.** Main keeps each token in its own file, encrypted with
-  Electron's `safeStorage`. Without the keystore it keeps nothing and does not enrol, and says so
-  (below). A sign-out or a workspace
-  switch stops the checks of the old pair; switching back uses its token again.
+  Electron's `safeStorage`. Without the keystore it writes nothing to disk: it still enrols and
+  checks in, with the token held in memory for that launch only, so the computer enrols again
+  each time the app opens, and says so (below). A sign-out or a workspace switch stops the checks
+  of the old pair; switching back uses its token again.
 - **A 401 enrols again.** The token is dropped and main asks the window for a new code once. If
   the new token is refused too, main waits until the window reports the account again, at most
   once every 10 minutes.
@@ -53,8 +54,8 @@ Two apps means two installs, two update paths and two security reviews.
   over it.
 - **This computer.** Main reports where this computer's checks stand (`deviceChecks.state` and
   `onState`): `off` (a dev build with `COMP_DEVICE_CHECKS=0`), `signed-out`, `unavailable` with the
-  reason (no keystore, or no hardware id), `enrolling`, or `enrolled` with the last check-in since
-  launch. The state names its member and workspace; it carries no token, code or verifier. The
+  reason (no hardware id), `enrolling`, or `enrolled` with the last check-in since launch, and,
+  when the token can't be kept (no keystore), a message saying it enrols again next launch. The state names its member and workspace; it carries no token, code or verifier. The
   answer and every push go only to the app's own page, and the preload checks each field.
 - **The Devices tab knows where it runs.** The desktop app is Comp AI with device checks, not a
   separate tool. Inside it (the bridge has `deviceChecks`), the tab never offers a download or
