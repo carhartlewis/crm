@@ -1,7 +1,6 @@
 import pause16 from "@carbon/icons/es/pause/16.js";
 import warning16 from "@carbon/icons/es/warning/16.js";
 import { Badge } from "@comp/ui/components/badge";
-import { Button } from "@comp/ui/components/button";
 import { DropdownMenuItem } from "@comp/ui/components/dropdown-menu";
 import { carbonIcon } from "@comp/ui/components/icon";
 import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
@@ -16,9 +15,9 @@ import { RUN_STATE } from "@comp/ui/patterns/workflow/run-state";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { checkPauseWarning } from "../../lib/check-warnings.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { relativeTime } from "../../lib/record-format.ts";
@@ -33,17 +32,21 @@ import {
   workflowTriggersCollection,
 } from "../../lib/synced-workflows.ts";
 import {
+  actionIds,
   archiveTitle,
   bulkActions,
   bulkMessage,
+  listedRows,
+  managesSystemWorkflows,
+  pauseConfirm,
   rowActions,
-  shownRows,
   statusRank,
   type WorkflowListRow,
   workflowHref,
   workflowListRows,
 } from "../../lib/workflow-list.ts";
 import { nextRunWords } from "../../lib/workflow-runs.ts";
+import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 import { preloadWorkflowCanvas } from "./editor-preload.ts";
 import { noPosition, type ListPosition, useListKeys } from "../records/use-list-keys.ts";
 
@@ -70,9 +73,6 @@ const STATUS_FACET = {
     { value: "draft", label: "Draft" },
   ],
 };
-
-/** `?archived=1` lists archived workflows instead of the others (spec 8.8). */
-const archivedParam = parseAsStringLiteral(["1"] as const).withOptions({ history: "push" });
 
 /** The workflow's status: a mark for paused and suspended, and the word, muted (spec 8.2). */
 function StatusCell({ row }: { row: WorkflowListRow }) {
@@ -167,6 +167,15 @@ interface PendingArchive {
   readonly name?: string;
 }
 
+/** A pause that stops a system check's work, after its warning (spec 10.3). */
+interface PendingPause {
+  readonly ids: readonly string[];
+  readonly title: string;
+  readonly warnings: readonly string[];
+  /** One row from its menu, or the selection from the bulk menu. */
+  readonly bulk: boolean;
+}
+
 /**
  * The workspace's workflows, synced: search, filter and sort run locally, j/k move, Enter opens
  * the editor, x selects, and selected rows pause, resume or archive together. Hovering or
@@ -176,12 +185,14 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
   const router = useRouter();
   const stack = useRecordStack();
   const [createKind] = useCreateSheet();
-  const [archivedFlag, setArchived] = useQueryState("archived", archivedParam);
-  const archived = archivedFlag === "1";
   const runsList = useRecordRuns();
   const [position, setPosition] = useState<ListPosition>(noPosition);
   const [keyed, setKeyed] = useState(false);
   const [archiving, setArchiving] = useState<PendingArchive | null>(null);
+  const [pausing, setPausing] = useState<PendingPause | null>(null);
+  // Owners and admins change system workflows; members see them (spec 10.5).
+  const role = useWorkspaceMembers(workspaceId).find((member) => member.userId === userId)?.role;
+  const manager = managesSystemWorkflows(role);
   const frame = useRef<HTMLDivElement>(null);
 
   const workflows = useLiveQuery({
@@ -205,7 +216,7 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
     now,
   });
 
-  const rows = shownRows(all, archived);
+  const rows = listedRows(all);
 
   const list = useListTable<WorkflowListRow, never, Facet, Column>({
     tableId: "workflows",
@@ -225,17 +236,7 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
     tieBreak: (left, right) => right.createdAt.localeCompare(left.createdAt),
     noun: "workflows",
     searchPlaceholder: "Search workflows",
-    blank: archived
-      ? { title: "No archived workflows", description: "Workflows you archive show here." }
-      : {
-          title: "No workflows yet",
-          description: "Describe what should happen, and your agents write the workflow.",
-          action: (
-            <Button onClick={() => void router.navigate({ to: "/workflows/new" })} size="sm">
-              New workflow
-            </Button>
-          ),
-        },
+    // No blank state: every workspace has its system checks (ADR 0057).
     filtered: "No matching workflows.",
   });
 
@@ -278,6 +279,7 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
       stack.entries.length === 0 &&
       createKind === null &&
       archiving === null &&
+      pausing === null &&
       runsList.target === null,
     onOpen: open(true),
     onFilter: () => frame.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus(),
@@ -287,27 +289,31 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
     setStatus.mutate({ userId, workspaceId, id: row.id, action });
 
   const selected = rows.filter((row) => list.selection.ids.includes(row.id));
-  const offered = bulkActions(selected);
+  const offered = bulkActions(selected, manager);
   const count = list.selection.count;
   const noun = count === 1 ? "workflow" : "workflows";
 
   const runBulk = (action: WorkflowStatusAction, chosen: readonly string[]) =>
     bulk.mutate({ workspaceId, action, ids: chosen }, { onSuccess: () => list.selection.clear() });
 
+  // Pausing a check stops its evidence, tasks or claims: its warning asks first.
+  const pause = (chosen: readonly WorkflowListRow[], fromBulk: boolean) => {
+    const pausable = actionIds(chosen, "pause", manager);
+    const warn = pauseConfirm(chosen, checkPauseWarning);
+
+    if (warn) return setPausing({ ids: pausable, ...warn, bulk: fromBulk });
+
+    if (fromBulk) return runBulk("pause", pausable);
+
+    const [row] = chosen;
+
+    if (row) act(row, "pause");
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" ref={frame}>
       <DataTable
         {...list.tableProps}
-        actions={
-          <Button
-            aria-pressed={archived}
-            onClick={() => void setArchived(archived ? null : "1")}
-            size="sm"
-            variant="outline"
-          >
-            {archived ? "Hide archived" : "Show archived"}
-          </Button>
-        }
         activeRowId={keyed ? position.activeId : null}
         columns={workflowColumns(now)}
         facets={[STATUS_FACET]}
@@ -321,8 +327,10 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
             .catch(() => {});
         }}
         rowActions={workflowRowMenu({
+          manager,
           open: open(false),
           act,
+          pause: (row) => pause([row], false),
           archive: (row) => setArchiving({ ids: [row.id], name: row.name }),
         })}
         selection={{
@@ -330,23 +338,23 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
           rowLabel: (row) => row.name,
           actions: (
             <BulkActionsMenu pending={bulk.isPending}>
-              <DropdownMenuItem
-                disabled={!offered.pause}
-                onClick={() => runBulk("pause", list.selection.ids)}
-              >
+              <DropdownMenuItem disabled={!offered.pause} onClick={() => pause(selected, true)}>
                 {`Pause ${count} ${noun}`}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!offered.resume}
-                onClick={() => runBulk("resume", list.selection.ids)}
+                onClick={() => runBulk("resume", actionIds(selected, "resume", manager))}
               >
                 {`Resume ${count} ${noun}`}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!offered.archive}
                 onClick={() => {
-                  const chosen = [...list.selection.ids];
-                  const only = selected.length === 1 ? selected[0] : undefined;
+                  // Checks are never archived; the rest of the selection is.
+                  const chosen = actionIds(selected, "archive", manager);
+
+                  const only =
+                    chosen.length === 1 ? selected.find((row) => row.id === chosen[0]) : undefined;
 
                   setArchiving(only ? { ids: chosen, name: only.name } : { ids: chosen });
                 }}
@@ -387,27 +395,80 @@ export function WorkflowsTable({ userId, workspaceId }: { userId: string; worksp
           archiving?.name ? `Archive ${archiving.name}?` : archiveTitle(archiving?.ids.length ?? 0)
         }
       />
+      <ConfirmDialog
+        confirmLabel={
+          pausing && pausing.ids.length > 1 ? `Pause ${pausing.ids.length} workflows` : "Pause"
+        }
+        description={
+          pausing && pausing.warnings.length > 1
+            ? "Each one stops for this workspace until you resume it."
+            : (pausing?.warnings[0] ?? "")
+        }
+        onConfirm={() => {
+          if (!pausing) return;
+
+          if (pausing.bulk)
+            return bulk.mutate(
+              { workspaceId, action: "pause", ids: pausing.ids },
+              {
+                onSuccess: () => {
+                  list.selection.clear();
+                  setPausing(null);
+                },
+              },
+            );
+
+          const [id] = pausing.ids;
+
+          if (id)
+            setStatus.mutate(
+              { userId, workspaceId, id, action: "pause" },
+              { onSuccess: () => setPausing(null) },
+            );
+        }}
+        onOpenChange={(next) => {
+          if (!next) setPausing(null);
+        }}
+        open={pausing !== null}
+        pending={bulk.isPending || setStatus.isPending}
+        title={pausing?.title ?? "Pause?"}
+      >
+        {pausing && pausing.warnings.length > 1 ? (
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
+            {pausing.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }
 
 interface RowMenuActions {
+  /** The viewer is an owner or admin, who change system workflows. */
+  readonly manager: boolean;
   readonly open: (id: string) => void;
   readonly act: (row: WorkflowListRow, action: WorkflowStatusAction) => void;
+  /** Pause asks first for a check. */
+  readonly pause: (row: WorkflowListRow) => void;
   readonly archive: (row: WorkflowListRow) => void;
 }
 
-/** Each row's `…` menu: open, then pause or resume, and archive, by the row's status. */
-function workflowRowMenu({ open, act, archive }: RowMenuActions) {
+/**
+ * Each row's `…` menu: open, then pause or resume, and archive, by the row's status and the
+ * viewer's role. A check never archives.
+ */
+function workflowRowMenu({ manager, open, act, pause, archive }: RowMenuActions) {
   return function WorkflowRowMenu(row: WorkflowListRow) {
-    const can = rowActions(row);
+    const can = rowActions(row, manager);
 
     return (
       <RecordRowMenu
         items={[
           { id: "open", label: "Open", onSelect: () => open(row.id) },
           ...(can.pause
-            ? [{ id: "pause", label: "Pause", onSelect: () => act(row, "pause") }]
+            ? [{ id: "pause", label: row.check ? "Pause…" : "Pause", onSelect: () => pause(row) }]
             : []),
           ...(can.resume
             ? [{ id: "resume", label: "Resume", onSelect: () => act(row, "resume") }]

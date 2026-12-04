@@ -5,6 +5,14 @@ import { createId, ID_PREFIXES } from "@comp/core/ids";
 import type { HubRecorder } from "../compliance/context.ts";
 import { type DbTx, transactWithTxid } from "../txid.ts";
 import { byFingerprint, type FindingContent, type KnownFinding, planImport } from "./import.ts";
+import {
+  failScanRun,
+  finishScanRun,
+  insertScanRun,
+  SCAN_CHECK_KEY,
+  scanCheckIn,
+  startScanRun,
+} from "./scan-runs.ts";
 import type { ImportCounts, ScanStore } from "./scan-store.ts";
 
 /**
@@ -98,12 +106,16 @@ async function failIn(tx: DbTx, scanId: string, code: string, error: string, now
   for (const row of rows) {
     // oxlint-disable-next-line no-await-in-loop -- at most one row.
     if (row.connection_id) await nextScanAfter(tx, row.connection_id, now);
+
+    // Its run of the scan check fails with it (ADR 0057).
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await failScanRun(tx, scanId, code, error);
   }
 }
 
 export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
   return {
-    start: async ({ id, connectionId, trigger, now }) => {
+    start: async ({ id, connectionId, trigger, now, startedBy }) => {
       const written = await transactWithTxid(db, async (tx) => {
         const connection = await tx.orm.public.Connection.where({ id: connectionId })
           .select("id", "workspaceId", "vendorId", "scanIntervalMinutes", "status")
@@ -115,6 +127,9 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
           connection.status !== "active"
         )
           return null;
+
+        // A paused scan check starts no scan (ADR 0057); a due connection stays due.
+        if ((await scanCheckIn(tx, connection.workspaceId))?.status === "paused") return "paused";
 
         if (trigger === "schedule") await nextScanAfter(tx, connectionId, now);
 
@@ -129,7 +144,18 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
             .build(),
         );
 
-        if ([...inserted].length > 0) return { scanId: id, active: false };
+        if ([...inserted].length > 0) {
+          await insertScanRun(tx, {
+            scanId: id,
+            workspaceId: connection.workspaceId,
+            vendorId: connection.vendorId,
+            trigger,
+            startedBy: startedBy ?? null,
+            now,
+          });
+
+          return { scanId: id, active: false };
+        }
 
         const running = await tx.orm.public.VendorScan.where({ connectionId })
           .where((row) => row.status.in(["queued", "running", "importing"]))
@@ -139,16 +165,23 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
         return running ? { scanId: running.id, active: true } : null;
       });
 
+      if (written.result === "paused") return "paused";
+
       return written.result ? { ...written.result, txid: written.txid } : null;
     },
 
     dueConnections: async (now, limit) => {
       const rows = await db.transaction((tx) =>
         tx.query(
-          tx.raw.sql`SELECT id FROM connection
-            WHERE status = 'active' AND scan_interval_minutes IS NOT NULL
-              AND next_scan_at <= ${now.toISOString()}::timestamptz
-            ORDER BY next_scan_at, id LIMIT ${limit}`
+          tx.raw.sql`SELECT c.id FROM connection c
+            WHERE c.status = 'active' AND c.scan_interval_minutes IS NOT NULL
+              AND c.next_scan_at <= ${now.toISOString()}::timestamptz
+              -- A paused scan check holds its workspace's scans; they stay due (ADR 0057).
+              AND NOT EXISTS (
+                SELECT 1 FROM workflow w
+                 WHERE w.workspace_id = c.workspace_id AND w.preset_key = ${SCAN_CHECK_KEY}
+                   AND w.owner_kind = 'system' AND w.status = 'paused')
+            ORDER BY c.next_scan_at, c.id LIMIT ${limit}`
             .returnsRow({ id: TEXT })
             .build(),
         ),
@@ -207,6 +240,8 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
         const scan = [...rows][0];
 
         if (!scan) return null;
+
+        await startScanRun(tx, scanId, now);
 
         const connection = scan.connection_id
           ? await tx.orm.public.Connection.where({ id: scan.connection_id })
@@ -431,6 +466,17 @@ export function pgScanStore(db: Db, hub: HubRecorder): ScanStore {
 
         await tx.orm.public.Connection.where({ id: connectionId }).update({ lastScanAt: now });
         await nextScanAfter(tx, connectionId, now);
+
+        // Its run of the scan check ends with the scan's summary (ADR 0057).
+        await finishScanRun(tx, {
+          scanId,
+          vendorId: scan.vendor_id,
+          connectionId,
+          coverage: result.coverage,
+          found: plan.found,
+          reopened: plan.reopened,
+          fixed: plan.fixed,
+        });
 
         await event({
           workspaceId,

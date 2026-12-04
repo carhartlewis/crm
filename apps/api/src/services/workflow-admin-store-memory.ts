@@ -42,6 +42,9 @@ export function createMemoryWorkflowAdminStore(
     readonly connections?: readonly (GrantableConnection & { readonly workspaceId: string })[];
   } = {},
 ) {
+  /** Each hold or release of a check's deliveries, in order (ADR 0057). */
+  const holds: { workspaceId: string; listener: string; hold: boolean }[] = [];
+
   const roles = new Map((seed.members ?? []).map(([ws, user, role]) => [`${ws}:${user}`, role]));
 
   const people = new Map(
@@ -123,6 +126,8 @@ export function createMemoryWorkflowAdminStore(
         status: patch.status ?? workflow.status,
         suspendedReason: patch.clearSuspension ? null : workflow.suspendedReason,
       });
+
+      if (patch.deliveries) holds.push({ workspaceId, ...patch.deliveries });
 
       return { changed: true, txid: ++txid };
     },
@@ -304,6 +309,7 @@ export function createMemoryWorkflowAdminStore(
 
   return {
     store,
+    holds,
     workflows,
     versions,
     triggers,

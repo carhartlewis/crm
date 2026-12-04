@@ -1,5 +1,7 @@
 import type { Db as Prisma } from "@comp/core/db";
 import type { StoredEvent } from "@comp/core/events";
+import { BUILTIN_STEP_KEY } from "@comp/workflows/definition";
+import type { JsonValue } from "@comp/workflows/json";
 import type { Pool, QueryResultRow } from "pg";
 import { DEVICE_CLOCK_ROWS } from "../devices/clock.ts";
 import type { DbTx } from "../txid.ts";
@@ -14,7 +16,15 @@ import {
   triggerOf,
   workflowsWithVersions,
 } from "../workflow-store-pg.ts";
-import type { ClaimedDelivery, ClockRow, DeliveryKey, HubStore, OutboxRow } from "./hub-store.ts";
+import type { NewRun } from "../workflow-store.ts";
+import type {
+  CheckTarget,
+  ClaimedDelivery,
+  ClockRow,
+  DeliveryKey,
+  HubStore,
+  OutboxRow,
+} from "./hub-store.ts";
 
 /**
  * The hub store on Postgres (ADR 0054, spec 8): raw SQL over the shared pool for the claims
@@ -61,6 +71,7 @@ interface OpenDeliveryDbRow extends QueryResultRow {
   readonly occurred_at: Date | null;
   readonly payload: unknown;
   readonly depth: number | null;
+  readonly run_id: string | null;
 }
 
 interface KeyDbRow extends QueryResultRow {
@@ -74,6 +85,53 @@ const keyOf = (row: KeyDbRow): DeliveryKey => ({
   workspaceId: row.workspace_id,
   subjectKey: row.subject_key,
 });
+
+/** The preset key of a listener's check workflow (ADR 0057). */
+const checkKey = (listener: string) => `check:${listener}`;
+
+/** The workspaces' check workflows for these listeners, by `<workspace>:<listener>`. */
+async function checkTargets(
+  db: Db,
+  workspaceIds: readonly string[],
+  listeners: readonly string[],
+): Promise<Map<string, CheckTarget>> {
+  const targets = new Map<string, CheckTarget>();
+
+  if (workspaceIds.length === 0 || listeners.length === 0) return targets;
+
+  const ids = await many(
+    db,
+    `SELECT id FROM workflow
+      WHERE workspace_id = ANY($1::text[]) AND preset_key = ANY($2::text[])
+        AND owner_kind = 'system' AND status <> 'archived'`,
+    [[...new Set(workspaceIds)], [...new Set(listeners)].map(checkKey)],
+    (row: { id: string }) => row.id,
+  );
+
+  if (ids.length === 0) return targets;
+
+  const { workflows, versions } = await workflowsWithVersions(db, ids);
+
+  const triggers = await many(
+    db,
+    `SELECT * FROM workflow_trigger
+      WHERE workflow_id = ANY($1::text[]) AND type = 'event' AND enabled`,
+    [ids],
+    triggerOf,
+  );
+
+  for (const workflow of workflows.values()) {
+    const listener = workflow.presetKey?.slice("check:".length) ?? "";
+
+    targets.set(`${workflow.workspaceId}:${listener}`, {
+      workflow,
+      version: workflow.activeVersionId ? (versions.get(workflow.activeVersionId) ?? null) : null,
+      triggers: triggers.filter((trigger) => trigger.workflowId === workflow.id),
+    });
+  }
+
+  return targets;
+}
 
 /** The advisory lock of one key (spec 8.1). */
 const lockKey = (key: DeliveryKey) => `${key.listener}:${key.workspaceId}:${key.subjectKey}`;
@@ -121,6 +179,56 @@ export async function insertEventIn(tx: DbTx, row: OutboxRow) {
       .affectedCount()
       .build(),
   );
+}
+
+/**
+ * In a delivery batch's transaction (spec 10.2): each row's run gets its built-in step
+ * `succeeded` with the batch's output, then `succeeded`, or `queued` for the engine when its
+ * version has added steps. While the workflow is suspended the added steps are skipped and the
+ * run ends. The runs handed to the engine.
+ */
+async function finishCheckRuns(tx: DbTx, ids: readonly string[], output: JsonValue) {
+  const handed = await tx.query(
+    tx.raw.sql`WITH runs AS (
+        SELECT r.id, w.suspended_reason IS NOT NULL AS suspended,
+               EXISTS (SELECT 1 FROM workflow_step_run a
+                        WHERE a.run_id = r.id AND a.node_key <> ${BUILTIN_STEP_KEY}) AS added
+          FROM workflow_run r JOIN workflow w ON w.id = r.workflow_id
+         WHERE r.driver = 'hub' AND r.id IN (
+           SELECT run_id FROM hub_delivery
+            WHERE id IN (SELECT json_array_elements_text(${JSON.stringify(ids)}::json)))
+      ), step AS (
+        UPDATE workflow_step_run s
+           SET status = 'succeeded', output = ${JSON.stringify(output ?? null)}::jsonb,
+               error = NULL, resume_at = NULL, finished_at = now()
+          FROM runs
+         WHERE s.run_id = runs.id AND s.node_key = ${BUILTIN_STEP_KEY}
+        RETURNING s.id
+      ), skipped AS (
+        UPDATE workflow_step_run s SET status = 'skipped'
+          FROM runs
+         WHERE s.run_id = runs.id AND s.node_key <> ${BUILTIN_STEP_KEY}
+           AND runs.added AND runs.suspended AND s.status = 'pending'
+        RETURNING s.id
+      ), finished AS (
+        UPDATE workflow_run r
+           SET status = CASE WHEN runs.added AND NOT runs.suspended THEN 'queued'
+                             ELSE 'succeeded' END,
+               driver = CASE WHEN runs.added AND NOT runs.suspended THEN 'engine' ELSE 'hub' END,
+               skipped_reason = CASE WHEN runs.added AND runs.suspended THEN 'suspended'
+                                     ELSE r.skipped_reason END,
+               error = NULL,
+               finished_at = CASE WHEN runs.added AND NOT runs.suspended THEN NULL ELSE now() END
+          FROM runs
+         WHERE r.id = runs.id
+        RETURNING r.id, r.driver
+      )
+      SELECT id FROM finished WHERE driver = 'engine'`
+      .returnsRow({ id: "pg/text@1" })
+      .build(),
+  );
+
+  return [...handed].map((row) => row.id);
 }
 
 /** A row lost its lease while `apply` ran: the transaction rolls back. */
@@ -230,7 +338,7 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
         (row: { id: string; type: string }) => ({ id: row.id, type: row.type }),
       ),
 
-    claimEvents: (limit, plan, route) =>
+    claimEvents: (limit, plan, route, planCheck) =>
       transaction(pool, async (client) => {
         const events = await many(
           client,
@@ -244,13 +352,16 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
           storedOf,
         );
 
-        if (events.length === 0) return { events, runs: [], deliveries: [] };
+        if (events.length === 0) return { events, runs: [], deliveries: [], checkRuns: 0 };
 
         const triggers = await many(
           client,
-          `SELECT * FROM workflow_trigger
-            WHERE type = 'event' AND enabled
-              AND workspace_id = ANY($1::text[]) AND config->>'event' = ANY($2::text[])`,
+          `SELECT t.* FROM workflow_trigger t
+            WHERE t.type = 'event' AND t.enabled
+              AND t.workspace_id = ANY($1::text[]) AND t.config->>'event' = ANY($2::text[])
+              AND NOT EXISTS (
+                SELECT 1 FROM workflow w
+                 WHERE w.id = t.workflow_id AND w.preset_key LIKE 'check:%')`,
           [
             [...new Set(events.map((event) => event.workspaceId))],
             [...new Set(events.map((event) => event.type))],
@@ -283,33 +394,83 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
           })),
         );
 
+        // Each delivery's run of the workspace's check workflow (ADR 0057), and `paused` while
+        // that workflow is paused.
+        const targets = await checkTargets(
+          client,
+          routed.map((entry) => entry.event.workspaceId),
+          routed.map((entry) => entry.listener),
+        );
+
+        const checked = routed.map((entry) => {
+          const target = targets.get(`${entry.event.workspaceId}:${entry.listener}`);
+
+          return {
+            listener: entry.listener,
+            subjectKey: entry.subjectKey,
+            event: entry.event,
+            id: newId(),
+            run: target ? planCheck(entry.event, target) : null,
+            status: target?.workflow.status === "paused" ? "paused" : "pending",
+          };
+        });
+
         const inserted =
-          routed.length === 0
+          checked.length === 0
             ? []
             : await many(
                 client,
-                `INSERT INTO hub_delivery (id, workspace_id, event_id, listener, subject_key)
-                 SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+                `INSERT INTO hub_delivery (id, workspace_id, event_id, listener, subject_key,
+                        status, run_id)
+                 SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
+                        $6::text[], $7::text[])
                  ON CONFLICT (event_id, listener) DO NOTHING
-                 RETURNING listener, workspace_id, subject_key`,
+                 RETURNING id, listener, workspace_id, subject_key, status`,
                 [
-                  routed.map(() => newId()),
-                  routed.map((entry) => entry.event.workspaceId),
-                  routed.map((entry) => entry.event.id),
-                  routed.map((entry) => entry.listener),
-                  routed.map((entry) => entry.subjectKey),
+                  checked.map((entry) => entry.id),
+                  checked.map((entry) => entry.event.workspaceId),
+                  checked.map((entry) => entry.event.id),
+                  checked.map((entry) => entry.listener),
+                  checked.map((entry) => entry.subjectKey),
+                  checked.map((entry) => entry.status),
+                  checked.map((entry) => entry.run?.id ?? null),
                 ],
-                keyOf,
+                (row: KeyDbRow & { id: string; status: string }) => row,
               );
+
+        const insertedIds = new Set(inserted.map((row) => row.id));
+
+        const checkRuns = await insertRunRows(
+          client,
+          checked.flatMap((entry): NewRun[] =>
+            entry.run && insertedIds.has(entry.id) ? [entry.run] : [],
+          ),
+        );
+
+        // A run that clashed with one already there: its delivery runs without a run.
+        const written = new Set(checkRuns.map((run) => run.id));
+
+        const orphaned = checked.filter(
+          (entry) => entry.run && insertedIds.has(entry.id) && !written.has(entry.run.id),
+        );
+
+        if (orphaned.length > 0)
+          await client.query("UPDATE hub_delivery SET run_id = NULL WHERE id = ANY($1::text[])", [
+            orphaned.map((entry) => entry.id),
+          ]);
 
         await client.query(
           "UPDATE workflow_event SET processed_at = now() WHERE id = ANY($1::text[])",
           [events.map((event) => event.id)],
         );
 
-        const keys = new Map(inserted.map((key) => [lockKey(key), key]));
+        const keys = new Map(
+          inserted
+            .filter((row) => row.status === "pending")
+            .map((row) => [lockKey(keyOf(row)), keyOf(row)]),
+        );
 
-        return { events, runs, deliveries: [...keys.values()] };
+        return { events, runs, deliveries: [...keys.values()], checkRuns: checkRuns.length };
       }),
 
     claimDeliveries: (key, limit, at, lease) =>
@@ -317,6 +478,27 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey(key)]);
 
         const params = [key.listener, key.workspaceId, key.subjectKey] as const;
+
+        // A paused check holds its rows (ADR 0057): read under the key's lock, so a pause that
+        // committed after dispatch never lets a row run.
+        const paused = await client.query(
+          `SELECT 1 FROM workflow
+            WHERE workspace_id = $1 AND preset_key = $2 AND owner_kind = 'system'
+              AND status = 'paused'
+            LIMIT 1`,
+          [key.workspaceId, checkKey(key.listener)],
+        );
+
+        if ((paused.rowCount ?? 0) > 0) {
+          await client.query(
+            `UPDATE hub_delivery SET status = 'paused'
+              WHERE listener = $1 AND workspace_id = $2 AND subject_key = $3
+                AND status = 'pending'`,
+            [...params],
+          );
+
+          return { kind: "idle", nextAt: null };
+        }
 
         const busy = await client.query(
           `SELECT 1 FROM hub_delivery
@@ -331,7 +513,7 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
         const open = await many(
           client,
           `SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.leased_until, d.event_id,
-                  d.workspace_id, e.type, e.subject_id, e.actor_user_id, e.occurred_at,
+                  d.workspace_id, d.run_id, e.type, e.subject_id, e.actor_user_id, e.occurred_at,
                   e.payload, e.depth
              FROM hub_delivery d LEFT JOIN workflow_event e ON e.id = d.event_id
             WHERE d.listener = $1 AND d.workspace_id = $2 AND d.subject_key = $3
@@ -372,8 +554,36 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
 
         if (handed.length === 0) return { kind: "idle", nextAt: null };
 
+        // Their runs and built-in steps run too (spec 10.2).
+        const running = handed.filter((row) => row.run_id !== null);
+
+        if (running.length > 0)
+          await client.query(
+            `WITH r AS (
+               SELECT * FROM unnest($1::text[], $2::int[]) AS r(run_id, attempt)
+             ), run AS (
+               UPDATE workflow_run w
+                  SET status = 'running', started_at = coalesce(w.started_at, $3), error = NULL
+                 FROM r
+                WHERE w.id = r.run_id AND w.driver = 'hub'
+               RETURNING w.id
+             )
+             UPDATE workflow_step_run s
+                SET status = 'running', attempt = r.attempt,
+                    started_at = coalesce(s.started_at, $3), resume_at = NULL, error = NULL
+               FROM r JOIN run ON run.id = r.run_id
+              WHERE s.run_id = r.run_id AND s.node_key = $4`,
+            [
+              running.map((row) => row.run_id),
+              running.map((row) => row.attempts + 1),
+              at,
+              BUILTIN_STEP_KEY,
+            ],
+          );
+
         const rows: ClaimedDelivery[] = handed.map((row) => ({
           id: row.id,
+          runId: row.run_id,
           attempts: row.attempts + 1,
           event: {
             id: row.event_id,
@@ -393,8 +603,8 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
 
     completeDeliveries: async (ids, lease, apply) => {
       try {
-        await prisma.transaction(async (tx) => {
-          await apply(tx);
+        const handedOff = await prisma.transaction(async (tx) => {
+          const output = await apply(tx);
 
           const marked = await tx.query(
             tx.raw.sql`UPDATE hub_delivery
@@ -408,11 +618,13 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
           );
 
           if ([...marked].length !== ids.length) throw new LeaseLost();
+
+          return finishCheckRuns(tx, ids, output);
         });
 
-        return "done";
+        return { kind: "done", handedOff };
       } catch (cause) {
-        if (cause instanceof LeaseLost) return "lost";
+        if (cause instanceof LeaseLost) return { kind: "lost" };
 
         throw cause;
       }
@@ -421,14 +633,36 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
     releaseDeliveries: async (lease, releases) => {
       if (releases.length === 0) return;
 
+      // One statement: the rows, then their runs and built-in steps (spec 10.2).
       await pool.query(
-        `UPDATE hub_delivery AS d
-            SET status = r.status, attempts = r.attempts, next_attempt_at = r.next_attempt_at,
-                leased_until = NULL, error_code = r.error_code, error = r.error,
-                finished_at = CASE WHEN r.status = 'failed' THEN now() END
-           FROM unnest($1::text[], $2::text[], $3::int[], $4::timestamptz[], $5::text[], $6::text[])
-                AS r(id, status, attempts, next_attempt_at, error_code, error)
-          WHERE d.id = r.id AND d.status = 'running' AND d.leased_until = $7`,
+        `WITH r AS (
+           SELECT * FROM unnest($1::text[], $2::text[], $3::int[], $4::timestamptz[], $5::text[],
+                  $6::text[], $8::text[], $9::text[])
+             AS r(id, status, attempts, next_attempt_at, error_code, error, run_status, run_error)
+         ), d AS (
+           UPDATE hub_delivery AS d
+              SET status = r.status, attempts = r.attempts, next_attempt_at = r.next_attempt_at,
+                  leased_until = NULL, error_code = r.error_code, error = r.error,
+                  finished_at = CASE WHEN r.status = 'failed' THEN now() END
+             FROM r
+            WHERE d.id = r.id AND d.status = 'running' AND d.leased_until = $7
+           RETURNING d.run_id, r.run_status, r.run_error, r.next_attempt_at
+         ), run AS (
+           UPDATE workflow_run w
+              SET status = d.run_status, error = d.run_error,
+                  finished_at = CASE WHEN d.run_status = 'failed' THEN now() END
+             FROM d
+            WHERE w.id = d.run_id AND w.driver = 'hub'
+           RETURNING w.id
+         )
+         UPDATE workflow_step_run s
+            SET status = CASE d.run_status WHEN 'waiting' THEN 'waiting'
+                              WHEN 'queued' THEN 'pending' ELSE 'failed' END,
+                resume_at = CASE WHEN d.run_status = 'waiting' THEN d.next_attempt_at END,
+                error = CASE WHEN d.run_status = 'failed' THEN d.run_error END,
+                finished_at = CASE WHEN d.run_status = 'failed' THEN now() END
+           FROM d JOIN run ON run.id = d.run_id
+          WHERE s.run_id = d.run_id AND s.node_key = $10`,
         [
           releases.map((release) => release.id),
           releases.map((release) => release.status),
@@ -437,6 +671,9 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
           releases.map((release) => release.errorCode),
           releases.map((release) => release.error),
           lease,
+          releases.map((release) => release.run.status),
+          releases.map((release) => release.run.error),
+          BUILTIN_STEP_KEY,
         ],
       );
     },
@@ -456,18 +693,36 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
     expireLeases: (at) =>
       count(
         pool,
-        `UPDATE hub_delivery SET status = 'pending', leased_until = NULL, next_attempt_at = $1
-          WHERE status = 'running' AND leased_until <= $1`,
-        [at],
+        `WITH d AS (
+           UPDATE hub_delivery SET status = 'pending', leased_until = NULL, next_attempt_at = $1
+            WHERE status = 'running' AND leased_until <= $1
+           RETURNING run_id
+         ), run AS (
+           UPDATE workflow_run w SET status = 'queued'
+             FROM d WHERE w.id = d.run_id AND w.driver = 'hub' AND w.status = 'running'
+           RETURNING w.id
+         ), step AS (
+           UPDATE workflow_step_run s SET status = 'pending'
+             FROM run WHERE s.run_id = run.id AND s.node_key = $2 AND s.status = 'running'
+         )
+         SELECT 1 FROM d`,
+        [at, BUILTIN_STEP_KEY],
       ),
 
     failUnknownListeners: (known, at) =>
       count(
         pool,
-        `UPDATE hub_delivery
-            SET status = 'failed', leased_until = NULL, error_code = 'unknown_listener',
-                error = left('No listener ' || listener, 300), finished_at = $2
-          WHERE status IN ('pending', 'running') AND NOT (listener = ANY($1::text[]))`,
+        `WITH d AS (
+           UPDATE hub_delivery
+              SET status = 'failed', leased_until = NULL, error_code = 'unknown_listener',
+                  error = left('No listener ' || listener, 300), finished_at = $2
+            WHERE status IN ('pending', 'running', 'paused') AND NOT (listener = ANY($1::text[]))
+           RETURNING run_id, error
+         ), run AS (
+           UPDATE workflow_run w SET status = 'failed', error = d.error, finished_at = $2
+             FROM d WHERE w.id = d.run_id AND w.driver = 'hub'
+         )
+         SELECT 1 FROM d`,
         [[...known], at],
       ),
 
@@ -484,16 +739,30 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
       ),
 
     prune: async (doneBefore, failedBefore, eventsBefore) => {
-      const deliveries = await count(
+      // Done rows go with their succeeded hub runs (ADR 0057); a run the engine took over
+      // keeps the engine's retention.
+      const [pruned] = await many(
         pool,
-        `DELETE FROM hub_delivery WHERE id IN (
-           SELECT id FROM hub_delivery
-            WHERE (status = 'done' AND finished_at < $1) OR (status = 'failed' AND finished_at < $2)
-            LIMIT $3)`,
+        `WITH d AS (
+           DELETE FROM hub_delivery WHERE id IN (
+             SELECT id FROM hub_delivery
+              WHERE (status = 'done' AND finished_at < $1)
+                 OR (status = 'failed' AND finished_at < $2)
+              LIMIT $3)
+           RETURNING run_id, status
+         ), run AS (
+           DELETE FROM workflow_run w
+            USING d
+            WHERE w.id = d.run_id AND d.status = 'done' AND w.driver = 'hub'
+              AND w.status = 'succeeded'
+           RETURNING w.id
+         )
+         SELECT (SELECT count(*) FROM d)::int AS deliveries, (SELECT count(*) FROM run)::int AS runs`,
         [doneBefore, failedBefore, PRUNE_BATCH],
+        (row: { deliveries: number; runs: number }) => row,
       );
 
-      // Events with a pending or running delivery stay: `deliver` reads them.
+      // Events with a pending, running or paused delivery stay: `deliver` reads them.
       const events = await count(
         pool,
         `DELETE FROM workflow_event WHERE id IN (
@@ -501,24 +770,58 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
             WHERE e.processed_at IS NOT NULL AND e.occurred_at < $1 AND e.processed_at < $1
               AND NOT EXISTS (
                 SELECT 1 FROM hub_delivery d
-                 WHERE d.event_id = e.id AND d.status IN ('pending', 'running'))
+                 WHERE d.event_id = e.id AND d.status IN ('pending', 'running', 'paused'))
             LIMIT $2)`,
         [eventsBefore, PRUNE_BATCH],
       );
 
-      return { deliveries, events };
+      return { deliveries: pruned?.deliveries ?? 0, events, runs: pruned?.runs ?? 0 };
     },
 
     redrive: (filter, at) =>
       count(
         pool,
-        `UPDATE hub_delivery
-            SET status = 'pending', attempts = 0, next_attempt_at = $4, finished_at = NULL
-          WHERE status = 'failed' AND listener = $1
-            AND ($2::text IS NULL OR workspace_id = $2)
-            AND ($3::timestamptz IS NULL OR finished_at >= $3)`,
-        [filter.listener, filter.workspaceId ?? null, filter.since ?? null, at],
+        `WITH d AS (
+           UPDATE hub_delivery
+              SET status = 'pending', attempts = 0, next_attempt_at = $4, finished_at = NULL
+            WHERE status = 'failed' AND listener = $1
+              AND ($2::text IS NULL OR workspace_id = $2)
+              AND ($3::timestamptz IS NULL OR finished_at >= $3)
+           RETURNING run_id
+         ), run AS (
+           UPDATE workflow_run w SET status = 'queued', error = NULL, finished_at = NULL
+             FROM d WHERE w.id = d.run_id AND w.driver = 'hub' AND w.status = 'failed'
+           RETURNING w.id
+         ), step AS (
+           UPDATE workflow_step_run s
+              SET status = 'pending', error = NULL, finished_at = NULL
+             FROM run WHERE s.run_id = run.id AND s.node_key = $5
+         )
+         SELECT 1 FROM d`,
+        [filter.listener, filter.workspaceId ?? null, filter.since ?? null, at, BUILTIN_STEP_KEY],
       ),
+
+    pendingKeys: (workspaceId, listener) =>
+      many(
+        pool,
+        `SELECT listener, workspace_id, subject_key FROM hub_delivery
+          WHERE workspace_id = $1 AND listener = $2 AND status = 'pending'
+          GROUP BY listener, workspace_id, subject_key
+          ORDER BY min(created_at)`,
+        [workspaceId, listener],
+        keyOf,
+      ),
+
+    checkPaused: async (workspaceId, listener) =>
+      ((
+        await pool.query(
+          `SELECT 1 FROM workflow
+            WHERE workspace_id = $1 AND preset_key = $2 AND owner_kind = 'system'
+              AND status = 'paused'
+            LIMIT 1`,
+          [workspaceId, checkKey(listener)],
+        )
+      ).rowCount ?? 0) > 0,
 
     staleListenerStates: async (listeners, limit) =>
       listeners.length === 0
@@ -529,7 +832,12 @@ export function pgHubStore(pool: Pool, prisma: Prisma, newId: () => string): Hub
                FROM unnest($1::text[], $2::int[]) AS l(listener, version)
                CROSS JOIN workspace w
                LEFT JOIN hub_listener_state s ON s.workspace_id = w.id AND s.listener = l.listener
-              WHERE s.version IS NULL OR s.version < l.version
+              WHERE (s.version IS NULL OR s.version < l.version)
+                -- A paused check reconciles when it resumes (ADR 0057).
+                AND NOT EXISTS (
+                  SELECT 1 FROM workflow f
+                   WHERE f.workspace_id = w.id AND f.preset_key = 'check:' || l.listener
+                     AND f.owner_kind = 'system' AND f.status = 'paused')
               ORDER BY l.listener, w.id
               LIMIT $3`,
             [

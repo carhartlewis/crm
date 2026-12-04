@@ -1,6 +1,15 @@
 import type { DeviceClockRow } from "../devices/clock.ts";
 import type { EventType, HubEventInput, StoredEvent } from "@comp/core/events";
-import type { CreatedRun, EventRow, ListeningTrigger, NewRun } from "../workflow-store.ts";
+import type { JsonValue } from "@comp/workflows/json";
+import type {
+  CreatedRun,
+  EventRow,
+  ListeningTrigger,
+  NewRun,
+  TriggerRow,
+  VersionRow,
+  WorkflowRow,
+} from "../workflow-store.ts";
 
 /**
  * What the hub reads and writes (ADR 0054, spec 8): the `workflow_event` outbox, `hub_delivery`
@@ -39,17 +48,31 @@ export interface DeliveryRoute {
   readonly subjectKey: string;
 }
 
+/**
+ * A workspace's system workflow for one listener (`check:<listener>`, ADR 0057), as dispatch
+ * plans a delivery's run from it: not archived, with its active version and event triggers.
+ */
+export interface CheckTarget {
+  readonly workflow: WorkflowRow;
+  readonly version: VersionRow | null;
+  readonly triggers: readonly TriggerRow[];
+}
+
 /** What one dispatch page claimed and wrote in its transaction. */
 export interface ClaimedPage {
   readonly events: readonly StoredEvent[];
   readonly runs: readonly CreatedRun[];
-  /** The keys that got a new delivery, once each. */
+  /** The keys that got a new `pending` delivery, once each (a paused check's rows wait). */
   readonly deliveries: readonly DeliveryKey[];
+  /** Runs of check workflows, one per delivery (driver `hub`). */
+  readonly checkRuns: number;
 }
 
 /** A claimed delivery with its event, which stays until no delivery for it is open. */
 export interface ClaimedDelivery {
   readonly id: string;
+  /** Its run of the workspace's check workflow, or null when the check was not made yet. */
+  readonly runId: string | null;
   readonly attempts: number;
   readonly event: StoredEvent;
 }
@@ -74,7 +97,19 @@ export interface DeliveryRelease {
   readonly nextAttemptAt: Date;
   readonly errorCode: string;
   readonly error: string;
+  /**
+   * Its run (spec 10.2): `waiting` for a retry or the agent (the built-in step waits until
+   * `nextAttemptAt`), `queued` behind an earlier failed delivery, or `failed`.
+   */
+  readonly run: { readonly status: "waiting" | "queued" | "failed"; readonly error: string };
 }
+
+/** How a delivery batch's transaction ended. */
+export type DeliveryCompletion =
+  /** Done; `handedOff` are runs now `queued` for the engine's added steps. */
+  | { readonly kind: "done"; readonly handedOff: readonly string[] }
+  /** A row lost its lease; nothing was written. */
+  | { readonly kind: "lost" };
 
 /** A listener whose output every workspace below `version` must rebuild (spec 8.8). */
 export interface ListenerVersion {
@@ -99,6 +134,8 @@ export interface RedriveFilter {
 export interface Pruned {
   readonly deliveries: number;
   readonly events: number;
+  /** Succeeded hub runs that went with their done deliveries. */
+  readonly runs: number;
 }
 
 /** One time column value the clock may turn into events (spec 8.9). */
@@ -167,13 +204,15 @@ export interface HubStore<Tx> {
   /**
    * In one transaction: locks up to `limit` unprocessed events in `occurred_at` order (`FOR
    * UPDATE SKIP LOCKED`), inserts the runs `plan` gives (ON CONFLICT on `(event_id,
-   * trigger_id)`) and one delivery per route (ON CONFLICT on `(event_id, listener)`), and marks
-   * the events processed.
+   * trigger_id)`; check workflows never listen here), one delivery per route (ON CONFLICT on
+   * `(event_id, listener)`) with the run `planCheck` gives from the workspace's check workflow
+   * (`paused` while that workflow is paused), and marks the events processed.
    */
   claimEvents(
     limit: number,
     plan: (event: EventRow, listening: readonly ListeningTrigger[]) => readonly NewRun[],
     route: (event: StoredEvent) => readonly DeliveryRoute[],
+    planCheck: (event: EventRow, check: CheckTarget) => NewRun | null,
   ): Promise<ClaimedPage>;
 
   // Delivery (spec 8.1, 8.7).
@@ -181,19 +220,24 @@ export interface HubStore<Tx> {
   /**
    * The claim transaction: under the key's advisory lock, takes up to `limit` open rows oldest
    * first, stops at the first row in backoff, and skips the key while a row runs with a live
-   * lease. The rows become `running` with `lease` and one more attempt.
+   * lease. The rows become `running` with `lease` and one more attempt, and so do their runs and
+   * built-in steps. While the key's check is paused its pending rows become `paused` instead,
+   * and the claim is idle.
    */
   claimDeliveries(key: DeliveryKey, limit: number, now: Date, lease: Date): Promise<DeliveryClaim>;
   /**
-   * Runs `apply` and marks the rows `done` in one transaction. `lost` (and nothing written) when
-   * a row no longer holds `lease`: its lease ended and another job took it.
+   * Runs `apply` and marks the rows `done` in one transaction, with their runs: the built-in
+   * step `succeeded` with the output `apply` returns, and the run `succeeded`, or `queued` for
+   * the engine (driver `engine`) when its version has added steps. While the workflow is
+   * suspended the added steps are skipped (`skipped_reason = 'suspended'`). `lost` (and nothing
+   * written) when a row no longer holds `lease`: its lease ended and another job took it.
    */
   completeDeliveries(
     ids: readonly string[],
     lease: Date,
-    apply: (tx: Tx) => Promise<void>,
-  ): Promise<"done" | "lost">;
-  /** Ends rows that failed, while they still hold `lease`. */
+    apply: (tx: Tx) => Promise<JsonValue>,
+  ): Promise<DeliveryCompletion>;
+  /** Ends rows that failed, while they still hold `lease`, and moves their runs. */
   releaseDeliveries(lease: Date, releases: readonly DeliveryRelease[]): Promise<void>;
   /** The first `next_attempt_at` of the key's pending rows, or null when none is pending. */
   nextAttempt(key: DeliveryKey): Promise<Date | null>;
@@ -216,7 +260,12 @@ export interface HubStore<Tx> {
 
   // Reconcile (spec 8.8).
 
-  /** Workspaces whose state for a listener is missing or below its version. */
+  /** Keys of one workspace and listener with a pending row, for a resume (ADR 0057). */
+  pendingKeys(workspaceId: string, listener: string): Promise<readonly DeliveryKey[]>;
+  /** Whether the workspace's check for this listener is paused: its reconciles wait. */
+  checkPaused(workspaceId: string, listener: string): Promise<boolean>;
+
+  /** Workspaces whose state for a listener is missing or below its version; paused checks wait. */
   staleListenerStates(
     listeners: readonly ListenerVersion[],
     limit: number,

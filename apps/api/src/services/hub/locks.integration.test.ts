@@ -148,6 +148,7 @@ describe.skipIf(!infra)("hub locks on Postgres", () => {
 
       return {
         tx,
+        tally: () => undefined,
         workspaceId,
         now: new Date(),
         emit: async () => {},

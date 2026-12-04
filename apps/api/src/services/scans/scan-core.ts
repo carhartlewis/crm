@@ -2,6 +2,7 @@ import type { ScanTrigger } from "@comp/core/compliance";
 import { parseScanOutput, ScanOutputInvalid } from "./findings.ts";
 import { scanScope } from "./import.ts";
 import { type ScanRunner, ScanRunnerError } from "./runner.ts";
+import { SCANS_PAUSED_MESSAGE } from "./scan-runs.ts";
 import { errorText, type ScanStore, type StartedScan } from "./scan-store.ts";
 import type { ScanTarget } from "./scan-targets.ts";
 import type { ScanSessions } from "./sessions.ts";
@@ -79,15 +80,35 @@ export interface ScansDeps {
 
 export type ScanOutcome = "done" | "skipped" | "failed" | "needs_reconnect";
 
+/** The workspace's scan check is paused in Workflows (ADR 0057): no scan starts. */
+export class ScansPaused extends Error {
+  override readonly name = "ScansPaused";
+}
+
 const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function makeScans(deps: ScansDeps) {
   const { store } = deps;
   const at = () => new Date(deps.now());
 
-  /** Queues a scan, or returns the active one; its job is added after the commit. */
-  async function start(connectionId: string, trigger: ScanTrigger): Promise<StartedScan | null> {
-    const started = await store.start({ id: deps.newId(), connectionId, trigger, now: at() });
+  /**
+   * Queues a scan, or returns the active one; its job is added after the commit. Throws
+   * `ScansPaused` while the workspace's scan check is paused (ADR 0057).
+   */
+  async function start(
+    connectionId: string,
+    trigger: ScanTrigger,
+    startedBy: string | null = null,
+  ): Promise<StartedScan | null> {
+    const started = await store.start({
+      id: deps.newId(),
+      connectionId,
+      trigger,
+      now: at(),
+      startedBy,
+    });
+
+    if (started === "paused") throw new ScansPaused(SCANS_PAUSED_MESSAGE);
 
     if (started && !started.active) await deps.jobs.scan(started.scanId);
 
@@ -211,8 +232,13 @@ export function makeScans(deps: ScansDeps) {
       const due = await store.dueConnections(at(), TICK_PAGE);
 
       for (const connectionId of due) {
-        // oxlint-disable-next-line no-await-in-loop -- one connection after another.
-        if (await start(connectionId, "schedule")) started += 1;
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- one connection after another.
+          if (await start(connectionId, "schedule")) started += 1;
+        } catch (cause) {
+          // Paused since the page was read: the connection stays due until the resume.
+          if (!(cause instanceof ScansPaused)) throw cause;
+        }
       }
 
       if (due.length < TICK_PAGE) break;

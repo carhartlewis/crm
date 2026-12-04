@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { presetByKey } from "@comp/workflows/presets";
+import { retiredPresetByKey } from "@comp/workflows/presets";
 import {
   applyDraftOps,
   compareDefinitions,
@@ -207,7 +207,7 @@ describe("lineDiff", () => {
 });
 
 describe("compareDefinitions", () => {
-  const preset = presetByKey("research-company");
+  const preset = retiredPresetByKey("research-company");
 
   if (!preset) throw new Error("research-company preset is missing");
 

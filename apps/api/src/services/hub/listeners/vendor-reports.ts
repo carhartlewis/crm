@@ -10,7 +10,7 @@ import type { Db } from "@comp/core/db";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Effect, Option, Schema } from "effect";
 import type { StoredFile } from "../../compliance/files.ts";
-import { ListenerError, type Listener, type ListenerCtx } from "../listener.ts";
+import { ListenerError, type Listener, type ListenerCtx, type ListenerSpec } from "../listener.ts";
 import { step } from "./run.ts";
 
 /**
@@ -308,11 +308,16 @@ const subjects = (events: readonly { readonly subjectId: string }[]) => [
   ...new Set(events.map((event) => event.subjectId)),
 ];
 
+/** Its id, version and events, without deps: the check presets read them (ADR 0057). */
+export const VENDOR_REPORTS_SPEC = {
+  id: "vendor-reports",
+  version: 1,
+  events: ["vendor_document.added"],
+} as const satisfies ListenerSpec;
+
 export function makeVendorReports(deps: VendorReportsDeps): Listener<readonly PreparedReport[]> {
   return {
-    id: "vendor-reports",
-    version: 1,
-    events: ["vendor_document.added"],
+    ...VENDOR_REPORTS_SPEC,
     emits: ["vendor_document.analyzed", "risk.created", "risk.updated"],
     prepare: (events, ctx) =>
       Effect.tryPromise({
@@ -337,6 +342,7 @@ export function makeVendorReports(deps: VendorReportsDeps): Listener<readonly Pr
         for (const report of prepared) {
           // oxlint-disable-next-line no-await-in-loop -- one document after another.
           await applyOne(ctx, report);
+          ctx.tally("documents");
         }
       }),
   };

@@ -107,6 +107,12 @@ export interface WorkflowPatch {
   readonly status?: WorkflowStatusValue;
   /** Resuming clears a suspension and the failure count. */
   readonly clearSuspension?: boolean;
+  /**
+   * A check's pause or resume (ADR 0057): in the same transaction, the workspace's deliveries of
+   * its listener are held (`pending` → `paused`) or let go (`paused` → `pending`, due now,
+   * attempts unchanged). Only when the status changed.
+   */
+  readonly deliveries?: { readonly listener: string; readonly hold: boolean } | null;
 }
 
 /** What an edit of the draft decided: the new draft and the checkpoint label, or a refusal. */

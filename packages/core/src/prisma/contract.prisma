@@ -1288,6 +1288,9 @@ model WorkflowRun {
   startedBy     String?   @map("started_by")
   // Whose token the steps use (spec 7.1).
   actsAs        String?   @map("acts_as")
+  // Who moves the run (ADR 0057): `engine`, `hub` (a check's delivery until its built-in step
+  // ends) or `scans` (a vendor scan). The engine reads only `engine` runs.
+  driver        String    @default("engine")
   createdAt     DateTime  @default(now()) @map("created_at")
   startedAt     DateTime? @map("started_at")
   finishedAt    DateTime? @map("finished_at")
@@ -1303,7 +1306,8 @@ model WorkflowRun {
   @@index([workspaceId, subjectKind, subjectId])
   @@index([workflowId, createdAt])
   // The reaper finds queued runs with no job and runs past their limits through this index.
-  @@index([createdAt], where: sql`status IN ('queued', 'running', 'waiting')`, name: "workflow_run_live")
+  // Hub and scan runs are not the engine's, so they stay out of it.
+  @@index([createdAt], where: sql`status IN ('queued', 'running', 'waiting') AND driver = 'engine'`, name: "workflow_run_live")
   // Retention prunes finished runs, oldest first (`pruneRuns` in workflow-store-pg.ts).
   @@index([finishedAt], where: sql`status IN ('succeeded', 'failed', 'canceled')`, name: "workflow_run_finished")
   // The editor agent polls a workflow's latest preview.
@@ -2722,7 +2726,8 @@ model HubDelivery {
   listener      String
   // The order and coalesce key, by default the event's subject id.
   subjectKey    String    @map("subject_key")
-  // `pending`, `running`, `done` or `failed`.
+  // `pending`, `running`, `done`, `failed`, or `paused` while the workspace's check is paused
+  // (ADR 0057).
   status        String    @default("pending")
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
@@ -2730,10 +2735,15 @@ model HubDelivery {
   // A fixed code, such as `upstream` or `unknown_listener`.
   errorCode     String?   @map("error_code")
   error         String?
+  // The run of the workspace's `check:<listener>` workflow (ADR 0057). A plain column: runs
+  // are pruned with their done deliveries.
+  runId         String?   @map("run_id")
   createdAt     DateTime  @default(now()) @map("created_at")
   finishedAt    DateTime? @map("finished_at")
 
   @@unique([eventId, listener])
+  // Resume finds a paused check's rows through this index.
+  @@index([workspaceId, listener], where: sql`status = 'paused'`, name: "hub_delivery_paused")
   // `deliver` claims a subject's open rows in order through this index.
   @@index([listener, workspaceId, subjectKey, createdAt], where: sql`status IN ('pending', 'running')`, name: "hub_delivery_open")
   // `repair` finds rows that are due through this index.

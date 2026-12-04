@@ -351,7 +351,19 @@ export function pgWorkflowAdminStore(
           values,
         );
 
-        return (updated.rowCount ?? 0) > 0;
+        const changed = (updated.rowCount ?? 0) > 0;
+
+        if (changed && patch.deliveries)
+          await client.query(
+            patch.deliveries.hold
+              ? `UPDATE hub_delivery SET status = 'paused'
+                  WHERE workspace_id = $1 AND listener = $2 AND status = 'pending'`
+              : `UPDATE hub_delivery SET status = 'pending', next_attempt_at = now()
+                  WHERE workspace_id = $1 AND listener = $2 AND status = 'paused'`,
+            [workspaceId, patch.deliveries.listener],
+          );
+
+        return changed;
       });
 
       return { changed: result, txid };

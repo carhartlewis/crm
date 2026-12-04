@@ -1,5 +1,6 @@
 import type { TaskOp } from "@comp/compliance/tasks";
 import type { SourceKind } from "@comp/core/compliance";
+import type { TallyKey } from "@comp/core/events/listener";
 import { pgSourceReaders } from "../sources.ts";
 import type { DbTx } from "../../txid.ts";
 import { type RecomputeTarget, recomputeControls } from "./control-state.ts";
@@ -51,21 +52,65 @@ export interface HubWriters {
   };
 }
 
-/** The writers bound to one transaction. */
-export function hubWriters(tx: DbTx): HubWriters {
+/** Counts rows for a check run's summary (ADR 0057); a no-op where nothing reads it. */
+export type Tally = (key: TallyKey, n?: number) => void;
+
+const ignore: Tally = () => undefined;
+
+/** Awaits a write, then counts its result. */
+async function counted<A>(write: Promise<A>, count: (result: A) => void) {
+  const result = await write;
+
+  count(result);
+
+  return result;
+}
+
+/** The writers bound to one transaction; each counts the rows it changed through `tally`. */
+export function hubWriters(tx: DbTx, tally: Tally = ignore): HubWriters {
   return {
     signals: {
       refresh: async (scope, kind, sourceId) =>
-        (await refreshSource(tx, scope, readersAt(scope), kind, sourceId)).length,
-      refreshKind: (scope, kind) => refreshKind(tx, scope, readersAt(scope), kind),
+        counted(
+          refreshSource(tx, scope, readersAt(scope), kind, sourceId).then((rows) => rows.length),
+          (n) => tally("signals", n),
+        ),
+      refreshKind: (scope, kind) =>
+        counted(refreshKind(tx, scope, readersAt(scope), kind), (n) => tally("signals", n)),
     },
-    evidence: { sync: (scope, signalId) => syncSignalProofs(tx, scope, signalId) },
-    controlState: { recompute: (scope, target) => recomputeControls(tx, scope, target) },
-    tasks: { apply: (scope, ops) => applyTaskOps(tx, scope, ops) },
-    risks: { ensureForSource: (scope, input) => ensureRiskForSource(tx, scope, input) },
-    trust: { sync: (scope) => syncTrustClaims(tx, scope) },
+    evidence: {
+      sync: (scope, signalId) =>
+        counted(syncSignalProofs(tx, scope, signalId), (sync) => {
+          if (sync.kind === "proved") tally("proofs_added", sync.added);
+
+          if (sync.kind !== "kept") tally("proofs_revoked", sync.revoked);
+        }),
+    },
+    controlState: {
+      recompute: (scope, target) =>
+        counted(recomputeControls(tx, scope, target), (changed) =>
+          tally("control_states", changed.length),
+        ),
+    },
+    tasks: {
+      apply: (scope, ops) =>
+        counted(applyTaskOps(tx, scope, ops), (writes) => {
+          tally("tasks_opened", writes.opened);
+          tally("tasks_closed", writes.closed);
+        }),
+    },
+    risks: {
+      ensureForSource: (scope, input) =>
+        counted(ensureRiskForSource(tx, scope, input), (risk) => {
+          if (risk.created) tally("risks", 1);
+        }),
+    },
+    trust: {
+      sync: (scope) => counted(syncTrustClaims(tx, scope), (lost) => tally("claims", lost.length)),
+    },
     score: {
-      writeDay: (scope, day, frameworkIds) => writeScoreDay(tx, scope, day, frameworkIds),
+      writeDay: (scope, day, frameworkIds) =>
+        counted(writeScoreDay(tx, scope, day, frameworkIds), (n) => tally("scores", n)),
     },
   };
 }

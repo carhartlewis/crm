@@ -21,8 +21,15 @@ export const MAX_CODE_BYTES = 64 * 1024;
 /** The most inputs, outputs, grants or return fields of one step. */
 export const MAX_PORTS = 20;
 
-/** The most triggers in one workflow. */
+/** The most triggers in one workflow without a built-in step. */
 export const MAX_TRIGGERS = 20;
+
+/**
+ * The most triggers the schema allows: a system check listens to every event of its listener
+ * (`signals` has 35, ADR 0057). `definitionProblems` keeps `MAX_TRIGGERS` for every other
+ * workflow.
+ */
+export const MAX_CHECK_TRIGGERS = 64;
 
 /** The longest an agent step may run before the reaper takes it. */
 export const MAX_AGENT_TIMEOUT_MS = 2 * 3_600_000;
@@ -124,10 +131,30 @@ export const AgentStepConfig = Schema.Struct({
 
 export type AgentStepConfig = typeof AgentStepConfig.Type;
 
-/** Labels only, as in comp-neo. An agent step must also have the `agent` kind. */
-export const STEP_KINDS = ["read", "process", "write", "notify", "agent", "wait"] as const;
+/** The step kinds a member or the agent may write. Labels only, as in comp-neo. */
+export const AUTHORED_STEP_KINDS = ["read", "process", "write", "notify", "agent", "wait"] as const;
+
+/**
+ * Every step kind. An agent step must also have the `agent` kind, and a built-in step (ADR 0057)
+ * the `builtin` kind; only provisioning writes one.
+ */
+export const STEP_KINDS = [...AUTHORED_STEP_KINDS, "builtin"] as const;
 
 export type StepKind = (typeof STEP_KINDS)[number];
+
+/** The key of a check's built-in step (ADR 0057). */
+export const BUILTIN_STEP_KEY = "check";
+
+/** `hub:<listener id>` or `scans:scan`: what a built-in step runs in the API. */
+export const BUILTIN_ACTION_PATTERN = /^(hub:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|scans:scan)$/;
+
+/** A locked step that the API runs with the hub's guarantees, never in eve (ADR 0057). */
+export const BuiltinStepConfig = Schema.Struct({
+  /** `hub:<listener id>` or `scans:scan`. Runs in the API, never in eve. */
+  action: Schema.String.check(Schema.isPattern(BUILTIN_ACTION_PATTERN)),
+});
+
+export type BuiltinStepConfig = typeof BuiltinStepConfig.Type;
 
 export const WorkflowNode = Schema.Struct({
   key: NodeKey,
@@ -143,6 +170,8 @@ export const WorkflowNode = Schema.Struct({
   code: Schema.NullOr(Schema.String),
   agent: Schema.NullOr(AgentStepConfig),
   each: Schema.NullOr(EachConfig),
+  /** Only on a check's built-in step; an optional key, so stored versions still decode. */
+  builtin: Schema.optionalKey(BuiltinStepConfig),
 });
 
 export type WorkflowNode = typeof WorkflowNode.Type;
@@ -203,7 +232,7 @@ export type ManualConfig = typeof ManualConfig.Type;
 export const WorkflowDefinition = Schema.Struct({
   nodes: Schema.Array(WorkflowNode).check(Schema.isMaxLength(MAX_NODES)),
   edges: Schema.Array(WorkflowEdge).check(Schema.isMaxLength(MAX_EDGES)),
-  triggers: Schema.Array(TriggerSpec).check(Schema.isMaxLength(MAX_TRIGGERS)),
+  triggers: Schema.Array(TriggerSpec).check(Schema.isMaxLength(MAX_CHECK_TRIGGERS)),
   /** Null when the workflow declares no manual input. Every published workflow can still run by hand. */
   manual: Schema.NullOr(ManualConfig),
 });
@@ -251,6 +280,8 @@ export function definitionProblems(definition: WorkflowDefinition): Problem[] {
       add(`${at}.key`, `Each step needs its own key. "${node.key}" is used twice.`);
 
     keys.add(node.key);
+
+    for (const problem of builtinNodeProblems(node)) add(`${at}${problem.path}`, problem.message);
 
     for (const side of ["inputs", "outputs"] as const) {
       const names = new Set<string>();
@@ -334,6 +365,8 @@ export function definitionProblems(definition: WorkflowDefinition): Problem[] {
     seen.add(identity);
   }
 
+  for (const problem of builtinGraphProblems(definition)) add(problem.path, problem.message);
+
   const looped = cycleKeys(definition);
 
   if (looped.length > 0)
@@ -368,6 +401,69 @@ export function definitionProblems(definition: WorkflowDefinition): Problem[] {
     if (subject !== null && !names.has(subject.from))
       add("manual.subject.from", `"${subject.from}" is not a manual input.`);
   }
+
+  return problems;
+}
+
+/** A built-in step's own rules (ADR 0057): the right kind, and nothing a step runs in eve. */
+function builtinNodeProblems(node: WorkflowNode): Problem[] {
+  const problems: Problem[] = [];
+  const add = (path: string, message: string) => problems.push({ path, message });
+
+  if (node.builtin === undefined) {
+    if (node.kind === "builtin")
+      add(".kind", "Only a system check's own step is built in. Pick another kind.");
+
+    return problems;
+  }
+
+  if (node.kind !== "builtin") add(".kind", "A built-in step has the builtin kind.");
+
+  if (node.code !== null) add(".code", "A built-in step has no code.");
+
+  if (node.agent !== null) add(".agent", "A built-in step has no agent settings.");
+
+  if (node.each !== null) add(".each", "A built-in step does not run per item.");
+
+  if (node.tools.length > 0) add(".tools", "A built-in step has no tools.");
+
+  if (node.inputs.length > 0) add(".inputs", "A built-in step takes no inputs.");
+
+  return problems;
+}
+
+/**
+ * Where a built-in step sits (ADR 0057): at most one, first, with its only edge in from
+ * `trigger`, and no other step started by the trigger, so every added step runs after it. A
+ * workflow without one keeps `MAX_TRIGGERS`.
+ */
+function builtinGraphProblems(definition: WorkflowDefinition): Problem[] {
+  const problems: Problem[] = [];
+  const add = (path: string, message: string) => problems.push({ path, message });
+  const builtins = definition.nodes.filter((node) => node.builtin !== undefined);
+
+  if (builtins.length === 0) {
+    if (definition.triggers.length > MAX_TRIGGERS)
+      add("triggers", `A workflow can have ${MAX_TRIGGERS} triggers at most.`);
+
+    return problems;
+  }
+
+  if (builtins.length > 1) add("nodes", "A workflow has one built-in step at most.");
+
+  const keys = new Set(builtins.map((node) => node.key));
+
+  for (const [index, edge] of definition.edges.entries()) {
+    if (keys.has(edge.to) && edge.from !== TRIGGER_KEY)
+      add(`edges[${index}]`, "The built-in step runs first: nothing can come before it.");
+
+    if (edge.from === TRIGGER_KEY && !keys.has(edge.to))
+      add(`edges[${index}]`, "Added steps run after the built-in step. Draw this edge from it.");
+  }
+
+  for (const node of builtins)
+    if (!definition.edges.some((edge) => edge.from === TRIGGER_KEY && edge.to === node.key))
+      add("edges", "The built-in step starts the run: keep its edge from the trigger.");
 
   return problems;
 }
@@ -418,9 +514,16 @@ export function feedersOf(
   });
 }
 
-/** True when the workflow has something that starts it on its own, or declares a manual input. */
+/**
+ * True when the workflow has something that starts it on its own, declares a manual input, or
+ * has a built-in step (a check: the hub or a scan starts it).
+ */
 export function hasStart(definition: WorkflowDefinition): boolean {
-  return definition.manual !== null || definition.triggers.some((trigger) => trigger.enabled);
+  return (
+    definition.manual !== null ||
+    definition.triggers.some((trigger) => trigger.enabled) ||
+    builtinStepOf(definition) !== null
+  );
 }
 
 /**
@@ -453,7 +556,11 @@ export function publishProblems(definition: WorkflowDefinition): Problem[] {
   for (const [index, node] of definition.nodes.entries()) {
     const at = `nodes[${index}]`;
 
-    if (node.agent === null && (node.code === null || node.code.trim() === ""))
+    if (
+      node.agent === null &&
+      node.builtin === undefined &&
+      (node.code === null || node.code.trim() === "")
+    )
       add(`${at}.code`, `"${node.key}" has no code yet.`);
 
     if (!reached.has(node.key)) add(at, `"${node.key}" is not reachable from the trigger.`);
@@ -490,6 +597,16 @@ export function decodeDefinition(input: unknown): DecodedDefinition {
   const problems = definitionProblems(decoded.success);
 
   return problems.length > 0 ? { ok: false, problems } : { ok: true, definition: decoded.success };
+}
+
+/** A step is built in when it has a built-in action (ADR 0057). */
+export function isBuiltinStep(node: Pick<WorkflowNode, "builtin">): boolean {
+  return node.builtin !== undefined;
+}
+
+/** The definition's built-in step, or null for a workflow that is not a check. */
+export function builtinStepOf(definition: Pick<WorkflowDefinition, "nodes">): WorkflowNode | null {
+  return definition.nodes.find((node) => node.builtin !== undefined) ?? null;
 }
 
 /** A step is an agent step when it has agent settings. */

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'af0a8cee8238cb0291ffd6505626e1dc6ede618c8dbcf775317ef3989783c86d'>;
+  StorageHashBase<'0f4473a53d331db9e57c8c152226f11b53ac355f78f17a934635990025069407'>;
 export type ExecutionHash =
   ExecutionHashBase<'388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104'>;
 export type ProfileHash =
@@ -865,6 +865,7 @@ export namespace Models {
     leasedUntil: FieldOutputTypes['public']['HubDelivery']['leasedUntil'];
     listener: FieldOutputTypes['public']['HubDelivery']['listener'];
     nextAttemptAt: FieldOutputTypes['public']['HubDelivery']['nextAttemptAt'];
+    runId: FieldOutputTypes['public']['HubDelivery']['runId'];
     status: FieldOutputTypes['public']['HubDelivery']['status'];
     subjectKey: FieldOutputTypes['public']['HubDelivery']['subjectKey'];
     workspaceId: FieldOutputTypes['public']['HubDelivery']['workspaceId'];
@@ -2013,6 +2014,7 @@ export namespace Models {
     actsAs: FieldOutputTypes['public']['WorkflowRun']['actsAs'];
     createdAt: FieldOutputTypes['public']['WorkflowRun']['createdAt'];
     dedupeKey: FieldOutputTypes['public']['WorkflowRun']['dedupeKey'];
+    driver: FieldOutputTypes['public']['WorkflowRun']['driver'];
     error: FieldOutputTypes['public']['WorkflowRun']['error'];
     eventId: FieldOutputTypes['public']['WorkflowRun']['eventId'];
     finishedAt: FieldOutputTypes['public']['WorkflowRun']['finishedAt'];
@@ -6324,6 +6326,12 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly run_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly status: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -6374,6 +6382,13 @@ type ContractBase = Omit<
                     'created_at',
                   ];
                   readonly where: "status IN ('pending', 'running')";
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'hub_delivery_paused_7ea65afb';
+                  readonly prefix: 'hub_delivery_paused';
+                  readonly columns: readonly ['workspace_id', 'listener'];
+                  readonly where: "status = 'paused'";
                   readonly unique: false;
                 },
                 {
@@ -14464,6 +14479,16 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly driver: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'engine'>;
+                  };
+                  readonly many: false;
+                };
                 readonly error: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -14595,18 +14620,18 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'workflow_run_live_31c8ba51';
+                  readonly prefix: 'workflow_run_live';
+                  readonly columns: readonly ['created_at'];
+                  readonly where: "status IN ('queued', 'running', 'waiting') AND driver = 'engine'";
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'workflow_run_live_dedupe_5d7800de';
                   readonly prefix: 'workflow_run_live_dedupe';
                   readonly columns: readonly ['workflow_id', 'dedupe_key'];
                   readonly where: "status IN ('queued', 'running', 'waiting')";
                   readonly unique: true;
-                },
-                {
-                  readonly name: 'workflow_run_live_f689b38e';
-                  readonly prefix: 'workflow_run_live';
-                  readonly columns: readonly ['created_at'];
-                  readonly where: "status IN ('queued', 'running', 'waiting')";
-                  readonly unique: false;
                 },
                 {
                   readonly name: 'workflow_run_preview_1f58323e';
@@ -19150,6 +19175,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly runId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly status: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -19191,6 +19220,7 @@ type ContractBase = Omit<
                 readonly leasedUntil: { readonly column: 'leased_until' };
                 readonly listener: { readonly column: 'listener' };
                 readonly nextAttemptAt: { readonly column: 'next_attempt_at' };
+                readonly runId: { readonly column: 'run_id' };
                 readonly status: { readonly column: 'status' };
                 readonly subjectKey: { readonly column: 'subject_key' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
@@ -26217,6 +26247,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly driver: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly error: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -26369,6 +26403,7 @@ type ContractBase = Omit<
                 readonly actsAs: { readonly column: 'acts_as' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly dedupeKey: { readonly column: 'dedupe_key' };
+                readonly driver: { readonly column: 'driver' };
                 readonly error: { readonly column: 'error' };
                 readonly eventId: { readonly column: 'event_id' };
                 readonly finishedAt: { readonly column: 'finished_at' };

@@ -156,7 +156,7 @@ describe("dispatch (spec 8.1)", () => {
       },
     ]);
 
-    expect(await env.hub.dispatch()).toEqual({ events: 2, runs: 0, deliveries: 2 });
+    expect(await env.hub.dispatch()).toEqual({ events: 2, runs: 0, deliveries: 2, checkRuns: 0 });
     expect(env.memory.deliveries().map((row) => [row.listener, row.subjectKey])).toEqual([
       ["state-a", id],
       ["state-b", id],
@@ -405,9 +405,9 @@ describe("delivery (spec 8.1, 8.7)", () => {
       await env.memory.store.completeDeliveries(
         claim.rows.map((row) => row.id),
         claim.lease,
-        async () => {},
+        async () => null,
       ),
-    ).toBe("lost");
+    ).toEqual({ kind: "lost" });
 
     expect(await env.hub.deliver(key)).toBe("done");
     expect(a.applied).toEqual([id]);
@@ -633,10 +633,10 @@ describe("repair and reconcile (spec 8.5, 8.8)", () => {
     await env.hub.deliver({ listener: "state-a", workspaceId: WS, subjectKey: id });
 
     env.tick(6 * 86_400_000);
-    expect((await env.hub.repair()).pruned).toEqual({ deliveries: 0, events: 0 });
+    expect((await env.hub.repair()).pruned).toEqual({ deliveries: 0, events: 0, runs: 0 });
 
     env.tick(2 * 86_400_000);
-    expect((await env.hub.repair()).pruned).toEqual({ deliveries: 1, events: 1 });
+    expect((await env.hub.repair()).pruned).toEqual({ deliveries: 1, events: 1, runs: 0 });
   });
 });
 
@@ -645,6 +645,7 @@ describe("the job data", () => {
     const seen: string[] = [];
 
     const handlers: HubJobHandlers = {
+      provision: async (workspaceId) => void seen.push(`provision ${workspaceId}`),
       dispatch: async () => void seen.push("dispatch"),
       deliver: async (key) => void seen.push(`deliver ${key.listener} ${key.subjectKey}`),
       repair: async () => void seen.push("repair"),
@@ -667,9 +668,17 @@ describe("the job data", () => {
         handlers,
       ),
     ).toBe("done");
+    expect(await handleHubJob({ data: { kind: "provision", workspaceId: WS } }, handlers)).toBe(
+      "done",
+    );
     expect(await handleHubJob({ data: { kind: "deliver", listener: 1 } }, handlers)).toBe(
       "dropped",
     );
-    expect(seen).toEqual(["dispatch", "deliver tasks s", `reconcile tasks ${WS} false`]);
+    expect(seen).toEqual([
+      "dispatch",
+      "deliver tasks s",
+      `reconcile tasks ${WS} false`,
+      `provision ${WS}`,
+    ]);
   });
 });

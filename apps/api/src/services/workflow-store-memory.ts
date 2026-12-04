@@ -102,6 +102,7 @@ export function createMemoryWorkflowStore(options: {
       error: null,
       startedBy: run.startedBy,
       actsAs: run.actsAs,
+      driver: run.driver ?? "engine",
       createdAt: new Date(now()),
       startedAt: null,
       finishedAt: null,
@@ -131,6 +132,9 @@ export function createMemoryWorkflowStore(options: {
 
     return row;
   };
+
+  /** Whether the engine moves the run: its store reads only `driver = 'engine'` (ADR 0057). */
+  const engineRun = (runId: string) => runs.get(runId)?.driver === "engine";
 
   /** Deletes a run with its steps and items, as the foreign keys cascade. */
   const deleteRun = (runId: string) => {
@@ -317,7 +321,8 @@ export function createMemoryWorkflowStore(options: {
     claimRun: async (runId) => {
       const run = runs.get(runId);
 
-      if (!run || (run.status !== "queued" && run.status !== "waiting")) return null;
+      if (!run || (run.status !== "queued" && run.status !== "waiting") || !engineRun(run.id))
+        return null;
 
       runs.set(runId, { ...run, status: "running" });
 
@@ -411,7 +416,8 @@ export function createMemoryWorkflowStore(options: {
     cancelRun: async (runId, finishedAt) => {
       const run = runs.get(runId);
 
-      if (!run || !["queued", "running", "waiting"].includes(run.status)) return null;
+      if (!run || run.driver !== "engine" || !["queued", "running", "waiting"].includes(run.status))
+        return null;
 
       runs.set(runId, { ...run, status: "canceled", finishedAt });
 
@@ -476,7 +482,7 @@ export function createMemoryWorkflowStore(options: {
           step.leaseUntil !== null &&
           step.leaseUntil.getTime() < at.getTime() &&
           step.eveSessionId &&
-          run
+          run?.driver === "engine"
           ? [
               {
                 runId: step.runId,
@@ -495,7 +501,7 @@ export function createMemoryWorkflowStore(options: {
           item.leaseUntil !== null &&
           item.leaseUntil.getTime() < at.getTime() &&
           item.eveSessionId &&
-          run
+          run?.driver === "engine"
           ? [
               {
                 runId: item.runId,
@@ -511,16 +517,21 @@ export function createMemoryWorkflowStore(options: {
     liveRuns: async (statuses, before, limit) =>
       [...runs.values()]
         .filter(
-          (run) => statuses.includes(run.status) && run.createdAt.getTime() < before.getTime(),
+          (run) =>
+            run.driver === "engine" &&
+            statuses.includes(run.status) &&
+            run.createdAt.getTime() < before.getTime(),
         )
         .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .slice(0, limit),
     stalledSteps: async (before) => {
       const stalled = (row: {
+        runId: string;
         status: string;
         eveSessionId: string | null;
         startedAt: Date | null;
       }) =>
+        engineRun(row.runId) &&
         row.status === "running" &&
         row.eveSessionId === null &&
         row.startedAt !== null &&
@@ -541,7 +552,12 @@ export function createMemoryWorkflowStore(options: {
       const later = (time: Date | null) => time !== null && time.getTime() > at.getTime();
 
       return [...runs.values()].flatMap((run) => {
-        if (run.status !== "waiting" || run.createdAt.getTime() >= before.getTime()) return [];
+        if (
+          run.driver !== "engine" ||
+          run.status !== "waiting" ||
+          run.createdAt.getTime() >= before.getTime()
+        )
+          return [];
 
         const wakes =
           [...steps.values()].some(
@@ -627,10 +643,15 @@ export function createMemoryWorkflowStore(options: {
             ]
           : [],
       ),
-    applyPresetUpdate: async (workflowId, fromVersion, plan) => {
+    applyPresetUpdate: async (workflowId, fromVersion, plan, locked) => {
       const workflow = workflows.get(workflowId);
 
-      if (!workflow || workflow.customizedAt !== null || workflow.presetVersion !== fromVersion)
+      if (
+        !workflow ||
+        workflow.status === "archived" ||
+        (workflow.customizedAt !== null && !locked) ||
+        workflow.presetVersion !== fromVersion
+      )
         return false;
 
       const revision =
@@ -650,14 +671,19 @@ export function createMemoryWorkflowStore(options: {
       versions.set(plan.version.id, {
         ...plan.version,
         revision,
-        definition: definitionJson(plan.version.definition),
+        definition: definitionJson(
+          locked ? locked.merge(active?.definition ?? null) : plan.version.definition,
+        ),
+        publishedBy: locked ? (active?.publishedBy ?? null) : plan.version.publishedBy,
       });
       workflows.set(workflowId, {
         ...workflow,
         ...plan.workflowPatch,
-        draftDefinition: keepDraft
-          ? workflow.draftDefinition
-          : definitionJson(plan.workflowPatch.draftDefinition),
+        draftDefinition: locked
+          ? definitionJson(locked.merge(workflow.draftDefinition))
+          : keepDraft
+            ? workflow.draftDefinition
+            : definitionJson(plan.workflowPatch.draftDefinition),
       });
 
       for (const entry of plan.triggers.enable) {
@@ -752,7 +778,8 @@ export function createMemoryWorkflowStore(options: {
         .flatMap((trigger) => {
           const workflow = workflows.get(trigger.workflowId);
 
-          return workflow
+          // A check's workflow runs only through its deliveries (ADR 0057).
+          return workflow && !workflow.presetKey?.startsWith("check:")
             ? [
                 {
                   trigger,
@@ -777,6 +804,38 @@ export function createMemoryWorkflowStore(options: {
 
       return clash ? null : created(insert(run));
     },
+    check: (workspaceId, listener) => {
+      const workflow = [...workflows.values()].find(
+        (row) =>
+          row.workspaceId === workspaceId &&
+          row.presetKey === `check:${listener}` &&
+          row.status !== "archived",
+      );
+
+      if (!workflow) return null;
+
+      return {
+        workflow,
+        version: workflow.activeVersionId ? (versions.get(workflow.activeVersionId) ?? null) : null,
+        triggers: [...triggers.values()].filter(
+          (trigger) =>
+            trigger.workflowId === workflow.id && trigger.type === "event" && trigger.enabled,
+        ),
+      };
+    },
+    run: (runId) => runs.get(runId) ?? null,
+    patchRun: (runId, patch) => {
+      const run = runs.get(runId);
+
+      if (run) runs.set(runId, { ...run, ...patch });
+    },
+    steps: (runId) => [...steps.values()].filter((step) => step.runId === runId),
+    patchStep: (runId, nodeKey, patch) => {
+      const step = steps.get(stepKey(runId, nodeKey));
+
+      if (step) steps.set(stepKey(runId, nodeKey), { ...step, ...patch });
+    },
+    deleteRun,
   };
 
   return {

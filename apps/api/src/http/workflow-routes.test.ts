@@ -1,6 +1,6 @@
 import { SessionUser } from "@comp/core/api";
 import type { LocalTool } from "@comp/integrations/gateway";
-import { presetByKey } from "@comp/workflows/presets";
+import { retiredPresetByKey } from "@comp/workflows/presets";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -15,7 +15,7 @@ import { WorkflowRoutes } from "./workflow-routes.ts";
 
 const sdkTypesOf = Schema.decodeUnknownSync(Schema.Struct({ dts: Schema.String }));
 
-const research = presetByKey("research-company");
+const research = retiredPresetByKey("research-company");
 
 if (!research) throw new Error("research-company preset is missing");
 
@@ -139,6 +139,7 @@ const app = HttpRouter.toWebHandler(
       Layer.succeed(
         Workflows,
         makeWorkflows({
+          checks: { resumed: async () => {} },
           store: memory.store,
           engine: {
             startRun: () => Effect.succeed({ runId: "wfr_preview", existing: false }),

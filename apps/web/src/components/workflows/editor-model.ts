@@ -25,7 +25,8 @@ import type {
   WorkflowRunRow,
   WorkflowVersionRow,
 } from "../../lib/synced-workflows.ts";
-import { triggerWords, type WorkflowStatusKey } from "../../lib/workflow-runs.ts";
+import type { CheckId } from "@comp/workflows/checks";
+import { checkOf, triggerWords, type WorkflowStatusKey } from "../../lib/workflow-runs.ts";
 import type { WorkflowDetail } from "../../lib/workflows.ts";
 
 /**
@@ -62,6 +63,12 @@ export interface EditorWorkflow {
   readonly canEdit: boolean;
   /** From the detail read: a newer preset version a changed system workflow could take. */
   readonly presetUpdate: number | null;
+  /**
+   * The system check this workflow is (ADR 0057), or null: its built-in step is locked, it never
+   * runs by hand or archives, and owners and admins may only add steps after it, pause, resume
+   * and reset it.
+   */
+  readonly check: CheckId | null;
 }
 
 /** The detail read's part the editor still needs: what never syncs, and a fallback draft. */
@@ -101,7 +108,27 @@ export function editorWorkflow(
     problems: derived ? row.draft_problems : detail.problems,
     canEdit: detail.canEdit,
     presetUpdate: detail.presetUpdate,
+    check: checkOf(row),
   };
+}
+
+/**
+ * The chat pane's mode (spec 10.5): members see a system workflow read-only; owners and admins
+ * add steps after a check's built-in step; any other workflow is written in full.
+ */
+export type ChatMode = "write" | "add-after-check" | "read-only";
+
+export function chatMode(workflow: Pick<EditorWorkflow, "canEdit" | "check">): ChatMode {
+  if (!workflow.canEdit) return "read-only";
+
+  return workflow.check === null ? "write" : "add-after-check";
+}
+
+/** Whether the `…` menu offers Reset to default: a changed check, for owners and admins. */
+export function canResetCheck(
+  workflow: Pick<EditorWorkflow, "check" | "canEdit" | "customized">,
+): boolean {
+  return workflow.check !== null && workflow.canEdit && workflow.customized;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -234,9 +261,12 @@ export function manualInput(fields: readonly ManualField[], values: ManualValues
  * (spec 8.2). A workflow with manual input can run: Run now asks for it first (spec 4.5).
  */
 export function runNowBlock(
-  workflow: Pick<EditorWorkflow, "status" | "activeVersionId">,
+  workflow: Pick<EditorWorkflow, "status" | "activeVersionId" | "system" | "presetKey">,
   live: boolean,
 ): string | null {
+  // A check runs only on its own starts; the API refuses a manual run (`not_runnable`, ADR 0057).
+  if (checkOf(workflow)) return "Comp AI starts this check on its own. It can't run by hand.";
+
   if (workflow.status === "archived") return "Archived workflows do not run.";
 
   if (workflow.activeVersionId === null) return "Publish the workflow before you run it.";
@@ -248,8 +278,13 @@ export function runNowBlock(
 
 export type StatusAction = "pause" | "resume" | "archive";
 
-/** The `…` menu's status actions for a workflow's status. */
-export function statusActions(status: WorkflowStatusKey): StatusAction[] {
+/**
+ * The `…` menu's status actions for a workflow's status. A check pauses and resumes, and is never
+ * archived (spec 10.5).
+ */
+export function statusActions(status: WorkflowStatusKey, check: boolean = false): StatusAction[] {
+  if (check) return statusActions(status).filter((action) => action !== "archive");
+
   switch (status) {
     case "active":
       return ["pause", "archive"];
@@ -533,7 +568,7 @@ export function stepItems(
 
 /** The publish dialog's summary (spec 8.7). */
 export function publishSummary(
-  workflow: Pick<EditorWorkflow, "problems" | "definition">,
+  workflow: Pick<EditorWorkflow, "problems" | "definition" | "check">,
   view: Pick<WorkflowView, "nodes">,
 ): PublishSummaryData {
   const writes = new Set<string>();
@@ -550,6 +585,7 @@ export function publishSummary(
     blockers: workflow.problems.map((problem) => problem.message),
     startsWhen: triggerWords(workflow.definition.triggers, {
       manual: workflow.definition.manual !== null,
+      check: workflow.check,
     }),
     steps: view.nodes.map((node) => node.name || node.key),
     writes: [...writes],

@@ -118,6 +118,22 @@ describe("writingSteps", () => {
     expect(view.nodes[0]?.writing).toEqual({ phase: "editing", field: "label" });
   });
 
+  it("never marks a built-in step, and never reads a built-in kind from the agent", () => {
+    const check: WorkflowView = {
+      ...saved,
+      nodes: [{ ...stepView("check"), kind: "builtin", hasCode: false }],
+    };
+
+    const view = writingSteps(check, [
+      call(
+        '{"edits":[{"op":"update_step","key":"check","name":"Mine"},{"op":"add_step","key":"x","kind":"builtin","name":"X',
+      ),
+    ]);
+
+    expect(view.nodes[0]?.writing).toBeUndefined();
+    expect(view.nodes[1]?.kind).toBe("process");
+  });
+
   it("names the streaming field only on the last edit of a call that still streams", () => {
     const view = writingSteps(saved, [
       call('{"edits":[{"op":"update_step","key":"load","name":"Load"}]}', "written"),

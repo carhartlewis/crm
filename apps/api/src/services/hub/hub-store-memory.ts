@@ -1,6 +1,16 @@
 import type { StoredEvent } from "@comp/core/events";
-import type { CreatedRun, EventRow, ListeningTrigger, NewRun } from "../workflow-store.ts";
+import { BUILTIN_STEP_KEY } from "@comp/workflows/definition";
+import type { JsonValue } from "@comp/workflows/json";
 import type {
+  CreatedRun,
+  EventRow,
+  ListeningTrigger,
+  NewRun,
+  RunRow,
+  StepRow,
+} from "../workflow-store.ts";
+import type {
+  CheckTarget,
   ClaimedDelivery,
   ClockRow,
   DeliveryKey,
@@ -32,7 +42,9 @@ export interface MemoryDeliveryRow {
   readonly listener: string;
   readonly workspaceId: string;
   readonly subjectKey: string;
-  readonly status: "pending" | "running" | "done" | "failed";
+  readonly status: "pending" | "running" | "done" | "failed" | "paused";
+  /** Its run of the workspace's check workflow (ADR 0057). */
+  readonly runId: string | null;
   readonly attempts: number;
   readonly nextAttemptAt: Date;
   readonly leasedUntil: Date | null;
@@ -49,6 +61,13 @@ export interface MemoryRunSink {
   readonly listening: (workspaceId: string) => readonly ListeningTrigger[];
   /** Inserts the run unless a unique key clashes (ON CONFLICT DO NOTHING). */
   readonly insert: (run: NewRun) => CreatedRun | null;
+  /** The workspace's check workflow for a listener, not archived (ADR 0057). */
+  readonly check: (workspaceId: string, listener: string) => CheckTarget | null;
+  readonly run: (runId: string) => RunRow | null;
+  readonly patchRun: (runId: string, patch: Partial<RunRow>) => void;
+  readonly steps: (runId: string) => readonly StepRow[];
+  readonly patchStep: (runId: string, nodeKey: string, patch: Partial<StepRow>) => void;
+  readonly deleteRun: (runId: string) => void;
 }
 
 const time = (date: Date) => date.getTime();
@@ -123,6 +142,22 @@ const sameKey = (row: MemoryDeliveryRow, key: DeliveryKey) =>
 
 const isOpen = (row: MemoryDeliveryRow) => row.status === "pending" || row.status === "running";
 
+/** Rows whose event stays: open, or held by a paused check. */
+const keepsEvent = (row: MemoryDeliveryRow) => isOpen(row) || row.status === "paused";
+
+/** Moves a delivery's run and built-in step (spec 10.2); only while the hub drives the run. */
+function moveRun(
+  sink: MemoryRunSink | undefined,
+  runId: string | null,
+  run: Partial<RunRow>,
+  step: Partial<StepRow>,
+) {
+  if (!sink || !runId || sink.run(runId)?.driver !== "hub") return;
+
+  sink.patchRun(runId, run);
+  sink.patchStep(runId, BUILTIN_STEP_KEY, step);
+}
+
 export function createMemoryHubStore(options: {
   readonly now: () => number;
   readonly outbox?: MemoryOutbox;
@@ -146,6 +181,55 @@ export function createMemoryHubStore(options: {
     const row = deliveries.get(id);
 
     if (row) deliveries.set(id, { ...row, ...change });
+  };
+
+  /** Whether the workspace's check for this listener is paused (ADR 0057). */
+  const paused = (workspaceId: string, listener: string) =>
+    options.runs?.check(workspaceId, listener)?.workflow.status === "paused";
+
+  /**
+   * A done delivery's run (spec 10.2): its built-in step succeeds with the batch's output, and
+   * the run succeeds, or goes to the engine when its version has added steps (skipped while the
+   * workflow is suspended). True when the engine takes it.
+   */
+  const finishRun = (runId: string, output: JsonValue) => {
+    const sink = options.runs;
+    const run = sink?.run(runId);
+
+    if (!sink || run?.driver !== "hub") return false;
+
+    const finishedAt = new Date(now());
+
+    sink.patchStep(runId, BUILTIN_STEP_KEY, {
+      status: "succeeded",
+      output,
+      error: null,
+      resumeAt: null,
+      finishedAt,
+    });
+
+    const added = sink.steps(runId).filter((step) => step.nodeKey !== BUILTIN_STEP_KEY);
+    const delivery = [...deliveries.values()].find((row) => row.runId === runId);
+    const target = delivery ? sink.check(delivery.workspaceId, delivery.listener) : null;
+    const suspended = target !== null && target.workflow.suspendedReason !== null;
+
+    if (added.length === 0 || suspended) {
+      for (const step of added)
+        if (step.status === "pending") sink.patchStep(runId, step.nodeKey, { status: "skipped" });
+
+      sink.patchRun(runId, {
+        status: "succeeded",
+        error: null,
+        finishedAt,
+        skippedReason: added.length > 0 ? "suspended" : run.skippedReason,
+      });
+
+      return false;
+    }
+
+    sink.patchRun(runId, { status: "queued", driver: "engine", error: null, finishedAt: null });
+
+    return true;
   };
 
   const holds = (id: string, lease: Date) => {
@@ -173,7 +257,7 @@ export function createMemoryHubStore(options: {
       return chain;
     },
 
-    claimEvents: async (limit, plan, route) => {
+    claimEvents: async (limit, plan, route, planCheck) => {
       const claimed = outbox
         .rows()
         .filter((event) => event.processedAt === null)
@@ -181,6 +265,7 @@ export function createMemoryHubStore(options: {
 
       const runs: CreatedRun[] = [];
       const keys = new Map<string, DeliveryKey>();
+      let checkRuns = 0;
 
       for (const event of claimed) {
         const listening = options.runs?.listening(event.workspaceId) ?? [];
@@ -201,13 +286,21 @@ export function createMemoryHubStore(options: {
 
           sequence += 1;
 
+          const check = options.runs?.check(event.workspaceId, listener) ?? null;
+          const planned = check ? planCheck(eventRowOf(event), check) : null;
+          const created = planned ? (options.runs?.insert(planned) ?? null) : null;
+          const held = check?.workflow.status === "paused";
+
+          if (created) checkRuns += 1;
+
           const row: MemoryDeliveryRow = {
             id: `hdl_${sequence.toString().padStart(6, "0")}`,
             eventId: event.id,
             listener,
             workspaceId: event.workspaceId,
             subjectKey,
-            status: "pending",
+            status: held ? "paused" : "pending",
+            runId: created?.id ?? null,
             attempts: 0,
             nextAttemptAt: new Date(now()),
             leasedUntil: null,
@@ -219,6 +312,9 @@ export function createMemoryHubStore(options: {
           };
 
           deliveries.set(row.id, row);
+
+          if (held) continue;
+
           keys.set(`${listener}\u0000${event.workspaceId}\u0000${subjectKey}`, {
             listener,
             workspaceId: event.workspaceId,
@@ -229,10 +325,22 @@ export function createMemoryHubStore(options: {
         outbox.markProcessed(event.id);
       }
 
-      return { events: claimed.map(storedOf), runs, deliveries: [...keys.values()] };
+      return {
+        events: claimed.map(storedOf),
+        runs,
+        deliveries: [...keys.values()],
+        checkRuns,
+      };
     },
 
     claimDeliveries: async (key, limit, at, lease) => {
+      if (options.runs?.check(key.workspaceId, key.listener)?.workflow.status === "paused") {
+        for (const row of deliveries.values())
+          if (sameKey(row, key) && row.status === "pending") patch(row.id, { status: "paused" });
+
+        return { kind: "idle", nextAt: null };
+      }
+
       const open = ordered(
         [...deliveries.values()].filter((row) => sameKey(row, key) && isOpen(row)),
       );
@@ -261,7 +369,22 @@ export function createMemoryHubStore(options: {
         if (!event) continue;
 
         patch(row.id, { status: "running", leasedUntil: lease, attempts: row.attempts + 1 });
-        taken.push({ id: row.id, attempts: row.attempts + 1, event: storedOf(event) });
+        moveRun(
+          options.runs,
+          row.runId,
+          {
+            status: "running",
+            startedAt: options.runs?.run(row.runId ?? "")?.startedAt ?? at,
+            error: null,
+          },
+          { status: "running", attempt: row.attempts + 1, resumeAt: null, error: null },
+        );
+        taken.push({
+          id: row.id,
+          runId: row.runId,
+          attempts: row.attempts + 1,
+          event: storedOf(event),
+        });
       }
 
       return taken.length > 0
@@ -272,13 +395,15 @@ export function createMemoryHubStore(options: {
     completeDeliveries: async (ids, lease, apply) => {
       const writes: (() => void)[] = [];
 
-      await apply({ onCommit: (write) => void writes.push(write) });
+      const output = await apply({ onCommit: (write) => void writes.push(write) });
 
-      if (!ids.every((id) => holds(id, lease))) return "lost";
+      if (!ids.every((id) => holds(id, lease))) return { kind: "lost" };
 
       for (const write of writes) write();
 
-      for (const id of ids)
+      const handedOff: string[] = [];
+
+      for (const id of ids) {
         patch(id, {
           status: "done",
           leasedUntil: null,
@@ -287,7 +412,12 @@ export function createMemoryHubStore(options: {
           finishedAt: new Date(now()),
         });
 
-      return "done";
+        const runId = deliveries.get(id)?.runId ?? null;
+
+        if (runId && finishRun(runId, output)) handedOff.push(runId);
+      }
+
+      return { kind: "done", handedOff };
     },
 
     releaseDeliveries: async (lease, releases) => {
@@ -303,6 +433,24 @@ export function createMemoryHubStore(options: {
           error: release.error,
           finishedAt: release.status === "failed" ? new Date(now()) : null,
         });
+
+        const failed = release.run.status === "failed";
+
+        moveRun(
+          options.runs,
+          deliveries.get(release.id)?.runId ?? null,
+          {
+            status: release.run.status,
+            error: release.run.error,
+            finishedAt: failed ? new Date(now()) : null,
+          },
+          {
+            status: release.run.status === "waiting" ? "waiting" : failed ? "failed" : "pending",
+            resumeAt: release.run.status === "waiting" ? release.nextAttemptAt : null,
+            error: failed ? release.run.error : null,
+            finishedAt: failed ? new Date(now()) : null,
+          },
+        );
       }
     },
 
@@ -322,6 +470,7 @@ export function createMemoryHubStore(options: {
       for (const row of deliveries.values())
         if (row.status === "running" && row.leasedUntil && time(row.leasedUntil) <= time(at)) {
           patch(row.id, { status: "pending", leasedUntil: null, nextAttemptAt: at });
+          moveRun(options.runs, row.runId, { status: "queued" }, { status: "pending" });
           moved += 1;
         }
 
@@ -332,7 +481,7 @@ export function createMemoryHubStore(options: {
       let failed = 0;
 
       for (const row of deliveries.values())
-        if (isOpen(row) && !known.includes(row.listener)) {
+        if (keepsEvent(row) && !known.includes(row.listener)) {
           patch(row.id, {
             status: "failed",
             leasedUntil: null,
@@ -340,6 +489,12 @@ export function createMemoryHubStore(options: {
             error: `No listener ${row.listener}`,
             finishedAt: at,
           });
+          moveRun(
+            options.runs,
+            row.runId,
+            { status: "failed", error: `No listener ${row.listener}`, finishedAt: at },
+            {},
+          );
           failed += 1;
         }
 
@@ -365,6 +520,7 @@ export function createMemoryHubStore(options: {
 
     prune: async (doneBefore, failedBefore, eventsBefore) => {
       let removed = 0;
+      let prunedRuns = 0;
 
       for (const row of deliveries.values()) {
         const finished = row.finishedAt ? time(row.finishedAt) : Number.POSITIVE_INFINITY;
@@ -375,6 +531,14 @@ export function createMemoryHubStore(options: {
         ) {
           deliveries.delete(row.id);
           removed += 1;
+
+          const run = row.runId ? options.runs?.run(row.runId) : null;
+
+          // Done rows go with their succeeded hub runs (ADR 0057).
+          if (row.status === "done" && run?.driver === "hub" && run.status === "succeeded") {
+            options.runs?.deleteRun(run.id);
+            prunedRuns += 1;
+          }
         }
       }
 
@@ -383,14 +547,14 @@ export function createMemoryHubStore(options: {
       for (const event of outbox.rows()) {
         if (event.processedAt === null || time(event.processedAt) >= time(eventsBefore)) continue;
 
-        if ([...deliveries.values()].some((row) => row.eventId === event.id && isOpen(row)))
+        if ([...deliveries.values()].some((row) => row.eventId === event.id && keepsEvent(row)))
           continue;
 
         outbox.delete(event.id);
         events += 1;
       }
 
-      return { deliveries: removed, events };
+      return { deliveries: removed, events, runs: prunedRuns };
     },
 
     redrive: async (filter, at) => {
@@ -406,11 +570,40 @@ export function createMemoryHubStore(options: {
           continue;
 
         patch(row.id, { status: "pending", attempts: 0, nextAttemptAt: at, finishedAt: null });
+
+        if (options.runs?.run(row.runId ?? "")?.status === "failed")
+          moveRun(
+            options.runs,
+            row.runId,
+            { status: "queued", error: null, finishedAt: null },
+            { status: "pending", error: null, finishedAt: null },
+          );
+
         moved += 1;
       }
 
       return moved;
     },
+
+    pendingKeys: async (workspaceId, listener) => {
+      const keys = new Map<string, DeliveryKey>();
+
+      for (const row of ordered(deliveries.values()))
+        if (
+          row.workspaceId === workspaceId &&
+          row.listener === listener &&
+          row.status === "pending"
+        )
+          keys.set(row.subjectKey, {
+            listener,
+            workspaceId,
+            subjectKey: row.subjectKey,
+          });
+
+      return [...keys.values()];
+    },
+
+    checkPaused: async (workspaceId, listener) => paused(workspaceId, listener),
 
     staleListenerStates: async (listeners, limit) => {
       const stale: StaleListenerState[] = [];
@@ -421,7 +614,8 @@ export function createMemoryHubStore(options: {
 
           const state = states.get(`${workspaceId}:${listener}`);
 
-          if (!state || state.version < version) stale.push({ listener, workspaceId, version });
+          if ((!state || state.version < version) && !paused(workspaceId, listener))
+            stale.push({ listener, workspaceId, version });
         }
 
       return stale;
@@ -461,5 +655,16 @@ export function createMemoryHubStore(options: {
     addWorkspace: (workspaceId: string) => workspaces.add(workspaceId),
     addClockRow: (row: ClockRow) => clockRows.push(row),
     addDayWorkspace: (workspaceId: string) => dayWorkspaces.add(workspaceId),
+    /**
+     * What a check's pause or resume writes beside its status (the admin store's
+     * `deliveries`, ADR 0057): pending rows held, or held rows pending and due now.
+     */
+    holdDeliveries: (workspaceId: string, listener: string, hold: boolean) => {
+      for (const row of deliveries.values())
+        if (row.workspaceId === workspaceId && row.listener === listener)
+          if (hold && row.status === "pending") patch(row.id, { status: "paused" });
+          else if (!hold && row.status === "paused")
+            patch(row.id, { status: "pending", nextAttemptAt: new Date(now()) });
+    },
   };
 }

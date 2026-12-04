@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { presetByKey } from "@comp/workflows/presets";
+import { retiredPresetByKey } from "@comp/workflows/presets";
 import { derivedDraft, insertDraft, setActive, setDraft } from "./workflow-draft-columns.ts";
 import { draftOf, draftProblems, graphOf } from "./workflow-draft.ts";
 import { definitionJson } from "./workflow-store.ts";
@@ -71,7 +71,7 @@ describe("the synced draft columns (ADR 0042)", () => {
       expect(WRITES.some(({ pattern }) => pattern.test(sql))).toBe(false);
   });
 
-  const preset = presetByKey("fill-field");
+  const preset = retiredPresetByKey("fill-field");
 
   if (!preset) throw new Error("The fill-field preset is missing.");
 

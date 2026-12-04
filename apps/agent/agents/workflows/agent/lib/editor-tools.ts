@@ -3,7 +3,7 @@ import {
   MAX_CODE_BYTES,
   MAX_EDGES,
   MAX_PORTS,
-  STEP_KINDS,
+  AUTHORED_STEP_KINDS,
   type TriggerSpec,
 } from "@comp/workflows/definition";
 import { CUSTOMER_EVENTS, EVENT_LABELS } from "@comp/workflows/events";
@@ -32,6 +32,10 @@ import type {
 
 /** What the model should do after each kind of refusal. */
 const NEXT_STEP = new Map([
+  [
+    "locked",
+    "This part of a system check is locked: its built-in step, the step's triggers, its manual input and its name stay as Comp AI ships them. Change nothing there and do not try another way. You can add steps after the built-in step; they read inputs.summary and inputs.event. Tell the member in one sentence what is locked.",
+  ],
   [
     "forbidden",
     "You may not make this change. Change nothing and do not try another way. Tell the member in one sentence that they may not change this workflow; for a system workflow, say that only an owner or admin of the workspace can.",
@@ -158,7 +162,7 @@ const code = z
 const stepFields = {
   name: z.string().min(1).max(120).describe("What the step does, as a short action."),
   label: z.string().max(200).describe("One line: who or what the step touches."),
-  kind: z.enum(STEP_KINDS).describe("A label only. An agent step has the agent kind."),
+  kind: z.enum(AUTHORED_STEP_KINDS).describe("A label only. An agent step has the agent kind."),
   inputs: z.array(port).max(MAX_PORTS),
   outputs: z.array(port).max(MAX_PORTS),
   tools: z.array(grant).max(MAX_PORTS).describe("The tools the step's code may call."),

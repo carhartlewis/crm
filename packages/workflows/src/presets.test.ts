@@ -5,11 +5,10 @@ import {
   matchPresetTriggers,
   type PresetIdKind,
   isRetiredPreset,
-  presetByKey,
+  retiredPresetByKey,
   type PresetWorkflow,
   RETIRED_PRESETS,
   shouldUpdate,
-  SYSTEM_PRESETS,
   updatePlan,
   type WorkflowPreset,
 } from "./presets.ts";
@@ -31,18 +30,12 @@ const now = new Date("2026-11-28T10:00:00.000Z");
 const deps = () => ({ newId: ids(), now });
 
 const preset = (key: string): WorkflowPreset => {
-  const found = presetByKey(key);
+  const found = retiredPresetByKey(key);
 
   if (!found) throw new Error(`No preset ${key}`);
 
   return found;
 };
-
-describe("SYSTEM_PRESETS", () => {
-  test("ships no system workflow: core checks are direct jobs (ADR 0054)", () => {
-    expect(SYSTEM_PRESETS).toEqual([]);
-  });
-});
 
 describe("RETIRED_PRESETS", () => {
   test("holds the research, field and contact sync workflows", () => {
@@ -57,11 +50,11 @@ describe("RETIRED_PRESETS", () => {
     ]);
   });
 
-  test("presetByKey still finds a retired preset, and only retired keys are retired", () => {
-    expect(presetByKey("research-company")?.key).toBe("research-company");
+  test("retiredPresetByKey still finds a retired preset, and only retired keys are retired", () => {
+    expect(retiredPresetByKey("research-company")?.key).toBe("research-company");
     expect(isRetiredPreset("fill-field")).toBe(true);
     expect(isRetiredPreset("something-else")).toBe(false);
-    expect(presetByKey("something-else")).toBeNull();
+    expect(retiredPresetByKey("something-else")).toBeNull();
   });
 
   test.each(RETIRED_PRESETS.map((entry) => [entry.key, entry] as const))(

@@ -28,6 +28,7 @@ import {
   type WorkflowTarget,
   workflowVersionsCollection,
 } from "../../lib/synced-workflows.ts";
+import { checkPauseWarning } from "../../lib/check-warnings.ts";
 import { compareQuery } from "../../lib/workflows.ts";
 import {
   type EditorWorkflow,
@@ -202,13 +203,19 @@ export function EditorCompare({
   );
 }
 
-/** Reset to default, after a confirm (owners and admins; spec 8.7). */
+/** Reset to default, after a confirm (owners and admins; spec 8.7, 10.5). */
 export function ResetConfirm({
   target,
+  check = false,
   open,
   onOpenChange,
   onDone,
-}: OpenProps & { target: WorkflowTarget; onDone: () => void }) {
+}: OpenProps & {
+  target: WorkflowTarget;
+  /** A check keeps its built-in step and loses the steps added after it. */
+  check?: boolean;
+  onDone: () => void;
+}) {
   const reset = useMutation({
     ...resetWorkflowMutation,
     onSuccess: () => {
@@ -227,12 +234,56 @@ export function ResetConfirm({
         onOpenChange(next);
       }}
       title="Reset to default?"
-      description="The preset becomes the draft and the active version. Your changes stay in Versions."
+      description={
+        check
+          ? "The steps added after the check are removed. The check keeps running. Your changes stay in Versions."
+          : "The preset becomes the draft and the active version. Your changes stay in Versions."
+      }
       confirmLabel="Reset to default"
       pending={reset.isPending}
       error={reset.error?.message}
       onConfirm={() => reset.mutate(target)}
     />
+  );
+}
+
+/**
+ * Pause a system check, after its warning (spec 10.3): its evidence, tasks or claims stop for the
+ * workspace until it resumes. What happens meanwhile waits and runs on resume.
+ */
+export function PauseCheckConfirm({
+  target,
+  name,
+  presetKey,
+  open,
+  onOpenChange,
+}: OpenProps & { target: WorkflowTarget; name: string; presetKey: string | null }) {
+  const pause = useMutation({
+    ...setWorkflowStatusMutation,
+    onSuccess: () => onOpenChange(false),
+  });
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) pause.reset();
+
+        onOpenChange(next);
+      }}
+      title={`Pause ${name}?`}
+      description={
+        checkPauseWarning(presetKey) ?? "It stops for this workspace until you resume it."
+      }
+      confirmLabel="Pause check"
+      pending={pause.isPending}
+      error={pause.error?.message}
+      onConfirm={() => pause.mutate({ ...target, action: "pause" })}
+    >
+      <p className="text-sm text-pretty text-muted-foreground">
+        What happens while it is paused waits, and runs when you resume it.
+      </p>
+    </ConfirmDialog>
   );
 }
 

@@ -6,8 +6,11 @@ import {
   bulkActions,
   bulkMessage,
   NOT_PUBLISHED,
+  actionIds,
+  listedRows,
+  managesSystemWorkflows,
+  pauseConfirm,
   rowActions,
-  shownRows,
   statusRank,
   workflowHref,
   workflowListRows,
@@ -156,15 +159,22 @@ describe("the list's filters and actions", () => {
     now: NOW,
   });
 
-  test("archived workflows show only with ?archived=1", () => {
-    expect(shownRows(rows, false).map((row) => row.id)).toEqual(["a", "b"]);
-    expect(shownRows(rows, true).map((row) => row.id)).toEqual(["c"]);
+  test("archived workflows leave the list", () => {
+    expect(listedRows(rows).map((row) => row.id)).toEqual(["a", "b"]);
   });
 
   test("bulk and row actions offer only what would change something", () => {
-    expect(bulkActions(rows.slice(0, 1))).toEqual({ pause: true, resume: false, archive: true });
-    expect(bulkActions(rows.slice(2))).toEqual({ pause: false, resume: false, archive: false });
-    expect(rowActions(rows[1]!)).toEqual({ pause: false, resume: true, archive: true });
+    expect(bulkActions(rows.slice(0, 1), false)).toEqual({
+      pause: true,
+      resume: false,
+      archive: true,
+    });
+    expect(bulkActions(rows.slice(2), false)).toEqual({
+      pause: false,
+      resume: false,
+      archive: false,
+    });
+    expect(rowActions(rows[1]!, false)).toEqual({ pause: false, resume: true, archive: true });
   });
 
   test("the bulk message names what changed and why the rest did not", () => {
@@ -176,6 +186,100 @@ describe("the list's filters and actions", () => {
       bulkMessage("resume", { done: ["a"], skipped: [{ message: "It is archived." }] }).text,
     ).toBe("1 workflow resumed. 1 left as it was: It is archived.");
     expect(bulkMessage("archive", { done: [], skipped: [{ message: "No." }] }).ok).toBe(false);
+  });
+});
+
+const warningOf = (key: string | null) =>
+  key === "check:signals" ? "Signals stop until you resume." : null;
+
+describe("system checks in the list", () => {
+  const checks = workflowListRows({
+    workflows: [
+      workflow({
+        id: "signals",
+        owner_kind: "system",
+        preset_key: "check:signals",
+        name: "Collect control signals",
+      }),
+      workflow({
+        id: "scans",
+        owner_kind: "system",
+        preset_key: "check:vendor-scans",
+        name: "Scan connected vendors",
+        status: "paused",
+      }),
+      workflow({ id: "mine" }),
+    ],
+    triggers: [
+      trigger({ id: "t1", workflow_id: "signals" }),
+      trigger({ id: "t2", workflow_id: "signals", config: { event: "contact.created" } }),
+      trigger({ id: "t3", workflow_id: "signals", enabled: false }),
+    ],
+    runs: [
+      run({ id: "r1", workflow_id: "signals", status: "failed" }),
+      run({
+        id: "r2",
+        workflow_id: "signals",
+        status: "succeeded",
+        created_at: "2026-11-28T11:00:00Z",
+      }),
+    ],
+    now: NOW,
+  });
+
+  const [signals, scans, mine] = checks;
+
+  if (!signals || !scans || !mine) throw new Error("expected three rows");
+
+  test("a check shows System, its start line, its last run and its failures", () => {
+    expect(signals.system).toBe(true);
+    expect(signals.check).toBe(true);
+    expect(signals.triggers).toEqual(["Starts on 2 events"]);
+    expect(signals.lastRun?.state).toBe("succeeded");
+    expect(signals.failures).toBe(1);
+    expect(scans.triggers).toEqual(["On each connection's scan interval"]);
+    expect(mine.check).toBe(false);
+  });
+
+  test("owners and admins pause and resume a check; nobody archives one; members change none", () => {
+    expect(rowActions(signals, true)).toEqual({ pause: true, resume: false, archive: false });
+    expect(rowActions(scans, true)).toEqual({ pause: false, resume: true, archive: false });
+    expect(rowActions(signals, false)).toEqual({ pause: false, resume: false, archive: false });
+    expect(rowActions(mine, false)).toEqual({ pause: true, resume: false, archive: true });
+    expect(bulkActions([signals, scans], false)).toEqual({
+      pause: false,
+      resume: false,
+      archive: false,
+    });
+    expect(bulkActions([signals, mine], true).archive).toBe(true);
+    expect(actionIds([signals, mine], "archive", true)).toEqual(["mine"]);
+    expect(actionIds([signals, mine], "pause", false)).toEqual(["mine"]);
+  });
+
+  test("owners and admins are managers, also in a combined role", () => {
+    expect(managesSystemWorkflows("owner")).toBe(true);
+    expect(managesSystemWorkflows("member, admin")).toBe(true);
+    expect(managesSystemWorkflows("member")).toBe(false);
+    expect(managesSystemWorkflows(null)).toBe(false);
+  });
+
+  test("pausing a check warns first that its work stops", () => {
+    expect(pauseConfirm([mine], warningOf)).toBeNull();
+    // Already paused: nothing to warn about.
+    expect(pauseConfirm([scans], warningOf)).toBeNull();
+    expect(pauseConfirm([signals, mine], warningOf)).toEqual({
+      title: "Pause Collect control signals?",
+      warnings: ["Signals stop until you resume."],
+    });
+    expect(
+      pauseConfirm([signals, { ...scans, status: { key: "active", word: "Active" } }], warningOf),
+    ).toEqual({
+      title: "Pause 2 system checks?",
+      warnings: [
+        "Collect control signals: Signals stop until you resume.",
+        "Scan connected vendors: It stops for this workspace until you resume it.",
+      ],
+    });
   });
 });
 

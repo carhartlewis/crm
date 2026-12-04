@@ -1445,7 +1445,7 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
       });
 
       const started = yield* Effect.tryPromise({
-        try: () => deps.scans.enqueue(connectionId, "manual"),
+        try: () => deps.scans.enqueue(connectionId, "manual", actor.userId),
         catch: (cause) =>
           new Invalid({
             message:

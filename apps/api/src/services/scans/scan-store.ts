@@ -39,15 +39,18 @@ export interface ScanStore {
   /**
    * Queues a scan of a connection, or returns its active scan: one active scan per connection.
    * Null when the connection is gone, cannot scan, or is not active (paused, or waiting for a
-   * reconnect: its scans stop until then, spec 9.1.3). A scheduled scan also moves
-   * `next_scan_at` one interval on, so the tick picks it once.
+   * reconnect: its scans stop until then, spec 9.1.3). `paused` while the workspace's scan check
+   * is paused (ADR 0057). A scheduled scan also moves `next_scan_at` one interval on, so the
+   * tick picks it once. A new scan inserts its run of the scan check in the same transaction.
    */
   readonly start: (input: {
     readonly id: string;
     readonly connectionId: string;
     readonly trigger: ScanTrigger;
     readonly now: Date;
-  }) => Promise<StartedScan | null>;
+    /** The member who pressed Scan now; the run of the scan check names them. */
+    readonly startedBy?: string | null;
+  }) => Promise<StartedScan | "paused" | null>;
   /** Active connections with a scan interval whose `next_scan_at` has come, oldest first. */
   readonly dueConnections: (now: Date, limit: number) => Promise<readonly string[]>;
   /** Scans still `queued` since before `before`: their job may have been lost. */

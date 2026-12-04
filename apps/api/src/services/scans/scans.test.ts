@@ -18,7 +18,7 @@ import {
   scanCommand,
 } from "./prowler.ts";
 import { ScanRunnerError, unavailableRunner } from "./runner.ts";
-import { makeScans } from "./scan-core.ts";
+import { makeScans, ScansPaused } from "./scan-core.ts";
 import { scanEnvironment, targetArgs } from "./scan-targets.ts";
 import { createMemoryScanStore } from "./scan-store-memory.ts";
 import type { ScanSession } from "./sessions.ts";
@@ -642,6 +642,22 @@ describe("the scan job (9.1.5)", () => {
 
     expect(await scans.start("cnx_aws", "manual")).toBeNull();
     expect(queued).toEqual([]);
+  });
+
+  test("a paused scan check (ADR 0057) starts no scan; due connections stay due until resume", async () => {
+    const { scans, memory, queued } = setup(ready);
+
+    memory.paused.add("wsp_1");
+
+    expect(await scans.tick()).toBe(0);
+    await expect(scans.start("cnx_aws", "manual")).rejects.toBeInstanceOf(ScansPaused);
+    expect(queued).toEqual([]);
+    expect(memory.connections.get("cnx_aws")?.nextScanAt).toEqual(new Date(T0));
+
+    memory.paused.delete("wsp_1");
+
+    expect(await scans.tick()).toBe(1);
+    expect(queued).toHaveLength(1);
   });
 
   test("without a scanner the scan fails with scanner_unavailable and the next comes on time", async () => {

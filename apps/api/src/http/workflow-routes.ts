@@ -118,11 +118,13 @@ function agentFailure(error: WorkflowFailure) {
   const [status, code] =
     error instanceof NotFound
       ? [404, "not_found"]
-      : error instanceof Forbidden || error instanceof NoActiveWorkspace
-        ? [403, "forbidden"]
-        : error instanceof AgentUnavailable
-          ? [502, "unavailable"]
-          : [400, "invalid"];
+      : error instanceof WorkflowProblems && error.locked === true
+        ? [403, "locked"]
+        : error instanceof Forbidden || error instanceof NoActiveWorkspace
+          ? [403, "forbidden"]
+          : error instanceof AgentUnavailable
+            ? [502, "unavailable"]
+            : [400, "invalid"];
 
   return Response.json(
     error instanceof WorkflowProblems

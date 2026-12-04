@@ -34,7 +34,27 @@ export interface WorkflowChatProps {
   readonly workspaceId: string;
   /** The member's saved chat with the `workflows` agent (`workflowChatQuery`). */
   readonly history: ChatHistory;
+  /**
+   * A system check (ADR 0057): the agent adds steps after its locked built-in step and never
+   * changes the check itself, so the empty chat says that.
+   */
+  readonly check?: boolean;
 }
+
+/** What the empty chat says, for a workflow and for a check. */
+const EMPTY_CHAT = {
+  workflow: {
+    title: "What should this workflow do?",
+    description: "Say what starts it and what it does. The agent writes the steps and tests them.",
+    placeholder: "Ask for a change",
+  },
+  check: {
+    title: "What should happen after this check?",
+    description:
+      "The check itself is built in and stays as it is. Ask for steps that run after it, such as a Slack post with what it found.",
+    placeholder: "Ask for a step after the check",
+  },
+} as const;
 
 /**
  * The editor's left pane (spec 8.2, 8.4, 8.7): the member's chat with the `workflows` agent, through
@@ -43,7 +63,14 @@ export interface WorkflowChatProps {
  * writes it; what the agent saves reaches the canvas through the synced workflow row. The agent's publish
  * and pause asks wait in the approval card, its questions in the question card.
  */
-export function WorkflowChat({ workflowId, userId, workspaceId, history }: WorkflowChatProps) {
+export function WorkflowChat({
+  workflowId,
+  userId,
+  workspaceId,
+  history,
+  check = false,
+}: WorkflowChatProps) {
+  const empty = EMPTY_CHAT[check ? "check" : "workflow"];
   const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
   const queryClient = useQueryClient();
 
@@ -117,8 +144,8 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
             {agent.messages.length === 0 && agent.status !== "resuming" ? (
               <ConversationEmptyState
                 icon={<ChatMark />}
-                title="What should this workflow do?"
-                description="Say what starts it and what it does. The agent writes the steps and tests them."
+                title={empty.title}
+                description={empty.description}
               />
             ) : (
               agent.messages.map((message) => {
@@ -185,7 +212,7 @@ export function WorkflowChat({ workflowId, userId, workspaceId, history }: Workf
           <Composer
             status={working ? "streaming" : "ready"}
             disabled={agent.status === "resuming"}
-            placeholder="Ask for a change"
+            placeholder={empty.placeholder}
             onSend={(text, files) => {
               if (files.length > 0) toast.info("Files can't be sent to the workflow agent yet.");
 

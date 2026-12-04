@@ -6030,6 +6030,13 @@
                   }
                 }
               },
+              "runId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "status": {
                 "nullable": false,
                 "type": {
@@ -6101,6 +6108,9 @@
                 },
                 "nextAttemptAt": {
                   "column": "next_attempt_at"
+                },
+                "runId": {
+                  "column": "run_id"
                 },
                 "status": {
                   "column": "status"
@@ -17525,6 +17535,13 @@
                   "kind": "scalar"
                 }
               },
+              "driver": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "error": {
                 "nullable": true,
                 "type": {
@@ -17751,6 +17768,9 @@
                 },
                 "dedupeKey": {
                   "column": "dedupe_key"
+                },
+                "driver": {
+                  "column": "driver"
                 },
                 "error": {
                   "column": "error"
@@ -24165,6 +24185,11 @@
                     "precision": 3
                   }
                 },
+                "run_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "status": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -24237,6 +24262,16 @@
                   "prefix": "hub_delivery_open",
                   "unique": false,
                   "where": "status IN ('pending', 'running')"
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "listener"
+                  ],
+                  "name": "hub_delivery_paused_7ea65afb",
+                  "prefix": "hub_delivery_paused",
+                  "unique": false,
+                  "where": "status = 'paused'"
                 },
                 {
                   "columns": [
@@ -34039,6 +34074,15 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "driver": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "engine"
+                  },
+                  "nullable": false
+                },
                 "error": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -34211,21 +34255,21 @@
                 },
                 {
                   "columns": [
+                    "created_at"
+                  ],
+                  "name": "workflow_run_live_31c8ba51",
+                  "prefix": "workflow_run_live",
+                  "unique": false,
+                  "where": "status IN ('queued', 'running', 'waiting') AND driver = 'engine'"
+                },
+                {
+                  "columns": [
                     "workflow_id",
                     "dedupe_key"
                   ],
                   "name": "workflow_run_live_dedupe_5d7800de",
                   "prefix": "workflow_run_live_dedupe",
                   "unique": true,
-                  "where": "status IN ('queued', 'running', 'waiting')"
-                },
-                {
-                  "columns": [
-                    "created_at"
-                  ],
-                  "name": "workflow_run_live_f689b38e",
-                  "prefix": "workflow_run_live",
-                  "unique": false,
                   "where": "status IN ('queued', 'running', 'waiting')"
                 },
                 {
@@ -35109,7 +35153,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "af0a8cee8238cb0291ffd6505626e1dc6ede618c8dbcf775317ef3989783c86d"
+    "storageHash": "0f4473a53d331db9e57c8c152226f11b53ac355f78f17a934635990025069407"
   },
   "execution": {
     "executionHash": "388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104",

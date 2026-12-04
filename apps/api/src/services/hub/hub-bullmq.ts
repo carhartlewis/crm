@@ -16,6 +16,7 @@ import type { HubJobs } from "./hub-core.ts";
  * | `clock`     | every 5 minutes                            | time columns become events         |
  * | `reconcile` | `repair`, the daily pass, the CLI          | rebuilds one listener's output     |
  * | `daily`     | 03:00 UTC                                  | reconciles every daily listener    |
+ * | `provision` | `Hub.provision` (a new workspace)          | its system workflows (ADR 0057)    |
  */
 
 /** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
@@ -41,6 +42,7 @@ const Data = Schema.Union([
     daily: Schema.Boolean,
   }),
   Schema.Struct({ kind: Schema.Literal("daily") }),
+  Schema.Struct({ kind: Schema.Literal("provision"), workspaceId: Schema.String }),
 ]);
 
 export type HubJob = typeof Data.Type;
@@ -55,9 +57,20 @@ export interface HubJobHandlers {
   readonly clock: () => Promise<void>;
   readonly reconcile: (listener: string, workspaceId: string, daily: boolean) => Promise<void>;
   readonly daily: () => Promise<void>;
+  readonly provision: (workspaceId: string) => Promise<void>;
 }
 
 const done = { removeOnComplete: true, removeOnFail: true } as const;
+
+/**
+ * A failed `provision` job tries again: a new workspace's checks depend on it, and only the
+ * next start's `provisionAll` would make them otherwise.
+ */
+const PROVISION_ATTEMPTS = 5;
+const PROVISION_BACKOFF_MS = 5000;
+
+/** One `provision` job per workspace at a time; dots, as BullMQ refuses most colons. */
+export const provisionJobId = (workspaceId: string) => `provision.${workspaceId}`;
 
 /**
  * The `reconcile` job of one listener and workspace, once per version or day. BullMQ refuses a
@@ -70,7 +83,10 @@ export const reconcileJobId = (listener: string, workspaceId: string, tag: strin
 export function createHubQueue(redisUrl: string, prefix = BULL_PREFIX) {
   const queue = new Queue(HUB_QUEUE, { connection: bullConnection(redisUrl), prefix });
 
-  const jobs: HubJobs = {
+  const jobs: HubJobs & {
+    /** A workspace's `provision` job: its system workflows (ADR 0057). */
+    readonly provision: (workspaceId: string) => Promise<void>;
+  } = {
     deliver: async (key, delayMs) => {
       await queue.add(
         "deliver",
@@ -93,6 +109,18 @@ export function createHubQueue(redisUrl: string, prefix = BULL_PREFIX) {
         "reconcile",
         { kind: "reconcile", listener: state.listener, workspaceId: state.workspaceId, daily },
         { jobId: reconcileJobId(state.listener, state.workspaceId, tag), ...done },
+      );
+    },
+    provision: async (workspaceId) => {
+      await queue.add(
+        "provision",
+        { kind: "provision", workspaceId },
+        {
+          jobId: provisionJobId(workspaceId),
+          attempts: PROVISION_ATTEMPTS,
+          backoff: { type: "exponential", delay: PROVISION_BACKOFF_MS },
+          ...done,
+        },
       );
     },
     wake: async () => {
@@ -161,6 +189,9 @@ export async function handleHubJob(
       break;
     case "daily":
       await handlers.daily();
+      break;
+    case "provision":
+      await handlers.provision(job.workspaceId);
       break;
   }
 

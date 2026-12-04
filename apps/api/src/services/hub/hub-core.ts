@@ -12,9 +12,11 @@ import {
   ListenerError,
   type ListenerErrorCode,
   subjectKeyOf,
+  type TallyKey,
 } from "@comp/core/events/listener";
+import type { JsonObject } from "@comp/workflows/json";
 import { Effect, Result } from "effect";
-import { type PlanId, planEvent } from "../workflow-plan.ts";
+import { type PlanId, planCheckRun, planEvent } from "../workflow-plan.ts";
 import { CLOCK_WINDOW_MS, planClock } from "./clock.ts";
 import type {
   ClaimedDelivery,
@@ -93,6 +95,9 @@ export interface HubJobs {
   wake(): Promise<void>;
 }
 
+/** Counts the rows a delivery changed, for its run's summary (ADR 0057). */
+export type HubTally = (key: TallyKey, n?: number) => void;
+
 /** The engine's `run` jobs; null while the engine is off, and runs wait `queued` for it. */
 export interface RunJobs {
   run(runId: string): Promise<void>;
@@ -101,7 +106,8 @@ export interface RunJobs {
 export interface HubDependencies<Tx, Writers> {
   readonly store: HubStore<Tx>;
   readonly listeners: readonly HubListener<Tx, Writers, unknown>[];
-  readonly writers: (tx: Tx) => Writers;
+  /** The writers of one transaction; they count the rows they change through `tally`. */
+  readonly writers: (tx: Tx, tally: HubTally) => Writers;
   readonly jobs: HubJobs;
   readonly runs: RunJobs | null;
   /** Ids of events, runs and step rows (`createId(ID_PREFIXES.<kind>)` in the API). */
@@ -163,7 +169,17 @@ function causeOf(events: readonly HubEvent[]): HubEvent | null {
   return deepest;
 }
 
-/** How one claimed row ends after a failure. */
+/** A failure as its run shows it: the code and the message. */
+const runErrorOf = (failure: Failure) =>
+  `${failure.code}: ${failure.message}`.slice(0, ERROR_LENGTH);
+
+/** What a run waiting for the agent says. */
+export const AGENT_WAIT_TEXT = "Waits for the agent";
+
+/** What a run behind a failed delivery of its key says. */
+export const BEHIND_TEXT = "Waits for an earlier delivery";
+
+/** How one claimed row ends after a failure, with its run (spec 10.2). */
 function releaseOf(row: ClaimedDelivery, failure: Failure, at: number): DeliveryRelease {
   const base = { id: row.id, errorCode: failure.code, error: failure.message };
 
@@ -173,16 +189,24 @@ function releaseOf(row: ClaimedDelivery, failure: Failure, at: number): Delivery
       status: "pending",
       attempts: Math.max(0, row.attempts - 1),
       nextAttemptAt: new Date(at + AGENT_OFF_DELAY_MS),
+      run: { status: "waiting", error: AGENT_WAIT_TEXT },
     };
 
   if (row.attempts >= MAX_ATTEMPTS)
-    return { ...base, status: "failed", attempts: row.attempts, nextAttemptAt: new Date(at) };
+    return {
+      ...base,
+      status: "failed",
+      attempts: row.attempts,
+      nextAttemptAt: new Date(at),
+      run: { status: "failed", error: runErrorOf(failure) },
+    };
 
   return {
     ...base,
     status: "pending",
     attempts: row.attempts,
     nextAttemptAt: new Date(at + backoffMs(row.attempts)),
+    run: { status: "waiting", error: runErrorOf(failure) },
   };
 }
 
@@ -193,8 +217,23 @@ const waitingOf = (row: ClaimedDelivery, failure: Failure, at: number): Delivery
   attempts: Math.max(0, row.attempts - 1),
   nextAttemptAt: new Date(at),
   errorCode: failure.code,
-  error: `Waits for an earlier delivery: ${failure.message}`.slice(0, ERROR_LENGTH),
+  error: `${BEHIND_TEXT}: ${failure.message}`.slice(0, ERROR_LENGTH),
+  run: { status: "queued", error: BEHIND_TEXT },
 });
+
+/**
+ * A batch's tally as the built-in step's output: `{ summary }`, which the added steps read as
+ * `inputs.summary` (a `CheckSummary` of `@comp/workflows/checks`).
+ */
+export function summaryOf(
+  batch: number,
+  counts: ReadonlyMap<TallyKey, number>,
+  emitted: number,
+): JsonObject {
+  const written: JsonObject = Object.fromEntries([...counts].filter(([, n]) => n > 0));
+
+  return { summary: { batch, written, emitted } };
+}
 
 const keyText = (key: DeliveryKey) => `${key.listener} in ${key.workspaceId} (${key.subjectKey})`;
 
@@ -285,13 +324,15 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
     at: Date,
     cause: HubEvent | null,
     onEmit: () => void,
+    tally: HubTally = () => undefined,
   ): ApplyCtx<Tx, Writers> {
     return {
       tx,
       workspaceId,
       now: at,
       emit: emitter(listener, tx, workspaceId, cause, onEmit),
-      writers: deps.writers(tx),
+      writers: deps.writers(tx, tally),
+      tally,
     };
   }
 
@@ -322,7 +363,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
    * (only while the engine is on) and one `deliver` job per key.
    */
   async function dispatch() {
-    const summary = { events: 0, runs: 0, deliveries: 0 };
+    const summary = { events: 0, runs: 0, deliveries: 0, checkRuns: 0 };
 
     for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each page claims what the last one left.
@@ -330,6 +371,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
         EVENT_BATCH,
         (event, listening) => planEvent(event, listening, deps.newId),
         routesOf,
+        (event, check) => planCheckRun(event, check, deps.newId),
       );
 
       const { runs } = deps;
@@ -345,6 +387,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
       summary.events += claimed.events.length;
       summary.runs += claimed.runs.length;
       summary.deliveries += claimed.deliveries.length;
+      summary.checkRuns += claimed.checkRuns;
 
       if (claimed.events.length < EVENT_BATCH) break;
     }
@@ -362,14 +405,17 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
       );
   }
 
-  /** `prepare` outside a transaction, then `apply` and the done marks in one. */
+  /**
+   * `prepare` outside a transaction, then `apply`, the done marks and the runs in one. The runs
+   * that have added steps go to the engine after the commit.
+   */
   async function applyRows(
     listener: HubListener<Tx, Writers, unknown>,
     key: DeliveryKey,
     rows: readonly Delivery[],
     lease: Date,
     at: Date,
-  ) {
+  ): Promise<"done" | "lost"> {
     const events = rows.map((entry) => entry.event);
 
     const prepared = listener.prepare
@@ -378,24 +424,50 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
 
     let emitted = 0;
 
-    const outcome = await store.completeDeliveries(
+    const completion = await store.completeDeliveries(
       rows.map((entry) => entry.row.id),
       lease,
-      (tx) =>
-        settle(
+      async (tx) => {
+        // A retry of the transaction counts from nothing.
+        emitted = 0;
+
+        const counts = new Map<TallyKey, number>();
+
+        const tally: HubTally = (name, n = 1) => {
+          counts.set(name, (counts.get(name) ?? 0) + n);
+        };
+
+        await settle(
           listener.apply(
             events,
             prepared,
-            applyCtx(listener, tx, key.workspaceId, at, causeOf(events), () => {
-              emitted += 1;
-            }),
+            applyCtx(
+              listener,
+              tx,
+              key.workspaceId,
+              at,
+              causeOf(events),
+              () => {
+                emitted += 1;
+              },
+              tally,
+            ),
           ),
-        ),
+        );
+
+        return summaryOf(rows.length, counts, emitted);
+      },
     );
 
-    if (outcome === "done" && emitted > 0) await wake();
+    if (completion.kind === "lost") return "lost";
 
-    return outcome;
+    if (emitted > 0) await wake();
+
+    const { runs } = deps;
+
+    await queued("a run's job", runs ? completion.handedOff.map((runId) => runs.run(runId)) : []);
+
+    return "done";
   }
 
   /** One row on its own: its outcome, or its failure. */
@@ -508,6 +580,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
         nextAttemptAt: at,
         errorCode: "invalid",
         error: decoded.failure.slice(0, ERROR_LENGTH),
+        run: { status: "failed", error: runErrorOf({ code: "invalid", message: decoded.failure }) },
       });
       logFailure(key, [row], { code: "invalid", message: decoded.failure });
     }
@@ -574,6 +647,9 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
 
     if (!listener) return false;
 
+    // A paused check waits: its resume reconciles (ADR 0057).
+    if (await store.checkPaused(workspaceId, listener.id)) return false;
+
     const at = new Date(now());
     let emitted = 0;
 
@@ -598,6 +674,32 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
     if (emitted > 0) await wake();
 
     return true;
+  }
+
+  /**
+   * After a resume committed (ADR 0057): a `deliver` job per key with pending rows, so the rows
+   * that waited run in order, and a reconcile of the listener in the workspace.
+   */
+  async function resumed(workspaceId: string, listenerId: string) {
+    const listener = byId.get(listenerId);
+
+    if (!listener) return 0;
+
+    const keys = await store.pendingKeys(workspaceId, listener.id);
+
+    await queued(
+      "a deliver job",
+      keys.map((key) => jobs.deliver(key, 0)),
+    );
+    await queued("a reconcile job", [
+      jobs.reconcile(
+        { listener: listener.id, workspaceId, version: listener.version },
+        false,
+        `resume.${now()}`,
+      ),
+    ]);
+
+    return keys.length;
   }
 
   /** At 03:00 UTC: a reconcile of every daily listener in every workspace. */
@@ -656,6 +758,7 @@ export function makeHub<Tx, Writers>(deps: HubDependencies<Tx, Writers>) {
     deliver,
     repair,
     reconcile,
+    resumed,
     daily,
     clock,
   };

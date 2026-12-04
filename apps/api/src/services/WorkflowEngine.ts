@@ -26,8 +26,8 @@ import { pgWorkflowStore } from "./workflow-store-pg.ts";
  * The workflow engine as an Effect service (spec 5). It runs in the API process where the
  * research worker ran: one BullMQ queue (`workflows`, owned by `WorkflowQueue`), a worker with
  * the global limit, and minute schedulers for the schedule tick and the reaper. The hub
- * dispatches events and plans their runs (ADR 0054). At startup it provisions system workflows
- * (once per preset version), archives retired presets, and runs the research cut-over once.
+ * dispatches events and plans their runs (ADR 0054), and provisions the system workflows (ADR
+ * 0057). At startup the engine runs the research cut-over once.
  * Without `AGENT_PROXY_SECRET` there is no agent to run steps, so the engine is off: the hub still
  * plans event runs, which wait `queued` until the reaper here queues them, and starting a run is
  * refused.
@@ -36,7 +36,13 @@ import { pgWorkflowStore } from "./workflow-store-pg.ts";
 export class WorkflowRunRefused extends Schema.TaggedError<WorkflowRunRefused>()(
   "WorkflowRunRefused",
   {
-    reason: Schema.Literals(["not_found", "not_published", "invalid", "unavailable"]),
+    reason: Schema.Literals([
+      "not_found",
+      "not_published",
+      "invalid",
+      "unavailable",
+      "not_runnable",
+    ]),
     message: Schema.String,
   },
 ) {}
@@ -51,7 +57,7 @@ export interface WorkflowEngineService {
   readonly startRun: (
     input: StartRunInput,
   ) => Effect.Effect<{ readonly runId: string; readonly existing: boolean }, WorkflowRunRefused>;
-  /** A manual run of the workspace's system workflow with this preset key (`fill-field`, `research-company`). */
+  /** A manual run of the workspace's system workflow with this preset key, when it has one. */
   readonly startPresetRun: (
     input: Omit<StartRunInput, "workflowId"> & { readonly presetKey: string },
   ) => Effect.Effect<{ readonly runId: string; readonly existing: boolean }, WorkflowRunRefused>;
@@ -65,8 +71,6 @@ export interface WorkflowEngineService {
   ) => Effect.Effect<{ readonly canceled: boolean; readonly txid: number | null }>;
   /** The deduplicated `dispatch` job, as after an event. */
   readonly wake: () => Effect.Effect<void>;
-  /** Materializes every missing system workflow in the workspace (`workspace.created`). */
-  readonly provisionWorkspace: (workspaceId: string) => Effect.Effect<void>;
   /** The agent's settle hook (`POST /api/agent/workflows/settle`). */
   readonly settle: (workspaceId: string, input: SettleInput) => Promise<SettleResult>;
   /** Whether a run in this workspace is still live: the step gateway serves only live runs. */
@@ -90,7 +94,6 @@ const off: WorkflowEngineService = {
   startPresetRun: unavailable,
   cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
   wake: () => Effect.void,
-  provisionWorkspace: () => Effect.void,
   settle: async () => ({
     ok: false,
     status: 404,
@@ -138,7 +141,7 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         kv,
         jobs: {
           run: workflowQueue.run,
-          provision: workflowQueue.provision,
+          provision: hub.provision,
           wake: async () => hub.wake(),
         },
         runStep: httpRunStep(config.workflowsAgentUrl, secret),
@@ -167,9 +170,6 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
                 await engine.reap();
               },
               advance: engine.advance,
-              provision: async (workspaceId) => {
-                await engine.provisionWorkspace(workspaceId);
-              },
             },
             log,
           ),
@@ -179,13 +179,8 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
 
       yield* Effect.promise(() => upsertSchedulers(workflowQueue.queue));
 
-      // System workflows for every workspace, then the one-off research cut-over.
-      // Each part on its own: a failed preset update must not skip the cut-over.
+      // The one-off research cut-over. Provisioning is the hub's (ADR 0057).
       yield* Effect.promise(async () => {
-        await engine
-          .provisionAll()
-          .catch((cause: unknown) => log("workflows: startup provisioning failed", cause));
-
         try {
           if (!(await kv.get(CUTOVER_MARK))) await drainResearchQueue(redisUrl);
 
@@ -211,16 +206,9 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         startRun,
         startPresetRun: ({ presetKey, ...input }) =>
           Effect.gen(function* () {
-            let workflow = yield* Effect.promise(() =>
+            const workflow = yield* Effect.promise(() =>
               store.presetWorkflow(input.workspaceId, presetKey),
             );
-
-            if (!workflow) {
-              yield* Effect.promise(() => engine.provisionWorkspace(input.workspaceId));
-              workflow = yield* Effect.promise(() =>
-                store.presetWorkflow(input.workspaceId, presetKey),
-              );
-            }
 
             if (!workflow)
               return yield* new WorkflowRunRefused({
@@ -233,8 +221,6 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         cancelRun: (runId, workspaceId) =>
           Effect.promise(() => engine.cancelRun(runId, workspaceId)),
         wake: () => Effect.sync(() => hub.wake()),
-        provisionWorkspace: (workspaceId) =>
-          Effect.promise(() => engine.provisionWorkspace(workspaceId)).pipe(Effect.asVoid),
         settle: engine.settle,
         runLive: async (runId, workspaceId) => {
           const run = await store.run(runId);

@@ -14,7 +14,8 @@ import { BULL_PREFIX, bullConnection as connection } from "./bullmq-connection.t
  * | `schedule-tick`| starts runs of schedule triggers that are due                   |
  * | `run`          | advances one run (`jobId` `run:<runId>:<seq>`)                  |
  * | `reaper`       | lost leases and jobs, stalled steps, old events, runs, previews |
- * | `provision`    | system workflows for one workspace (`workspace.created`)        |
+ *
+ * Provisioning moved to the hub's queue (ADR 0057), so the checks exist without the agent.
  */
 
 /** BullMQ's queue name (no `:` allowed); its keys live under `comp:bull`. */
@@ -24,15 +25,10 @@ const PREFIX = BULL_PREFIX;
 /** The minute schedulers' repeat. */
 const EVERY_MINUTE_MS = 60_000;
 
-/** A failed provision job tries again: a new workspace's research depends on it. */
-const PROVISION_ATTEMPTS = 5;
-const PROVISION_BACKOFF_MS = 5000;
-
 const Data = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("schedule-tick") }),
   Schema.Struct({ kind: Schema.Literal("reaper") }),
   Schema.Struct({ kind: Schema.Literal("run"), runId: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("provision"), workspaceId: Schema.String }),
 ]);
 
 export type WorkflowJob = typeof Data.Type;
@@ -44,14 +40,12 @@ export interface WorkflowJobHandlers {
   readonly scheduleTick: () => Promise<void>;
   readonly reap: () => Promise<void>;
   readonly advance: (runId: string) => Promise<"busy" | "done">;
-  readonly provision: (workspaceId: string) => Promise<void>;
 }
 
-/** The `workflows` queue's jobs: a run's next pass, and a workspace's provisioning. */
+/** The `workflows` queue's jobs: a run's next pass. */
 export interface WorkflowQueueJobs {
   /** Adds a `run` job, delayed until `at` when given. */
   readonly run: (runId: string, at?: number) => Promise<void>;
-  readonly provision: (workspaceId: string) => Promise<void>;
 }
 
 export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
@@ -69,19 +63,6 @@ export function createWorkflowQueue(redisUrl: string, prefix = PREFIX) {
         {
           jobId: `run:${runId}:${Date.now().toString(36)}${sequence.toString(36)}`,
           delay: at === undefined ? 0 : Math.max(0, at - Date.now()),
-          removeOnComplete: true,
-          removeOnFail: true,
-        },
-      );
-    },
-    provision: async (workspaceId) => {
-      await queue.add(
-        "provision",
-        { kind: "provision", workspaceId },
-        {
-          jobId: `provision-${workspaceId}`,
-          attempts: PROVISION_ATTEMPTS,
-          backoff: { type: "exponential", delay: PROVISION_BACKOFF_MS },
           removeOnComplete: true,
           removeOnFail: true,
         },
@@ -125,8 +106,7 @@ export async function handleWorkflowJob(
   if (job.kind === "run") return handlers.advance(job.runId);
 
   if (job.kind === "schedule-tick") await handlers.scheduleTick();
-  else if (job.kind === "reaper") await handlers.reap();
-  else await handlers.provision(job.workspaceId);
+  else await handlers.reap();
 
   return "done";
 }

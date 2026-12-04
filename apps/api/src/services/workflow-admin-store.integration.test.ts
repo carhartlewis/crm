@@ -6,7 +6,7 @@ import { prismaFieldStore } from "./field-store.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { backfillDraftColumns, derivedDraft } from "./workflow-draft-columns.ts";
 import { definitionJson } from "./workflow-store.ts";
-import { presetByKey } from "@comp/workflows/presets";
+import { retiredPresetByKey } from "@comp/workflows/presets";
 
 /**
  * The admin store's SQL and "Fill the rest"'s count on a real Postgres. It never touches the app
@@ -317,7 +317,7 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
   });
 
   test("every draft write moves the synced draft columns in its own transaction (ADR 0042)", async () => {
-    const preset = presetByKey("fill-field");
+    const preset = retiredPresetByKey("fill-field");
 
     if (!preset) throw new Error("fill-field preset missing");
 

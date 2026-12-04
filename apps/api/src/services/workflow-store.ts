@@ -61,6 +61,12 @@ export interface EventRow {
   readonly occurredAt: Date;
 }
 
+/**
+ * Who moves a run (ADR 0057): the engine, the hub (a check's delivery until its built-in step
+ * ends) or the scans (a vendor scan). The engine reads only `engine` runs.
+ */
+export type RunDriver = "engine" | "hub" | "scans";
+
 export interface RunRow {
   readonly id: string;
   readonly workspaceId: string;
@@ -80,6 +86,7 @@ export interface RunRow {
   readonly error: string | null;
   readonly startedBy: string | null;
   readonly actsAs: string | null;
+  readonly driver: RunDriver;
   readonly createdAt: Date;
   readonly startedAt: Date | null;
   readonly finishedAt: Date | null;
@@ -137,6 +144,8 @@ export interface NewRun {
   readonly subjectId: string | null;
   readonly startedBy: string | null;
   readonly actsAs: string | null;
+  /** `engine` when left out. */
+  readonly driver?: RunDriver;
   readonly steps: readonly {
     readonly id: string;
     readonly nodeKey: string;
@@ -307,7 +316,7 @@ export interface WorkflowStore {
   /**
    * Cancels a live run in one transaction: the run becomes `canceled` and its `pending` items
    * too. The transaction's id, which the browser awaits on the run's shape, or null when the run
-   * had already ended.
+   * had already ended or the hub or the scans drive it (ADR 0057).
    */
   cancelRun(runId: string, finishedAt: Date): Promise<{ readonly txid: number } | null>;
 
@@ -394,6 +403,7 @@ export interface WorkflowStore {
     workflowId: string,
     fromVersion: number | null,
     plan: UpdatePlan,
+    options?: LockedMerge,
   ): Promise<boolean>;
 
   /**
@@ -415,6 +425,16 @@ export interface WorkflowStore {
   ): Promise<readonly PendingRecord[]>;
   /** Open records created before `before` with no live research run (the reaper's reconcile). */
   staleRecords(before: Date, limit: number): Promise<readonly StaleRecord[]>;
+}
+
+/**
+ * A check's update (ADR 0057): it moves a customized copy too. `merge` takes the preset's locked
+ * parts into a stored definition and keeps its added steps; the new version is the active
+ * version merged, published by the active version's publisher, and the draft is merged too.
+ * `customized_at` stays.
+ */
+export interface LockedMerge {
+  readonly merge: (stored: JsonValue | null) => WorkflowDefinition;
 }
 
 /**

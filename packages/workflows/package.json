@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent": "./src/agent.ts",
+    "./checks": "./src/checks.ts",
     "./definition": "./src/definition.ts",
     "./duration": "./src/duration.ts",
     "./each": "./src/each.ts",
