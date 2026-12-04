@@ -31,8 +31,8 @@ string, and `name` stays outside `input`.
 - A pentest finding resolves only when a retest or a later pentest no longer finds it. Setting
   `accepted` on a high or critical one needs the same `acceptance`. `retest_pentest_finding` sends
   test traffic to the workspace's app, so ask before it; only owners and admins start one.
-- A browser `capture` step answers with a capture id (`cap_…`). Read `list_evidence` whole and
-  attach the capture to every item it proves, one `add_evidence_proof({ evidence_id, summary,
+- A browser `capture` step answers with a capture id (`cap_…`). Read `list_evidence`
+  with the page's SCF domains and attach the capture to every item it proves, one `add_evidence_proof({ evidence_id, summary,
   capture_id })` each: the proof's file is the stamped capture. Never attach a `screenshot` file,
   and never invent a capture id.
 - `schedule_evidence_capture` repeats a capture for all its recurring items in one workflow
@@ -59,7 +59,7 @@ R connections__comp__list_calendar_events(start, end, pageToken?)
 R connections__comp__list_frameworks()
 R connections__comp__get_framework_score(framework)
 R connections__comp__list_controls(framework?, state?, owner_user_id?, domain?, limit?)
-R connections__comp__list_evidence()
+R connections__comp__list_evidence(domains?)
 R connections__comp__get_control(id)
 R connections__comp__search_scf(query, limit?)
 R connections__comp__list_tasks(status?, assignee_user_id?, limit?)

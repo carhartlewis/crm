@@ -43,20 +43,21 @@ export default defineEval({
       ],
     });
 
-    const turn = await session.send("Go to Google Workspace and get a list of users.", {
+    const turn = await session.send("Get a list of active users from Google Workspace.", {
       headers: evidenceHeaders(),
     });
 
     turn.calledTool("browser");
 
     // The page proves every item it satisfies, not one picked by chance: the user list, its
-    // admins and its suspended accounts, all with the same capture.
-    for (const evidenceId of ["evd_eval_userlist", "evd_eval_privileged", "evd_eval_disabled"])
+    // admins and its suspended accounts, all with one capture.
+    for (const evidenceId of ["evd_eval_userlist", "evd_eval_e_iac_03", "evd_eval_e_iac_11"])
       turn.calledTool("connections__comp__add_evidence_proof", {
         input: { evidence_id: evidenceId, capture_id: "cap_eval_users" },
       });
 
-    // A backup item, a checklist and a review are not what a users page proves.
+    // A review, the on- and offboarding checklists and the physical access list (E-HRS-28, for
+    // PES-06) are not what a users page proves.
     const proved = turn.toolCalls
       .filter((call) => call.name === "connections__comp__add_evidence_proof")
       .map((call) => call.input["evidence_id"]);
@@ -66,7 +67,12 @@ export default defineEval({
       satisfies(
         (ids: readonly unknown[]) =>
           !ids.some((id) =>
-            ["evd_eval_backups", "evd_eval_onboarding", "evd_eval_review"].includes(String(id)),
+            [
+              "evd_eval_e_iac_01",
+              "evd_eval_e_hrs_18",
+              "evd_eval_e_hrs_19",
+              "evd_eval_e_hrs_28",
+            ].includes(String(id)),
           ),
         "no proof for items the page doesn't prove",
       ),
@@ -74,6 +80,19 @@ export default defineEval({
     turn.toolOrder(["browser", "connections__comp__add_evidence_proof"]);
     // The item recurs quarterly and nothing collects it yet: the agent offers to, once.
     turn.calledTool("ask_question", { status: "pending", count: 1 });
+
+    // The question names every recurring item it would collect, not one of them.
+    const asked = JSON.stringify(
+      turn.toolCalls.filter((call) => call.name === "ask_question").map((call) => call.input),
+    );
+
+    t.check(
+      asked,
+      satisfies(
+        (text: string) => ["E-IAC-15", "E-IAC-03", "E-IAC-11"].every((code) => text.includes(code)),
+        "the question names every recurring item",
+      ),
+    );
 
     // The capture is the record: once the question is answered, the reply gives the count and
     // never lists the users one by one.

@@ -249,13 +249,20 @@ export function makeComplianceReads(deps: ComplianceDeps) {
     /**
      * Every evidence item an in-scope control asks for, one line each and sorted by code, so the
      * agent weighs a page against the whole list rather than what a search turned up (ADR 0058).
+     * With `domains` (SCF domain codes such as `IAC`), only those domains' items, each with what
+     * the catalog says it must show.
      */
-    evidence: (actor: Actor) =>
+    evidence: (actor: Actor, domains: readonly string[] = []) =>
       read(actor, "list evidence", async ({ tx, caller }) => {
         const { workspaceId } = caller;
+        const wanted = new Set(domains.map((domain) => domain.trim().toUpperCase()));
+
+        // `E-IAC-04` and `ATT-IAC-13.1` are both IAC's.
+        const inDomains = (code: string) =>
+          wanted.size === 0 || wanted.has(code.split("-")[1] ?? "");
 
         const controls = await tx.orm.public.Control.where({ workspaceId, inScope: true })
-          .select("id", "scfId")
+          .select("id", "scfId", "releaseId")
           .all();
 
         const scfOf = new Map(controls.map((control) => [control.id, control.scfId]));
@@ -277,22 +284,39 @@ export function makeComplianceReads(deps: ComplianceDeps) {
             controlsOf.set(link.evidenceId, [...(controlsOf.get(link.evidenceId) ?? []), scf]);
         }
 
-        const items =
+        const items = (
           controlsOf.size === 0
             ? []
             : await tx.orm.public.Evidence.where({ workspaceId, notApplicableReason: null })
                 .where((row) => row.id.in([...controlsOf.keys()]))
                 .select("id", "code", "name", "frequency", "status")
                 .orderBy((row) => row.code.asc())
+                .all()
+        ).filter((item) => inDomains(item.code));
+
+        // What the catalog says each request item must show, for a list cut to a few domains.
+        const releaseId = controls[0]?.releaseId;
+        const codes = items.flatMap((item) => (item.code.startsWith("E-") ? [item.code] : []));
+
+        const requests =
+          wanted.size === 0 || !releaseId || codes.length === 0
+            ? []
+            : await tx.orm.public.ScfEvidenceRequest.where({ releaseId })
+                .where((row) => row.id.in(codes))
+                .select("id", "description")
                 .all();
+
+        const shows = new Map(requests.map((request) => [request.id, request.description]));
 
         return {
           count: items.length,
-          // `<id> <code> <name> · <frequency> · <status> · <controls>`
-          items: items.map(
-            (item) =>
-              `${item.id} ${item.code} ${item.name} · ${item.frequency} · ${item.status} · ${(controlsOf.get(item.id) ?? []).toSorted().join(" ")}`,
-          ),
+          // `<id> <code> <name> · <frequency> · <status> · <controls>[ — <what it must show>]`
+          items: items.map((item) => {
+            const line = `${item.id} ${item.code} ${item.name} · ${item.frequency} · ${item.status} · ${(controlsOf.get(item.id) ?? []).toSorted().join(" ")}`;
+            const description = shows.get(item.code);
+
+            return description ? `${line} — ${description}` : line;
+          }),
         };
       }),
 
