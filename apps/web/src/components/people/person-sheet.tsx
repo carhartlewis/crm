@@ -1,6 +1,7 @@
 import { RecordAgentTab } from "../records/agent-tab.tsx";
 import { desktopBridge } from "@comp/core/desktop";
 import { PERSON_FIELDS } from "@comp/core/records";
+import { type RecordTaskRow, recordTaskRows } from "../../lib/compliance/tasks.ts";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import {
   EMPLOYMENTS,
@@ -37,7 +38,7 @@ import {
   recordCheckMutation,
 } from "../../lib/compliance/people.ts";
 import { personDevices } from "../../lib/compliance/device-rules.ts";
-import type { Person, PersonCheck, Task } from "../../lib/compliance/rows.ts";
+import type { Person, PersonCheck } from "../../lib/compliance/rows.ts";
 import { useOpenCreate } from "../../lib/create-sheet.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { DateField } from "../date-field.tsx";
@@ -92,7 +93,7 @@ export default function PersonSheet({
   const mine = current ? checks.filter((check) => check.person_id === current.id) : [];
 
   const myTasks = current
-    ? tasks.filter((task) => task.person_id === current.id && !task.archived_at)
+    ? recordTaskRows(tasks).filter((row) => row.person_id === current.id)
     : [];
 
   const myDevices = current ? personDevices(devices, current.id) : [];
@@ -279,9 +280,9 @@ export default function PersonSheet({
                 }
                 columns={personTaskColumns({ memberOf })}
                 empty="No tasks for this person."
-                getRowId={(row) => row.id}
+                getRowId={(row) => row.key}
                 label="Tasks"
-                onRowClick={(row) => void openRecord("task", row.id)}
+                onRowClick={(row) => void openRecord("task", row.taskId)}
                 rows={myTasks}
                 summary={counted(myTasks.length, "task")}
               />
@@ -486,7 +487,7 @@ function personTaskColumns({
   memberOf,
 }: {
   readonly memberOf: (id: string | null) => Member | null;
-}): readonly EntityTableColumn<Task>[] {
+}): readonly EntityTableColumn<RecordTaskRow>[] {
   return [
     {
       id: "title",

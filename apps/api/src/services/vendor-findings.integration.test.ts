@@ -31,6 +31,7 @@ import { makeVendorDocuments } from "./vendor-documents.ts";
 import { makeVendorFindings } from "./vendor-findings.ts";
 import { makeVendors } from "./Vendors.ts";
 import { holdOutbox } from "./hub/outbox-test-lock.ts";
+import { OPEN_TASK_ITEMS } from "./hub/task-items-sql.ts";
 
 /**
  * Vendor connections, scans, findings, control links and reports on local Postgres (spec 9.1,
@@ -315,9 +316,10 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
       [sourceId],
     );
 
+  // The open record of a hub task (ADR 0059): a closed one has no row.
   const hubTasks = (subjectRef: string) =>
     rows<{ status: string; assignee_user_id: string | null; title: string; due_at: Date | null }>(
-      `SELECT status, assignee_user_id, title, due_at FROM task
+      `SELECT status, assignee_user_id, title, due_at FROM ${OPEN_TASK_ITEMS} task
         WHERE workspace_id = $1 AND producer LIKE 'hub:%' AND subject_ref = $2`,
       [subjectRef],
     );
@@ -974,7 +976,7 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     expect(await control("VPM-06")).toMatchObject({ blocking_signals: 0, open_signals: 0 });
     expect((await control("VPM-06"))?.accepted_until?.getTime()).toBe(expiresAt);
     expect((await control("VPM-06"))?.state).not.toBe("failing");
-    expect((await hubTasks(`signal:vendor_finding:${bucketFinding}`))[0]?.status).toBe("done");
+    expect(await hubTasks(`signal:vendor_finding:${bucketFinding}`)).toEqual([]);
 
     // 14 days before the expiry: renew or fix.
     await clockAt(expiresAt - 14 * DAY_MS + 60_000);
@@ -1103,7 +1105,7 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
         summary: expect.stringContaining("A full scan on"),
       }),
     ]);
-    expect((await hubTasks(`signal:vendor_finding:${logsFinding}`))[0]?.status).toBe("done");
+    expect(await hubTasks(`signal:vendor_finding:${logsFinding}`)).toEqual([]);
     expect(await control("DCH-01")).toMatchObject({ blocking_signals: 0, open_signals: 0 });
 
     // A second full scan that sees the same PASS writes no second proof.
@@ -1233,7 +1235,7 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
 
     await drain();
 
-    expect(await hubTasks(reconnect)).toEqual([expect.objectContaining({ status: "done" })]);
+    expect(await hubTasks(reconnect)).toEqual([]);
     expect(await events("vendor.connection_lost")).toHaveLength(1);
   });
 
@@ -1390,7 +1392,7 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     expect(await events("vendor_requirement.decided")).toEqual([
       { subject_id: requirements[0]?.id ?? "", payload: { status: "met" } },
     ]);
-    expect((await hubTasks(`vendor_requirement:${requirements[0]?.id}`))[0]?.status).toBe("done");
+    expect(await hubTasks(`vendor_requirement:${requirements[0]?.id}`)).toEqual([]);
     // The second read came from the cache, keyed by the document and its file.
     expect(reportRead).toHaveLength(1);
   });

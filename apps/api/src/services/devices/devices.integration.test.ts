@@ -22,6 +22,7 @@ import { makeDevices } from "./devices-core.ts";
 import { deviceSourceReaders } from "./sources.ts";
 import { deviceTaskOps } from "./tasks.ts";
 import { challengeOf } from "./tokens.ts";
+import { OPEN_TASK_ITEMS } from "../hub/task-items-sql.ts";
 
 /**
  * Devices on local Postgres (spec 9.6, 13 phase 4 exit): a Mac enrols with a one-time code and
@@ -592,9 +593,9 @@ describe.skipIf(!infra)("devices on Postgres", () => {
 
     expect(
       await rows(
-        `SELECT subject_ref, assignee_user_id FROM task
-            WHERE workspace_id = $1 AND producer LIKE 'hub:%' AND status = 'open'
-              AND subject_ref LIKE 'device:%'`,
+        `SELECT subject_ref, assignee_user_id FROM ${OPEN_TASK_ITEMS} task
+            WHERE workspace_id = $1 AND producer LIKE 'hub:%' AND subject_ref LIKE 'device:%'
+            ORDER BY subject_ref`,
       ),
     ).toEqual([
       {

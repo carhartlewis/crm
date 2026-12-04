@@ -140,6 +140,9 @@ export type Task = {
   readonly producer: string;
   readonly subject_ref: string | null;
   readonly closes_when: string | null;
+  /** A hub task's open records (ADR 0059); `taskItems` reads them. */
+  readonly items: unknown;
+  readonly words_basis: string | null;
   readonly control_id: string | null;
   readonly evidence_id: string | null;
   readonly risk_id: string | null;

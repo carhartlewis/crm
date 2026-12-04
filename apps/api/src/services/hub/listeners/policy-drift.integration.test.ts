@@ -20,6 +20,7 @@ import { hubWriters } from "../writers/index.ts";
 import { LISTENERS } from "./index.ts";
 import { observedTools } from "./policy-drift.ts";
 import { DRAFT_SKILL, makePolicyDraft } from "./policy-draft.ts";
+import { OPEN_TASK_ITEMS } from "../task-items-sql.ts";
 
 /**
  * Policy drift on local Postgres through the hub (spec 9.4, 13 phase 3 exit): archiving Okta and
@@ -230,7 +231,7 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
       due_at: Date | null;
       policy_id: string | null;
     }>(
-      `SELECT subject_ref, status, assignee_user_id, due_at, policy_id FROM task
+      `SELECT subject_ref, status, assignee_user_id, due_at, policy_id FROM ${OPEN_TASK_ITEMS} task
         WHERE workspace_id = $1 AND producer = 'hub:tasks' AND subject_ref LIKE 'policy_drift:%'
         ORDER BY created_at`,
     );
@@ -422,7 +423,8 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
 
     await drain();
 
-    expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
+    // Its record left its task (ADR 0059).
+    expect(await driftTasks()).toEqual([]);
   });
 
   test("a declined drift stays closed after its events are pruned", async () => {
@@ -439,7 +441,8 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
     await drain();
 
     expect(await driftEvents()).toEqual([]);
-    expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
+    // Its record left its task (ADR 0059).
+    expect(await driftTasks()).toEqual([]);
     expect(sessionsByOperation.size).toBe(1);
   });
 
@@ -540,7 +543,8 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
       "policy.drift_resolved",
       `drift_resolved:${policyId}:identity_provider:2`,
     ]);
-    expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
+    // Its record left its task (ADR 0059).
+    expect(await driftTasks()).toEqual([]);
   });
 
   test("members on the workspace domain are seen through their sign-in provider", async () => {

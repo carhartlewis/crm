@@ -1,3 +1,5 @@
+import { TASK_RULES, taskKindByRef } from "@comp/compliance/tasks";
+
 /**
  * The words people read for each fixed value of the compliance tables. State shows as an icon
  * and one of these words, never a hue (spec 4.9).
@@ -78,7 +80,17 @@ export function taskSourceLabel(producer: string, subjectRef: string | null) {
 
   if (producer === "workflow") return "Workflow";
 
-  const rule = subjectRef?.split(":")[0] ?? "";
+  // A kind task reads as its records' rule does; a failing source's, as its kind of source.
+  const [kindRule = "", kindSub = ""] = taskKindByRef(subjectRef)?.key.split(":") ?? [];
+
+  const ref = kindRule
+    ? kindRule === "fail_signal"
+      ? `signal:${kindSub}`
+      : (Object.values(TASK_RULES).find((entry) => entry.id === kindRule)?.prefix ?? "")
+    : (subjectRef ?? "");
+
+  const [first = "", second = ""] = ref.split(":");
+  const rule = first === "signal" ? second : first;
 
   const byRule = labelOf(TASK_SOURCE_BY_RULE, rule);
 
@@ -105,6 +117,15 @@ const TASK_SOURCE_BY_RULE = {
   risk_acceptance: "Risk",
   device: "Devices",
   device_return: "Devices",
+  policy_review: "Policy",
+  policy_drift: "Policy",
+  person_check: "People",
+  vendor: "Vendor",
+  vendor_report: "Vendor",
+  connection: "Vendor",
+  risk_register: "Risk",
+  pentest_run: "Pentest",
+  browser_signin: "Evidence",
 } satisfies Record<string, string>;
 
 const TASK_SOURCE_BY_LISTENER = {
@@ -115,6 +136,7 @@ const TASK_SOURCE_BY_LISTENER = {
 
 export const TASK_SOURCES = [
   "Member",
+  "Vendor",
   "Vendor scan",
   "Pentest",
   "Vendor report",

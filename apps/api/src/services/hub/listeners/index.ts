@@ -8,6 +8,7 @@ import { policyDrift } from "./policy-drift.ts";
 import { risks } from "./risks.ts";
 import { scoreHistory } from "./score-history.ts";
 import { signals } from "./signals.ts";
+import { makeTaskWords, TASK_WORDS_SPEC, type TaskWordsDeps } from "./task-words.ts";
 import { tasks } from "./tasks.ts";
 import { trustClaims } from "./trust-claims.ts";
 import {
@@ -39,17 +40,19 @@ export interface ListenerDeps {
   readonly controlLink: ControlLinkDeps;
   readonly vendorReports: VendorReportsDeps;
   readonly policyDraft: PolicyDraftDeps;
+  readonly taskWords: TaskWordsDeps;
 }
 
 /**
- * Every listener the hub runs: the static ones, and `control-link`, `vendor-reports` and
- * `policy-draft`.
+ * Every listener the hub runs: the static ones, and `control-link`, `vendor-reports`,
+ * `policy-draft` and `task-words`.
  */
 export const hubListeners = (deps: ListenerDeps): readonly RegisteredListener[] => [
   ...LISTENERS,
   makeControlLink(deps.controlLink),
   makeVendorReports(deps.vendorReports),
   makePolicyDraft(deps.policyDraft),
+  makeTaskWords(deps.taskWords),
 ];
 
 /**
@@ -62,4 +65,5 @@ export const LISTENER_SPECS: readonly ListenerSpec[] = [
   CONTROL_LINK_SPEC,
   VENDOR_REPORTS_SPEC,
   POLICY_DRAFT_SPEC,
+  TASK_WORDS_SPEC,
 ];

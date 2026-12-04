@@ -8,7 +8,7 @@ import {
 } from "./derive.ts";
 import type { Framework, Requirement, RequirementControl, VendorDocument } from "./rows.ts";
 import { taskSourceLabel } from "./labels.ts";
-import { myOpenTasks, newTask } from "./tasks.ts";
+import { listedTasks, myOpenTasks, newTask, recordTaskRows, taskItems } from "./tasks.ts";
 
 const framework = (id: string, sort: number, status = "active"): Framework => ({
   id,
@@ -126,6 +126,36 @@ describe("vendor reports", () => {
   });
 });
 
+/** A hub task of a kind, with its open records. */
+const kindTask = (
+  id: string,
+  subject_ref: string,
+  assignee_user_id: string,
+  items: readonly { ref: string; assignee: string; person_id?: string }[],
+  status = "open",
+) => ({
+  ...newTask("ws", "me", { title: id, description: null, assignee_user_id, due_at: null }),
+  id,
+  producer: "hub:tasks",
+  subject_ref,
+  status,
+  items: items.map((item) => ({
+    ref: item.ref,
+    title: `Item ${item.ref}`,
+    closes_when: "Closes when done.",
+    assignee_user_id: item.assignee,
+    due_at: null,
+    priority: "normal",
+    opened_at: "2026-12-01T00:00:00.000Z",
+    control_id: null,
+    evidence_id: null,
+    risk_id: null,
+    person_id: item.person_id ?? null,
+    vendor_id: null,
+    policy_id: null,
+  })),
+});
+
 describe("tasks", () => {
   test("the Tasks tab counts the viewer's open tasks only", () => {
     const mine = newTask("ws", "me", {
@@ -151,5 +181,59 @@ describe("tasks", () => {
     expect(taskSourceLabel("workflow", null)).toBe("Workflow");
     expect(taskSourceLabel("hub:tasks", "evidence:evd_1")).toBe("Evidence");
     expect(taskSourceLabel("hub:tasks", "person:psn_1:background_check")).toBe("People");
+    expect(taskSourceLabel("hub:tasks", "signal:policy:pol_1")).toBe("Policy");
+    expect(taskSourceLabel("hub:tasks", "kind:fail_signal:policy")).toBe("Policy");
+    expect(taskSourceLabel("hub:tasks", "kind:person_check:departure")).toBe("People");
+    expect(taskSourceLabel("hub:tasks", "kind:evidence_due")).toBe("Evidence");
+    expect(taskSourceLabel("hub:tasks", "kind:vendor_review")).toBe("Vendor");
+  });
+
+  test("a hub task is one task per kind, with its records as items", () => {
+    const policies = kindTask("Publish and approve policies", "kind:fail_signal:policy", "me", [
+      { ref: "signal:policy:pol_1", assignee: "me" },
+      { ref: "signal:policy:pol_2", assignee: "them" },
+    ]);
+
+    // A per-record hub task from before ADR 0059 is never listed.
+    const old = { ...policies, id: "old", subject_ref: "signal:policy:pol_1", items: [] };
+    const tasks = [policies, old];
+
+    expect(listedTasks(tasks).map((task) => task.id)).toEqual(["Publish and approve policies"]);
+    expect(taskItems(policies).map((item) => item.ref)).toEqual([
+      "signal:policy:pol_1",
+      "signal:policy:pol_2",
+    ]);
+    expect(taskItems({ items: "not items" })).toEqual([]);
+  });
+
+  test("a hub task counts for everyone with an open record in it", () => {
+    const tasks = [
+      kindTask("Run background checks", "kind:person_check:background_check", "boss", [
+        { ref: "person_check:psn_1:background_check", assignee: "me" },
+      ]),
+      kindTask("Done", "kind:evidence_due", "them", [], "done"),
+    ];
+
+    expect(myOpenTasks(tasks, "me")).toBe(1);
+    expect(myOpenTasks(tasks, "boss")).toBe(1);
+    expect(myOpenTasks(tasks, "them")).toBe(0);
+  });
+
+  test("a record's Tasks tab shows each open record of a hub task, opening that task", () => {
+    const task = kindTask("Run background checks", "kind:person_check:background_check", "me", [
+      { ref: "person_check:psn_1:background_check", assignee: "me", person_id: "psn_1" },
+      { ref: "person_check:psn_2:background_check", assignee: "me", person_id: "psn_2" },
+    ]);
+
+    const rows = recordTaskRows([task, kindTask("Closed", "kind:evidence_due", "me", [], "done")]);
+
+    expect(rows.filter((row) => row.person_id === "psn_1")).toEqual([
+      expect.objectContaining({
+        key: `${task.id}:person_check:psn_1:background_check`,
+        taskId: task.id,
+        status: "open",
+      }),
+    ]);
+    expect(rows).toHaveLength(2);
   });
 });

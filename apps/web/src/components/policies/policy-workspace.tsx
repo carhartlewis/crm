@@ -56,6 +56,7 @@ import {
   driftLines,
   observedTools,
 } from "../../lib/compliance/policy-drift.ts";
+import { recordTaskRows } from "../../lib/compliance/tasks.ts";
 import type {
   Control,
   Person,
@@ -165,7 +166,7 @@ export default function PolicyWorkspace({
   const drift = current
     ? driftLines(
         current.facts,
-        driftedFacts(tasks, current.id),
+        driftedFacts(recordTaskRows(tasks), current.id),
         observedTools(vendors, connections),
       )
     : [];

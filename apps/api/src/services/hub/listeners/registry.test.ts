@@ -30,6 +30,11 @@ const LISTENERS = hubListeners({
     db: {} as never,
     sessions: null,
   },
+  taskWords: {
+    // SAFETY: never reached, as above.
+    db: {} as never,
+    writer: null,
+  },
 });
 
 describe("the listener registry (spec 8.3)", () => {
@@ -44,6 +49,7 @@ describe("the listener registry (spec 8.3)", () => {
       "risks",
       "score-history",
       "signals",
+      "task-words",
       "tasks",
       "trust-claims",
       "vendor-reports",

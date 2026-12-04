@@ -1,3 +1,4 @@
+import { assignItems, isTaskKindRef, itemsOfValue } from "@comp/compliance/tasks";
 import { isHubProducer, type TaskPriority, type TaskStatus } from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { TASK_FIELDS } from "@comp/core/records";
@@ -19,12 +20,15 @@ import {
   txidOf,
 } from "./compliance/context.ts";
 import type { Actor } from "./record-writes.ts";
+import { lockKindTask } from "./hub/writers/columns.ts";
+import { HUB_TASK_PRODUCER } from "./hub/writers/tasks.ts";
 import type { DbTx } from "./txid.ts";
 
 /**
  * Tasks (spec 4.4, 8.4.1, 12). Members create and edit their own tasks; a hub task can be
  * reassigned and rescheduled, but it closes only with its source, so it refuses `done`,
- * `canceled` and archiving.
+ * `canceled` and archiving. A hub task (ADR 0059) takes its due date and priority from its
+ * items; reassigning it reassigns its items too.
  */
 
 export interface LinkedRecords {
@@ -174,6 +178,13 @@ export function makeTasks(deps: ComplianceDeps): TasksService {
           throw forbidden("A task the hub opened cannot be archived; it closes with its source.");
         }
 
+        // Only the `tasks` listener opens kind tasks.
+        const kind = task.producer === HUB_TASK_PRODUCER && isTaskKindRef(task.subjectRef);
+
+        if (kind && (input.due_at !== undefined || input.priority !== undefined)) {
+          throw forbidden("This task takes its due date and priority from its items.");
+        }
+
         const status = input.status ?? task.status;
         const completing = status === "done" && task.status !== "done";
         const closed = status === "done" || status === "canceled";
@@ -205,6 +216,22 @@ export function makeTasks(deps: ComplianceDeps): TasksService {
                 : null,
           updatedAt: now,
         });
+
+        // TaskWriter locks the row it changes, so the items are read under the same lock.
+        if (kind && input.assignee_user_id !== undefined) {
+          const assignee = await requireMember(tx, workspaceId, input.assignee_user_id);
+
+          const locked = await lockKindTask(
+            tx,
+            workspaceId,
+            HUB_TASK_PRODUCER,
+            task.subjectRef ?? "",
+          );
+
+          await tx.orm.public.Task.where({ id }).update({
+            items: assignItems(itemsOfValue(locked?.items), assignee),
+          });
+        }
 
         if (completing) {
           await event({

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'9bd73ff5b3a85906e0ee10b77b3c31b7206a9c75f3f3896563a7d6833321f820'>;
+  StorageHashBase<'fcdb9d82187b8d3087cbc29d0a71bef689d191bf53a5d8876dfe4a02e32d69bc'>;
 export type ExecutionHash =
   ExecutionHashBase<'a16d5d2f75cadaecb863afe9ed4dcdd4218b10a6bee3b18f844cd3c8a2019be8'>;
 export type ProfileHash =
@@ -1765,6 +1765,7 @@ export namespace Models {
     dueAt: FieldOutputTypes['public']['Task']['dueAt'];
     evidenceId: FieldOutputTypes['public']['Task']['evidenceId'];
     id: FieldOutputTypes['public']['Task']['id'];
+    items: FieldOutputTypes['public']['Task']['items'];
     personId: FieldOutputTypes['public']['Task']['personId'];
     policyId: FieldOutputTypes['public']['Task']['policyId'];
     priority: FieldOutputTypes['public']['Task']['priority'];
@@ -1775,6 +1776,7 @@ export namespace Models {
     title: FieldOutputTypes['public']['Task']['title'];
     updatedAt: FieldOutputTypes['public']['Task']['updatedAt'];
     vendorId: FieldOutputTypes['public']['Task']['vendorId'];
+    wordsBasis: FieldOutputTypes['public']['Task']['wordsBasis'];
     workspaceId: FieldOutputTypes['public']['Task']['workspaceId'];
     assignee: public_User | null;
     completedBy: public_User | null;
@@ -12859,6 +12861,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly items: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/jsonb@1', readonly []>;
+                  };
+                  readonly many: false;
+                };
                 readonly person_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -12928,6 +12940,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly vendor_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly words_basis: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -25465,6 +25483,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly items: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly personId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -25506,6 +25528,10 @@ type ContractBase = Omit<
                 };
               };
               readonly vendorId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly wordsBasis: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -25640,6 +25666,7 @@ type ContractBase = Omit<
                 readonly dueAt: { readonly column: 'due_at' };
                 readonly evidenceId: { readonly column: 'evidence_id' };
                 readonly id: { readonly column: 'id' };
+                readonly items: { readonly column: 'items' };
                 readonly personId: { readonly column: 'person_id' };
                 readonly policyId: { readonly column: 'policy_id' };
                 readonly priority: { readonly column: 'priority' };
@@ -25650,6 +25677,7 @@ type ContractBase = Omit<
                 readonly title: { readonly column: 'title' };
                 readonly updatedAt: { readonly column: 'updated_at' };
                 readonly vendorId: { readonly column: 'vendor_id' };
+                readonly wordsBasis: { readonly column: 'words_basis' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
               };
             };

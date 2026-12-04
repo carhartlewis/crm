@@ -57,7 +57,9 @@ export function driftFactOf(subjectRef: string | null, policyId: string): Policy
 
 /** The facts of a policy that drift now: those with an open drift task, in `POLICY_FACTS` order. */
 export function driftedFacts(
-  tasks: readonly Pick<Task, "subject_ref" | "status" | "archived_at">[],
+  tasks: readonly (Pick<Task, "subject_ref" | "status"> & {
+    readonly archived_at?: string | null;
+  })[],
   policyId: string,
 ): readonly PolicyFact[] {
   const open = new Set(

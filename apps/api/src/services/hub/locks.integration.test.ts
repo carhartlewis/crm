@@ -15,6 +15,7 @@ import { tasks } from "./listeners/tasks.ts";
 import { lockControls, lockEvidence } from "./writers/columns.ts";
 import { hubWriters } from "./writers/index.ts";
 import { holdOutbox } from "./outbox-test-lock.ts";
+import { OPEN_TASK_ITEMS } from "./task-items-sql.ts";
 
 /**
  * The hub's lock rules on real Postgres (spec 8.3): concurrent `tasks` deliveries plan from the
@@ -156,6 +157,7 @@ describe.skipIf(!infra)("hub locks on Postgres", () => {
           ? {
               ...writers,
               tasks: {
+                ...writers.tasks,
                 apply: async (scope, ops) => {
                   decided.open();
                   await resume.opened;
@@ -191,12 +193,11 @@ describe.skipIf(!infra)("hub locks on Postgres", () => {
     await Promise.all([a, b]);
 
     const open = await pool.query(
-      `SELECT id FROM task WHERE workspace_id = $1 AND subject_ref = $2
-          AND status IN ('open', 'in_progress')`,
+      `SELECT id FROM ${OPEN_TASK_ITEMS} task WHERE workspace_id = $1 AND subject_ref = $2`,
       [workspaceId, `signal:vendor:${vendorId}`],
     );
 
-    // Every signal of the source passes, so no Fail signal task is open.
+    // Every signal of the source passes, so its vendor is no open record of a task.
     expect(open.rowCount).toBe(0);
   });
 

@@ -456,38 +456,111 @@ export async function revokeSignalProofs(
 
 // ─── Hub tasks (TaskWriter) ──────────────────────────────────────────────────────────────────
 
-export interface HubTaskValues {
+/** A kind task, locked (ADR 0059). */
+export interface LockedKindTask {
+  readonly id: string;
+  readonly subjectRef: string;
+  readonly status: string;
   readonly title: string;
   readonly priority: string;
-  readonly assigneeUserId: string | null;
   readonly dueAt: Date | null;
-  readonly closesWhen: string;
-  readonly controlId: string | null;
-  readonly evidenceId: string | null;
-  readonly riskId: string | null;
-  readonly personId: string | null;
-  readonly vendorId: string | null;
-  readonly policyId: string | null;
+  readonly closesWhen: string | null;
+  /** The stored `items`, unread: `itemsOfValue` decodes it. */
+  readonly items: unknown;
+  readonly wordsBasis: string | null;
 }
 
-const taskRecord = (values: HubTaskValues) => ({
-  title: values.title,
-  priority: values.priority,
-  assignee_user_id: values.assigneeUserId,
-  due_at: iso(values.dueAt),
-  closes_when: values.closesWhen,
-  control_id: values.controlId,
-  evidence_id: values.evidenceId,
-  risk_id: values.riskId,
-  person_id: values.personId,
-  vendor_id: values.vendorId,
-  policy_id: values.policyId,
+const KIND_TASK_ROW = {
+  id: TEXT,
+  subject_ref: TEXT,
+  status: TEXT,
+  title: TEXT,
+  priority: TEXT,
+  due_at: TIME,
+  closes_when: TEXT,
+  items: JSONB,
+  words_basis: TEXT,
+} as const;
+
+const lockedOf = (row: {
+  id: string;
+  subject_ref: string;
+  status: string;
+  title: string;
+  priority: string;
+  due_at: Date | null;
+  closes_when: string | null;
+  items: unknown;
+  words_basis: string | null;
+}): LockedKindTask => ({
+  id: row.id,
+  subjectRef: row.subject_ref,
+  status: row.status,
+  title: row.title,
+  priority: row.priority,
+  dueAt: row.due_at,
+  closesWhen: row.closes_when,
+  items: row.items,
+  wordsBasis: row.words_basis,
 });
 
-/** Opens a hub task for a rule and subject; null when one exists already. */
-export async function insertHubTask(
+/** Locks the task of a kind (spec 8.3); null when the kind has no task yet. */
+export async function lockKindTask(
   tx: DbTx,
-  row: HubTaskValues & {
+  workspaceId: string,
+  producer: `hub:${string}`,
+  subjectRef: string,
+): Promise<LockedKindTask | null> {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, subject_ref, status, title, priority, due_at, closes_when, items,
+        words_basis FROM task
+      WHERE workspace_id = ${workspaceId} AND producer = ${producer}
+        AND subject_ref = ${subjectRef}
+      FOR UPDATE`
+      .returnsRow(KIND_TASK_ROW)
+      .build(),
+  );
+
+  const row = [...rows][0];
+
+  return row ? lockedOf(row) : null;
+}
+
+/**
+ * Every open kind task of a producer, unlocked: a writer locks each one with `lockKindTask`, in
+ * `subject_ref` order, before it changes it.
+ */
+export async function openKindTasks(
+  tx: DbTx,
+  workspaceId: string,
+  producer: `hub:${string}`,
+): Promise<readonly LockedKindTask[]> {
+  const rows = await tx.query(
+    tx.raw.sql`SELECT id, subject_ref, status, title, priority, due_at, closes_when, items,
+        words_basis FROM task
+      WHERE workspace_id = ${workspaceId} AND producer = ${producer}
+        AND starts_with(subject_ref, 'kind:') AND status IN ('open', 'in_progress')
+      ORDER BY subject_ref`
+      .returnsRow(KIND_TASK_ROW)
+      .build(),
+  );
+
+  return [...rows].map(lockedOf);
+}
+
+export interface KindTaskValues {
+  readonly title: string;
+  readonly closesWhen: string;
+  readonly priority: string;
+  readonly dueAt: string | null;
+  readonly assigneeUserId: string | null;
+  readonly items: readonly unknown[];
+}
+
+/** Opens the task of a kind with its first items; null when it exists already. */
+export async function insertKindTask(
+  tx: DbTx,
+  row: KindTaskValues & {
     readonly id: string;
     readonly workspaceId: string;
     readonly producer: `hub:${string}`;
@@ -495,24 +568,26 @@ export async function insertHubTask(
   },
 ) {
   const record = json({
-    ...taskRecord(row),
     id: row.id,
     workspace_id: row.workspaceId,
+    title: row.title,
+    priority: row.priority,
+    assignee_user_id: row.assigneeUserId,
+    due_at: row.dueAt,
     producer: row.producer,
     subject_ref: row.subjectRef,
+    closes_when: row.closesWhen,
+    items: row.items,
   });
 
   const rows = await tx.query(
     tx.raw.sql`INSERT INTO task (id, workspace_id, title, status, priority, assignee_user_id,
-        due_at, producer, subject_ref, closes_when, control_id, evidence_id, risk_id, person_id,
-        vendor_id, policy_id, created_at, updated_at)
+        due_at, producer, subject_ref, closes_when, items, created_at, updated_at)
       SELECT r.id, r.workspace_id, r.title, 'open', r.priority, r.assignee_user_id, r.due_at,
-             r.producer, r.subject_ref, r.closes_when, r.control_id, r.evidence_id, r.risk_id,
-             r.person_id, r.vendor_id, r.policy_id, now(), now()
+             r.producer, r.subject_ref, r.closes_when, r.items, now(), now()
         FROM jsonb_to_record(${record}::jsonb) AS r(id text, workspace_id text, title text,
              priority text, assignee_user_id text, due_at timestamptz, producer text,
-             subject_ref text, closes_when text, control_id text, evidence_id text,
-             risk_id text, person_id text, vendor_id text, policy_id text)
+             subject_ref text, closes_when text, items jsonb)
       ON CONFLICT (workspace_id, producer, subject_ref) WHERE subject_ref IS NOT NULL DO NOTHING
       RETURNING id`
       .returnsRow({ id: TEXT })
@@ -522,100 +597,52 @@ export async function insertHubTask(
   return [...rows][0]?.id ?? null;
 }
 
-export interface LockedTask {
-  readonly id: string;
-  readonly status: string;
-  readonly priority: string;
-  readonly title: string;
-  readonly dueAt: Date | null;
-  readonly closesWhen: string | null;
-  readonly controlId: string | null;
-}
-
-/** Locks the hub task of a rule and subject (spec 8.3). */
-export async function lockHubTask(
-  tx: DbTx,
-  workspaceId: string,
-  producer: `hub:${string}`,
-  subjectRef: string,
-): Promise<LockedTask | null> {
-  const rows = await tx.query(
-    tx.raw.sql`SELECT id, status, priority, title, due_at, closes_when, control_id FROM task
-      WHERE workspace_id = ${workspaceId} AND producer = ${producer}
-        AND subject_ref = ${subjectRef}
-      ORDER BY id FOR UPDATE`
-      .returnsRow({
-        id: TEXT,
-        status: TEXT,
-        priority: TEXT,
-        title: TEXT,
-        due_at: TIME,
-        closes_when: TEXT,
-        control_id: TEXT,
-      })
-      .build(),
-  );
-
-  const row = [...rows][0];
-
-  return row
-    ? {
-        id: row.id,
-        status: row.status,
-        priority: row.priority,
-        title: row.title,
-        dueAt: row.due_at,
-        closesWhen: row.closes_when,
-        controlId: row.control_id,
-      }
-    : null;
-}
-
 /**
- * Refreshes a locked hub task from its rule. A closed one opens again, for the rule's assignee;
- * an open one keeps the assignee a member may have chosen, unless the task moves to another
- * control (`reassign`): then it goes to that control's owner, as an owner change does.
+ * Writes a locked kind task's items and what it shows from them. A closed one opens again, for
+ * its first item's assignee, with the fixed words until the agent writes new ones; an open one
+ * keeps the assignee a member chose and the agent's words.
  */
-export async function refreshHubTask(
+export async function refreshKindTask(
   tx: DbTx,
   id: string,
-  values: HubTaskValues,
+  values: KindTaskValues,
   reopen: boolean,
-  reassign = false,
 ) {
-  const record = json({ ...taskRecord(values), reopen, reassign });
+  const record = json({
+    title: values.title,
+    closes_when: values.closesWhen,
+    priority: values.priority,
+    due_at: values.dueAt,
+    assignee_user_id: values.assigneeUserId,
+    items: values.items,
+    reopen,
+  });
 
   await tx.execute(
-    tx.raw.sql`UPDATE task t SET title = r.title, priority = r.priority, due_at = r.due_at,
+    tx.raw.sql`UPDATE task t SET items = r.items, priority = r.priority, due_at = r.due_at,
+        title = CASE WHEN r.reopen OR t.words_basis IS NULL THEN r.title ELSE t.title END,
         closes_when = r.closes_when,
-        control_id = coalesce(r.control_id, t.control_id),
-        evidence_id = coalesce(r.evidence_id, t.evidence_id),
-        risk_id = coalesce(r.risk_id, t.risk_id),
-        person_id = coalesce(r.person_id, t.person_id),
-        vendor_id = coalesce(r.vendor_id, t.vendor_id),
-        policy_id = coalesce(r.policy_id, t.policy_id),
+        description = CASE WHEN r.reopen THEN NULL ELSE t.description END,
+        words_basis = CASE WHEN r.reopen THEN NULL ELSE t.words_basis END,
         status = CASE WHEN r.reopen THEN 'open' ELSE t.status END,
-        assignee_user_id = CASE WHEN r.reopen OR r.reassign THEN r.assignee_user_id
-          ELSE t.assignee_user_id END,
+        assignee_user_id = CASE WHEN r.reopen THEN r.assignee_user_id ELSE t.assignee_user_id END,
         completed_at = CASE WHEN r.reopen THEN NULL ELSE t.completed_at END,
         completed_by_id = CASE WHEN r.reopen THEN NULL ELSE t.completed_by_id END,
         archived_at = CASE WHEN r.reopen THEN NULL ELSE t.archived_at END,
         updated_at = now()
-       FROM jsonb_to_record(${record}::jsonb) AS r(title text, priority text,
-        assignee_user_id text, due_at timestamptz, closes_when text, control_id text,
-        evidence_id text, risk_id text, person_id text, vendor_id text, policy_id text,
-        reopen boolean, reassign boolean)
+       FROM jsonb_to_record(${record}::jsonb) AS r(title text, closes_when text, priority text,
+        due_at timestamptz, assignee_user_id text, items jsonb, reopen boolean)
       WHERE t.id = ${id}`
       .affectedCount()
       .build(),
   );
 }
 
-/** Completes a locked hub task; false when it was not open. */
-export async function completeHubTask(tx: DbTx, id: string, at: Date) {
+/** Completes a locked kind task with no items left; false when it was not open. */
+export async function completeKindTask(tx: DbTx, id: string, at: Date) {
   const rows = await tx.query(
-    tx.raw.sql`UPDATE task SET status = 'done', completed_at = ${at.toISOString()}::timestamptz,
-        completed_by_id = NULL, updated_at = now()
+    tx.raw.sql`UPDATE task SET status = 'done', items = '[]'::jsonb,
+        completed_at = ${at.toISOString()}::timestamptz, completed_by_id = NULL, updated_at = now()
       WHERE id = ${id} AND status IN ('open', 'in_progress')
       RETURNING id`
       .returnsRow({ id: TEXT })
@@ -625,22 +652,47 @@ export async function completeHubTask(tx: DbTx, id: string, at: Date) {
   return [...rows].length > 0;
 }
 
-/** Moves the open hub tasks of a control to its new owner (8.4.1, Owner change). */
-export async function reassignHubTasks(
+/** Writes the items of a locked kind task alone, such as after an owner change. */
+export async function writeKindItems(tx: DbTx, id: string, items: readonly unknown[]) {
+  await tx.execute(
+    tx.raw.sql`UPDATE task SET items = ${json(items)}::jsonb, updated_at = now() WHERE id = ${id}`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/** Writes the agent's words for the items they were written for (`task-words`). */
+export async function writeTaskWords(
+  tx: DbTx,
+  id: string,
+  words: { readonly title: string; readonly description: string; readonly basis: string },
+) {
+  await tx.execute(
+    tx.raw.sql`UPDATE task SET title = ${words.title}, description = ${words.description},
+        words_basis = ${words.basis}, updated_at = now()
+      WHERE id = ${id} AND status IN ('open', 'in_progress')`
+      .affectedCount()
+      .build(),
+  );
+}
+
+/**
+ * Cancels and archives the open hub tasks of a producer that are not kind tasks: the per-record
+ * tasks from before ADR 0059, whose records are now items.
+ */
+export async function retireRecordTasks(
   tx: DbTx,
   workspaceId: string,
-  controlId: string,
-  assigneeUserId: string | null,
+  producer: `hub:${string}`,
+  at: Date,
 ) {
-  const record = json({ assignee_user_id: assigneeUserId });
-
   const rows = await tx.query(
-    tx.raw.sql`UPDATE task t SET assignee_user_id = r.assignee_user_id, updated_at = now()
-       FROM jsonb_to_record(${record}::jsonb) AS r(assignee_user_id text)
-      WHERE t.workspace_id = ${workspaceId} AND t.control_id = ${controlId}
-        AND starts_with(t.producer, 'hub:') AND t.status IN ('open', 'in_progress')
-        AND t.assignee_user_id IS DISTINCT FROM r.assignee_user_id
-      RETURNING t.id`
+    tx.raw.sql`UPDATE task SET status = 'canceled', archived_at = ${at.toISOString()}::timestamptz,
+        completed_at = ${at.toISOString()}::timestamptz, updated_at = now()
+      WHERE workspace_id = ${workspaceId} AND producer = ${producer}
+        AND subject_ref IS NOT NULL AND NOT starts_with(subject_ref, 'kind:')
+        AND status IN ('open', 'in_progress')
+      RETURNING id`
       .returnsRow({ id: TEXT })
       .build(),
   );

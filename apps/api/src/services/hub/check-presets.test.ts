@@ -87,7 +87,7 @@ const FIXTURE = {
     ],
   },
   "check:tasks": {
-    version: 6,
+    version: 7,
     triggers: [
       "control_signal.changed",
       "evidence.due",
@@ -163,6 +163,10 @@ const FIXTURE = {
   "check:control-link": {
     version: 1,
     triggers: ["vendor_finding.found", "vendor_document.analyzed", "pentest_finding.found"],
+  },
+  "check:task-words": {
+    version: 1,
+    triggers: ["task.created", "task.items_changed"],
   },
   "check:vendor-reports": {
     version: 1,

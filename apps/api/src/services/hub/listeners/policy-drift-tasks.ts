@@ -5,11 +5,12 @@ import {
   planPolicyDrift,
   policyDriftRef,
 } from "@comp/compliance/policy-facts";
+import { openedAt } from "@comp/compliance/tasks";
 import { isOneOf, POLICY_FACTS, POLICY_STATUSES, type PolicyFact } from "@comp/core/compliance";
 import type { HubEvent } from "@comp/core/events";
 import { workspaceOwner } from "../../compliance/context.ts";
 import type { DbTx } from "../../txid.ts";
-import { HUB_TASK_PRODUCER } from "../writers/tasks.ts";
+import { openItems } from "../writers/tasks.ts";
 import { observedTools } from "./policy-drift.ts";
 
 /**
@@ -117,21 +118,19 @@ export async function policyDriftTaskOps(
 export async function policyDriftReconcileOps(scope: Scope): Promise<readonly DriftTaskOp[]> {
   const { tx, workspaceId } = scope;
 
-  const open = await tx.orm.public.Task.where({ workspaceId, producer: HUB_TASK_PRODUCER })
-    .where((row) => row.subjectRef.like("policy_drift:%"))
-    .where((row) => row.status.in(["open", "in_progress"]))
-    .select("subjectRef", "createdAt")
-    .all();
+  const open = (await openItems(tx, workspaceId)).filter((item) =>
+    item.ref.startsWith("policy_drift:"),
+  );
 
   const ops: DriftTaskOp[] = [];
 
-  for (const task of open) {
-    const [, policyId = "", fact = ""] = task.subjectRef?.split(":") ?? [];
+  for (const item of open) {
+    const [, policyId = "", fact = ""] = item.ref.split(":");
 
     if (!isOneOf(POLICY_FACTS, fact)) continue;
 
     // oxlint-disable-next-line no-await-in-loop -- reads, one task after another.
-    const planned = await planFor(scope, policyId, fact, "detected", task.createdAt);
+    const planned = await planFor(scope, policyId, fact, "detected", openedAt(item));
     const gone = planned.length === 0;
 
     if (gone || planned.every((op) => op.op === "close")) {

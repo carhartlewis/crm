@@ -9,6 +9,7 @@ import { ensureRiskForSource, type HubRiskInput } from "./risks.ts";
 import { writeScoreDay } from "./score.ts";
 import type { WriteScope } from "./scope.ts";
 import { refreshKind, refreshSource } from "./signals.ts";
+import { writeTaskWords } from "./columns.ts";
 import { applyTaskOps } from "./tasks.ts";
 import { syncTrustClaims } from "./trust.ts";
 
@@ -32,6 +33,12 @@ export interface HubWriters {
   };
   readonly tasks: {
     readonly apply: (scope: WriteScope, ops: readonly TaskOp[]) => ReturnType<typeof applyTaskOps>;
+    /** Writes the agent's words for an open task, for the items they were written for. */
+    readonly words: (
+      scope: WriteScope,
+      taskId: string,
+      words: { readonly title: string; readonly description: string; readonly basis: string },
+    ) => Promise<void>;
   };
   readonly risks: {
     readonly ensureForSource: (
@@ -93,6 +100,7 @@ export function hubWriters(tx: DbTx, tally: Tally = ignore): HubWriters {
         ),
     },
     tasks: {
+      words: (_scope, taskId, words) => writeTaskWords(tx, taskId, words),
       apply: (scope, ops) =>
         counted(applyTaskOps(tx, scope, ops), (writes) => {
           tally("tasks_opened", writes.opened);

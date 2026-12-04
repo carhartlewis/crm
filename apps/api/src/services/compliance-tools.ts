@@ -191,7 +191,7 @@ export function complianceTools(
       {
         name: "list_tasks",
         description:
-          "The workspace's tasks, open and in progress unless a status is given. Tasks with a producer starting hub: close by themselves when their source is resolved.",
+          "The workspace's tasks, open and in progress unless a status is given. Tasks with a producer starting hub: close by themselves when their source is resolved. A hub task is one per kind of work, such as Publish and approve policies; its `items` are the open records it covers, each with its own title, assignee, due date and links.",
         readOnly: true,
         input: Schema.Struct({
           status: Schema.optional(Schema.Literals(TASK_STATUSES)),
