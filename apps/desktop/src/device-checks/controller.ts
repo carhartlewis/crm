@@ -1,4 +1,4 @@
-import type { EnrolDevice } from "@comp/core/api";
+import type { DeviceCheckedIn, EnrolDevice } from "@comp/core/api";
 import type { DeviceChecksState, DeviceChecksStatus } from "@comp/core/desktop";
 import { type DeviceFacts, enrolBody, type RedeemOutcome } from "./enrolment.ts";
 import { challengeOf, createVerifier } from "./pkce.ts";
@@ -74,6 +74,15 @@ export interface DeviceChecksDeps {
   readonly log: (message: string) => void;
   /** Called with each new state of this computer's checks; main sends it to the window. */
   readonly report?: (state: DeviceChecksState) => void;
+  /**
+   * Scheduled captures the check-in answer brought for this member (ADR 0058); main runs them
+   * in the member's browser partition and posts each result with the token.
+   */
+  readonly onCaptureJobs?: (input: {
+    readonly token: string;
+    readonly account: DeviceAccount;
+    readonly jobs: NonNullable<DeviceCheckedIn["capture_jobs"]>;
+  }) => void;
 }
 
 /** An enrolment main asked the window for. The verifier stays here. */
@@ -230,6 +239,11 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
           current.device = next;
           await keep(current, next);
           showEnrolled(current);
+
+          const jobs = outcome.answer.capture_jobs ?? [];
+
+          if (jobs.length > 0 && !current.ended)
+            deps.onCaptureJobs?.({ token: next.token, account: current.account, jobs });
 
           return { next: "after", seconds: outcome.answer.next_check_in_seconds };
         }

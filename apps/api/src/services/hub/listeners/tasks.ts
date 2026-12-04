@@ -7,6 +7,7 @@ import {
   planEvidenceDue,
   planFailSignal,
   planOwnerChange,
+  planSigninLost,
   planPersonChecks,
   planPolicyReview,
   type TaskOp,
@@ -558,6 +559,14 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
     case "vendor_requirement.decided":
       return requirementOps(ctx, event.subjectId);
 
+    case "browser_signin.lost":
+    case "browser_signin.restored":
+    case "browser_signin.removed": {
+      await lockSubject(ctx, `browser_signin:${event.subjectId}`);
+
+      return signinLostOps(tx, workspaceId, event.subjectId);
+    }
+
     case "vendor.connection_lost":
     case "vendor.connected":
     case "vendor.disconnected": {
@@ -696,12 +705,62 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
 
   ops.push(...(await deviceReconcileOps(tx, workspaceId, ctx.now)));
 
+  // Sign-ins that need a sign-in, and the open tasks of the others, which close.
+  const lostSignins = await tx.orm.public.BrowserSignin.where({
+    workspaceId,
+    status: "needs_login",
+  })
+    .select("id")
+    .all();
+
+  const signins = new Set(lostSignins.map((signin) => signin.id));
+
+  for (const task of open) {
+    const signinId = task.subjectRef?.startsWith("browser_signin:")
+      ? task.subjectRef.slice("browser_signin:".length)
+      : null;
+
+    if (signinId) signins.add(signinId);
+  }
+
+  for (const signinId of signins) {
+    // oxlint-disable-next-line no-await-in-loop -- reads, one sign-in after another.
+    ops.push(...(await signinLostOps(tx, workspaceId, signinId)));
+  }
+
   return ops;
+}
+
+/** The task of a browser sign-in that needs a sign-in (ADR 0058). */
+async function signinLostOps(
+  tx: DbTx,
+  workspaceId: string,
+  signinId: string,
+): Promise<readonly TaskOp[]> {
+  const signin = await tx.orm.public.BrowserSignin.where({ workspaceId, id: signinId })
+    .select("label", "status", "ownerUserId", "lostAt")
+    .first();
+
+  return planSigninLost({
+    signinId,
+    signin: signin
+      ? {
+          label: signin.label,
+          status:
+            signin.status === "needs_login" || signin.status === "paused"
+              ? signin.status
+              : "active",
+          ownerUserId: signin.ownerUserId,
+          lostAt: signin.lostAt,
+        }
+      : null,
+    workspaceOwnerUserId: await workspaceOwner(tx, workspaceId),
+  });
 }
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 5,
+  version: 6,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed"],
   daily: true,

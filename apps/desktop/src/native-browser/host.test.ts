@@ -96,32 +96,22 @@ test("closing a tab tells the agent's connection, and owner tracks control", asy
   browsers.tabs("c:s").onChange((change, tab) => changes.push(`${change} ${tab.id}`));
   browsers.close("c:s", "T1");
   expect(changes).toEqual(["destroyed T1"]);
-
-  expect(browsers.userHasControl("c:s")).toBe(false);
-  browsers.setOwner("c:s", "user");
-  expect(browsers.userHasControl("c:s")).toBe(true);
 });
 
-test("the person taking control detaches the agent's debugger from every tab", async () => {
+test("a refresh restores tabs only when their chat reconnects in the same partition", async () => {
   const { browsers } = setup();
   browsers.ensure("c:s", partition);
-  const released: string[] = [];
+  const opened = browsers.tabs("c:s").create("about:blank");
+  browsers.register("c:s", "T1", driver("https://a.example/login"));
+  await opened;
 
-  const opened = ["https://a.example", "https://b.example"].map((url, index) => {
-    const tab = browsers.open("c:s", url);
-
-    browsers.register("c:s", `T${index + 1}`, {
-      ...driver(url),
-      release: () => released.push(url),
-    });
-
-    return tab;
-  });
-
-  await Promise.all(opened);
-
-  browsers.setOwner("c:s", "agent");
-  expect(released).toEqual([]);
-  browsers.setOwner("c:s", "user");
-  expect(released).toEqual(["https://a.example", "https://b.example"]);
+  browsers.clear(true);
+  expect(browsers.all()).toEqual({});
+  browsers.ensure("c:s", partition);
+  expect(browsers.snapshot("c:s")?.tabs).toEqual([
+    { id: "T2", url: "https://a.example/login", title: "Example", agent: true },
+  ]);
+  browsers.clear(true);
+  browsers.ensure("c:s", "persist:comp-browser-fedcba9876543210");
+  expect(browsers.snapshot("c:s")?.tabs).toEqual([]);
 });

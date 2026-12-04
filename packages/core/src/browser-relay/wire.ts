@@ -51,9 +51,6 @@ export const NATIVE_CDP_PORT = 9222;
  */
 export const NATIVE_CONTROL_PORT = 9223;
 
-/** A control line on NATIVE_CONTROL_PORT. */
-export const nativeControl = z.object({ owner: z.enum(["user", "agent"]) });
-
 /** A side that hasn't reached the agent for this long is gone. */
 export const RELAY_STALE_MS = 15000;
 

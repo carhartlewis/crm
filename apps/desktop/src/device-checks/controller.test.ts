@@ -137,6 +137,7 @@ function harness(
     now?: () => number;
     keystore?: boolean;
     failWrites?: boolean;
+    onCaptureJobs?: Parameters<typeof createDeviceChecks>[0]["onCaptureJobs"];
   } = {},
 ) {
   const store = memoryKeystore(options.keystore, options.failWrites);
@@ -193,6 +194,7 @@ function harness(
     firstCheckDelayMs: 15_000,
     log: () => undefined,
     report: (state) => reports.push(state),
+    onCaptureJobs: options.onCaptureJobs,
   });
 
   /** The window's part: a code for the newest challenge, handed back. */
@@ -284,6 +286,38 @@ describe("device checks in the desktop app", () => {
     await subject.clock.fire();
 
     expect(await subject.store.load(pat)).toMatchObject({ token: "da1_rotated" });
+  });
+
+  test("a check-in that brings capture jobs hands them to main with the token (ADR 0058)", async () => {
+    const handed: { token: string; account: typeof pat; jobs: readonly { id: string }[] }[] = [];
+
+    const job = {
+      id: "dcj_1",
+      url: "https://admin.google.com/ac/users",
+      sites: ["google.com"],
+      expect_text: "Users",
+      account: null,
+      full_page: true,
+    };
+
+    const subject = harness({
+      checkIns: [
+        { kind: "delivered", answer: { ...answer("da1_rotated"), capture_jobs: [job] } },
+        { kind: "delivered", answer: answer() },
+      ],
+      onCaptureJobs: (input) => handed.push(input),
+    });
+
+    await subject.store.save(pat, stored);
+    await subject.checks.setAccount(pat);
+    await subject.clock.fire();
+
+    // The jobs go with the newest token; a check-in without jobs hands nothing.
+    expect(handed).toEqual([{ token: "da1_rotated", account: pat, jobs: [job] }]);
+
+    await subject.clock.fire();
+
+    expect(handed).toHaveLength(1);
   });
 
   test("signed out, nothing reports", async () => {

@@ -26,6 +26,8 @@
     "bullmq": "6.7.6",
     "effect": "4.1.6",
     "eve": "1.5.0",
+    "fflate": "0.8.3",
+    "pdf-lib": "1.17.1",
     "pg": "8.23.1"
   },
   "devDependencies": {

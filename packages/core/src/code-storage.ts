@@ -330,6 +330,15 @@ function isMissingBranch(error: CodeStorageError): boolean {
   );
 }
 
+/**
+ * code.storage refuses a commit whose files match the head of the branch with 412
+ * `precondition_failed`; the ref guard (`expectedHead`) fails with 409 instead. The files are
+ * already stored, so a caller that only keeps history can treat it as done.
+ */
+export function isUnchangedCommit(error: CodeStorageError): boolean {
+  return error.status === 412 && error.code === "precondition_failed";
+}
+
 export function codeStorage(org?: string, pem?: string) {
   if (!org && !pem) return null;
 

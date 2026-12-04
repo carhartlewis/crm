@@ -1,9 +1,13 @@
 import { Effect, Layer } from "effect";
+import { DesktopCaptures } from "../browser-evidence/desktop-captures-live.ts";
+import type { DesktopCaptures as DesktopCaptureJobs } from "../browser-evidence/desktop-jobs.ts";
+import { BrowserSignins, type BrowserSigninsService } from "../browser-signins.ts";
 import { Compliance, type ComplianceService } from "../Compliance.ts";
 import { Controls, type ControlsService } from "../Controls.ts";
 import { Devices } from "../devices/Devices.ts";
 import type { DevicesService } from "../devices/devices-core.ts";
 import { Evidence, type EvidenceService } from "../Evidence.ts";
+import { EvidenceCaptures, type EvidenceCapturesService } from "../evidence-captures.ts";
 import { People, type PeopleService } from "../People.ts";
 import { Pentests } from "../pentests/Pentests.ts";
 import type { PentestsApiService } from "../pentests/pentests-api.ts";
@@ -29,6 +33,7 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(Compliance, unavailable<ComplianceService>()),
   Layer.succeed(Controls, unavailable<ControlsService>()),
   Layer.succeed(Evidence, unavailable<EvidenceService>()),
+  Layer.succeed(EvidenceCaptures, unavailable<EvidenceCapturesService>()),
   Layer.succeed(Tasks, unavailable<TasksService>()),
   Layer.succeed(People, unavailable<PeopleService>()),
   Layer.succeed(Policies, unavailable<PoliciesService>()),
@@ -39,4 +44,6 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(Pentests, unavailable<PentestsApiService>()),
   Layer.succeed(Devices, unavailable<DevicesService>()),
   Layer.succeed(TrustCenter, unavailable<TrustCenterService>()),
+  Layer.succeed(BrowserSignins, unavailable<BrowserSigninsService>()),
+  Layer.succeed(DesktopCaptures, unavailable<DesktopCaptureJobs>()),
 );

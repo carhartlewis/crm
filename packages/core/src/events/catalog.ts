@@ -420,6 +420,27 @@ export const EVENTS = {
     payload: { frameworkId: eventField.id("framework") },
   }),
 
+  // Browser sign-ins (ADR 0058): a scheduled capture's saved sign-in stopped working, works
+  // again, or was removed.
+  "browser_signin.lost": defineEvent({
+    subject: "browser_signin",
+    audience: "customer",
+    label: "When a saved browser sign-in needs a new sign-in",
+    payload: {},
+  }),
+  "browser_signin.restored": defineEvent({
+    subject: "browser_signin",
+    audience: "customer",
+    label: "When a saved browser sign-in works again",
+    payload: {},
+  }),
+  "browser_signin.removed": defineEvent({
+    subject: "browser_signin",
+    audience: "customer",
+    label: "When a saved browser sign-in is removed",
+    payload: {},
+  }),
+
   // Control links (phase 2, spec 9.1.6). The subject is the source whose links a member edited.
   "control_link.changed": defineEvent({
     subject: "link_source",

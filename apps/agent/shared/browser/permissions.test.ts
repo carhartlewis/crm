@@ -4,6 +4,8 @@ import { browserReadsOnly, browserDecision, browserStepsDecision } from "./permi
 test("research can navigate while side-effecting browser actions require the chat's approval policy", () => {
   expect(browserReadsOnly("open")).toBe(true);
   expect(browserReadsOnly("snapshot")).toBe(true);
+  // A capture reads the page; attaching it as proof is a separate change call (ADR 0058).
+  expect(browserReadsOnly("capture")).toBe(true);
 
   for (const action of ["click", "fill", "press", "eval", "upload", "dialog", "unknown"]) {
     expect(browserReadsOnly(action)).toBe(false);

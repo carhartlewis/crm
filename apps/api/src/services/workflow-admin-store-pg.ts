@@ -1,4 +1,4 @@
-import type { CodeStorage } from "@comp/core/code-storage";
+import { type CodeStorage, CodeStorageError, isUnchangedCommit } from "@comp/core/code-storage";
 import type { JsonValue } from "@comp/workflows/json";
 import type { SuspendedReason, WorkflowStatusValue } from "@comp/workflows/model";
 import type { StoredTrigger } from "@comp/workflows/presets";
@@ -243,7 +243,14 @@ export function pgWorkflowAdminStore(
     if (!storage) return;
     const repo = "comp-workflow-" + id;
     await storage.provision(repo);
-    await storage.commit(repo, { [stage + ".json"]: JSON.stringify(definition, null, 2) }, message);
+    const files = { [stage + ".json"]: JSON.stringify(definition, null, 2) };
+
+    try {
+      await storage.commit(repo, files, message);
+    } catch (error) {
+      // A rename, or an undo to the same draft, leaves the file as it is: nothing to archive.
+      if (!(error instanceof CodeStorageError && isUnchangedCommit(error))) throw error;
+    }
   }
 
   return {

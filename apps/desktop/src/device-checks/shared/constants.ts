@@ -27,6 +27,8 @@ export const CHECK_IN_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000] as con
 export const API_ROUTES = {
   ENROL: "/api/device-agent/enrolments",
   CHECK_INS: "/api/device-agent/check-ins",
+  /** `/:id`: a scheduled capture's result (ADR 0058). */
+  CAPTURE_JOBS: "/api/device-agent/capture-jobs",
 } as const;
 
 /** The first check waits this long after the app starts or a member signs in. */

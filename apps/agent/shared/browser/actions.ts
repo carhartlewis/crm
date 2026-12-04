@@ -5,8 +5,6 @@ export function viewerCommand(action: BrowserAction): Omit<BrowserCommand, "id" 
   const base = { source: "user" as const };
 
   switch (action.type) {
-    case "control":
-      return { ...base, args: [], owner: action.owner };
     case "cookies":
       return { ...base, args: [], cookies: parseBrowserCookies(action.cookies) };
     case "clearCookies":

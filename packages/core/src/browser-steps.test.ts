@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   BROWSER_ACTION_FAILED,
+  captureRequest,
   changesPage,
   commandError,
   cutPage,
@@ -8,6 +9,8 @@ import {
   pageText,
   readsPage,
   stepReport,
+  isSignInPage,
+  signedIn,
 } from "./browser-steps.ts";
 
 describe("changesPage", () => {
@@ -26,8 +29,8 @@ describe("changesPage", () => {
   });
 });
 
-test("readsPage: snapshots, gets, reads, screenshots and eval read the page", () => {
-  for (const action of ["snapshot", "get", "read", "screenshot", "eval"])
+test("readsPage: snapshots, gets, reads, screenshots, captures and eval read the page", () => {
+  for (const action of ["snapshot", "get", "read", "screenshot", "capture", "eval"])
     expect(readsPage([action])).toBe(true);
 
   for (const action of ["click", "wait", "fill", "tab"]) expect(readsPage([action])).toBe(false);
@@ -162,5 +165,49 @@ describe("stepReport", () => {
         null,
       ),
     ).toBe("1. fill: Done\n2. wait failed: ✗ Wait timed out");
+  });
+});
+
+describe("captureRequest", () => {
+  test("captures the full page by default", () => {
+    expect(captureRequest([])).toEqual({ ok: true, fullPage: true, evidenceId: null });
+  });
+
+  test("takes viewport and an evidence item", () => {
+    expect(captureRequest(["viewport", "--evidence", "evd_abc123"])).toEqual({
+      ok: true,
+      fullPage: false,
+      evidenceId: "evd_abc123",
+    });
+  });
+
+  test("refuses other arguments and a bad evidence id", () => {
+    expect(captureRequest(["--full"]).ok).toBe(false);
+    expect(captureRequest(["--evidence"]).ok).toBe(false);
+    expect(captureRequest(["--evidence", "evd 1"]).ok).toBe(false);
+  });
+
+  test("a capture right after a change waits for it, and doesn't add the page", () => {
+    expect(needsPage([["click", "@e1"], ["capture"]])).toBe(false);
+  });
+});
+
+describe("sign-in pages (the shared browser)", () => {
+  test("identity providers and a site's own login path are sign-in pages", () => {
+    expect(isSignInPage("https://accounts.google.com/v3/signin/challenge/pwd?TL=x")).toBe(true);
+    expect(isSignInPage("https://login.microsoftonline.com/common/oauth2/authorize")).toBe(true);
+    expect(isSignInPage("https://github.com/login?return_to=%2Fsettings")).toBe(true);
+    expect(isSignInPage("https://app.acme.com/login")).toBe(true);
+    expect(isSignInPage("https://admin.google.com/ac/users")).toBe(false);
+    expect(isSignInPage("not a url")).toBe(false);
+  });
+
+  test("signed in once the tab leaves the sign-in page for one that asks none", () => {
+    const start = "https://accounts.google.com/v3/signin/identifier";
+
+    expect(signedIn(start, start)).toBe(false);
+    expect(signedIn(start, "https://accounts.google.com/v3/signin/challenge/pwd")).toBe(false);
+    expect(signedIn(start, "")).toBe(false);
+    expect(signedIn(start, "https://admin.google.com/ac/users")).toBe(true);
   });
 });

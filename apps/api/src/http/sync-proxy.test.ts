@@ -389,6 +389,7 @@ describe("compliance shapes", () => {
     pentest_run: ["sandbox_id", "report_file_key"],
     pentest_finding: ["reproduction", "details"],
     device: ["token_hash", "previous_token_hash", "check_details"],
+    browser_signin: ["sealed"],
   } satisfies Readonly<Record<string, readonly string[]>>;
 
   const hiddenOf = (table: string): readonly string[] =>

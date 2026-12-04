@@ -144,6 +144,8 @@ export async function sendBrowserCommand(
   command: Omit<BrowserCommand, "id" | "expiresAt">,
   signal?: AbortSignal,
   bus: BrowserBus = redisBus,
+  /** How long to wait for the answer, for a command that waits on purpose (a sign-in). */
+  waitMs?: number,
 ) {
   const redis = await browserRedis();
   const id = randomBytes(16).toString("hex");
@@ -174,7 +176,9 @@ export async function sendBrowserCommand(
     await bus.publish(toWorker(session), jsonMessage(COMMAND_WAKE));
 
     const deadline =
-      Date.now() + COMMAND_TIMEOUT_MS + ((command.steps?.length ?? 1) - 1) * STEP_TIMEOUT_MS;
+      Date.now() +
+      COMMAND_TIMEOUT_MS +
+      (waitMs ?? ((command.steps?.length ?? 1) - 1) * STEP_TIMEOUT_MS);
 
     /* oxlint-disable no-await-in-loop -- each read follows the last wake */
     while (Date.now() < deadline) {

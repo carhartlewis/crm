@@ -24,7 +24,6 @@ interface Tab {
 interface Chat {
   readonly partition: string;
   tabs: Tab[];
-  owner: "user" | "agent";
   agentTab: string | undefined;
   readonly listeners: Set<(change: "created" | "changed" | "destroyed", tab: BrowserTab) => void>;
 }
@@ -50,6 +49,7 @@ export function createNativeBrowsers(options: {
   trace?: Trace;
 }) {
   const chats = new Map<string, Chat>();
+  const saved = new Map<string, { state: NativeChat }>();
   const setTimer = options.setTimer ?? setTimeout;
   const trace = options.trace ?? noTrace;
 
@@ -117,10 +117,21 @@ export function createNativeBrowsers(options: {
       const chat: Chat = {
         partition,
         tabs: [],
-        owner: "agent",
         agentTab: undefined,
         listeners: new Set(),
       };
+
+      const previous = saved.get(key);
+      saved.delete(key);
+
+      if (previous?.state.partition === partition) {
+        for (const tab of previous.state.tabs) {
+          const id = options.newId();
+          chat.tabs.push({ id, url: tab.url, title: tab.title });
+
+          if (tab.agent) chat.agentTab = id;
+        }
+      }
 
       chats.set(key, chat);
       publish(key, chat);
@@ -221,22 +232,6 @@ export function createNativeBrowsers(options: {
       tell(key, found.chat, "destroyed", found.tab);
       found.tab.driver = undefined;
     },
-    /**
-     * Who has the chat's browser. Taking control detaches the agent's debugger from every tab, so
-     * the person browses (and answers bot checks) in a page nothing is inspecting (ADR 0050).
-     */
-    setOwner(key: string, owner: "user" | "agent") {
-      const chat = chats.get(key);
-
-      if (!chat) return;
-
-      if (chat.owner !== owner) trace("owner", { chat: key, owner });
-
-      chat.owner = owner;
-
-      if (owner === "user") for (const tab of chat.tabs) tab.driver?.release?.();
-    },
-    userHasControl: (key: string) => chats.get(key)?.owner === "user",
     /** The tabs the agent's CDP connection drives: registered ones only. */
     tabs(key: string): BrowserTabs {
       const chat = () => {
@@ -284,12 +279,17 @@ export function createNativeBrowsers(options: {
       };
     },
     /** The window's page went away, and every webview with it. */
-    clear() {
+    clear(keepTabs = false) {
+      if (!keepTabs) saved.clear();
+
       if (chats.size) trace("clear", { chats: chats.size });
 
       for (const [key, chat] of chats) {
+        if (keepTabs) saved.set(key, { state: snapshot(chat) });
+
         for (const tab of chat.tabs) {
           tab.registered?.reject(new Error("The window reloaded"));
+          tab.registered = undefined;
           tell(key, chat, "destroyed", tab);
         }
 

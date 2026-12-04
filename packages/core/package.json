@@ -42,6 +42,7 @@
     "./events": "./src/events/index.ts",
     "./events/listener": "./src/events/listener.ts",
     "./compliance": "./src/compliance/index.ts",
+    "./evidence-capture": "./src/evidence-capture/index.ts",
     "./migrations/rename-comp": "./migrations/app/20261203T2007_rename_comp/ops.json"
   },
   "scripts": {

@@ -36,7 +36,8 @@ export type TaskRuleId =
   | "reconnect"
   | "customer_requirement"
   | "device_check"
-  | "device_return";
+  | "device_return"
+  | "signin_lost";
 
 export interface TaskRuleInfo {
   readonly id: TaskRuleId;
@@ -129,6 +130,12 @@ export const TASK_RULES = {
     prefix: "device_return",
     events: ["person.updated", "device.removed"],
     owner: "device",
+  },
+  signin_lost: {
+    id: "signin_lost",
+    prefix: "browser_signin",
+    events: ["browser_signin.lost", "browser_signin.restored", "browser_signin.removed"],
+    owner: "tasks",
   },
 } as const satisfies Readonly<Record<TaskRuleId, TaskRuleInfo>>;
 
@@ -752,6 +759,54 @@ export function planCustomerRequirement(facts: CustomerRequirementFacts): readon
         links: facts.control
           ? { vendorId: requirement.vendorId, controlId: facts.control.id }
           : { vendorId: requirement.vendorId },
+      },
+    },
+  ];
+}
+
+// ─── Browser sign-in lost (ADR 0058) ─────────────────────────────────────────────────────────
+
+/** Days the owner has to sign in again before a scheduled capture falls behind. */
+export const SIGNIN_LOST_DAYS = 3;
+
+export interface SigninLostFacts {
+  readonly signinId: string;
+  /** Null when the sign-in was removed. */
+  readonly signin: {
+    readonly label: string;
+    readonly status: "active" | "needs_login" | "paused";
+    readonly ownerUserId: string | null;
+    /** When it last needed a sign-in. */
+    readonly lostAt: Date | null;
+  } | null;
+  readonly workspaceOwnerUserId: string | null;
+}
+
+export const signinLostRef = (signinId: string) => `browser_signin:${signinId}`;
+
+/**
+ * `browser_signin.lost` opens one task per sign-in for its owner, else the workspace owner, due
+ * in 3 days: its scheduled captures wait until someone signs in again. Saving it again
+ * (`browser_signin.restored`) or removing it closes the task.
+ */
+export function planSigninLost(facts: SigninLostFacts): readonly TaskOp[] {
+  const subjectRef = signinLostRef(facts.signinId);
+  const { signin } = facts;
+
+  if (!signin || signin.status !== "needs_login") return [close("signin_lost", subjectRef)];
+
+  return [
+    {
+      op: "ensure",
+      task: {
+        rule: "signin_lost",
+        subjectRef,
+        title: `Sign in to ${signin.label} again`,
+        closesWhen: "Closes when the browser sign-in is saved again or removed.",
+        assigneeUserId: signin.ownerUserId ?? facts.workspaceOwnerUserId,
+        dueAt: signin.lostAt ? addDays(signin.lostAt, SIGNIN_LOST_DAYS) : null,
+        priority: "high",
+        links: {},
       },
     },
   ];

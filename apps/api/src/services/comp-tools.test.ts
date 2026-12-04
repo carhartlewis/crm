@@ -337,6 +337,7 @@ describe("the agent's comp-tools skill", () => {
         vendorFindings: present,
         pentests: present,
         startWorkflow: present,
+        browserEvidence: present,
       },
       caller,
     );

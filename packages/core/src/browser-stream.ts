@@ -47,7 +47,14 @@ export const browserState = z.object({
   mode: z.enum(["sandbox", "native"]).default("sandbox"),
   network: z.enum(["device", "cloud"]).default("cloud"),
   networkConnected: z.boolean().default(true),
-  owner: z.enum(["user", "agent"]),
+  /**
+   * The agent waits for the person to sign in on its tab: the sign-in page it is on,
+   * and since when. Null when it doesn't wait.
+   */
+  signin: z
+    .object({ url: z.string().max(8192), since: z.number() })
+    .nullable()
+    .default(null),
   /** Cookies were imported since this browser started, so the pane stops offering it. */
   cookiesImported: z.boolean().default(false),
   url: z.string().max(8192),
@@ -162,7 +169,7 @@ export const viewerUpdate = z.discriminatedUnion("t", [
 
 export type ViewerUpdate = z.infer<typeof viewerUpdate>;
 
-/** A command for the worker: the pane's (tabs, navigation, cookies, control) or the agent's. */
+/** A command for the worker: the pane's (tabs, navigation, cookies) or the agent's. */
 export const browserCommand = z.object({
   id: z.string(),
   expiresAt: z.number(),
@@ -170,7 +177,6 @@ export const browserCommand = z.object({
   /** The agent's steps, run in order until one fails (ADR 0052); `args` is the first. */
   steps: z.array(z.array(z.string()).max(21)).min(1).max(10).optional(),
   cookies: z.array(z.record(z.string(), z.json())).optional(),
-  owner: z.enum(["user", "agent"]).optional(),
   source: z.enum(["user", "agent"]),
 });
 

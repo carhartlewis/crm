@@ -109,6 +109,8 @@ const nativeBrowser: NativeBrowserBridge = {
   registerTab: (chat, tab, webContentsId) =>
     ipcRenderer.invoke(DESKTOP_IPC.nativeRegisterTab, chat, tab, webContentsId),
   clearCookies: (partition) => ipcRenderer.invoke(DESKTOP_IPC.nativeClearCookies, partition),
+  saveSignin: (chat, tab, code, site) =>
+    ipcRenderer.invoke(DESKTOP_IPC.nativeSaveSignin, chat, tab, code, site),
 };
 
 function isDeviceAccount(value: unknown): value is DeviceChecksState["account"] {

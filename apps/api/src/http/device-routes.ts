@@ -4,11 +4,14 @@ import {
   CurrentSession,
   CurrentUser,
   DeviceAgentAuthentication,
+  NotFound,
   Unauthorized,
 } from "@comp/core/api";
 import { Effect, Layer } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
+import { DesktopCaptures } from "../services/browser-evidence/desktop-captures-live.ts";
+import { DesktopJobNotFound } from "../services/browser-evidence/desktop-jobs.ts";
 import { Devices } from "../services/devices/Devices.ts";
 import { bearerToken } from "../services/devices/tokens.ts";
 import type { Actor } from "../services/record-writes.ts";
@@ -47,13 +50,42 @@ export const DeviceAgentHandlers = HttpApiBuilder.group(
   "deviceAgent",
   Effect.fn(function* (handlers) {
     const devices = yield* Devices;
+    const desktop = yield* DesktopCaptures;
 
     return handlers
       .handle("enrol", ({ payload }) => devices.enrol(payload))
       .handle("checkIn", ({ payload }) =>
-        Effect.flatMap(CurrentDevice, (device) => devices.checkIn(device, payload)),
+        Effect.flatMap(CurrentDevice, (device) =>
+          Effect.flatMap(devices.checkIn(device, payload), (answer) =>
+            // The member's scheduled captures that run on this computer (ADR 0058). A failed
+            // lookup never fails the check-in: the jobs come with the next one.
+            Effect.tryPromise(() => desktop.jobsFor(device)).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("desktop captures: jobs lookup failed", cause).pipe(
+                  Effect.as([]),
+                ),
+              ),
+              Effect.map((jobs) => (jobs.length > 0 ? { ...answer, capture_jobs: jobs } : answer)),
+            ),
+          ),
+        ),
       )
-      .handle("me", () => Effect.flatMap(CurrentDevice, devices.me));
+      .handle("me", () => Effect.flatMap(CurrentDevice, devices.me))
+      .handle("captureResult", ({ params, payload }) =>
+        Effect.flatMap(CurrentDevice, (device) =>
+          Effect.tryPromise({
+            try: () => desktop.complete(device, params.id, payload),
+            catch: (cause) => cause,
+          }).pipe(
+            Effect.map((status) => ({ status: status === "pending" ? "failed" : status })),
+            Effect.catch((cause) =>
+              cause instanceof DesktopJobNotFound
+                ? Effect.fail(new NotFound({ message: "No capture job with that id." }))
+                : Effect.die(cause),
+            ),
+          ),
+        ),
+      );
   }),
 );
 

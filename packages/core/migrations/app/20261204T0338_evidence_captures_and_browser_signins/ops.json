@@ -1,0 +1,516 @@
+[
+  {
+    "id": "table.browser_signin",
+    "label": "Create table \"browser_signin\"",
+    "summary": "Creates table \"browser_signin\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "browser_signin"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"browser_signin\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"browser_signin\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"browser_signin\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"browser_signin\"",
+        "sql": "CREATE TABLE \"public\".\"browser_signin\" (\n  \"account\" text,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"label\" text NOT NULL,\n  \"last_used_at\" timestamptz(3),\n  \"lost_at\" timestamptz(3),\n  \"owner_user_id\" text,\n  \"sealed\" text NOT NULL,\n  \"signin_url\" text NOT NULL,\n  \"sites\" jsonb NOT NULL,\n  \"status\" text DEFAULT 'active' NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"browser_signin_label_length_146fc41a\" CHECK (char_length(label) <= 120),\n  CONSTRAINT \"browser_signin_status_ecff2fba\" CHECK (status IN ('active', 'needs_login', 'paused'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"browser_signin\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"browser_signin\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"browser_signin\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.evidence_capture",
+    "label": "Create table \"evidence_capture\"",
+    "summary": "Creates table \"evidence_capture\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "evidence_capture"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"evidence_capture\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"evidence_capture\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"evidence_capture\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"evidence_capture\"",
+        "sql": "CREATE TABLE \"public\".\"evidence_capture\" (\n  \"actor_user_id\" text,\n  \"captured_at\" timestamptz(3) NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"evidence_id\" text,\n  \"file_key\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"manifest\" jsonb NOT NULL,\n  \"manifest_sha256\" text NOT NULL,\n  \"origin_id\" text,\n  \"origin_kind\" text NOT NULL,\n  \"received_at\" timestamptz(3) NOT NULL,\n  \"sha256\" text NOT NULL,\n  \"stamped_key\" text NOT NULL,\n  \"stamped_sha256\" text NOT NULL,\n  \"timestamp_at\" timestamptz(3),\n  \"timestamp_key\" text,\n  \"title\" text NOT NULL,\n  \"tsa_url\" text,\n  \"url\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"evidence_capture_origin_kind_3b776194\" CHECK (origin_kind IN ('chat', 'workflow'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"evidence_capture\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"evidence_capture\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"evidence_capture\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.evidence_proof.capture_id",
+    "label": "Add column \"capture_id\" to \"evidence_proof\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "capture_id",
+        "table": "evidence_proof"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"capture_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "evidence_proof",
+          "capture_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"capture_id\" on \"evidence_proof\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"capture_id\"",
+        "sql": "ALTER TABLE \"public\".\"evidence_proof\" ADD COLUMN \"capture_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"capture_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "evidence_proof",
+          "capture_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"capture_id\" on \"evidence_proof\""
+        }
+      },
+      {
+        "description": "verify column \"capture_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "evidence_proof",
+          "capture_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.browser_signin.browser_signin_workspace_id_idx_90a9f461",
+    "label": "Create index \"browser_signin_workspace_id_idx_90a9f461\" on \"browser_signin\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "browser_signin_workspace_id_idx_90a9f461",
+        "table": "browser_signin"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"browser_signin_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"browser_signin_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"browser_signin_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"browser_signin_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"browser_signin_workspace_id_idx_90a9f461\" ON \"public\".\"browser_signin\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"browser_signin_workspace_id_idx_90a9f461\" exists on \"browser_signin\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"browser_signin_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"browser_signin\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.evidence_capture.evidence_capture_workspace_id_created_at_idx_3f0db799",
+    "label": "Create index \"evidence_capture_workspace_id_created_at_idx_3f0db799\" on \"evidence_capture\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "evidence_capture_workspace_id_created_at_idx_3f0db799",
+        "table": "evidence_capture"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"evidence_capture_workspace_id_created_at_idx_3f0db799\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"evidence_capture_workspace_id_created_at_idx_3f0db799\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"evidence_capture_workspace_id_created_at_idx_3f0db799\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"evidence_capture_workspace_id_created_at_idx_3f0db799\"",
+        "sql": "CREATE INDEX \"evidence_capture_workspace_id_created_at_idx_3f0db799\" ON \"public\".\"evidence_capture\" (\"workspace_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"evidence_capture_workspace_id_created_at_idx_3f0db799\" exists on \"evidence_capture\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"evidence_capture_workspace_id_created_at_idx_3f0db799\"",
+          "i",
+          "I",
+          "\"public\".\"evidence_capture\"",
+          "btree",
+          "[\"workspace_id\",\"created_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.browser_signin.browser_signin_workspace_id_fkey",
+    "label": "Add foreign key \"browser_signin_workspace_id_fkey\" on \"browser_signin\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "browser_signin_workspace_id_fkey",
+        "table": "browser_signin"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"browser_signin_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "browser_signin_workspace_id_fkey",
+          "public",
+          "\"public\".\"browser_signin\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"browser_signin_workspace_id_fkey\" on \"browser_signin\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"browser_signin_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"browser_signin\"\nADD CONSTRAINT \"browser_signin_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"browser_signin_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "browser_signin_workspace_id_fkey",
+          "public",
+          "\"public\".\"browser_signin\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.browser_signin.browser_signin_owner_user_id_fkey",
+    "label": "Add foreign key \"browser_signin_owner_user_id_fkey\" on \"browser_signin\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "browser_signin_owner_user_id_fkey",
+        "table": "browser_signin"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"browser_signin_owner_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "browser_signin_owner_user_id_fkey",
+          "public",
+          "\"public\".\"browser_signin\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"browser_signin_owner_user_id_fkey\" on \"browser_signin\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"browser_signin_owner_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"browser_signin\"\nADD CONSTRAINT \"browser_signin_owner_user_id_fkey\"\nFOREIGN KEY (\"owner_user_id\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"browser_signin_owner_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "browser_signin_owner_user_id_fkey",
+          "public",
+          "\"public\".\"browser_signin\"",
+          "f",
+          "[\"owner_user_id\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.evidence_capture.evidence_capture_workspace_id_fkey",
+    "label": "Add foreign key \"evidence_capture_workspace_id_fkey\" on \"evidence_capture\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "evidence_capture_workspace_id_fkey",
+        "table": "evidence_capture"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"evidence_capture_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "evidence_capture_workspace_id_fkey",
+          "public",
+          "\"public\".\"evidence_capture\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"evidence_capture_workspace_id_fkey\" on \"evidence_capture\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"evidence_capture_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"evidence_capture\"\nADD CONSTRAINT \"evidence_capture_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"evidence_capture_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "evidence_capture_workspace_id_fkey",
+          "public",
+          "\"public\".\"evidence_capture\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.evidence_capture.evidence_capture_actor_user_id_fkey",
+    "label": "Add foreign key \"evidence_capture_actor_user_id_fkey\" on \"evidence_capture\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "evidence_capture_actor_user_id_fkey",
+        "table": "evidence_capture"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"evidence_capture_actor_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "evidence_capture_actor_user_id_fkey",
+          "public",
+          "\"public\".\"evidence_capture\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"evidence_capture_actor_user_id_fkey\" on \"evidence_capture\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"evidence_capture_actor_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"evidence_capture\"\nADD CONSTRAINT \"evidence_capture_actor_user_id_fkey\"\nFOREIGN KEY (\"actor_user_id\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"evidence_capture_actor_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "evidence_capture_actor_user_id_fkey",
+          "public",
+          "\"public\".\"evidence_capture\"",
+          "f",
+          "[\"actor_user_id\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.evidence_proof.evidence_proof_capture_id_fkey",
+    "label": "Add foreign key \"evidence_proof_capture_id_fkey\" on \"evidence_proof\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "evidence_proof_capture_id_fkey",
+        "table": "evidence_proof"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"evidence_proof_capture_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "evidence_proof_capture_id_fkey",
+          "public",
+          "\"public\".\"evidence_proof\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"evidence_proof_capture_id_fkey\" on \"evidence_proof\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"evidence_proof_capture_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"evidence_proof\"\nADD CONSTRAINT \"evidence_proof_capture_id_fkey\"\nFOREIGN KEY (\"capture_id\")\nREFERENCES \"public\".\"evidence_capture\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"evidence_proof_capture_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "evidence_proof_capture_id_fkey",
+          "public",
+          "\"public\".\"evidence_proof\"",
+          "f",
+          "[\"capture_id\"]",
+          "\"public\".\"evidence_capture\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]

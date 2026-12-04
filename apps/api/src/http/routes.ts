@@ -86,6 +86,7 @@ import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
 import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { ComplianceHandlers } from "./compliance-routes.ts";
+import { EvidenceCaptureRoutes } from "./evidence-capture-routes.ts";
 import { PentestsHandlers } from "./pentest-routes.ts";
 import {
   DeviceAgentAuthenticationLive,
@@ -94,6 +95,7 @@ import {
 } from "./device-routes.ts";
 import { PolicyTemplatesHandlers } from "./policy-templates-routes.ts";
 import { TrustCenterHandlers } from "./trust-center-routes.ts";
+import { BrowserSigninsHandlers } from "./browser-signin-routes.ts";
 import { ConnectionsHandlers } from "./connections.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
@@ -678,6 +680,7 @@ const ApiRoutes = HttpApiBuilder.layer(CompApi).pipe(
     DeviceAgentHandlers,
     TrustCenterHandlers,
     PolicyTemplatesHandlers,
+    BrowserSigninsHandlers,
   ]),
   Layer.provide([AuthenticationLive, DeviceAgentAuthenticationLive]),
 );
@@ -1313,6 +1316,7 @@ export const Routes = Layer.mergeAll(
   SyncRoutes,
   ConnectionRoutes,
   AgentMemoryRoutes,
+  EvidenceCaptureRoutes,
   AgentProxyRoutes,
   WorkflowAgentRoutes,
   WorkflowRoutes,

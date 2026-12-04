@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { type FitRowsLayout, fitRowCount } from "./fit-rows";
+import { type FitRowsLayout, type FitRowsTallest, fitRowCount, rememberTallest } from "./fit-rows";
 
 const DEFAULT_LAYOUT = {
   headerHeight: 46,
@@ -11,6 +11,7 @@ function heightOf(element: Element | null | undefined) {
   return element?.getBoundingClientRect().height ?? 0;
 }
 
+/** What the box shows now. A row or pager height of 0 means the page has none. */
 function measureLayout(box: HTMLElement): FitRowsLayout {
   const table = box.firstElementChild;
   const frame = table?.querySelector("section");
@@ -25,10 +26,8 @@ function measureLayout(box: HTMLElement): FitRowsLayout {
       frame && rowHeight > 0
         ? heightOf(frame) - rows.reduce((height, row) => height + heightOf(row), 0)
         : DEFAULT_LAYOUT.headerHeight,
-    rowHeight: rowHeight > 0 ? rowHeight : DEFAULT_LAYOUT.rowHeight,
-    footerHeight: pager
-      ? heightOf(pager) + (Number.isNaN(gap) ? 0 : gap)
-      : DEFAULT_LAYOUT.footerHeight,
+    rowHeight,
+    footerHeight: pager ? heightOf(pager) + (Number.isNaN(gap) ? 0 : gap) : 0,
   };
 }
 
@@ -39,6 +38,7 @@ export function useFitRows(fallback: number) {
     if (!box) return;
 
     const observer = new ResizeObserver(() => measure());
+    let tallest: FitRowsTallest | null = null;
 
     function measure() {
       if (!box) return;
@@ -47,7 +47,17 @@ export function useFitRows(fallback: number) {
 
       if (table) observer.observe(table);
 
-      setRows(fitRowCount(measureLayout(box)));
+      const layout = measureLayout(box);
+
+      tallest = rememberTallest(tallest, box.clientWidth, layout);
+
+      setRows(
+        fitRowCount({
+          ...layout,
+          rowHeight: tallest.rowHeight || DEFAULT_LAYOUT.rowHeight,
+          footerHeight: tallest.footerHeight || DEFAULT_LAYOUT.footerHeight,
+        }),
+      );
     }
 
     observer.observe(box);

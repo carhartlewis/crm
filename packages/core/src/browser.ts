@@ -77,7 +77,6 @@ export const browserAction = z.discriminatedUnion("type", [
     type: z.literal("cookies"),
     cookies: z.array(browserCookie).min(1).max(BROWSER_COOKIE_LIMIT),
   }),
-  z.object({ type: z.literal("control"), owner: z.enum(["user", "agent"]) }),
   /** The pane's size in CSS pixels; pages lay out for the space they are shown in. */
   z.object({
     type: z.literal("resize"),

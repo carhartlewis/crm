@@ -87,24 +87,28 @@ export const setupQuestions = [
   },
   {
     id: "security_lead",
+    selfAnswer: "name" as const,
     label: "Who leads security and incident response?",
     choices: [],
     multiple: false,
   },
   {
     id: "policy_people",
+    selfAnswer: "name" as const,
     label: "Who should own and approve the initial policies?",
     choices: [],
     multiple: false,
   },
   {
     id: "security_contact",
+    selfAnswer: "email" as const,
     label: "Where should staff report security concerns?",
     choices: [],
     multiple: false,
   },
   {
     id: "privacy_contact",
+    selfAnswer: "email" as const,
     label: "Who should receive privacy requests?",
     choices: [],
     multiple: false,

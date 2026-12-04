@@ -20,7 +20,7 @@ const state: BrowserState = {
   mode: "sandbox",
   network: "cloud",
   networkConnected: true,
-  owner: "agent",
+  signin: null,
   cookiesImported: false,
   url: "https://example.com",
   title: "Example",

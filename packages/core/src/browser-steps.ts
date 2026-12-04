@@ -20,8 +20,69 @@ export const PAGE_SETTLE_MS = 1500;
 /** What a failed command says when agent-browser gives no reason. */
 export const BROWSER_ACTION_FAILED = "Browser action failed. Refresh the page and try again.";
 
-/** The agent's refusal while the person has the browser. */
-export const USER_HAS_CONTROL = "The user has control. Their next message gives it back to you.";
+/**
+ * The person and the agent share the browser: neither locks it. When the agent's tab lands on a
+ * sign-in page, the browser call waits for the person to sign in there, checking the tab's
+ * address this often, for at most `SIGNIN_WAIT_MS`.
+ */
+export const SIGNIN_CHECK_MS = 2000;
+
+export const SIGNIN_WAIT_MS = 10 * 60_000;
+
+/** Starts the worker's line that says the agent's tab is on a sign-in page (the address follows). */
+export const SIGNIN_MARKER = "COMP_SIGNIN ";
+
+/** The internal step the browser tool sends to wait for a sign-in; the model never writes it. */
+export const AWAIT_SIGNIN = "await-signin";
+
+/**
+ * Hosts whose pages ask someone to sign in, as `host` or `host/path-prefix`. A page on one, or on a
+ * site's own `/login`-style path, is a sign-in page.
+ */
+export const SIGN_IN_HOSTS = [
+  "accounts.google.com",
+  "login.microsoftonline.com",
+  "login.live.com",
+  "github.com/login",
+  "github.com/session",
+  "signin.aws.amazon.com",
+  "signin.aws",
+  "id.atlassian.com",
+  "slack.com/signin",
+] as const;
+
+const SIGN_IN_PATHS =
+  /\/(?:login|signin|sign-in|sign_in|sso|auth\/login|oauth2?\/authorize)(?:[/?#]|$)/i;
+
+/** Whether a page address is a sign-in page: an identity provider's, or a site's own `/login`. */
+export function isSignInPage(address: string) {
+  let url: URL;
+
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+
+  const host = url.hostname.toLowerCase();
+  const hostPath = `${host}${url.pathname}`.toLowerCase();
+
+  if (
+    SIGN_IN_HOSTS.some((entry) =>
+      entry.includes("/") ? hostPath.startsWith(entry) : host === entry,
+    )
+  )
+    return true;
+
+  return SIGN_IN_PATHS.test(url.pathname);
+}
+
+/**
+ * Whether the person has signed in: the agent's tab left the sign-in page it was on for a page
+ * that asks no sign-in.
+ */
+export const signedIn = (startUrl: string, currentUrl: string) =>
+  currentUrl !== "" && currentUrl !== startUrl && !isSignInPage(currentUrl);
 
 /** The agent-browser commands the agent may run. */
 export const BROWSER_ACTIONS = [
@@ -49,6 +110,7 @@ export const BROWSER_ACTIONS = [
   "upload",
   "download",
   "screenshot",
+  "capture",
   "find",
   "focus",
   "drag",
@@ -78,7 +140,57 @@ const pageChanging = new Set([
 const findActions = new Set(["click", "dblclick", "check", "uncheck", "select"]);
 
 /** Commands whose own output is what the agent asked for. */
-const reading = new Set(["snapshot", "get", "read", "screenshot", "eval"]);
+const reading = new Set(["snapshot", "get", "read", "screenshot", "capture", "eval"]);
+
+/**
+ * A `capture` step's answer starts with this, then base64url JSON of what the worker captured.
+ * The browser tool turns it into the capture's id before the agent reads it (ADR 0058).
+ */
+export const CAPTURE_MARKER = "COMP_CAPTURE ";
+
+/** What a `capture` step asks for, or why its arguments are wrong. */
+export type CaptureRequest =
+  | {
+      readonly ok: true;
+      /** The whole scroll height; `viewport` captures only what is visible. */
+      readonly fullPage: boolean;
+      /** The evidence item the agent means it for. */
+      readonly evidenceId: string | null;
+    }
+  | { readonly ok: false; readonly message: string };
+
+const EVIDENCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The arguments of a `capture` step, after the action: `viewport` or `full`, and
+ * `--evidence <id>`.
+ */
+export function captureRequest(args: readonly string[]): CaptureRequest {
+  let fullPage = true;
+  let evidenceId: string | null = null;
+
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? "";
+
+    if (arg === "viewport") fullPage = false;
+    else if (arg === "full") fullPage = true;
+    else if (arg === "--evidence") {
+      const id = args[index + 1] ?? "";
+
+      if (!EVIDENCE_ID.test(id))
+        return { ok: false, message: "--evidence takes an evidence item id, such as evd_…" };
+
+      evidenceId = id;
+      index++;
+    } else
+      return {
+        ok: false,
+        message: `capture takes 'viewport', 'full' and '--evidence <id>', not '${arg}'.`,
+      };
+  }
+
+  return { ok: true, fullPage, evidenceId };
+}
 
 /** Whether a step reads the page, so a change just before it must land first. */
 export function readsPage(args: readonly string[]) {

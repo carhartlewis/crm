@@ -75,6 +75,10 @@ export const ID_PREFIXES = {
   // Devices and the trust center (phase 4).
   device: "dev",
   trust_claim: "tcl",
+  // Evidence captures and browser sign-ins (ADR 0058).
+  evidence_capture: "cap",
+  browser_signin: "bsn",
+  desktop_capture_job: "dcj",
 } as const;
 
 /** Tables whose ids are not ours to make, and why. */

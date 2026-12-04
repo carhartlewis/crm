@@ -1,9 +1,9 @@
 // Runs only inside the Eve sandbox, with its own browser and no Comp AI credentials.
-import { NATIVE_CONTROL, startNativeCdp, startRelayProxy } from "./relay-proxy.ts";
-import type { Duplex } from "node:stream";
+import { startNativeCdp, startRelayProxy } from "./relay-proxy.ts";
 import { z } from "zod";
-import { readFile, writeFile, unlink } from "node:fs/promises";
+import { readFile, writeFile, unlink, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   AGENT_CURSOR_CLICK_MS,
@@ -25,14 +25,21 @@ import {
 } from "./stream.ts";
 import {
   BROWSER_ACTION_FAILED,
+  CAPTURE_MARKER,
   PAGE_SETTLE_MS,
   STILL_LOADING,
-  USER_HAS_CONTROL,
+  AWAIT_SIGNIN,
+  SIGNIN_CHECK_MS,
+  SIGNIN_MARKER,
+  SIGNIN_WAIT_MS,
+  captureRequest,
   changesPage,
   commandError,
   needsPage,
   pageText,
+  isSignInPage,
   readsPage,
+  signedIn,
   stepReport,
   type StepResult,
 } from "./steps.ts";
@@ -88,7 +95,11 @@ const launchOnly = new Set([
  */
 const native = process.env["COMP_BROWSER_NATIVE"] === "1";
 
-let owner: "user" | "agent" = "agent";
+/** The sign-in page the agent waits on for the person, and since when. */
+let signin: { url: string; since: number } | null = null;
+
+/** The running sign-in wait; a new agent command stops it. */
+let signinWait: { cancelled: boolean } | null = null;
 
 /** agent-browser is attached to the desktop's browser (native mode). */
 let nativeAttached = false;
@@ -190,36 +201,8 @@ function viewerTab() {
   return viewerTabs.find((tab) => tab.active)?.targetId;
 }
 
-/** The person may use the tab they're on unless it's the agent's and the agent has control. */
-function userOnOwnTab() {
-  return owner === "user" || viewerTab() !== agentTab;
-}
-
-/** The person can use any tab the agent is not on; the agent's tab needs Take control. */
-function userMay(command: Command) {
-  const [action, operation, target] = command.args;
-
-  if (action === "tab" && (operation === "new" || (operation && operation !== "close")))
-    return true;
-
-  if (action === "set" && operation === "viewport") return true;
-
-  // Importing sign-ins only adds cookies, so it never needs control; clearing them does.
-  if (command.cookies) return true;
-
-  if (owner === "user") return true;
-
-  if (action === "cookies") return false;
-
-  if (action === "tab" && operation === "close") return Boolean(target) && target !== agentTab;
-
-  return viewerTab() !== agentTab;
-}
-
+/** The person's command: they share the browser with the agent and may use any tab. */
 async function executeUser(command: Command) {
-  if (!userMay(command))
-    throw new Error("The agent is using this tab. Take control or switch to another tab.");
-
   // A native browser's cookies go into its partition on the desktop, never through here.
   if (native && command.cookies)
     throw new Error("Import cookies from your browser with Import cookies in Browser options.");
@@ -352,10 +335,6 @@ async function pageNow(afterChange: boolean) {
   return null;
 }
 
-function personHasControl() {
-  return owner === "user";
-}
-
 /** Agent calls waiting for agent-browser to attach to the desktop's browser (native mode). */
 const attachWaiters = new Set<() => void>();
 
@@ -383,35 +362,108 @@ async function untilAttached() {
   return attached;
 }
 
+/** Where captures wait for the browser tool to read them; only this worker writes here. */
+const CAPTURE_DIR = "/tmp/comp-captures";
+
+const captureProbe = z.object({
+  data: z.object({
+    result: z.string(),
+  }),
+});
+
+const pageProbe = z.object({
+  url: z.string().max(4096),
+  title: z.string(),
+  width: z.number(),
+  height: z.number(),
+  scale: z.number(),
+  userAgent: z.string(),
+  text: z.string(),
+});
+
+const screenshotResult = z.object({ data: z.object({ path: z.string() }) });
+
+/**
+ * A `capture` step (ADR 0058): a screenshot from the browser, and the page's address, title,
+ * viewport and a hash of its text, read from the browser itself. The answer is one marker line
+ * that the browser tool replaces with the capture's id; the agent never sees the file.
+ */
+async function captureStep(args: readonly string[]) {
+  const request = captureRequest(args);
+
+  if (!request.ok) throw new CommandFailed(request.message);
+
+  await mkdir(CAPTURE_DIR, { recursive: true, mode: 0o700 });
+  const path = `${CAPTURE_DIR}/${randomBytes(16).toString("hex")}.png`;
+  const capturedAt = new Date().toISOString();
+
+  const shot = screenshotResult.parse(
+    JSON.parse(
+      // PNG whatever the session's default: the sandbox sets JPEG for the pane's frames.
+      await run(agentSession, [
+        "screenshot",
+        ...(request.fullPage ? ["--full"] : []),
+        "--screenshot-format",
+        "png",
+        path,
+      ]),
+    ),
+  );
+
+  const probe = captureProbe.parse(
+    JSON.parse(
+      await run(agentSession, [
+        "eval",
+        "JSON.stringify({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scale:devicePixelRatio,userAgent:navigator.userAgent,text:document.body?document.body.innerText:''})",
+      ]),
+    ),
+  );
+
+  const page = pageProbe.parse(JSON.parse(probe.data.result));
+
+  const facts = {
+    url: page.url,
+    title: page.title.slice(0, 500),
+    capturedAt,
+    fullPage: request.fullPage,
+    viewport: {
+      width: Math.max(1, Math.round(page.width)),
+      height: Math.max(1, Math.round(page.height)),
+      deviceScale: page.scale,
+    },
+    userAgent: page.userAgent.slice(0, 512),
+    textSha256: page.text ? createHash("sha256").update(page.text).digest("hex") : null,
+  };
+
+  const payload = { path: shot.data.path, evidenceId: request.evidenceId, facts };
+
+  return `${CAPTURE_MARKER}${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+}
+
 /**
  * Runs the agent's steps in order and stops at the first that fails. The answer ends with the
  * page when a step changed it or one failed, so the agent needn't ask for it (ADR 0052).
  */
 async function executeAgent(command: Command) {
-  if (personHasControl()) throw new Error(USER_HAS_CONTROL);
-
   if (!(await untilAttached()))
     throw new Error(
       "The desktop app's browser is still connecting. Make the same call again; if it fails twice, ask the person to reopen this chat in the desktop app.",
     );
 
   const steps = command.steps ?? [command.args];
+
+  // The browser tool's own step: wait for the person to sign in.
+  if (steps[0]?.[0] === AWAIT_SIGNIN) return awaitSignin(steps[0][1] ?? "");
+
   const outcomes: StepResult[] = [];
   let pointed = false;
   // A step changed the page and nothing has waited for that to land yet.
   let unsettled = false;
-  let failure: "step" | "control" | undefined;
+  let failure: "step" | undefined;
 
   /* oxlint-disable no-await-in-loop -- steps run in order, each on the page the last left */
   for (const args of steps) {
     const action = args[0] ?? "";
-
-    // The person can take control between steps.
-    if (personHasControl()) {
-      outcomes.push({ action, output: USER_HAS_CONTROL, failed: true });
-      failure = "control";
-      break;
-    }
 
     try {
       // A read right after a change waits for it, or a submit would read the old page.
@@ -420,7 +472,11 @@ async function executeAgent(command: Command) {
       if (readsPage(args)) unsettled = false;
 
       if (await showPointer(args, !pointed)) pointed = true;
-      const output = (await run(agentSession, args, false)).trim();
+
+      const output =
+        action === "capture"
+          ? await captureStep(args.slice(1))
+          : (await run(agentSession, args, false)).trim();
 
       outcomes.push({
         action,
@@ -445,11 +501,71 @@ async function executeAgent(command: Command) {
   const page =
     failure === "step" || (!failure && needsPage(steps)) ? await pageNow(unsettled) : null;
 
-  const answer = stepReport(outcomes, steps.length, page);
+  // A page change that lands on a sign-in page: the browser tool waits for the person there.
+  const login = steps.some(changesPage) ? await agentSigninPage() : null;
+  const summary = stepReport(outcomes, steps.length, page);
+  const answer = login ? `${summary}\n${SIGNIN_MARKER}${login}` : summary;
 
   if (failure) throw new CommandFailed(answer);
 
   return answer;
+}
+
+/** The agent tab's address, from the tab list, which reads no page. */
+async function agentTabUrl() {
+  const listing = tabResponse.parse(JSON.parse(await run(agentSession, ["tab", "list"])));
+
+  const tab =
+    listing.data.tabs.find((each) => each.targetId === agentTab) ??
+    listing.data.tabs.find((each) => each.active);
+
+  return tab?.url ?? "";
+}
+
+/** The agent tab's address when it is a sign-in page; null otherwise. */
+async function agentSigninPage() {
+  const url = await agentTabUrl().catch(() => "");
+
+  return url && isSignInPage(url) ? url : null;
+}
+
+/**
+ * Waits for the person to sign in on the agent's tab: the pane shows the wait, and every
+ * `SIGNIN_CHECK_MS` the tab's address is read. It ends when the tab leaves the sign-in page,
+ * after `SIGNIN_WAIT_MS`, or when the agent sends another command.
+ */
+async function awaitSignin(startUrl: string) {
+  const wait = { cancelled: false };
+  const since = Date.now();
+
+  signinWait = wait;
+  signin = { url: startUrl, since };
+  changed = true;
+
+  try {
+    /* oxlint-disable no-await-in-loop -- one look at the tab every few seconds */
+    while (!wait.cancelled && Date.now() - since < SIGNIN_WAIT_MS) {
+      await delay(SIGNIN_CHECK_MS);
+
+      const url = await agentTabUrl().catch(() => "");
+
+      if (signedIn(startUrl, url)) {
+        const page = await pageNow(true);
+
+        return `The person signed in.\n\nThe page now:\n${page}`;
+      }
+    }
+    /* oxlint-enable no-await-in-loop */
+
+    return wait.cancelled
+      ? "Stopped waiting for the sign-in."
+      : `The person has not signed in after ${SIGNIN_WAIT_MS / 60_000} minutes.`;
+  } finally {
+    if (signinWait === wait) signinWait = null;
+
+    signin = null;
+    changed = true;
+  }
 }
 
 let agentLane = Promise.resolve();
@@ -479,16 +595,10 @@ function finish(command: Command, work: () => Promise<string>) {
 
 // Each session runs its commands in order, and neither waits for the other.
 function dispatch(command: Command) {
-  if (command.owner) {
-    owner = command.owner;
-    changed = true;
-    sendOwner();
-    report({ id: command.id, ok: true, output: "Control changed" });
-
-    return;
-  }
-
   if (command.source === "agent") {
+    // A new agent command ends a sign-in wait: the agent moved on.
+    if (signinWait && command.steps?.[0]?.[0] !== AWAIT_SIGNIN) signinWait.cancelled = true;
+
     agentBusy++;
     agentLane = agentLane
       .then(
@@ -524,7 +634,7 @@ let following = true;
 
 /** Applies the person's input to the tab they're on, straight through agent-browser's stream. */
 function applyInput(input: ViewerInput) {
-  if (stream?.readyState !== WebSocket.OPEN || !userOnOwnTab()) return;
+  if (stream?.readyState !== WebSocket.OPEN) return;
 
   for (const each of streamInputs(input)) stream.send(JSON.stringify(each));
 }
@@ -735,38 +845,6 @@ await run(agentSession, ["close"]).catch(() => undefined);
 
 if (!native) await run(agentSession, ["open", "about:blank"]);
 
-/** The desktop's control stream (native mode): who has the browser, sent on every change. */
-let control: Duplex | undefined;
-let controlOpening = false;
-
-function sendOwner() {
-  if (!native || !relay?.connected()) return;
-
-  if (control && !control.destroyed) {
-    control.write(`${JSON.stringify({ owner })}\n`);
-
-    return;
-  }
-
-  if (controlOpening) return;
-
-  controlOpening = true;
-  relay
-    .openStream(NATIVE_CONTROL.host, NATIVE_CONTROL.port)
-    .then((opened) => {
-      control = opened;
-      opened.once("close", () => {
-        if (control === opened) control = undefined;
-      });
-
-      return opened.write(`${JSON.stringify({ owner })}\n`);
-    })
-    .catch(() => undefined)
-    .finally(() => {
-      controlOpening = false;
-    });
-}
-
 /** Attaches agent-browser to the desktop's browser once the relay is up. */
 async function attachNative() {
   if (!nativeCdp || !relay?.connected()) return;
@@ -792,7 +870,7 @@ function state(): BrowserState {
       mode: "native",
       network: "device",
       networkConnected: relay?.connected() ?? false,
-      owner,
+      signin,
       cookiesImported,
       tabs: agentTab ? [{ id: agentTab, title: "", url: "", active: false, agent: true }] : [],
       url: "",
@@ -806,7 +884,7 @@ function state(): BrowserState {
     mode: "sandbox",
     network: relay ? "device" : "cloud",
     networkConnected: relay?.connected() ?? true,
-    owner,
+    signin,
     cookiesImported,
     // Frame metadata counts device pixels; input needs the CSS size the pane asked for.
     viewport: paneSize ? { width: Number(paneSize[0]), height: Number(paneSize[1]) } : viewport,
@@ -940,9 +1018,6 @@ while (!revoked) {
     socketAt = now + 1000;
     connectAgent();
   }
-
-  // Every heartbeat, so a desktop that reconnected learns who has the browser.
-  if (native && now >= heartbeatAt) sendOwner();
 
   if (native && !nativeAttached && now >= connectAt) {
     connectAt = now + 3000;

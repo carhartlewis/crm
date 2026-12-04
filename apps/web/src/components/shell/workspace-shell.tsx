@@ -4,6 +4,7 @@ import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { whenIdle } from "@comp/ui/lib/when-idle";
 import { preloadable } from "@comp/ui/lib/preloadable";
 import { Outlet, useRouterState } from "@tanstack/react-router";
+import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router";
 import { useMutation } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
@@ -13,6 +14,7 @@ import { CreateSheets } from "./create-sheets.tsx";
 import { RecordRuns } from "../workflows/list-record-runs.tsx";
 import { RecordSheets } from "./record-sheets.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
+import { SigninLostNotifier } from "../browser-signins/signin-lost-notifier.tsx";
 import { TitleBarContext } from "./page-header.tsx";
 
 import { useRecordStack } from "../../lib/records.ts";
@@ -35,6 +37,11 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
 }
 
 function WorkspaceFrame({ userId, workspaceId }: WorkspaceShellProps) {
+  const [{ browser, artifact }] = useQueryStates({
+    browser: parseAsBoolean,
+    artifact: parseAsString,
+  });
+
   const stack = useRecordStack();
   const policy = stack.entries.findLast((entry) => entry.kind === "policy");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -63,7 +70,7 @@ function WorkspaceFrame({ userId, workspaceId }: WorkspaceShellProps) {
   // the root would put their code in the cold-entry bundle.
   return (
     <TooltipProvider>
-      <SidebarProvider focus={focus || Boolean(policy)}>
+      <SidebarProvider focus={focus || Boolean(policy || browser || artifact)}>
         <AppSidebar
           userId={userId}
           workspaceId={workspaceId}
@@ -97,6 +104,7 @@ function WorkspaceFrame({ userId, workspaceId }: WorkspaceShellProps) {
         <RecordSheets userId={userId} workspaceId={workspaceId} />
         <RecordRuns workspaceId={workspaceId} />
         <Shortcuts userId={userId} togglePalette={togglePalette} />
+        <SigninLostNotifier key={workspaceId} userId={userId} workspaceId={workspaceId} />
         {paletteOpen && (
           <Suspense fallback={null}>
             <CommandPalette

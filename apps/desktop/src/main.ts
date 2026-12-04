@@ -69,6 +69,9 @@ import {
   isTrustedSender,
 } from "./security.ts";
 import { createDeviceChecks } from "./device-checks/controller.ts";
+import { API_ROUTES } from "./device-checks/shared/constants.ts";
+import { createCaptureJobRunner, postCaptureResult } from "./native-browser/capture-jobs.ts";
+import { windowCapture } from "./native-browser/capture-window.ts";
 import { getCurrentOSVersion, getDeviceInfo } from "./device-checks/device-info.ts";
 import { redeemEnrolment } from "./device-checks/enrolment.ts";
 import { runAllChecks } from "./device-checks/checks/index.ts";
@@ -88,10 +91,17 @@ import { createNativeBrowsers } from "./native-browser/host.ts";
 import { connectNativeStream } from "./native-browser/stream.ts";
 import { lineTrace, noTrace } from "./native-browser/trace.ts";
 import {
+  decodeSigninCode,
+  decodeSite,
+  sendSignin,
+  signinCookies,
+} from "./native-browser/signin.ts";
+import {
   browserSession,
   debuggerDriver,
   guardBrowserPage,
   isBrowserPartition,
+  isBrowserSession,
 } from "./native-browser/electron.ts";
 import {
   decodeChatKey,
@@ -188,6 +198,14 @@ const browserPages = new Map<number, { chat: string; tab: string }>();
 
 // Guards for every web contents, not only the main window.
 app.on("web-contents-created", (_event, contents) => {
+  // A scheduled capture's hidden window (ADR 0058) is in a browser partition: it gets a chat
+  // browser page's guards, never the app window's.
+  if (contents.getType() === "window" && isBrowserSession(contents.session)) {
+    guardBrowserPage(contents, () => undefined);
+
+    return;
+  }
+
   // A chat browser's page browses the web (through the network guard), not the app.
   if (contents.getType() === "webview") {
     contents.on("render-process-gone", (_e, details) =>
@@ -345,7 +363,7 @@ function createWindow() {
 
     setTimeout(
       () => {
-        if (!win.isDestroyed()) void win.loadURL(WEB_URL.href);
+        if (!win.isDestroyed()) void win.loadURL(url);
       },
       Math.min(250 * 2 ** attempt, 5000),
     );
@@ -360,7 +378,7 @@ function createWindow() {
     if (isMainFrame && !_inPlace) {
       nativeTrace("window.navigated", { url: _url.slice(0, 120) });
       stopBrowserRelays();
-      nativeBrowsers.clear();
+      nativeBrowsers.clear(isAppUrl(_url, WEB_URL.origin) && _url === win.webContents.getURL());
     }
   });
   win.on("close", (event) => {
@@ -729,6 +747,37 @@ ipcMain.handle(DESKTOP_IPC.nativeClearCookies, async (event, partition: string) 
   nativeBrowsers.republish(chosen);
 });
 
+/** The sign-in save goes out without any session's cookies: its code is its only credential. */
+const signinFetch = (url: string, init: RequestInit) =>
+  session.fromPartition("browser-signins").fetch(url, { ...init, credentials: "omit" });
+
+/**
+ * Saves a chat browser's sign-in for scheduled captures (ADR 0058). Main reads the partition's
+ * cookies for the code's site and sends them to the API with the code alone: the window never
+ * sees a cookie, and this request carries no session.
+ */
+ipcMain.handle(
+  DESKTOP_IPC.nativeSaveSignin,
+  async (event, chat: string, tab: string, code: string, site: string) => {
+    assertTrustedSender(event);
+
+    const key = nativeChat(chat);
+    const id = decodeTabId(tab);
+    const state = nativeBrowsers.snapshot(key);
+    const page = state?.tabs.find((each) => each.id === id);
+
+    if (!state || !page) throw new Error("Not a browser tab of this chat");
+
+    const chosenSite = decodeSite(site);
+    const cookies = await session.fromPartition(state.partition).cookies.get({});
+
+    return sendSignin(
+      { fetch: signinFetch, apiUrl: API_URL.origin },
+      { code: decodeSigninCode(code), url: page.url, cookies: signinCookies(cookies, chosenSite) },
+    );
+  },
+);
+
 const run = promisify(execFile);
 
 function chatBrowserIds(chatId: string, sessionId: string) {
@@ -1051,6 +1100,21 @@ const devicePlatform = toDevicePlatform(process.platform);
 const deviceChecksFetch = (url: string, init: RequestInit) =>
   session.fromPartition("device-checks").fetch(url, { ...init, credentials: "omit" });
 
+/** Scheduled captures for sign-ins that only work on this computer (ADR 0058). */
+const captureJobs = createCaptureJobRunner({
+  capture: windowCapture(async () => {
+    networkGuard ??= startNetworkGuard();
+
+    return (await networkGuard).port;
+  }),
+  post: postCaptureResult({
+    fetch: deviceChecksFetch,
+    apiUrl: API_URL.origin,
+    path: API_ROUTES.CAPTURE_JOBS,
+  }),
+  log: (message) => console.log(`[capture-jobs] ${message}`),
+});
+
 const deviceChecks = deviceChecksEnabled({
   packaged: app.isPackaged,
   flag: process.env["COMP_DEVICE_CHECKS"],
@@ -1092,6 +1156,7 @@ const deviceChecks = deviceChecksEnabled({
         if (contents && !contents.isDestroyed() && isAppUrl(contents.getURL(), WEB_URL.origin))
           contents.send(DESKTOP_IPC.deviceChecksStateChanged, state);
       },
+      onCaptureJobs: (input) => void captureJobs(input),
     })
   : null;
 

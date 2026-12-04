@@ -1,6 +1,7 @@
 import {
   CONTROL_SIGNALS_SYNC_PATH,
   CONTROLS_SYNC_PATH,
+  BROWSER_SIGNINS_SYNC_PATH,
   DEVICES_SYNC_PATH,
   EVIDENCE_CONTROLS_SYNC_PATH,
   EVIDENCE_PROOFS_SYNC_PATH,
@@ -801,6 +802,8 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "revoked_reason",
       "created_by_id",
       "created_at",
+      // A browser capture (ADR 0058); the capture itself loads through the API.
+      "capture_id",
     ],
   },
   {
@@ -1007,6 +1010,25 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
     ],
   },
   { path: TRUST_CLAIMS_SYNC_PATH, table: "trust_claim" },
+  {
+    path: BROWSER_SIGNINS_SYNC_PATH,
+    table: "browser_signin",
+    columns: [
+      "id",
+      "workspace_id",
+      "owner_user_id",
+      "label",
+      "sites",
+      "signin_url",
+      "account",
+      "status",
+      "runner",
+      "lost_at",
+      "last_used_at",
+      "created_at",
+      "updated_at",
+    ],
+  },
   { path: RISKS_SYNC_PATH, table: "risk" },
   { path: RISK_CONTROLS_SYNC_PATH, table: "risk_control" },
   { path: RISK_ACCEPTANCES_SYNC_PATH, table: "risk_acceptance" },

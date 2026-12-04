@@ -8,6 +8,7 @@ export function browserReadsOnly(action: string) {
     "read",
     "get",
     "screenshot",
+    "capture",
     "scroll",
     "scrollintoview",
     "wait",

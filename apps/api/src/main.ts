@@ -8,7 +8,6 @@ import { HttpRouter } from "effect/http";
 import { AppConfig } from "./config.ts";
 import { Routes } from "./http/routes.ts";
 import { Auth } from "./services/Auth.ts";
-import { Connections } from "./services/Connections.ts";
 import { Chats } from "./services/Chats.ts";
 import { Companies } from "./services/Companies.ts";
 import { CompTools } from "./services/comp-tools.ts";
@@ -42,13 +41,11 @@ import { VendorFindings } from "./services/vendor-findings.ts";
 import { Pentests } from "./services/pentests/Pentests.ts";
 import { Devices } from "./services/devices/Devices.ts";
 import { TrustCenter } from "./services/trust-center/TrustCenter.ts";
+import { EvidenceCaptures } from "./services/evidence-captures.ts";
 import { Scans } from "./services/scans/Scans.ts";
-
-// `Connections` queues a connect's first scan through `Scans.port`; the scans open their sessions
-// through `Connections.scanSessions`, which needs no scan queue (spec 9.1.5).
-const ConnectionsLive = Connections.live.pipe(
-  Layer.provide(Scans.port.pipe(Layer.provide(Scans.live))),
-);
+import { BrowserSignins } from "./services/browser-signins.ts";
+import { ConnectionsLive } from "./services/connections-live.ts";
+import { DesktopCaptures } from "./services/browser-evidence/desktop-captures-live.ts";
 
 const Server = Layer.unwrap(
   Effect.gen(function* () {
@@ -89,6 +86,7 @@ const Server = Layer.unwrap(
         Compliance.layer,
         Controls.layer,
         Evidence.layer,
+        EvidenceCaptures.layer,
         Tasks.layer,
         People.layer,
         Policies.layer,
@@ -98,6 +96,8 @@ const Server = Layer.unwrap(
         VendorDocuments.layer,
         Devices.layer,
         TrustCenter.layer,
+        BrowserSignins.layer,
+        DesktopCaptures.layer,
       ]),
       Layer.provide(BunHttpServer.layer({ port: config.port })),
     );

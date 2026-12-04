@@ -89,6 +89,18 @@ export interface NativeBrowserBridge {
   registerTab(chat: string, tab: string, webContentsId: number): Promise<void>;
   /** Removes a partition's cookies (Clear cookies in Browser options). */
   clearCookies(partition: string): Promise<void>;
+  /**
+   * Saves the chat browser's sign-in on `site` for scheduled captures (ADR 0058): main reads the
+   * partition's cookies for that site and sends them to the API with the single-use `code` the
+   * window got (`POST /api/browser-signins/codes`). `tab` is the tab whose page it was. No
+   * cookie reaches the renderer. Absent in builds before it was added.
+   */
+  readonly saveSignin?: (
+    chat: string,
+    tab: string,
+    code: string,
+    site: string,
+  ) => Promise<{ readonly id: string; readonly txid: number }>;
 }
 
 /** A chat's key in the native browser bridge. */
@@ -258,6 +270,7 @@ export const DESKTOP_IPC = {
   nativeCloseTab: "browser:native:close",
   nativeRegisterTab: "browser:native:register",
   nativeClearCookies: "browser:native:clear-cookies",
+  nativeSaveSignin: "browser:native:save-signin",
   deviceChecksAccount: "device-checks:account",
   deviceChecksCodeRequest: "device-checks:code-request",
   deviceChecksEnrol: "device-checks:enrol",

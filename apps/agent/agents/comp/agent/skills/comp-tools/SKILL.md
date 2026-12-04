@@ -31,6 +31,12 @@ string, and `name` stays outside `input`.
 - A pentest finding resolves only when a retest or a later pentest no longer finds it. Setting
   `accepted` on a high or critical one needs the same `acceptance`. `retest_pentest_finding` sends
   test traffic to the workspace's app, so ask before it; only owners and admins start one.
+- A browser `capture` step answers with a capture id (`cap_…`). Attach it with
+  `add_evidence_proof({ evidence_id, summary, capture_id })`: the proof's file is the stamped
+  capture. Never attach a `screenshot` file, and never invent a capture id.
+- `schedule_evidence_capture` repeats a capture on the evidence item's schedule. It uses the
+  sign-in the member already has in this chat's browser (it runs in their desktop app), so there
+  is nothing to save or set up first.
 - `draft_policy_version` takes the tool facts its text names (`identity_provider`,
   `device_management`, `cloud_provider`, `code_host`, `ticketing`: a tool key or `none`). Load
   `draft-policy` before you write policy text.
@@ -65,7 +71,7 @@ R connections__comp__list_risks(status?)
 R connections__comp__get_risk(id)
 W connections__comp__adopt_framework(key, profiles?)
 W connections__comp__update_control(id, status?, not_applicable_reason?, owner_user_id?, notes?)
-W connections__comp__add_evidence_proof(evidence_id, summary, collected_at?)
+W connections__comp__add_evidence_proof(evidence_id, summary, collected_at?, capture_id?)
 W connections__comp__create_task(title, description?, priority?, assignee_user_id?, due_at?, control_id?, evidence_id?, risk_id?, person_id?, vendor_id?, policy_id?)
 W connections__comp__update_task(id, title?, description?, status?, priority?, assignee_user_id?, due_at?)
 W connections__comp__add_person(name, email, title?, department?, manager_person_id?, employment?, status?, started_at?)
@@ -90,6 +96,8 @@ R connections__comp__list_pentest_findings(target?, run_id?, severity?, status?,
 W connections__comp__retest_pentest_finding(finding_id)
 W connections__comp__set_pentest_finding_status(finding_id, status, acceptance?)
 W connections__comp__start_workflow(name, request)
+R connections__comp__list_browser_signins()
+W connections__comp__schedule_evidence_capture(capture_id, evidence_id, signin_id?, expect_text?, account?, summary?)
 ```
 
 For a parameter's allowed values (a status, a priority, a check kind), call `eve__search` with the
@@ -101,5 +109,7 @@ tool's full name. Its result gives the full signature with descriptions.
 { "name": "connections__comp__get_control", "input": { "id": "IAC-02" } }
 { "name": "connections__comp__update_control", "input": { "id": "ctl_…", "status": "implemented" } }
 { "name": "connections__comp__add_evidence_proof", "input": { "evidence_id": "evd_…", "summary": "Reviewed the access list on 3 December; every account has an owner." } }
+{ "name": "connections__comp__add_evidence_proof", "input": { "evidence_id": "evd_…", "summary": "Google Workspace user list, 42 users, captured 3 December.", "capture_id": "cap_…" } }
+{ "name": "connections__comp__schedule_evidence_capture", "input": { "capture_id": "cap_…", "evidence_id": "evd_…", "expect_text": "Users", "account": "admin@acme.com" } }
 { "name": "connections__comp__record_person_check", "input": { "person_id": "psn_…", "kind": "background_check", "status": "passed" } }
 ```

@@ -166,6 +166,10 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Proof**: One piece of evidence for an evidence item, from a member, a signal, a workflow or the agent (table `evidence_proof`). Proofs are added or revoked, never edited.
 
+**Evidence capture**: A page that trusted code captured as evidence: the browser tool in a chat or a workflow's browser runner, never the agent itself (table `evidence_capture`, ADR 0058). It keeps the original PNG, a stamped PDF, a manifest and, when a timestamp authority answered, an RFC 3161 token. A proof can carry one.
+
+**Browser sign-in**: The saved session cookies of one account on one site, sealed and opened only by the browser runner, so a scheduled capture can run without the desktop app (table `browser_signin`, ADR 0058). Owners and admins save one from the desktop Browser pane. It is `active`, `needs_login` (its runs wait) or `paused` (its owner left).
+
 **Signal**: One source's state against one SCF control: `pass`, `fail`, `accepted` or `void`, with a severity, a fix-by date and optional proof (table `control_signal`).
 
 **Signal source**: A module row that produces signals: a vendor finding, a pentest run or finding, a vendor, a customer requirement, a policy, the risk register, a risk acceptance, a check kind of the workforce or a device check kind.
