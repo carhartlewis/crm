@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pages, TABS_AFTER_OVERVIEW } from "./pages.ts";
+import { askCompAi, pageById, pageForPath, pages, TABS_AFTER_OVERVIEW } from "./pages.ts";
 import {
   ariaKeyShortcuts,
   pinnedChatShortcut,
@@ -65,6 +65,24 @@ describe("tab and chat shortcuts", () => {
       "alt+9",
     ]);
     expect(pinnedChatShortcut(3)).toBeUndefined();
+  });
+});
+
+describe("Ask Comp AI", () => {
+  test("starts a new chat on Overview, on its ⌥0, so the key is bound once", () => {
+    expect(askCompAi.label).toBe("Ask Comp AI");
+    expect(pageForPath(askCompAi.to)?.id).toBe("overview");
+    expect(toHotkey(shortcuts.newChat)).toBe("alt+0");
+    expect(askCompAi.shortcut).toBe(shortcuts.newChat);
+    expect(toHotkey(pageById("overview").shortcut)).toBe(toHotkey(shortcuts.newChat));
+    expect(shortcutKeys(askCompAi.shortcut, true)).toEqual(["⌥", "0"]);
+  });
+
+  test("no tab but Overview takes the new chat's key", () => {
+    const keys = pages.map((page) => toHotkey(page.shortcut));
+
+    expect(keys.filter((key) => key === toHotkey(shortcuts.newChat))).toEqual(["alt+0"]);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

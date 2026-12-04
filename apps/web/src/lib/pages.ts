@@ -80,6 +80,16 @@ export const pages = [
 
 export type Page = (typeof pages)[number];
 
+/**
+ * The Ask Comp AI button above the tabs: a new chat, on Overview's composer. It shares Overview's
+ * ⌥0 (`shortcuts.newChat`), which the tabs bind.
+ */
+export const askCompAi = {
+  label: "Ask Comp AI",
+  to: "/",
+  shortcut: shortcuts.newChat,
+} as const satisfies { label: string; to: string; shortcut: Shortcut };
+
 export type PageId = Page["id"];
 
 /** How many tabs follow Overview; pinned chats take the ⌥ numbers after them. */

@@ -12,13 +12,17 @@ export interface Shortcut {
 
 export const isApple = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
+// New chat: Overview, the workspace home, whose composer starts one (ADR 0018, spec 4.2). The
+// Ask Comp AI button and the Overview tab both show it; it is bound once, with the tabs.
+const newChat = { code: "Digit0", alt: true } as const;
+
 export const shortcuts = {
   palette: { code: "KeyK", mod: true },
   sidebar: { code: "KeyB", mod: true },
   back: { code: "BracketLeft", mod: true },
   forward: { code: "BracketRight", mod: true },
-  // Overview, the workspace home and its chat (spec 4.2).
-  overview: { code: "Digit0", alt: true },
+  newChat,
+  overview: newChat,
   // Create sheets, from any page (outside text fields): ⌥⇧ plus the kind's letter. ⌥ is the
   // app's own modifier (⌥0, ⌥1–⌥9), and browsers reserve no ⌥⇧ letters, unlike ⌘⇧C (inspect).
   newTask: { code: "KeyT", alt: true, shift: true },
