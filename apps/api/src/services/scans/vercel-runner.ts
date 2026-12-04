@@ -1,4 +1,4 @@
-import { awsScanNetwork } from "./aws-network.ts";
+import type { ScanBase } from "@comp/integrations";
 import { type RawScanOutput } from "./findings.ts";
 import {
   SCAN_PATHS,
@@ -6,18 +6,18 @@ import {
   SCAN_SETUP,
   scanBaseName,
   scanCommand,
-  scanEnvironment,
   SETUP_HOSTS,
 } from "./prowler.ts";
 import { type ScanRunner, ScanRunnerError } from "./runner.ts";
+import { scanBaseOf, scanEnvironment, scanNetwork } from "./scan-targets.ts";
 
 /**
  * `ScanRunner` on Vercel Sandbox (spec 9.1.5), ported from comp-neo's
  * `packages/cloud-scans/src/full-sandboxes.ts`. One sandbox per scan, with 2 vCPUs and a timeout
- * of 60 minutes, from a base snapshot with the pinned Prowler. Only the base build reaches PyPI,
- * and it has no credential. A scan sandbox reaches only the provider's exact hosts while Prowler
- * runs, and no host after: the worker reads the output files out, and the sandbox never reaches
- * the Comp AI API.
+ * of 60 minutes, from the base snapshot of its provider: the pinned Prowler, plus PowerShell for
+ * Azure and Microsoft 365. Only a base build reaches the package hosts, and it has no credential.
+ * A scan sandbox reaches only the provider's hosts while Prowler runs, and no host after: the
+ * worker reads the output files out, and the sandbox never reaches the Comp AI API.
  *
  * `SandboxSdk` is the slice of `@vercel/sandbox`'s `Sandbox` this runner uses, so the API passes
  * `Sandbox` itself and tests pass a fake.
@@ -98,21 +98,23 @@ const text = (bytes: Uint8Array | null) => (bytes ? new TextDecoder().decode(byt
 
 export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
   const now = config.now ?? Date.now;
-  const baseName = scanBaseName({ sandboxRegion: config.region, rebuild: config.rebuild });
 
-  /** Builds the base: the setup steps, then a snapshot (which stops the sandbox). */
-  async function buildBase() {
+  const baseName = (base: ScanBase) =>
+    scanBaseName({ sandboxRegion: config.region, base, rebuild: config.rebuild });
+
+  /** Builds a base: its setup steps, then a snapshot (which stops the sandbox). */
+  async function buildBase(base: ScanBase) {
     const sandbox = await config.sdk.create({
       runtime: SCAN_RUNTIME,
       resources: { vcpus: VCPUS },
       timeout: BUILD_TIMEOUT_MS,
-      networkPolicy: { allow: SETUP_HOSTS },
+      networkPolicy: { allow: SETUP_HOSTS[base] },
       persistent: false,
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
 
     try {
-      for (const step of SCAN_SETUP) {
+      for (const step of SCAN_SETUP[base]) {
         // oxlint-disable-next-line no-await-in-loop -- each step needs the one before.
         const result = await sandbox.runCommand({
           cmd: "bash",
@@ -135,7 +137,7 @@ export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
         signal: AbortSignal.timeout(BUILD_TIMEOUT_MS),
       });
 
-      await config.snapshots.set(baseName, snapshotId, Math.floor(BASE_TTL_MS / 1000) - 3600);
+      await config.snapshots.set(baseName(base), snapshotId, Math.floor(BASE_TTL_MS / 1000) - 3600);
 
       return snapshotId;
     } catch (cause) {
@@ -145,8 +147,8 @@ export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
     }
   }
 
-  async function base() {
-    return (await config.snapshots.get(baseName)) ?? (await buildBase());
+  async function snapshotOf(base: ScanBase) {
+    return (await config.snapshots.get(baseName(base))) ?? (await buildBase(base));
   }
 
   return {
@@ -157,8 +159,11 @@ export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
         throw new ScanRunnerError("timeout", "The scan's credentials expire before it can run.");
       }
 
-      const snapshotId = await base();
-      const network = awsScanNetwork(scan.target.accountId, scan.target.regions);
+      // The command, the network and the environment check the target before a sandbox starts.
+      const command = scanCommand(scan.target);
+      const network = scanNetwork(scan.target);
+      const env = scanEnvironment(scan.target, scan.credentials);
+      const snapshotId = await snapshotOf(scanBaseOf(scan.target));
 
       const sandbox = await config.sdk.create({
         source: { type: "snapshot", snapshotId },
@@ -170,8 +175,6 @@ export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
       });
 
       try {
-        const command = scanCommand(scan.target);
-
         const signal = AbortSignal.any([
           AbortSignal.timeout(Math.min(SCAN_TIMEOUT_MS, remaining) - MINUTE_MS),
           ...(scan.signal ? [scan.signal] : []),
@@ -181,7 +184,7 @@ export function createVercelRunner(config: VercelRunnerConfig): ScanRunner {
           await sandbox.runCommand({
             cmd: command.cmd,
             args: [...command.args],
-            env: scanEnvironment(scan.target, scan.credentials),
+            env,
             signal,
           });
         } catch (cause) {

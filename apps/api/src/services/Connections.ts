@@ -94,6 +94,13 @@ import { createGoogleAdminClient, type GoogleAdminClient } from "./google-worksp
 import { googleWorkspaceTools } from "./google-workspace/tools.ts";
 import { ScanQueuePort, type ScanStarter, ScansUnavailable } from "./scans/scans-port.ts";
 import { ScanSessionPort } from "./scans/sessions.ts";
+import {
+  type ApiKeyCheck,
+  type ApiKeyChecker,
+  apiKeyVerifier,
+  createApiKeyChecker,
+} from "./connections/api-keys.ts";
+import { apiKeyNativeTools } from "./connections/native-tools.ts";
 import { connectionScanSessions } from "./connections/scan-sessions.ts";
 
 /**
@@ -269,11 +276,11 @@ export interface ConnectionsDependencies {
   readonly scans: ScanStarter;
   /** For token requests and native tools; `fetch` by default. */
   readonly fetch?: FetchFn;
-  /** The one read call of an `api-key` entry. */
+  /** The one read call of an `api-key` entry: the account the values reach, or a refusal. */
   readonly verifyApiKey?: (
     integration: Integration,
     values: Readonly<Record<string, string>>,
-  ) => Promise<boolean>;
+  ) => Promise<ApiKeyCheck>;
   /** The catalog; `integrations` by default. */
   readonly entries?: readonly Integration[];
   readonly googleAdmin?: (token: () => Promise<string>) => GoogleAdminClient;
@@ -857,9 +864,17 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
       const native =
         tools.module === "google-workspace"
           ? googleWorkspaceTools(googleAdmin(token))
-          : slackTools(slackApi(await token()));
+          : tools.module === "slack"
+            ? slackTools(slackApi(await token()))
+            : null;
 
-      return { ...base, source: "native", tools: reporting(row, entry, native) };
+      return native ? { ...base, source: "native", tools: reporting(row, entry, native) } : null;
+    }
+
+    if (tools.source === "native" && credential.kind === "api-key") {
+      const native = apiKeyNativeTools(tools.module, credential.values, { fetch: fetchFn });
+
+      return native ? { ...base, source: "native", tools: reporting(row, entry, native) } : null;
     }
 
     return null;
@@ -1278,15 +1293,22 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
             message: `Comp AI can't check ${entry.name} keys yet.`,
           });
 
-        const accepted = yield* Effect.tryPromise({
+        const check = yield* Effect.tryPromise({
           try: () => verify(entry, values),
           catch: () =>
             new UpstreamUnavailable({ message: `${entry.name} could not be reached. Try again.` }),
         });
 
-        if (!accepted) return yield* new Invalid({ message: `${entry.name} refused these keys.` });
+        if (!check.ok)
+          return yield* new Invalid({
+            message:
+              check.reason === "invalid"
+                ? `These are not ${entry.name} keys.`
+                : `${entry.name} refused these keys.`,
+          });
 
         credential = { kind: "api-key", values };
+        accountKey = check.accountKey;
       }
 
       const now = deps.now();
@@ -1669,9 +1691,17 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
   };
 }
 
+// The whole tool, so a cached list keeps each tool's description and `readOnlyHint`.
 const decodeTools = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ name: Schema.String, inputSchema: Schema.Unknown })),
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        description: Schema.optional(Schema.String),
+        inputSchema: Schema.Unknown,
+        annotations: Schema.optional(Schema.Unknown),
+      }),
+    ),
   ),
 );
 
@@ -1736,7 +1766,11 @@ const connectionsDependencies = Effect.gen(function* () {
     onNone: () => unconfiguredSts,
   });
 
-  const dependencies: Omit<ConnectionsDependencies, "scans"> = {
+  const apiKeys = createApiKeyChecker();
+
+  const dependencies: Omit<ConnectionsDependencies, "scans"> & {
+    readonly apiKeys: ApiKeyChecker;
+  } = {
     store: pgConnectionStore(db, { record: hub.record, wake: hub.wake }),
     kv,
     sealer: createCredentialSealer(secret),
@@ -1751,6 +1785,8 @@ const connectionsDependencies = Effect.gen(function* () {
     logo: (website) => images.logo(website),
     checkServer: (mcpUrl) => offersMcpOAuth(mcpUrl, oauthFetch),
     sts,
+    apiKeys,
+    verifyApiKey: apiKeyVerifier(apiKeys),
     aws: Option.match(extra.aws, {
       onSome: (aws) => ({ region: aws.region, templateBaseUrl: aws.templateBaseUrl }),
       onNone: () => null,
@@ -1814,7 +1850,9 @@ export class Connections extends Context.Service<Connections, ConnectionsService
         },
       });
 
-      return ScanSessionPort.of(connectionScanSessions(connections, dependencies.sts));
+      return ScanSessionPort.of(
+        connectionScanSessions(connections, dependencies.sts, { apiKeys: dependencies.apiKeys }),
+      );
     }),
   ).pipe(Layer.provide([Database.layer, Hub.layer, Kv.layer, Images.layer]));
 }

@@ -73,6 +73,11 @@ direct job, as in comp-neo.
 - **Scans are jobs on their own queue.** A `scans` queue in `apps/api` runs one scan per
   connection at a time. A scheduler starts the scans that are due, and Scan now adds one job. The
   import writes `vendor_finding` rows and emits hub events in one transaction.
+- **Pentests are jobs on their own queue.** A `pentests` queue in `apps/api` runs one test per
+  workspace at a time. Start and Retest add one job. A 5-minute `pentest-tick`, like the scan
+  scheduler, fails runs whose lease ended and queues again runs whose job was lost; it reads no
+  findings and starts no test. Besides the clock, the scan scheduler and `pentest-tick` are the
+  only timers.
 - **Each module has one signal adapter.** An adapter reads its own rows and returns control
   signals. A signal is one `control_signal` row per source and SCF control. It has an outcome
   (`pass`, `fail`, `accepted`, `void`), a severity, a fix-by date, optional proof and the evidence
@@ -106,10 +111,11 @@ direct job, as in comp-neo.
   waits 30 s, doubles to at most 1 h, and fails after 8 attempts with a fixed error code. Failed
   rows stay 30 days. A CLI redrives them. `agent_off` does not count as an attempt: the delivery
   waits until the agent is on.
-- **Replay is reconcile.** The hub deletes events after 7 days, so it does not replay old events.
-  Each listener has a `version` and a `reconcile(workspaceId)` that rebuilds its output from
-  current rows. A higher version backfills every workspace. Listeners that declare it also
-  reconcile once a day.
+- **Replay is reconcile.** The hub deletes events after 7 days, so it does not replay old events,
+  and a listener never keeps state only in the outbox: what it must remember longer lives in a
+  row it writes, such as `policy_drift`. Each listener has a `version` and a
+  `reconcile(workspaceId)` that rebuilds its output from current rows. A higher version backfills
+  every workspace. Listeners that declare it also reconcile once a day.
 - **Time becomes events.** A `clock` job runs every 5 minutes. It emits an event when a fix-by
   date, an evidence expiry, a risk acceptance expiry or a vendor report expiry passes. It also
   emits the end of each workspace day. Listeners never poll.

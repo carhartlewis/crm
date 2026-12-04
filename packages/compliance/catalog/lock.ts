@@ -13,7 +13,7 @@ export const OUT_DIR = new URL("out/", CATALOG_DIR);
 export const LOCK_FILE = new URL("data.lock.json", CATALOG_DIR);
 
 /** Raise it when a change to the importer changes rows: such a change needs a new revision. */
-export const IMPORTER_VERSION = 1;
+export const IMPORTER_VERSION = 2;
 
 export const DataLock = Schema.Struct({
   scfVersion: Schema.String,

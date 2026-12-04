@@ -22,6 +22,8 @@ const sheets = {
   risk: preloadable(() => import("../risks/risk-sheet.tsx")),
   framework: preloadable(() => import("../frameworks/framework-sheet.tsx")),
   control: preloadable(() => import("../frameworks/control-sheet.tsx")),
+  pentest: preloadable(() => import("../pentests/pentest-sheet.tsx")),
+  pentest_finding: preloadable(() => import("../pentests/pentest-finding-sheet.tsx")),
 } satisfies { readonly [K in RecordKind]: ComponentType<SheetProps> };
 
 // Only the record on top renders, so warm every kind's chunk with the shell: a record opened

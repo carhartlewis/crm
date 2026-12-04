@@ -24,6 +24,7 @@ import {
 } from "@comp/core/compliance";
 import { Option, Schema } from "effect";
 import type { DbTx } from "../txid.ts";
+import { pentestSourceReaders } from "../pentests/sources.ts";
 import { linkSourceReaders } from "../vendor-findings-sources.ts";
 
 /**
@@ -119,6 +120,7 @@ async function acknowledgements(
 export function pgSourceReaders(now: () => Date): SourceReaders<DbTx> {
   return {
     ...linkSourceReaders,
+    pentest_run: pentestSourceReaders.pentest_run,
     workforce: {
       sources: async () => WORKFORCE_KINDS,
       read: async (tx, workspaceId, sourceId) => {

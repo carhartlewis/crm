@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rankSearch } from "@comp/ui/lib/search-rank";
-import type { Control, Framework } from "./compliance/rows.ts";
+import type { Control, Framework, PentestFinding, PentestRun } from "./compliance/rows.ts";
 import { newPerson } from "./compliance/people.ts";
 import { newPolicy } from "./compliance/policies.ts";
 import { newRisk } from "./compliance/risks.ts";
@@ -69,6 +69,57 @@ const soc2: Framework = {
   archived_at: null,
 };
 
+const run: PentestRun = {
+  id: "ptr_1",
+  workspace_id: "ws_a",
+  target: "https://app.example.com",
+  trigger: "manual",
+  retest_of_finding_id: null,
+  status: "completed",
+  requested_by_id: null,
+  current_step: null,
+  critical: 1,
+  high: 0,
+  medium: 0,
+  low: 0,
+  info: 0,
+  leased_until: null,
+  cancel_requested_at: null,
+  error_code: null,
+  error: null,
+  created_at: "2026-12-01T00:00:00Z",
+  started_at: "2026-12-01T00:01:00Z",
+  finished_at: "2026-12-01T01:00:00Z",
+  updated_at: "2026-12-01T01:00:00Z",
+};
+
+const finding: PentestFinding = {
+  id: "ptf_1",
+  workspace_id: "ws_a",
+  target: "https://app.example.com",
+  fingerprint: "fp",
+  first_run_id: "ptr_1",
+  last_run_id: "ptr_1",
+  title: "SQL injection in the search API",
+  severity: "critical",
+  status: "open",
+  resolved_by: null,
+  resolved_by_run_id: null,
+  resolved_at: null,
+  cvss: 9.8,
+  cwe: "CWE-89",
+  endpoint: "/api/search",
+  method: "GET",
+  summary: "The q parameter reaches SQL unescaped.",
+  impact: null,
+  remediation: null,
+  risk_id: null,
+  first_seen_at: "2026-12-01T00:30:00Z",
+  last_seen_at: "2026-12-01T00:30:00Z",
+  created_at: "2026-12-01T00:30:00Z",
+  updated_at: "2026-12-01T00:30:00Z",
+};
+
 const controls = [
   control("IAC-02", "Identification & authentication for organizational users"),
   control("CRY-09", "Cryptographic key management", false),
@@ -105,6 +156,8 @@ const hits: readonly RecordHit[] = recordHits({
   ],
   frameworks: [soc2, { ...soc2, id: "frm_old", key: "gdpr", name: "GDPR", status: "archived" }],
   controls,
+  pentestRuns: [run],
+  pentestFindings: [finding],
 });
 
 const searchable = hits.map((hit) => Object.assign({ section: hit.kind }, hit));
@@ -144,6 +197,13 @@ describe("⌘K record search", () => {
     expect(controlByScfId(controls, " iac-02 ")?.scf_id).toBe("IAC-02");
     expect(controlByScfId(controls, "CRY-09")).toBeUndefined();
     expect(controlByScfId(controls, "IAC")).toBeUndefined();
+  });
+
+  test("finds pentest runs by their app and findings by title, CWE or endpoint", () => {
+    expect(found("pentest app.example.com")[0]).toBe("pentest:Pentest of app.example.com");
+    expect(found("sql injection")[0]).toBe("pentest_finding:SQL injection in the search API");
+    expect(found("CWE-89")).toContain("pentest_finding:SQL injection in the search API");
+    expect(found("/api/search")).toContain("pentest_finding:SQL injection in the search API");
   });
 
   test("shows a vendor's logo only when it has one", () => {

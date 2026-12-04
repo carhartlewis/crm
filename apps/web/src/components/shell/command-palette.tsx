@@ -4,6 +4,8 @@ import book from "@carbon/icons/es/book/16.js";
 import certificate from "@carbon/icons/es/certificate/16.js";
 import chat from "@carbon/icons/es/chat/16.js";
 import checkboxChecked from "@carbon/icons/es/checkbox--checked/16.js";
+import debug from "@carbon/icons/es/debug/16.js";
+import security from "@carbon/icons/es/security/16.js";
 import link from "@carbon/icons/es/link/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import logout from "@carbon/icons/es/logout/16.js";
@@ -52,6 +54,8 @@ const ChatIcon = carbonIcon(chat);
 const KnowledgeIcon = carbonIcon(book);
 const FrameworkIcon = carbonIcon(certificate);
 const ControlIcon = carbonIcon(checkboxChecked);
+const PentestIcon = carbonIcon(security);
+const PentestFindingIcon = carbonIcon(debug);
 const LinkIcon = carbonIcon(link);
 const LogoutIcon = carbonIcon(logout);
 const ConnectionIcon = carbonIcon(plug);
@@ -105,6 +109,8 @@ const recordPages = {
   risk: pageById("risks"),
   framework: { label: "Frameworks", icon: FrameworkIcon },
   control: { label: "Controls", icon: ControlIcon },
+  pentest: { label: "Pentests", icon: PentestIcon },
+  pentest_finding: { label: "Pentest findings", icon: PentestFindingIcon },
 } satisfies {
   readonly [K in RecordKind]: { readonly label: string; readonly icon: ComponentType };
 };

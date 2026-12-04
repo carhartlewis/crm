@@ -4,6 +4,7 @@ import {
   NATIVE_TOOL_MODULES,
   OAUTH_CLIENTS,
   SCAN_INTERVAL_MAX_MINUTES,
+  SCAN_BASES,
   SCAN_INTERVAL_MIN_MINUTES,
   SCAN_PROVIDERS,
 } from "./catalog.ts";
@@ -55,6 +56,7 @@ export const CapabilitySchema = Schema.Union([
     kind: Schema.Literal("scan"),
     scanner: Schema.Literal("prowler"),
     provider: Schema.Literals(SCAN_PROVIDERS),
+    base: Schema.Literals(SCAN_BASES),
     defaultIntervalMinutes: Schema.Int.check(
       Schema.isBetween({ minimum: SCAN_INTERVAL_MIN_MINUTES, maximum: SCAN_INTERVAL_MAX_MINUTES }),
     ),

@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
-import type { ScanProvider } from "@comp/integrations";
+import type { ScanBase, ScanProvider } from "@comp/integrations";
+import { CREDENTIAL_PATH, type ScanTarget, targetArgs } from "./scan-targets.ts";
 
 /**
  * What runs inside a scan sandbox (spec 9.1.5), ported from comp-neo's
  * `packages/security/src/cloud-scan/runner-scripts.ts` and `scan-targets.ts`: the pinned Prowler
  * install in a root-owned venv, a runner that splits the checks into parallel groups and writes
  * a capped, redacted log, and a converter that keeps only the fields of failed findings we store
- * plus the identities of explicit PASS results. Phase 2 scans AWS; the other providers come with
- * their catalog entries.
+ * plus the identities of explicit PASS results. Two bases: `python` (Prowler in its venv) and
+ * `powershell`, which adds PowerShell and the modules the Azure and Microsoft 365 checks call.
  */
 
 export const PROWLER_VERSION = "5.44.0";
@@ -33,6 +34,8 @@ export const SCAN_PATHS = {
   output: `${SCAN}/out`,
   log: `${SCAN}/log.tsv`,
   checks: `${SCAN}/checks.txt`,
+  /** A key file (Google Cloud), mode 600, only while Prowler runs. */
+  credential: CREDENTIAL_PATH,
   /** Written only when every planned check reported: the scan's coverage is `full`. */
   coverage: `${SCAN}/coverage-complete`,
   findings: `${SCAN}/findings.ndjson`,
@@ -110,7 +113,12 @@ export const SCAN_GROUPS_BY_PROVIDER = {
 } as const satisfies Record<ScanProvider, number>;
 
 /** The variables whose values the runner removes from every log line. */
-export const SECRET_VARIABLES = ["AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"] as const;
+export const SECRET_VARIABLES = [
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "AZURE_CLIENT_SECRET",
+  "GITHUB_PERSONAL_ACCESS_TOKEN",
+] as const;
 
 // Shared by both scripts. Strips terminal codes and control characters, redacts
 // credential-shaped text and renames the tool.
@@ -518,41 +526,6 @@ main()
 export const shellQuote = (value: string) =>
   /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'"'"'`)}'`;
 
-/** What one scan covers. Every value is checked before it reaches a command. */
-export interface ScanTarget {
-  readonly provider: "aws";
-  readonly accountId: string;
-  readonly regions: readonly string[];
-}
-
-const AWS_ACCOUNT = /^\d{12}$/;
-
-const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
-
-/** An AWS region name such as `eu-central-1`. */
-export const isAwsRegion = (region: string) => AWS_REGION.test(region);
-
-const MAX_REGIONS = 40;
-
-/**
- * The scanner's flags for the target, after every value is checked.
- * @throws Error when a value is not valid.
- */
-export function targetArgs(target: ScanTarget): string[] {
-  const regions = [...new Set(target.regions)];
-
-  if (
-    !AWS_ACCOUNT.test(target.accountId) ||
-    regions.length === 0 ||
-    regions.length > MAX_REGIONS ||
-    !regions.every(isAwsRegion)
-  ) {
-    throw new Error("invalid scan target");
-  }
-
-  return ["-f", ...regions.toSorted()];
-}
-
 // The converter needs no credentials; it runs with an empty environment.
 const CLEAN_ENV = "env -i PATH=/usr/bin:/bin";
 
@@ -565,7 +538,10 @@ export interface ScanCommand {
 /**
  * The detached scan command for a target. It always ends by touching the `done` marker; the
  * scanner's exit code is in `exit`. Credentials come only from the command's environment
- * (`scanEnvironment`), never its text, and only the runner and its scanners get them.
+ * (`scanEnvironment`), never its text, and only the runner and its scanners get them. A key file
+ * goes from `COMPAI_CREDENTIAL_FILE` to a file only the sandbox user can read, the variable is
+ * removed first, and the file is deleted when Prowler ends.
+ * @throws Error when a target value is not valid.
  */
 export function scanCommand(target: ScanTarget): ScanCommand {
   const paths = SCAN_PATHS;
@@ -576,7 +552,12 @@ export function scanCommand(target: ScanTarget): ScanCommand {
 
   const script = [
     `rm -rf ${paths.scan} && mkdir -p ${paths.output} && cd ${paths.scan} || exit 1`,
+    // PowerShell modules keep their settings in the user's data folders.
+    `mkdir -p "$HOME/.config" "$HOME/.local/share" 2> /dev/null || true`,
+    `if [ -n "\${COMPAI_CREDENTIAL_FILE:-}" ]; then (umask 077 && printf '%s' "$COMPAI_CREDENTIAL_FILE" > ${paths.credential}) || exit 1; fi`,
+    "unset COMPAI_CREDENTIAL_FILE",
     `${paths.python} -I ${paths.runner} ${paths.scanner} ${paths.log} ${paths.output} ${paths.exit} ${provider} ${excluded} ${groups} ${flags} || [ -s ${paths.exit} ] || echo 1 > ${paths.exit}`,
+    `rm -f ${paths.credential}`,
     `${CLEAN_ENV} ${paths.python} -I ${paths.converter} ${paths.output} ${paths.findings} ${paths.passes} ${paths.summary}`,
     `touch ${paths.done}`,
   ].join("\n");
@@ -584,24 +565,7 @@ export function scanCommand(target: ScanTarget): ScanCommand {
   return { cmd: "bash", args: ["-c", script] };
 }
 
-/** Short-lived STS credentials for one AWS scan. */
-export interface AwsScanCredentials {
-  readonly accessKeyId: string;
-  readonly secretAccessKey: string;
-  readonly sessionToken: string;
-}
-
-/** The variables the scan command runs with: the credentials, and nothing on disk. */
-export function scanEnvironment(target: ScanTarget, credentials: AwsScanCredentials) {
-  return {
-    AWS_ACCESS_KEY_ID: credentials.accessKeyId,
-    AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
-    AWS_SESSION_TOKEN: credentials.sessionToken,
-    AWS_DEFAULT_REGION: target.regions.toSorted()[0] ?? "us-east-1",
-  };
-}
-
-/** One setup step of the base snapshot. */
+/** One setup step of a base snapshot. */
 export interface SetupStep {
   readonly name: string;
   readonly script: string;
@@ -616,12 +580,33 @@ const SCANNER_SCRIPT = `#!/bin/bash
 exec ${SCAN_PATHS.python} -I -u ${SCAN_PATHS.launcher} "$@"
 `;
 
-/**
- * Builds the base: finds a supported Python, installs the pinned Prowler into a root-owned
- * venv, writes the scripts, and checks the installed version. Only this build reaches PyPI, and
- * it has no credential.
- */
-export const SCAN_SETUP: readonly SetupStep[] = [
+/** PowerShell for the Azure and Microsoft 365 scans. Each download is checked against its SHA-256. */
+export const POWERSHELL_VERSION = "7.5.11";
+
+const POWERSHELL_SHA256 = "82a8b13d92b0f3ae48e56cf2f3f7961679371736ca90145ca71617c2913ba9d8";
+
+export const POWERSHELL_HOME = "/opt/microsoft/powershell/7";
+
+/** The modules the Exchange Online and Teams checks call, pinned with their SHA-256. */
+export const POWERSHELL_MODULES = [
+  {
+    name: "ExchangeOnlineManagement",
+    version: "3.9.2",
+    sha256: "3c9d862971e7e620fb3b3b76dcc5bf8949e8e40cf860fa1c3099fbc78669ef93",
+  },
+  {
+    name: "MicrosoftTeams",
+    version: "7.9.0",
+    sha256: "731b487777b2a2ba7fb3cfb4112799d3408dc695e8814921251cd3572e948a3e",
+  },
+  {
+    name: "MSAL.PS",
+    version: "4.37.0.0",
+    sha256: "3bce5245a6ca83be3a01696c6781d254bc217b6514ef6ddb7f309b08fa2fb2db",
+  },
+] as const;
+
+const PYTHON_STEPS: readonly SetupStep[] = [
   {
     name: "locate python",
     script: `py=$(command -v python3.13 || command -v python3) && "$py" -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 13) else 1)' && printf '%s' "$py" > ${PYTHON_PATH_FILE}`,
@@ -649,30 +634,102 @@ export const SCAN_SETUP: readonly SetupStep[] = [
   },
 ];
 
-/** Package hosts only: the base is built before any credential exists. */
-export const SETUP_HOSTS = ["pypi.org", "files.pythonhosted.org"] as const;
+const POWERSHELL_STEPS: readonly SetupStep[] = [
+  {
+    // The tarball runs on x86_64 only, like the sandbox.
+    name: "install powershell",
+    script: [
+      `[ "$(uname -m)" = x86_64 ]`,
+      `tmp=$(mktemp -d)`,
+      `curl -fsSL --retry 3 -o "$tmp/pwsh.tar.gz" https://github.com/PowerShell/PowerShell/releases/download/v${POWERSHELL_VERSION}/powershell-${POWERSHELL_VERSION}-linux-x64.tar.gz`,
+      `echo "${POWERSHELL_SHA256}  $tmp/pwsh.tar.gz" | sha256sum -c --quiet -`,
+      `install -d -m 0755 ${POWERSHELL_HOME}`,
+      `tar -xzf "$tmp/pwsh.tar.gz" -C ${POWERSHELL_HOME}`,
+      `chmod 0755 ${POWERSHELL_HOME}/pwsh`,
+      `ln -sf ${POWERSHELL_HOME}/pwsh /usr/bin/pwsh`,
+      `rm -rf "$tmp"`,
+    ].join(" && "),
+    sudo: true,
+  },
+  {
+    // Each module is unpacked where every user's PowerShell finds it.
+    name: "install powershell modules",
+    script: [
+      `py=$(cat ${PYTHON_PATH_FILE})`,
+      `tmp=$(mktemp -d)`,
+      ...POWERSHELL_MODULES.map((module) => {
+        const folder = `${POWERSHELL_HOME}/Modules/${module.name}/${module.version}`;
+
+        return [
+          `curl -fsSL --retry 3 -o "$tmp/${module.name}.nupkg" https://www.powershellgallery.com/api/v2/package/${module.name}/${module.version}`,
+          `echo "${module.sha256}  $tmp/${module.name}.nupkg" | sha256sum -c --quiet -`,
+          `install -d -m 0755 ${folder}`,
+          `"$py" -m zipfile -e "$tmp/${module.name}.nupkg" ${folder}`,
+          `rm -rf ${folder}/_rels ${folder}/package '${folder}/[Content_Types].xml' ${folder}/*.nuspec`,
+        ].join(" && ");
+      }),
+      `chmod -R a+rX ${POWERSHELL_HOME}/Modules`,
+      `rm -rf "$tmp"`,
+    ].join(" && "),
+    sudo: true,
+  },
+  {
+    name: "verify powershell",
+    script: `POWERSHELL_TELEMETRY_OPTOUT=1 pwsh -NoLogo -NoProfile -NonInteractive -Command 'if ((Get-Module -ListAvailable ${POWERSHELL_MODULES.map((module) => module.name).join(",")} | Select-Object -ExpandProperty Name -Unique).Count -ne ${POWERSHELL_MODULES.length}) { exit 1 }'`,
+    sudo: false,
+  },
+];
+
+/**
+ * Builds each base: finds a supported Python, installs the pinned Prowler into a root-owned venv,
+ * writes the scripts, and checks the installed version. The `powershell` base also installs the
+ * pinned PowerShell and its modules. Only this build reaches the package hosts, and it has no
+ * credential.
+ */
+export const SCAN_SETUP = {
+  python: PYTHON_STEPS,
+  powershell: [...PYTHON_STEPS, ...POWERSHELL_STEPS],
+} as const satisfies Record<ScanBase, readonly SetupStep[]>;
+
+/** Package hosts only: each base is built before any credential exists. */
+export const SETUP_HOSTS = {
+  python: ["pypi.org", "files.pythonhosted.org"],
+  powershell: [
+    "pypi.org",
+    "files.pythonhosted.org",
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "www.powershellgallery.com",
+    "cdn.powershellgallery.com",
+  ],
+} as const satisfies Record<ScanBase, readonly string[]>;
 
 const REBUILD_LABEL = /^[a-z0-9][a-z0-9.-]{0,31}$/;
 
 /**
- * The base snapshot's name: a hash of the Prowler version, the runtime, the sandbox region and
- * the setup steps (which hold every script), so any change builds a new base. A rebuild label
+ * A base snapshot's name: a hash of the base, the Prowler version, the runtime, the sandbox region
+ * and the setup steps (which hold every script), so any change builds a new base. A rebuild label
  * forces a new base without a code change.
  */
 export function scanBaseName(options: {
   readonly sandboxRegion: string;
+  readonly base?: ScanBase | undefined;
   readonly rebuild?: string | undefined;
 }): string {
   if (options.rebuild !== undefined && !REBUILD_LABEL.test(options.rebuild))
     throw new Error("invalid scan base rebuild label");
 
+  const base = options.base ?? "python";
+
   const hash = createHash("sha256")
     .update(
       JSON.stringify({
+        base,
         version: PROWLER_VERSION,
         runtime: SCAN_RUNTIME,
         region: options.sandboxRegion,
-        steps: SCAN_SETUP,
+        steps: SCAN_SETUP[base],
         rebuild: options.rebuild,
       }),
     )

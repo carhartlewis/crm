@@ -14,6 +14,11 @@ import {
   VENDOR_REQUIREMENT_STATUSES,
 } from "@comp/core/compliance";
 import type { HubEvent } from "@comp/core/events";
+import {
+  pentestFindingsOfRisk,
+  pentestFindingsOfRun,
+  pentestSourceReaders,
+} from "./pentests/sources.ts";
 import type { DbTx } from "./txid.ts";
 
 /**
@@ -104,7 +109,7 @@ export async function readRequirementState(
   };
 }
 
-/** The readers of `vendor_finding` and `vendor_requirement`, for `SignalWriter` and reconcile. */
+/** The readers of the Jev link sources, for `SignalWriter`, `control-link` and reconcile. */
 export const linkSourceReaders: LinkSourceReaders<DbTx> = {
   vendor_finding: {
     sources: async (tx, workspaceId) =>
@@ -120,6 +125,7 @@ export const linkSourceReaders: LinkSourceReaders<DbTx> = {
       ),
     read: readRequirementState,
   },
+  pentest_finding: pentestSourceReaders.pentest_finding,
 };
 
 const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
@@ -178,6 +184,13 @@ export async function lookupSources(
           .all(),
       );
     }
+
+    case "risk_pentest_findings":
+      if (event.type !== "risk.accepted" && event.type !== "risk_acceptance.expired") return [];
+
+      return pentestFindingsOfRisk(tx, workspaceId, event.payload.riskId);
+    case "run_pentest_findings":
+      return pentestFindingsOfRun(tx, workspaceId, event.subjectId);
   }
 }
 

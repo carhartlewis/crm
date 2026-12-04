@@ -234,7 +234,7 @@ export function createMemoryScanStore(newFindingId: () => string) {
       }
     },
 
-    complete: async ({ scanId, result, provider, regions, now }): Promise<ImportCounts> => {
+    complete: async ({ scanId, result, provider, scope, now }): Promise<ImportCounts> => {
       const scan = scans.get(scanId);
       const connection = scan?.connectionId ? connections.get(scan.connectionId) : undefined;
 
@@ -243,15 +243,14 @@ export function createMemoryScanStore(newFindingId: () => string) {
       }
 
       const { workspaceId } = scan;
-      const accountKey = connection.accountKey;
       const rows = [...findings.values()].filter((row) => row.workspaceId === workspaceId);
 
       const plan = planImport({
         scan: {
           id: scan.id,
           provider,
-          accountKey,
-          regions,
+          accounts: scope.accounts,
+          regions: scope.regions,
           startedAt: scan.startedAt,
           coverage: result.coverage,
         },
@@ -259,7 +258,7 @@ export function createMemoryScanStore(newFindingId: () => string) {
         passes: result.passes,
         known: rows.map(known),
         candidates: rows.flatMap((row) =>
-          row.provider === provider && row.accountKey === accountKey ? [known(row)] : [],
+          row.provider === provider && scope.accounts.includes(row.accountKey) ? [known(row)] : [],
         ),
       });
 

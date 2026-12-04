@@ -31,6 +31,7 @@ export type TaskRuleId =
   | "owner_change"
   | "person_check"
   | "policy_review"
+  | "policy_drift"
   | "vendor_review"
   | "reconnect"
   | "customer_requirement";
@@ -75,6 +76,18 @@ export const TASK_RULES = {
     id: "policy_review",
     prefix: "policy_review",
     events: ["policy.review_due", "policy.published", "policy.archived"],
+    owner: "policy",
+  },
+  policy_drift: {
+    id: "policy_drift",
+    prefix: "policy_drift",
+    events: [
+      "policy.drift_detected",
+      "policy.drift_resolved",
+      "policy.published",
+      "policy.declined",
+      "policy.archived",
+    ],
     owner: "policy",
   },
   vendor_review: {

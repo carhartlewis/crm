@@ -3,6 +3,8 @@ import { type ControlLinkDeps, makeControlLink } from "./control-link.ts";
 import { controlState } from "./control-state.ts";
 import { evidence } from "./evidence.ts";
 import { peopleDirectory } from "./people-directory.ts";
+import { makePolicyDraft, type PolicyDraftDeps } from "./policy-draft.ts";
+import { policyDrift } from "./policy-drift.ts";
 import { risks } from "./risks.ts";
 import { scoreHistory } from "./score-history.ts";
 import { signals } from "./signals.ts";
@@ -23,17 +25,23 @@ export const LISTENERS: readonly RegisteredListener[] = [
   tasks,
   risks,
   scoreHistory,
+  policyDrift,
 ];
 
-/** What the listeners that call Jev, the AI Gateway or storage are built with. */
+/** What the listeners that call Jev, the AI Gateway, storage or the agent are built with. */
 export interface ListenerDeps {
   readonly controlLink: ControlLinkDeps;
   readonly vendorReports: VendorReportsDeps;
+  readonly policyDraft: PolicyDraftDeps;
 }
 
-/** Every listener the hub runs: the static ones, and `control-link` and `vendor-reports`. */
+/**
+ * Every listener the hub runs: the static ones, and `control-link`, `vendor-reports` and
+ * `policy-draft`.
+ */
 export const hubListeners = (deps: ListenerDeps): readonly RegisteredListener[] => [
   ...LISTENERS,
   makeControlLink(deps.controlLink),
   makeVendorReports(deps.vendorReports),
+  makePolicyDraft(deps.policyDraft),
 ];

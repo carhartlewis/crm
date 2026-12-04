@@ -16,11 +16,10 @@ import {
   SCAN_SETUP,
   scanBaseName,
   scanCommand,
-  scanEnvironment,
-  targetArgs,
 } from "./prowler.ts";
 import { ScanRunnerError, unavailableRunner } from "./runner.ts";
 import { makeScans } from "./scan-core.ts";
+import { scanEnvironment, targetArgs } from "./scan-targets.ts";
 import { createMemoryScanStore } from "./scan-store-memory.ts";
 import type { ScanSession } from "./sessions.ts";
 import { createVercelRunner, type SandboxCreate, type SandboxHandle } from "./vercel-runner.ts";
@@ -28,6 +27,7 @@ import { createVercelRunner, type SandboxCreate, type SandboxHandle } from "./ve
 const HOUR_MS = 3_600_000;
 
 const credentials = {
+  provider: "aws" as const,
   accessKeyId: "ASIAEXAMPLEEXAMPLE12",
   secretAccessKey: "secret-access-key-that-must-not-leak",
   sessionToken: "session-token-that-must-not-leak",
@@ -152,7 +152,7 @@ describe("the scan sandbox (9.1.5)", () => {
 
     expect(script).not.toContain(credentials.secretAccessKey);
     expect(script).toContain("-f eu-west-1");
-    expect(JSON.stringify(SCAN_SETUP)).toContain(`prowler==${PROWLER_VERSION}`);
+    expect(JSON.stringify(SCAN_SETUP.python)).toContain(`prowler==${PROWLER_VERSION}`);
     expect(scanEnvironment(target, credentials)).toEqual({
       AWS_ACCESS_KEY_ID: credentials.accessKeyId,
       AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
@@ -255,7 +255,7 @@ describe("the import (9.1.6)", () => {
   const scan = (coverage: "full" | "partial") => ({
     id: "vsc_2",
     provider: "aws",
-    accountKey: FIXTURE_ACCOUNT,
+    accounts: [FIXTURE_ACCOUNT],
     regions: ["us-east-1"],
     startedAt: started,
     coverage,
@@ -491,9 +491,7 @@ describe("the scan job (9.1.5)", () => {
 
   const ready = async (): Promise<ScanSession> => ({
     ok: true,
-    provider: "aws",
-    accountId: FIXTURE_ACCOUNT,
-    regions: ["us-east-1"],
+    target: { provider: "aws", accountId: FIXTURE_ACCOUNT, regions: ["us-east-1"] },
     credentials,
     expiresAt: new Date(T0 + 10 * HOUR_MS),
   });

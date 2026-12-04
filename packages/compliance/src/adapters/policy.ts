@@ -86,7 +86,7 @@ export const policyAdapter: SignalAdapter<"policy", PolicyState> = {
   sourcesOf: (event) => [event.subjectId],
   links: { by: "source" },
   signals: policySignals,
-  tasks: [TASK_RULES.policy_review],
+  tasks: [TASK_RULES.policy_review, TASK_RULES.policy_drift],
   clock: [
     {
       table: "policy",

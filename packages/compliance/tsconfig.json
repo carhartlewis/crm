@@ -12,5 +12,5 @@
     "types": ["bun"],
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "catalog/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "catalog/**/*.ts", "policy-templates/**/*.ts"]
 }

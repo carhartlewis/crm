@@ -54,3 +54,31 @@ describe("CompApi", () => {
     expect(routes).not.toContain("POST /api/connections/:integration/authorize");
   });
 });
+
+describe("phase 3 endpoints", () => {
+  test("are served by CompApi with no clashing endpoint", () => {
+    const routes: string[] = [];
+
+    for (const group of Object.values(CompApi.groups)) {
+      for (const endpoint of Object.values(group.endpoints)) {
+        routes.push(`${endpoint.method} ${endpoint.path}`);
+      }
+    }
+
+    expect(new Set(routes).size).toBe(routes.length);
+
+    for (const route of [
+      "GET /api/pentest-runs",
+      "POST /api/pentest-runs",
+      "POST /api/pentest-runs/:id/cancel",
+      "GET /api/pentest-runs/:id/report",
+      "GET /api/pentest-findings/:id",
+      "PATCH /api/pentest-findings/:id",
+      "POST /api/pentest-findings/:id/retest",
+      "POST /api/policies/:id/versions",
+      "POST /api/policies/:id/decline",
+    ]) {
+      expect(routes).toContain(route);
+    }
+  });
+});

@@ -723,6 +723,13 @@ hub_delivery                prefix hdl; never synced
 hub_listener_state          @@id(workspace_id, listener); exemption; never synced
   version, reconciled_at, daily_at
 
+policy_drift                @@id(policy_id, fact); exemption; never synced (phase 3, 9.4)
+  workspace_id, policy_id, fact
+  status              open | resolved
+  observed_hash       the tools in use at the newest detection
+  detections          how many times the fact has drifted, in each detection's dedupe key
+  detected_at, resolved_at
+
 framework_score_day         @@id(framework_id, day); exemption
   workspace_id, framework_id, day (date, UTC)
   percent, met, scored
@@ -752,7 +759,7 @@ cause_event_id      text null
 
 Add to `ID_PREFIXES` in `packages/core/src/ids/index.ts` (keys are table names; none collides): `framework: "frm"`, `requirement: "req"`, `control: "ctl"`, `evidence: "evd"`, `evidence_proof: "prf"`, `control_signal: "sgl"`, `task: "tsk"`, `person: "psn"`, `person_check: "pck"`, `policy: "pol"`, `policy_version: "plv"`, `vendor: "vnd"`, `vendor_document: "vdc"`, `vendor_requirement: "vrq"`, `risk: "rsk"`, `risk_acceptance: "rac"`, `hub_delivery: "hdl"`, `trust_claim: "tcl"`. `connection` keeps `cnx`. Later phases add `vendor_scan: "vsc"`, `vendor_finding: "vfd"`, `pentest_run: "ptr"`, `pentest_finding: "ptf"`, `device: "dev"`.
 
-Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `source_control_link` ("one row per source and SCF control"), `hub_listener_state` ("one row per workspace and listener"), `slack_member` ("one row per linked Slack user") and `framework_score_day` ("one row per framework and day").
+Add to `ID_EXEMPTIONS`: every `scf_*` table ("global catalog keyed by release and SCF id"), `requirement_control`, `evidence_control`, `policy_control`, `risk_control` ("a join row keyed by its two ids"), `source_control_link` ("one row per source and SCF control"), `hub_listener_state` ("one row per workspace and listener"), `policy_drift` ("one row per policy and fact"), `slack_member` ("one row per linked Slack user") and `framework_score_day` ("one row per framework and day").
 
 ### 5.5 Electric shapes
 
@@ -784,7 +791,7 @@ Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in t
 | `/api/shapes/vendor-scans` (phase 2) | `vendor_scan` | — | `readOnly` |
 | `/api/shapes/vendor-findings` (phase 2) | `vendor_finding` | `details` | `readOnly` |
 
-- `scf_*`, `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
+- `scf_*`, `hub_delivery`, `hub_listener_state`, `policy_drift` and `workflow_event` never sync.
 - Every collection goes through `perWorkspace` (`readOnly` wraps it) and registers with `releaseSynced`. Loaders start them through a dynamic import, so TanStack DB stays out of cold entry.
 - Text that is left out loads on demand through the API: `GET /api/controls/:id`, `GET /api/requirements/:id`, `GET /api/policies/:id/versions/:versionId`, and file reads (section 12).
 - Size for a workspace with the four phase 1 frameworks: 535 controls, 1,297 requirements and about 2,760 requirement links (section 6.5).
@@ -801,6 +808,7 @@ Each shape is a `SyncSpec` in `apps/api/src/http/sync-proxy.ts`, registered in t
 - `task` rows with `producer LIKE 'hub:%'` (`TaskWriter`)
 - `risk` rows with `source_kind <> 'member'`, and `risk_control` rows with `source = 'hub'` (`RiskWriter`)
 - `trust_claim` (`TrustWriter`) and `framework_score_day` (`ScoreWriter`)
+- `policy_drift`: every column (`writePolicyDrift`, called only by the `policy-drift` listener)
 
 An API service that must write these rows calls the writer as a library function in its own transaction. The test allows these calls. Two services do it: the vendor finding `wont_fix` call (9.1.6) calls `RiskWriter.ensureForSource`, and member link edits call `LinkWriter` (9.1.6).
 
@@ -1243,7 +1251,7 @@ Rules:
 | `tasks` | the events of the core rules, plus the events of every adapter's `tasks` rules (8.4.1) | event subject | `TaskWriter.ensure` or `TaskWriter.close` per rule (8.4.1). |
 | `risks` | `control_signal.changed`, `control_signal.overdue`, `control.state_changed`, `vendor_document.analyzed` | event subject | `RiskWriter`: a high or critical fail past fix-by gets a risk (`source_kind` from the signal, `treatment = undecided`, owner = control owner, controls linked, SCF risk = the control's first `likely` risk by weight). Report exceptions give a vendor risk. |
 | `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields through the AI Gateway (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. |
-| `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when a fact matches again. |
+| `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived`, `policy.published`, `policy.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4) and with the stored drifts (`policy_drift`). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when an open drift matches again or its policy no longer names the fact. |
 | `policy-draft` | `policy.drift_detected` | event subject | `prepare`: starts the draft session (9.4). It fails with `agent_off` while the agent is off. `apply`: no rows. |
 | `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). |
 | `score-history` | `workspace.day_closed`, `framework.adopted` | workspace id | `ScoreWriter`: one `framework_score_day` row per active framework. |
@@ -1291,7 +1299,7 @@ Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisC
 | `deliver` | dispatch after its commit (delay 1 s); `repair`; a retry (delay to `next_attempt_at`) | `deduplication: { id: "deliver:<listener>:<workspace>:<subject>", keepLastIfActive: true }` | 8.1 |
 | `repair` | minute scheduler | scheduler | Adds `deliver` jobs for pending rows that are due and rows whose lease ended. Adds `reconcile` jobs for workspaces whose `hub_listener_state.version` is lower than the listener's, 50 a minute. Prunes (8.7). |
 | `clock` | 5-minute scheduler | scheduler | 8.9 |
-| `reconcile` | `repair`; a daily scheduler at 03:00 UTC for `daily` listeners; the CLI | `jobId: "reconcile:<listener>:<workspace>:<version or day>"` | Runs `listener.reconcile` in one transaction, then sets `hub_listener_state`. |
+| `reconcile` | `repair`; a daily scheduler at 03:00 UTC for `daily` listeners; the CLI | `jobId: "reconcile.<listener>.<workspace>.<version or day>"` | Runs `listener.reconcile` in one transaction, then sets `hub_listener_state`. |
 
 `Hub` is an Effect layer in `apps/api/src/services/hub/Hub.ts`. It opens the queue and the worker with `Effect.acquireRelease`, as `Memory.ts` and `WorkflowEngine.ts` do, and it starts whether or not `AGENT_PROXY_SECRET` is set.
 
@@ -1306,16 +1314,17 @@ Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisC
 | Times that pass | `clock` (8.9) | `hub` |
 | Rebuilds | `repair`, `reconcile` (8.8) | `hub` |
 | Scheduled and on-demand vendor scans | `scan-tick`, `scan` (9.1.5) | `scans` |
+| Pentests and retests | `pentest-tick`, `run` (9.2) | `pentests` |
 | Memory copies | `memory-copy`, as now | `memory-copy` |
 
 ### 8.6 Idempotency keys
 
 | Level | Key |
 |---|---|
-| Event (producer retries) | `workflow_event (workspace_id, dedupe_key)`: `scan:<scanId>:finding:<findingId>:<kind>`, `scan:<scanId>:completed`, `lost:<connectionId>:<updatedAt>`, `adopt:<frameworkId>:<adoptedAt>`, `state:<controlId>:<stateChangedAt>`, `drift:<policyId>:<fact>:<observedHash>` |
+| Event (producer retries) | `workflow_event (workspace_id, dedupe_key)`: `scan:<scanId>:finding:<findingId>:<kind>`, `scan:<scanId>:completed`, `lost:<connectionId>:<updatedAt>`, `adopt:<frameworkId>:<adoptedAt>`, `state:<controlId>:<stateChangedAt>`, `drift:<policyId>:<fact>:<observedHash>:<detection>`, `drift_resolved:<policyId>:<fact>:<detection>` |
 | Clock events | Each key holds the event kind and the time value, so a repeated window emits nothing new: `overdue:<signalId>:<fixBy>`, `due:<evidenceId>:<kind>:<validUntil>`, `check:<personCheckId>:<validUntil>`, `review:<policyId>:<kind>:<nextReviewAt>`, `vendor_review:<vendorId>:<reviewDueAt>`, `report:<documentId>:<kind>:<validUntil>`, `acceptance:<id>:<kind>:<expiresAt>`, `stale:<deviceId>:<lastCheckInAt>`, `day:<workspaceId>:<YYYY-MM-DD>`. A revoke emits `risk_acceptance.expired` with the same key as the clock, so the clock adds nothing later. |
 | Fan-out | `hub_delivery (event_id, listener)`; `workflow_run (event_id, trigger_id)` |
-| BullMQ | the dedupe ids in 8.5; `jobId: "scan:<scanId>"` on the `scans` queue |
+| BullMQ | the dedupe ids in 8.5; `jobId: "scan.<scanId>"` on the `scans` queue and `jobId: "pentest.<runId>"` on the `pentests` queue. BullMQ refuses a custom job id with a colon unless it has exactly three colon-separated parts, so custom ids join their parts with dots. |
 | Scan | `vendor_scan (connection_id)` where the scan is active: one active scan per connection |
 | Finding | `vendor_finding (workspace_id, fingerprint)` |
 | Signal | `control_signal (workspace_id, source_kind, source_id, scf_control_id)` |
@@ -1323,7 +1332,7 @@ Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisC
 | Proof | `evidence_proof (evidence_id, origin_key)` |
 | Task | `task (workspace_id, producer, subject_ref)` |
 | Risk | `risk (workspace_id, source_kind, source_id)` for hub risks |
-| Agent session | eve `operationId`: `drift:<policyId>:<fact>:<observedHash>`, `report:<documentId>:<sha256>` |
+| Agent session | eve `operationId`: `drift:<policyId>:<fact>:<observedHash>:<detection>`, `report:<documentId>:<sha256>` |
 | Jev link cache | Redis `comp:jev:link:<releaseId>:<sourceKind>:<checkKey>`, 30 days, no workspace in the key (ADR 0028) |
 
 ### 8.7 Order, retries and dead letters
@@ -1557,7 +1566,7 @@ A scan is not a tool of the upstream. It is a Comp AI write: Prowler runs agains
 | Job | Added by | Job id | Does |
 |---|---|---|---|
 | `scan-tick` | 5-minute scheduler | scheduler | Reads active connections with `next_scan_at <= now` through the partial index, 50 per page. Inserts a `vendor_scan` (`trigger = schedule`) for each and adds `scan`. Fails scans whose lease ended. |
-| `scan` | `scan-tick`, Scan now, connect | `scan:<scanId>` | The steps below |
+| `scan` | `scan-tick`, Scan now, connect | `scan.<scanId>` | The steps below |
 
 **Steps of a `scan` job:**
 
@@ -1646,6 +1655,13 @@ Not ported: the Trigger.dev tasks (the `scans` queue replaces them), `CloudEnvir
 
 - comp-neo's pentest module emits nothing on resolve or reopen (`apps/trigger/src/pentests/store.ts`). The port emits `pentest_finding.resolved` and `pentest_finding.reopened` there.
 - comp-neo's finding tasks have no assignee (`delivery.ts`). Here `tasks` assigns the control owner.
+- A run that sees a known finding again records no finding event; it may rate it anew. `pentest.finished` refreshes the signals of every finding the run saw (`run_pentest_findings`, `last_run_id`), so a new severity changes its signal, fix-by and task.
+- Only a finished run is imported: `run.json` says `completed`, or, without a `run.json` status, Strix exited with 0 (Strix exits with 2 both for a finished run that found something and for a failure). A run that stopped before it finished fails with `output_invalid`, whatever it wrote: its list holds only the findings it reached, and importing it would resolve the rest.
+
+| Job | Added by | Job id | Does |
+|---|---|---|---|
+| `pentest-tick` | 5-minute scheduler | scheduler | Fails running or reporting runs whose lease ended (`lease_expired`). Queues `run` again for runs still `queued` after 10 minutes, whose job was lost. It reads no findings and starts no test. |
+| `run` | Start, Retest, `pentest-tick` | `pentest.<runId>` | Claims the run under a lease, runs Strix through `PentestRunner`, stores the report and imports the result in one transaction. |
 - A retest run (`trigger = retest`, `retest_of_finding_id`) that resolves the finding writes fix proof that names both runs.
 
 ### 9.3 Vendor security reports
@@ -1686,7 +1702,7 @@ Not ported: the Trigger.dev tasks (the `scans` queue replaces them), `CloudEnvir
   - active workspace connections by integration id (`@comp/integrations` catalog);
   - the members' sign-in provider (better-auth `account.provider_id`) for addresses on the workspace website's domain.
 - **Drift.** Check each fact of each published policy. Drift is true when the observed set for that fact does not hold the policy's value. The example: Okta is archived as a vendor and Google Workspace is added. `identity_provider` was `okta` and is now only `google-workspace`.
-- **Detection.** `policy-drift` has no `prepare` and calls no agent. Its `apply` emits `policy.drift_detected { fact }` for a new drift (dedupe `drift:<policyId>:<fact>:<observedHash>`). It emits `policy.drift_resolved { fact }` when the observed tools match the fact again. `tasks` opens a task for the policy owner.
+- **Detection.** `policy-drift` has no `prepare` and calls no agent. It checks after every vendor change and when a policy is published or archived. Each drift's state is a `policy_drift` row (one per policy and fact), which only this listener writes: the outbox is pruned after 7 days, so its dedupe keys never decide. Its `apply` emits `policy.drift_detected { fact }` when a fact starts to drift, or drifts from another set of tools (dedupe `drift:<policyId>:<fact>:<observedHash>:<detection>`, where `<detection>` counts the fact's detections, so the same drift coming back after a resolution is detected again). An open drift with the same tools emits nothing, also after its draft was declined. It emits `policy.drift_resolved { fact }` (dedupe `drift_resolved:<policyId>:<fact>:<detection>`) when the observed tools match the fact again, or when the policy is no longer published or no longer names the fact. `tasks` opens a task for the policy owner.
 - **Draft.** A separate listener, `policy-draft`, handles `policy.drift_detected`. Its `prepare` starts a `comp` session with the `draft-policy-edit` skill in Auto mode, through `AgentSessions.start` (`apps/api/src/services/workflow-sessions.ts`), with the operation id from 8.6. The session calls `comp__draft_policy_version` with `source = drift` and `drift_fact`.
 - **Approval.** The draft never publishes itself. The approver publishes or declines it on the policy sheet. `Policies.decline` emits `policy.declined`, and `tasks` closes the drift task.
 - **Agent off.** The drift task opens, because detection needs no agent. `policy-draft` fails with `agent_off`, which does not count as an attempt (8.7). It starts the session when the agent is on.

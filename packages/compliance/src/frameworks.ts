@@ -24,12 +24,16 @@ export interface SupportedFramework {
   readonly profiles?: Readonly<Record<Soc2Profile, string>>;
   /** A prefix for the display codes of one focal document, such as `A.` for ISO 27002. */
   readonly codePrefix?: Readonly<Record<string, string>>;
-  /** How a code names its parent: `soc2` for points of focus, `structural` for the others. */
+  /**
+   * How a code names its parent: `soc2` for points of focus, `dashed` where a `-` group is a
+   * level too (NIST CSF, Cyber Essentials), `flat` where no requirement has one (CMMC), and
+   * `structural` for the others.
+   */
   readonly codeRule: CodeRule;
 }
 
 /** The parent code rules. A new framework names one, or adds one with a test (spec 6.5). */
-export type CodeRule = "soc2" | "structural";
+export type CodeRule = "soc2" | "structural" | "dashed" | "flat";
 
 export const FRAMEWORKS = [
   {
@@ -65,6 +69,98 @@ export const FRAMEWORKS = [
     key: "gdpr",
     name: "GDPR",
     fdis: ["emea-eu-gdpr-2016"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  // Wave 2 (phase 3).
+  {
+    key: "pci-dss",
+    name: "PCI DSS 4.0.1",
+    fdis: ["general-pci-dss-4-0-1"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "nist-csf",
+    name: "NIST CSF 2.0",
+    fdis: ["general-nist-csf-2-0"],
+    scoreUnit: "leaf",
+    codeRule: "dashed",
+  },
+  {
+    key: "nist-800-53",
+    name: "NIST 800-53 R5.2",
+    fdis: ["general-nist-800-53-r5-2"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "nist-800-171",
+    name: "NIST 800-171 R3",
+    fdis: ["general-nist-800-171-r3"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "cmmc-l2",
+    name: "CMMC 2.0 Level 2",
+    fdis: ["usa-federal-dow-cmmc-2-level-2"],
+    scoreUnit: "leaf",
+    codeRule: "flat",
+  },
+  {
+    key: "cis-csc",
+    name: "CIS CSC 8.1",
+    fdis: ["general-cis-csc-8-1"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "ccpa",
+    name: "CCPA/CPRA",
+    fdis: ["usa-state-ca-ccpa-cpra-2026"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "eu-ai-act",
+    name: "EU AI Act",
+    fdis: ["emea-eu-ai-act-2024"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "dora",
+    name: "DORA",
+    fdis: ["emea-eu-dora-2023"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "nis2",
+    name: "NIS2",
+    fdis: ["emea-eu-nis2-2022"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "cyber-essentials",
+    name: "UK Cyber Essentials 3.3",
+    fdis: ["emea-gbr-cyber-essentials-requirements-3-3"],
+    scoreUnit: "leaf",
+    codeRule: "dashed",
+  },
+  {
+    key: "iso27701",
+    name: "ISO 27701:2025",
+    fdis: ["general-iso-27701-2025"],
+    scoreUnit: "leaf",
+    codeRule: "structural",
+  },
+  {
+    key: "iso42001",
+    name: "ISO 42001:2023",
+    fdis: ["general-iso-42001-2023"],
     scoreUnit: "leaf",
     codeRule: "structural",
   },
@@ -108,12 +204,17 @@ export function frameworkOfFdi(fdi: string): SupportedFramework | undefined {
  * → `6.1`, `Article 5.1` → `Article 5`). An ISO `N.0` heading is no code's parent: Annex A scores
  * `3.0` beside `3.1` and `3.2` (spec 6.5).
  */
-function structuralCandidates(code: string) {
+const STRUCTURAL_GROUP = /^(.*?)(?:\([^()]*\)|\.[0-9A-Za-z]+)$/;
+
+/** The structural groups plus a `-` group: `GV.OC-01` → `GV.OC`, `3-BP4-1` → `3-BP4`. */
+const DASHED_GROUP = /^(.*?)(?:\([^()]*\)|[.-][0-9A-Za-z]+)$/;
+
+function structuralCandidates(code: string, group: RegExp = STRUCTURAL_GROUP) {
   const candidates: string[] = [];
   let rest = code;
 
   for (;;) {
-    const match = /^(.*?)(?:\([^()]*\)|\.[0-9A-Za-z]+)$/.exec(rest);
+    const match = group.exec(rest);
     const head = match?.[1];
 
     if (!head || head === rest) break;
@@ -133,6 +234,20 @@ export function structuralParent(code: string, codes: ReadonlySet<string>) {
   return structuralCandidates(code).find((candidate) => codes.has(candidate)) ?? null;
 }
 
+/**
+ * The dashed rule: the structural rule, where a `-` group is a level too. A NIST CSF subcategory
+ * hangs under its category (`GV.OC-01` → `GV.OC` → `GV`), and a Cyber Essentials item under the
+ * one before it (`3-BP4-1` → `3-BP4` → `3`).
+ */
+export function dashedParent(code: string, codes: ReadonlySet<string>) {
+  return structuralCandidates(code, DASHED_GROUP).find((candidate) => codes.has(candidate)) ?? null;
+}
+
+/** The flat rule: no requirement has a parent. A CMMC practice (`ACL2.-3.1.1`) stands alone. */
+export function flatParent(_code: string, _codes: ReadonlySet<string>) {
+  return null;
+}
+
 /** The SOC 2 rule: a point of focus hangs under its criterion; a criterion has no parent. */
 export function soc2Parent(code: string, codes: ReadonlySet<string>) {
   const pof = code.indexOf("-POF");
@@ -149,6 +264,8 @@ const CODE_RULES: Readonly<
 > = {
   soc2: soc2Parent,
   structural: structuralParent,
+  dashed: dashedParent,
+  flat: flatParent,
 };
 
 /**

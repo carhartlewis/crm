@@ -20,7 +20,7 @@ import { buildRelease, validateRelease } from "./release.ts";
 import { countsOf } from "./rows.ts";
 
 /** The release `catalog:load` publishes when no `--release` is given. */
-export const CURRENT_RELEASE = "scf-2026.3-strm-2026.3-r2";
+export const CURRENT_RELEASE = "scf-2026.3-strm-2026.3-r3";
 
 class CatalogError extends Schema.TaggedError<CatalogError>()("CatalogError", {
   message: Schema.String,

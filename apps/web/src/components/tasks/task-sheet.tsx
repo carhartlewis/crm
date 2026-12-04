@@ -16,6 +16,7 @@ import {
 import type { Task } from "../../lib/compliance/rows.ts";
 import { isHubTask, isOpenTask, tasksCollection } from "../../lib/compliance/tasks.ts";
 import { type RecordKind, useOpenRecord, useRecordSheet } from "../../lib/records.ts";
+import { runLabel, signalRecord, signalSource } from "../../lib/compliance/pentest-rules.ts";
 import { DayDetail, MemberDetail, shortDate, useSave } from "../compliance/sheet-parts.tsx";
 import {
   byId,
@@ -23,6 +24,8 @@ import {
   useEvidence,
   useMembers,
   usePeople,
+  usePentestFindings,
+  usePentestRuns,
   usePolicies,
   useRisks,
   useTasks,
@@ -209,6 +212,9 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const people = byId(usePeople(workspaceId).rows);
   const vendors = byId(useVendors(workspaceId).rows);
   const policies = byId(usePolicies(workspaceId).rows);
+  const pentestRuns = byId(usePentestRuns(workspaceId).rows);
+  const pentestFindings = byId(usePentestFindings(workspaceId).rows);
+  const source = signalRecord(signalSource(task.subject_ref));
 
   const control = task.control_id ? controls.get(task.control_id) : undefined;
   const item = task.evidence_id ? evidence.get(task.evidence_id) : undefined;
@@ -239,6 +245,16 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
     ...named("Person", "person", task.person_id, (id) => people.get(id)?.name),
     ...named("Vendor", "vendor", task.vendor_id, (id) => vendors.get(id)?.name),
     ...named("Policy", "policy", task.policy_id, (id) => policies.get(id)?.name),
+    ...(source?.kind === "pentest"
+      ? named("Pentest", "pentest", source.id, (id) => {
+          const run = pentestRuns.get(id);
+
+          return run ? runLabel(run) : undefined;
+        })
+      : []),
+    ...(source?.kind === "pentest_finding"
+      ? named("Finding", "pentest_finding", source.id, (id) => pentestFindings.get(id)?.title)
+      : []),
   ];
 
   if (links.length === 0) return null;

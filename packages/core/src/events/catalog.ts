@@ -6,7 +6,11 @@ import {
   PERSON_CHECK_KINDS,
   PERSON_CHECK_STATUSES,
   PERSON_SOURCES,
+  PENTEST_FINDING_STATUSES,
+  PENTEST_OUTCOMES,
+  PENTEST_RESOLVED_BY,
   PERSON_STATUSES,
+  POLICY_FACTS,
   PROOF_ORIGINS,
   REPORT_OPINIONS,
   RISK_SOURCE_KINDS,
@@ -64,6 +68,7 @@ const connectionChange = {
 };
 
 const findingSeverity = { severity: eventField.code(SEVERITIES) };
+const policyFact = { fact: eventField.code(POLICY_FACTS) };
 const reportKind = { kind: eventField.code(VENDOR_DOCUMENT_KINDS) };
 
 export const EVENTS = {
@@ -204,6 +209,21 @@ export const EVENTS = {
     payload: { kind: dueKind },
   }),
 
+  // Policy drift (phase 3, spec 9.4): a fact of a published policy no longer matches the tools
+  // the workspace is seen to use, or matches them again.
+  "policy.drift_detected": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy no longer matches the tools in use",
+    payload: policyFact,
+  }),
+  "policy.drift_resolved": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy matches the tools in use again",
+    payload: policyFact,
+  }),
+
   // Vendors.
   "vendor.created": defineEvent({
     subject: "vendor",
@@ -313,6 +333,38 @@ export const EVENTS = {
     audience: "internal",
     label: "When a customer requirement from a vendor report is decided",
     payload: { status: eventField.code(VENDOR_REQUIREMENT_STATUSES) },
+  }),
+
+  // Pentests (phase 3, spec 9.2).
+  "pentest.finished": defineEvent({
+    subject: "pentest_run",
+    audience: "customer",
+    label: "When a pentest finishes",
+    payload: { outcome: eventField.code(PENTEST_OUTCOMES) },
+  }),
+  "pentest_finding.found": defineEvent({
+    subject: "pentest_finding",
+    audience: "customer",
+    label: "When a pentest finds a new issue",
+    payload: findingSeverity,
+  }),
+  "pentest_finding.resolved": defineEvent({
+    subject: "pentest_finding",
+    audience: "customer",
+    label: "When a pentest confirms a fix",
+    payload: { by: eventField.code(PENTEST_RESOLVED_BY) },
+  }),
+  "pentest_finding.reopened": defineEvent({
+    subject: "pentest_finding",
+    audience: "customer",
+    label: "When a pentest finds a fixed issue again",
+    payload: findingSeverity,
+  }),
+  "pentest_finding.status_changed": defineEvent({
+    subject: "pentest_finding",
+    audience: "customer",
+    label: "When a pentest finding's status changes",
+    payload: { status: eventField.code(PENTEST_FINDING_STATUSES) },
   }),
 
   // Control links (phase 2, spec 9.1.6). The subject is the source whose links a member edited.

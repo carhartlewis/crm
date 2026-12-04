@@ -1,5 +1,3 @@
-import { isAwsRegion } from "./prowler.ts";
-
 /**
  * The hosts an AWS scan may reach (spec 9.1.5), ported from comp-neo's `aws-full-profile.ts`
  * (`awsFullNetwork`) and its reviewed operation manifest for Prowler 5.44.0: the exact service
@@ -9,6 +7,11 @@ import { isAwsRegion } from "./prowler.ts";
  */
 
 type RegionClass = "target" | "enabled" | "control-east" | "control-west";
+
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
+/** An AWS region name such as `eu-central-1`. */
+export const isAwsRegion = (region: string) => AWS_REGION.test(region);
 
 /** The commercial regions Prowler 5.44.0 knows; a connection scans the ones it names. */
 export const AWS_COMMERCIAL_REGIONS = [

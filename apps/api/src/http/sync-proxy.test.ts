@@ -385,6 +385,8 @@ describe("compliance shapes", () => {
     policy_version: ["body"],
     vendor_document: ["file_key", "sha256", "extracted"],
     vendor_finding: ["details"],
+    pentest_run: ["sandbox_id", "report_file_key"],
+    pentest_finding: ["reproduction", "details"],
   } satisfies Readonly<Record<string, readonly string[]>>;
 
   const hiddenOf = (table: string): readonly string[] =>
@@ -428,7 +430,7 @@ describe("compliance shapes", () => {
       if (table.startsWith("scf_")) expect(synced.has(table)).toBe(false);
     }
 
-    for (const table of ["hub_delivery", "hub_listener_state", "workflow_event"]) {
+    for (const table of ["hub_delivery", "hub_listener_state", "policy_drift", "workflow_event"]) {
       expect(synced.has(table)).toBe(false);
     }
   });

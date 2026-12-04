@@ -1,0 +1,203 @@
+[
+  {
+    "id": "table.policy_drift",
+    "label": "Create table \"policy_drift\"",
+    "summary": "Creates table \"policy_drift\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "policy_drift"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"policy_drift\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_drift\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"policy_drift\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"policy_drift\"",
+        "sql": "CREATE TABLE \"public\".\"policy_drift\" (\n  \"detected_at\" timestamptz(3) NOT NULL,\n  \"detections\" int4 NOT NULL,\n  \"fact\" text NOT NULL,\n  \"observed_hash\" text NOT NULL,\n  \"policy_id\" text NOT NULL,\n  \"resolved_at\" timestamptz(3),\n  \"status\" text NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"policy_id\", \"fact\"),\n  CONSTRAINT \"policy_drift_detections_89b995ca\" CHECK (detections >= 1),\n  CONSTRAINT \"policy_drift_status_46ac8813\" CHECK (status IN ('open', 'resolved'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"policy_drift\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"policy_drift\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"policy_drift\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.policy_drift.policy_drift_workspace_id_idx_90a9f461",
+    "label": "Create index \"policy_drift_workspace_id_idx_90a9f461\" on \"policy_drift\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "policy_drift_workspace_id_idx_90a9f461",
+        "table": "policy_drift"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"policy_drift_workspace_id_idx_90a9f461\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_drift_workspace_id_idx_90a9f461\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"policy_drift_workspace_id_idx_90a9f461\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"policy_drift_workspace_id_idx_90a9f461\"",
+        "sql": "CREATE INDEX \"policy_drift_workspace_id_idx_90a9f461\" ON \"public\".\"policy_drift\" (\"workspace_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"policy_drift_workspace_id_idx_90a9f461\" exists on \"policy_drift\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"policy_drift_workspace_id_idx_90a9f461\"",
+          "i",
+          "I",
+          "\"public\".\"policy_drift\"",
+          "btree",
+          "[\"workspace_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.policy_drift.policy_drift_workspace_id_fkey",
+    "label": "Add foreign key \"policy_drift_workspace_id_fkey\" on \"policy_drift\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "policy_drift_workspace_id_fkey",
+        "table": "policy_drift"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"policy_drift_workspace_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "policy_drift_workspace_id_fkey",
+          "public",
+          "\"public\".\"policy_drift\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"policy_drift_workspace_id_fkey\" on \"policy_drift\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"policy_drift_workspace_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"policy_drift\"\nADD CONSTRAINT \"policy_drift_workspace_id_fkey\"\nFOREIGN KEY (\"workspace_id\")\nREFERENCES \"public\".\"workspace\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"policy_drift_workspace_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "policy_drift_workspace_id_fkey",
+          "public",
+          "\"public\".\"policy_drift\"",
+          "f",
+          "[\"workspace_id\"]",
+          "\"public\".\"workspace\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.policy_drift.policy_drift_policy_id_fkey",
+    "label": "Add foreign key \"policy_drift_policy_id_fkey\" on \"policy_drift\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "policy_drift_policy_id_fkey",
+        "table": "policy_drift"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"policy_drift_policy_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "policy_drift_policy_id_fkey",
+          "public",
+          "\"public\".\"policy_drift\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"policy_drift_policy_id_fkey\" on \"policy_drift\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"policy_drift_policy_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"policy_drift\"\nADD CONSTRAINT \"policy_drift_policy_id_fkey\"\nFOREIGN KEY (\"policy_id\")\nREFERENCES \"public\".\"policy\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"policy_drift_policy_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "policy_drift_policy_id_fkey",
+          "public",
+          "\"public\".\"policy_drift\"",
+          "f",
+          "[\"policy_id\"]",
+          "\"public\".\"policy\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

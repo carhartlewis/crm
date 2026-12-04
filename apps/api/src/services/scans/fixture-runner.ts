@@ -1,5 +1,6 @@
 import type { RawScanOutput } from "./findings.ts";
-import type { ScanRun, ScanRunner } from "./runner.ts";
+import type { ScanRunner } from "./runner.ts";
+import type { ScanTarget } from "./scan-targets.ts";
 
 /**
  * A `ScanRunner` for tests and dev that returns stored Prowler output instead of starting a
@@ -82,9 +83,12 @@ export function fixtureOutput(input: {
   };
 }
 
+/** A target as the fixture runner records it; only an AWS target has an account id. */
+export type RecordedTarget = ScanTarget & { readonly accountId?: string };
+
 export interface FixtureRunner extends ScanRunner {
   /** The targets of every run, in order. */
-  readonly runs: ScanRun["target"][];
+  readonly runs: RecordedTarget[];
   /** Queues the output of the next run. */
   readonly push: (output: RawScanOutput | Error) => void;
 }
@@ -93,7 +97,7 @@ export function createFixtureRunner(
   outputs: readonly (RawScanOutput | Error)[] = [],
 ): FixtureRunner {
   const queue = [...outputs];
-  const runs: ScanRun["target"][] = [];
+  const runs: RecordedTarget[] = [];
 
   return {
     runs,

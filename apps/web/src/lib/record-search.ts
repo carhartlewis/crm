@@ -1,10 +1,29 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { controlsCollection, frameworksCollection } from "./compliance/frameworks.ts";
-import { CONTROL_STATE_LABELS, labelOf, TASK_STATUS_LABELS } from "./compliance/labels.ts";
+import {
+  CONTROL_STATE_LABELS,
+  labelOf,
+  PENTEST_FINDING_STATUS_LABELS,
+  PENTEST_RUN_STATUS_LABELS,
+  SEVERITY_LABELS,
+  TASK_STATUS_LABELS,
+} from "./compliance/labels.ts";
+import { hostOf, runLabel } from "./compliance/pentest-rules.ts";
+import { pentestFindingsCollection, pentestRunsCollection } from "./compliance/pentests.ts";
 import { peopleCollection } from "./compliance/people.ts";
 import { policiesCollection } from "./compliance/policies.ts";
 import { risksCollection } from "./compliance/risks.ts";
-import type { Control, Framework, Person, Policy, Risk, Task, Vendor } from "./compliance/rows.ts";
+import type {
+  Control,
+  Framework,
+  PentestFinding,
+  PentestRun,
+  Person,
+  Policy,
+  Risk,
+  Task,
+  Vendor,
+} from "./compliance/rows.ts";
 import { tasksCollection } from "./compliance/tasks.ts";
 import { vendorsCollection } from "./compliance/vendors.ts";
 import type { RecordKind } from "./records.ts";
@@ -100,6 +119,34 @@ export function controlHit(control: Control): RecordHit {
   };
 }
 
+/** A pentest run, found by its app or its status, such as "retest app.example.com". */
+export function pentestHit(run: PentestRun): RecordHit {
+  return {
+    kind: "pentest",
+    id: run.id,
+    label: runLabel(run),
+    keywords: present([run.target, labelOf(PENTEST_RUN_STATUS_LABELS, run.status)]),
+    mark: null,
+  };
+}
+
+/** A pentest finding, found by its title, CWE, endpoint or app. */
+export function pentestFindingHit(finding: PentestFinding): RecordHit {
+  return {
+    kind: "pentest_finding",
+    id: finding.id,
+    label: finding.title,
+    keywords: present([
+      finding.cwe,
+      finding.endpoint,
+      hostOf(finding.target),
+      labelOf(SEVERITY_LABELS, finding.severity),
+      labelOf(PENTEST_FINDING_STATUS_LABELS, finding.status),
+    ]),
+    mark: null,
+  };
+}
+
 /** The in-scope control whose SCF id is exactly `query` (`iac-02` too), for ⌘K to put first. */
 export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
   controls: readonly C[],
@@ -121,6 +168,8 @@ export function recordHits(rows: {
   readonly risks: readonly Risk[];
   readonly frameworks: readonly Framework[];
   readonly controls: readonly Control[];
+  readonly pentestRuns: readonly PentestRun[];
+  readonly pentestFindings: readonly PentestFinding[];
 }): readonly RecordHit[] {
   const byKind = {
     task: rows.tasks.filter((task) => !task.archived_at).map(taskHit),
@@ -132,6 +181,8 @@ export function recordHits(rows: {
       .filter((framework) => framework.status === "active")
       .map(frameworkHit),
     control: rows.controls.filter((control) => control.in_scope).map(controlHit),
+    pentest: rows.pentestRuns.map(pentestHit),
+    pentest_finding: rows.pentestFindings.map(pentestFindingHit),
   } satisfies { readonly [K in RecordKind]: readonly RecordHit[] };
 
   return Object.values(byKind).flat();
@@ -160,8 +211,26 @@ export function useRecordHits(workspaceId: string) {
 
   const controls = live(useLiveQuery((q) => q.from({ row: controlsCollection(workspaceId) })).data);
 
+  const pentestRuns = live(
+    useLiveQuery((q) => q.from({ row: pentestRunsCollection(workspaceId) })).data,
+  );
+
+  const pentestFindings = live(
+    useLiveQuery((q) => q.from({ row: pentestFindingsCollection(workspaceId) })).data,
+  );
+
   return {
-    hits: recordHits({ tasks, people, policies, vendors, risks, frameworks, controls }),
+    hits: recordHits({
+      tasks,
+      people,
+      policies,
+      vendors,
+      risks,
+      frameworks,
+      controls,
+      pentestRuns,
+      pentestFindings,
+    }),
     controls,
   };
 }

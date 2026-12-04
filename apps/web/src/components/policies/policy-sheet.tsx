@@ -30,9 +30,17 @@ import {
   decideVersionMutation,
   draftVersionMutation,
   policiesCollection,
+  pickedPolicyControls,
   policyControlsMutation,
   policyVersionQuery,
 } from "../../lib/compliance/policies.ts";
+import {
+  type DriftLine,
+  driftDraftLine,
+  driftedFacts,
+  driftLines,
+  observedTools,
+} from "../../lib/compliance/policy-drift.ts";
 import type {
   Control,
   Person,
@@ -60,6 +68,9 @@ import {
   usePolicies,
   usePolicyControls,
   usePolicyVersions,
+  useTasks,
+  useVendors,
+  useConnections,
 } from "../compliance/use-compliance.ts";
 import { ControlState, MemberAvatar, PersonMark, Word } from "../compliance/visuals.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
@@ -91,6 +102,9 @@ export default function PolicySheet({
   const { rows: controls } = useControls(workspaceId);
   const { rows: people } = usePeople(workspaceId);
   const { rows: checks } = usePersonChecks(workspaceId);
+  const { rows: tasks } = useTasks(workspaceId);
+  const { rows: vendors } = useVendors(workspaceId);
+  const { rows: connections } = useConnections(workspaceId);
   const { members, memberOf, roleOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
   const current = policies.find((row) => row.id === record.id);
@@ -140,6 +154,15 @@ export default function PolicySheet({
 
   const owner = memberOf(current?.owner_user_id);
 
+  // The facts the hub found drifting (open drift tasks), with the tools seen in use.
+  const drift = current
+    ? driftLines(
+        current.facts,
+        driftedFacts(tasks, current.id),
+        observedTools(vendors, connections),
+      )
+    : [];
+
   // When a person acknowledged the published version, or null while they have not.
   const signedAt = (person: Person) => {
     const check = published
@@ -181,7 +204,13 @@ export default function PolicySheet({
                     },
                   ]
             }
-            status={acknowledged ? "Acknowledged" : labelOf(POLICY_STATUS_LABELS, current.status)}
+            status={
+              acknowledged
+                ? "Acknowledged"
+                : drift.length > 0
+                  ? `${labelOf(POLICY_STATUS_LABELS, current.status)} · Drifted`
+                  : labelOf(POLICY_STATUS_LABELS, current.status)
+            }
             title={current.name}
           />
         ) : null
@@ -223,6 +252,13 @@ export default function PolicySheet({
           label: "Overview",
           content: current ? (
             <>
+              {drift.length > 0 ? (
+                <DriftSection
+                  draft={draft?.source === "drift" ? draft : undefined}
+                  lines={drift}
+                  onOpenDraft={() => void record.setTab("document")}
+                />
+              ) : null}
               <EntitySection label="Details">
                 <DetailList columns={2}>
                   <DetailRow label="Name">
@@ -306,7 +342,11 @@ export default function PolicySheet({
                   controls={pickableControls(controls)}
                   label="Controls"
                   onChange={(ids) =>
-                    saveControls.mutate({ workspaceId, policyId: current.id, controlIds: ids })
+                    saveControls.mutate({
+                      workspaceId,
+                      policyId: current.id,
+                      controls: pickedPolicyControls(myLinks, ids),
+                    })
                   }
                   value={myLinks.map((link) => link.control_id)}
                 />
@@ -498,8 +538,8 @@ function PolicyDocument({
         }
         label={draft ? `Draft · ${labelOf(VERSION_STATUS_LABELS, draft.status)}` : "Draft"}
       >
-        {draft?.source === "drift" && draft.drift_fact ? (
-          <p className="text-pretty font-medium">{`Drafted for drift: ${draft.drift_fact}`}</p>
+        {draft && driftDraftLine(policy, draft) ? (
+          <p className="text-pretty font-medium">{driftDraftLine(policy, draft)}</p>
         ) : null}
         {writing !== null ? (
           <DraftEditor
@@ -554,6 +594,51 @@ function PolicyDocument({
         )}
       </EntitySection>
     </div>
+  );
+}
+
+/**
+ * A drifted policy (spec 9.4): each fact whose tool the workspace no longer uses, the tools seen
+ * in use instead, and the drift draft when the agent has written one for the approver.
+ */
+function DriftSection({
+  lines,
+  draft,
+  onOpenDraft,
+}: {
+  lines: readonly DriftLine[];
+  draft: PolicyVersion | undefined;
+  onOpenDraft: () => void;
+}) {
+  return (
+    <EntitySection
+      action={
+        draft ? (
+          <Button onClick={onOpenDraft} size="sm" variant="outline">
+            Review draft
+          </Button>
+        ) : null
+      }
+      label="Drift"
+    >
+      <ul className="flex flex-col gap-1">
+        {lines.map((line) => (
+          <li className="flex min-w-0 flex-col" key={line.fact}>
+            <span className="truncate font-medium">{line.label}</span>
+            <span className="text-pretty text-muted-foreground">
+              {`The policy names ${line.stated ?? "no tool"}. In use: ${
+                line.observed.length > 0 ? line.observed.join(", ") : "none seen"
+              }.`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-pretty text-muted-foreground">
+        {draft
+          ? "Comp AI drafted a new version for the approver to publish or decline."
+          : "Comp AI drafts a new version for the approver. Nothing changes until it is published."}
+      </p>
+    </EntitySection>
   );
 }
 

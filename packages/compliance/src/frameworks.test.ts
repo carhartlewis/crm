@@ -21,6 +21,7 @@ describe("supported frameworks", () => {
       "general-iso-27002-2022",
     ]);
     expect(frameworkByKey("pci")).toBeUndefined();
+    expect(keys.every((key) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key))).toBe(true);
   });
 
   test("a SOC 2 code belongs to the profile of its prefix, PI1 before P", () => {
@@ -83,6 +84,82 @@ describe("parent code rules", () => {
     expect(gdpr("Article 5.1(a)")).toBe("Article 5.1");
     expect(gdpr("Article 5.1")).toBe("Article 5");
     expect(gdpr("Article 5")).toBeNull();
+  });
+
+  test("CMMC: a practice such as ACL2.-3.1.1 stands alone", () => {
+    const codes = new Set(["ACL2.-3.1", "ACL2.-3.1.1", "ACL2.-3.1.10", "SIL2.-3.14.7"]);
+    const cmmc = (code: string) => parentCodeFor("usa-federal-dow-cmmc-2-level-2", code, codes);
+
+    expect(cmmc("ACL2.-3.1.1")).toBeNull();
+    expect(cmmc("ACL2.-3.1.10")).toBeNull();
+    expect(cmmc("SIL2.-3.14.7")).toBeNull();
+  });
+
+  test("NIST CSF: subcategories under categories under functions", () => {
+    const codes = new Set(["GV", "GV.OC", "GV.OC-01", "RS.MI", "RS.MI-02"]);
+    const csf = (code: string) => parentCodeFor("general-nist-csf-2-0", code, codes);
+
+    expect(csf("GV.OC-01")).toBe("GV.OC");
+    expect(csf("GV.OC")).toBe("GV");
+    expect(csf("GV")).toBeNull();
+    expect(csf("RS.MI-02")).toBe("RS.MI");
+  });
+
+  test("Cyber Essentials: each dashed item under the one before it", () => {
+    const codes = new Set(["1", "3", "3-BP4", "3-BP4-1", "5-BP2-2"]);
+
+    const ce = (code: string) =>
+      parentCodeFor("emea-gbr-cyber-essentials-requirements-3-3", code, codes);
+
+    expect(ce("3-BP4-1")).toBe("3-BP4");
+    expect(ce("3-BP4")).toBe("3");
+    expect(ce("1")).toBeNull();
+    expect(ce("5-BP2-2")).toBeNull();
+  });
+
+  test("NIST 800-53 and 800-171: enhancements and lettered parts under their control", () => {
+    const codes = new Set(["AC-02", "AC-02(01)", "03.01.01", "03.01.01.c", "03.01.01.c.01"]);
+
+    expect(parentCodeFor("general-nist-800-53-r5-2", "AC-02(01)", codes)).toBe("AC-02");
+    expect(parentCodeFor("general-nist-800-53-r5-2", "AC-02", codes)).toBeNull();
+    expect(parentCodeFor("general-nist-800-171-r3", "03.01.01.c.01", codes)).toBe("03.01.01.c");
+    expect(parentCodeFor("general-nist-800-171-r3", "03.01.01", codes)).toBeNull();
+  });
+
+  test("PCI DSS, CIS and CCPA: dotted and bracketed levels", () => {
+    const codes = new Set(["1.2", "1.2.1", "3.5.1", "3.5.1.2", "15", "15.4", "7004(a)(2)"]);
+
+    expect(parentCodeFor("general-pci-dss-4-0-1", "3.5.1.2", codes)).toBe("3.5.1");
+    expect(parentCodeFor("general-pci-dss-4-0-1", "1.2.1", codes)).toBe("1.2");
+    expect(parentCodeFor("general-cis-csc-8-1", "15.4", codes)).toBe("15");
+    expect(parentCodeFor("usa-state-ca-ccpa-cpra-2026", "7004(a)(2)(A)", codes)).toBe("7004(a)(2)");
+  });
+
+  test("ISO 27701 and 42001: clauses as ISO 27001, Annex A inside the same document", () => {
+    const codes = new Set(["4.0", "4.2", "4.2(a)", "6.1.2", "6.1.2(d)", "A.6", "A.6.2", "A.6.2.5"]);
+
+    expect(parentCodeFor("general-iso-27701-2025", "4.2(a)", codes)).toBe("4.2");
+    expect(parentCodeFor("general-iso-42001-2023", "6.1.2(d)(3)", codes)).toBe("6.1.2(d)");
+    expect(parentCodeFor("general-iso-42001-2023", "A.6.2.5", codes)).toBe("A.6.2");
+    expect(parentCodeFor("general-iso-42001-2023", "4.2", codes)).toBeNull();
+  });
+
+  test("EU acts: points under paragraphs under articles", () => {
+    const codes = new Set(["Article 21", "Article 21.2", "Article 10.2", "Article 9.4"]);
+
+    expect(parentCodeFor("emea-eu-nis2-2022", "Article 21.2(c)", codes)).toBe("Article 21.2");
+    expect(parentCodeFor("emea-eu-ai-act-2024", "Article 10.2(a)", codes)).toBe("Article 10.2");
+    expect(parentCodeFor("emea-eu-dora-2023", "Article 9.4(f)", codes)).toBe("Article 9.4");
+  });
+
+  test("wave 2 adds thirteen frameworks, each with its own focal document", () => {
+    expect(FRAMEWORKS).toHaveLength(17);
+
+    const all = FRAMEWORKS.flatMap((framework) => framework.fdis);
+
+    expect(new Set(all).size).toBe(all.length);
+    expect(frameworkByKey("cmmc-l2")?.fdis).toEqual(["usa-federal-dow-cmmc-2-level-2"]);
+    expect(frameworkByKey("nist-csf")?.codeRule).toBe("dashed");
   });
 
   test("every supported framework names a rule, and ISO Annex A shows as A.", () => {

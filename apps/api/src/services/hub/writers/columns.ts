@@ -886,3 +886,45 @@ export async function upsertScoreDay(
       .build(),
   );
 }
+
+// ─── Policy drift (the `policy-drift` listener) ──────────────────────────────────────────────
+
+/**
+ * A policy fact's drift after its event (spec 9.4): a detection opens it with the tools in use
+ * and its count, a resolution closes it. Only `detectDrift` calls it, under the workspace's
+ * drift lock.
+ */
+export async function writePolicyDrift(
+  tx: DbTx,
+  workspaceId: string,
+  drift: {
+    readonly policyId: string;
+    readonly fact: string;
+    readonly open: boolean;
+    readonly observedHash: string;
+    readonly detections: number;
+  },
+  at: Date,
+) {
+  if (!drift.open) {
+    await tx.orm.public.PolicyDrift.where({ policyId: drift.policyId, fact: drift.fact }).update({
+      status: "resolved",
+      resolvedAt: at,
+    });
+
+    return;
+  }
+
+  const detected = {
+    status: "open",
+    observedHash: drift.observedHash,
+    detections: drift.detections,
+    detectedAt: at,
+    resolvedAt: null,
+  };
+
+  await tx.orm.public.PolicyDrift.upsert({
+    create: { workspaceId, policyId: drift.policyId, fact: drift.fact, ...detected },
+    update: detected,
+  });
+}

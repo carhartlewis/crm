@@ -53,7 +53,13 @@ import {
   useRiskControls,
   useRisks,
 } from "../compliance/use-compliance.ts";
-import { ControlState, MemberAvatar, MemberCell, Word } from "../compliance/visuals.tsx";
+import {
+  ControlState,
+  MemberAvatar,
+  MemberCell,
+  RecordLink,
+  Word,
+} from "../compliance/visuals.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
 import {
   ChoiceDetail,
@@ -277,9 +283,21 @@ export default function RiskSheet({
                       />
                     </DetailRow>
                     <DetailRow label="Source">
-                      <span className="truncate px-2 py-1">
-                        {labelOf(RISK_SOURCE_LABELS, current.source_kind)}
-                      </span>
+                      {current.source_kind === "pentest_finding" && current.source_id ? (
+                        <span className="flex min-w-0 px-2 py-1">
+                          <RecordLink
+                            onOpen={() =>
+                              void openRecord("pentest_finding", current.source_id ?? "")
+                            }
+                          >
+                            {labelOf(RISK_SOURCE_LABELS, current.source_kind)}
+                          </RecordLink>
+                        </span>
+                      ) : (
+                        <span className="truncate px-2 py-1">
+                          {labelOf(RISK_SOURCE_LABELS, current.source_kind)}
+                        </span>
+                      )}
                     </DetailRow>
                   </DetailList>
                 </EntitySection>

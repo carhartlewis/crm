@@ -1,6 +1,6 @@
 import { isOneOf, SEVERITIES } from "@comp/core/compliance";
 import { SLA_DAYS } from "@comp/compliance/tasks";
-import type { SourceControlLink, VendorFinding, VendorScan } from "./rows.ts";
+import type { RiskAcceptance, SourceControlLink, VendorFinding, VendorScan } from "./rows.ts";
 
 /**
  * How a vendor's findings read on its sheet (spec 4.7 and 9.1.6), and the control link edits a
@@ -69,6 +69,26 @@ export function findingFixBy(
   return days === null
     ? null
     : new Date(new Date(finding.first_found_at).getTime() + days * DAY).toISOString();
+}
+
+/**
+ * When a finding's acceptance stops holding: its latest acceptance's revoke, else its expiry.
+ * Null when the finding has no risk or no acceptance.
+ */
+export function acceptanceEnd(
+  acceptances: readonly Pick<
+    RiskAcceptance,
+    "risk_id" | "created_at" | "revoked_at" | "expires_at"
+  >[],
+  riskId: string | null,
+) {
+  if (!riskId) return null;
+
+  const latest = acceptances
+    .filter((acceptance) => acceptance.risk_id === riskId)
+    .toSorted((left, right) => right.created_at.localeCompare(left.created_at))[0];
+
+  return latest ? (latest.revoked_at ?? latest.expires_at) : null;
 }
 
 /** Won't fix on a high or critical finding needs a risk acceptance with an expiry. */

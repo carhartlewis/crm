@@ -1,3 +1,5 @@
+import type { PolicyFacts } from "@comp/core/compliance";
+
 /**
  * Compliance rows exactly as Electric syncs them (spec 5.2 and 5.5): snake_case, timestamps as
  * ISO strings, the columns each shape leaves out absent. Type aliases, not interfaces: TanStack
@@ -195,6 +197,8 @@ export type Policy = {
   readonly review_frequency: string;
   readonly next_review_at: string | null;
   readonly published_version_id: string | null;
+  /** The tool facts the published text names (spec 9.4), such as its identity provider. */
+  readonly facts: PolicyFacts;
   readonly created_at: string;
   readonly updated_at: string;
 };
@@ -207,6 +211,8 @@ export type PolicyVersion = {
   readonly revision: number;
   readonly source: string;
   readonly drift_fact: string | null;
+  /** The tool facts this version's text names; publishing copies them to the policy. */
+  readonly facts: PolicyFacts;
   readonly status: string;
   readonly approved_by_id: string | null;
   readonly published_at: string | null;
@@ -388,6 +394,62 @@ export type VendorFinding = {
   readonly last_seen_at: string;
   readonly last_scan_id: string | null;
   readonly risk_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+/** Without `sandbox_id` and `report_file_key` (spec 9.2). */
+export type PentestRun = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly target: string;
+  readonly trigger: string;
+  readonly retest_of_finding_id: string | null;
+  readonly status: string;
+  readonly requested_by_id: string | null;
+  readonly current_step: string | null;
+  readonly critical: number;
+  readonly high: number;
+  readonly medium: number;
+  readonly low: number;
+  readonly info: number;
+  readonly leased_until: string | null;
+  readonly cancel_requested_at: string | null;
+  readonly error_code: string | null;
+  readonly error: string | null;
+  readonly created_at: string;
+  readonly started_at: string | null;
+  readonly finished_at: string | null;
+  readonly updated_at: string;
+};
+
+/**
+ * Without `reproduction` and `details`, which load through `GET /api/pentest-findings/:id`. One
+ * row per app and fingerprint: a later run that finds it again moves `last_run_id`.
+ */
+export type PentestFinding = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly target: string;
+  readonly fingerprint: string;
+  readonly first_run_id: string;
+  readonly last_run_id: string;
+  readonly title: string;
+  readonly severity: string;
+  readonly status: string;
+  readonly resolved_by: string | null;
+  readonly resolved_by_run_id: string | null;
+  readonly resolved_at: string | null;
+  readonly cvss: number | null;
+  readonly cwe: string | null;
+  readonly endpoint: string | null;
+  readonly method: string | null;
+  readonly summary: string;
+  readonly impact: string | null;
+  readonly remediation: string | null;
+  readonly risk_id: string | null;
+  readonly first_seen_at: string;
+  readonly last_seen_at: string;
   readonly created_at: string;
   readonly updated_at: string;
 };

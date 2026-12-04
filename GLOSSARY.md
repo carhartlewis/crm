@@ -176,7 +176,13 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Vendor finding**: One failed check from a scan, on one resource of a vendor (table `vendor_finding`). Its signals are signals of that vendor.
 
-**Fix proof**: The proof a finding gives when a full scan verifies its fix: the check, the resource, the dates and the scan. A finding that a person closes gives none.
+**Fix proof**: The proof a finding gives when a full scan verifies its fix: the check, the resource, the dates and the scan. A pentest finding gives one when a retest or a later pentest no longer finds it, naming both runs. A finding that a person closes gives none.
+
+**Pentest**: One Strix run against one of the workspace's apps on its own domain (table `pentest_run`), in a Vercel Sandbox that reaches only that app and the model. A finished full run proves the test took place for a year.
+
+**Retest**: A pentest run that checks one finding again (`trigger = retest`). It resolves or keeps that finding and nothing else.
+
+**Pentest finding**: One vulnerability a pentest found on an app (table `pentest_finding`): open, resolved, accepted or reopened. Only a run resolves it.
 
 **Signal adapter**: The one module part the hub calls: it reads a source and returns its signals. It also holds the module's task rules, clock columns and link text (`@comp/compliance/adapters`).
 
@@ -202,7 +208,13 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Person check**: One check on a person: a background check, a policy acknowledgement, an awareness course, a device or a departure (table `person_check`).
 
-**Policy drift**: A policy states a tool fact, such as the identity provider, that the workspace no longer uses.
+**Policy fact**: A tool a policy's text names for one purpose (`identity_provider`, `device_management`, `cloud_provider`, `code_host`, `ticketing`), or `none` (`policy.facts`). Publishing a version copies its facts to the policy.
+
+**Policy drift**: A policy states a tool fact, such as the identity provider, that the workspace no longer uses. It opens a drift task, and the agent drafts a fix that the approver publishes or declines.
+
+**Drift draft**: A policy version the agent drafts for a drift (`source = drift`, with its `drift_fact`). It never publishes itself.
+
+**Policy template**: A Markdown policy that Comp AI ships, with placeholders for the company and its tools (`@comp/compliance/policy-templates`).
 
 **Customer requirement**: A duty that a vendor's report puts on its customers (a CUEC), linked to a workspace control (table `vendor_requirement`).
 

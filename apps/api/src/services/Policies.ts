@@ -1,5 +1,14 @@
+import { decodePolicyFacts } from "@comp/compliance/policy-facts";
 import { addMonths } from "@comp/compliance/state";
-import { type ReviewFrequency, type PolicyVersionSource } from "@comp/core/compliance";
+import {
+  isOneOf,
+  POLICY_FACTS,
+  POLICY_VERSION_SOURCES,
+  type PolicyFact,
+  type PolicyFacts,
+  type PolicyVersionSource,
+  type ReviewFrequency,
+} from "@comp/core/compliance";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { POLICY_FIELDS } from "@comp/core/records";
 import { Context, Effect, Layer } from "effect";
@@ -31,7 +40,9 @@ import type { Actor } from "./record-writes.ts";
 
 /**
  * Policies and their versions (spec 4.6, 9.8, 12). Any member drafts; the approver, owners and
- * admins publish or decline; a draft never publishes itself. Publishing supersedes the old
+ * admins publish or decline; a draft never publishes itself, a drift draft included (spec 9.4).
+ * A drift draft (`source = drift`) names the fact it fixes; declining it emits
+ * `policy.declined`, which closes the drift task. Publishing supersedes the old
  * version and sets the next review date. A member acknowledges the published versions as a
  * `policy_acknowledgement` check on their person.
  */
@@ -63,7 +74,25 @@ export interface PolicyVersionDetail {
   readonly policy_id: string;
   readonly revision: number;
   readonly status: string;
+  readonly source: PolicyVersionSource;
+  readonly drift_fact: PolicyFact | null;
+  readonly facts: PolicyFacts;
   readonly body: string;
+}
+
+export interface DraftVersionInput {
+  readonly id: string;
+  readonly body: string;
+  /**
+   * The tool facts the draft's text uses (spec 9.4); publishing copies them to `policy.facts`.
+   * Left out, the draft keeps the policy's current facts.
+   */
+  readonly facts?: PolicyFacts | undefined;
+  /**
+   * A drift draft: the fact it brings back in line with the tools in use. The version's source is
+   * then `drift`, and its facts must give that fact's new value.
+   */
+  readonly drift_fact?: PolicyFact | undefined;
 }
 
 type Written = Effect.Effect<{ readonly txid: number }, ComplianceError>;
@@ -74,7 +103,7 @@ export interface PoliciesService {
   readonly draftVersion: (
     actor: Actor,
     policyId: string,
-    input: { readonly id: string; readonly body: string },
+    input: DraftVersionInput,
     source?: PolicyVersionSource,
   ) => Written;
   readonly getVersion: (
@@ -112,6 +141,18 @@ async function refreshPolicySignals(ctx: WriteCtx, policyId: string) {
     "policy",
     policyId,
   );
+}
+
+/**
+ * The facts a new version stores: the draft's own, else the policy's current ones. A drift draft
+ * must give the new value of the fact it fixes.
+ */
+function draftFacts(current: PolicyFacts, input: DraftVersionInput): PolicyFacts {
+  if (input.drift_fact !== undefined && input.facts?.[input.drift_fact] === undefined) {
+    throw invalid(`A drift draft gives the new ${input.drift_fact} in its facts.`);
+  }
+
+  return input.facts ?? current;
 }
 
 /** The caller's workspace's policy, or a refusal. */
@@ -322,6 +363,21 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
 
         if (body === "") throw invalid("The policy text cannot be empty.");
 
+        const current = decodePolicyFacts(policy.facts);
+        const facts = draftFacts(current.ok ? current.facts : {}, input);
+        const driftFact = input.drift_fact ?? null;
+
+        // A newer drift draft of the same fact replaces the one still waiting for a decision.
+        if (driftFact !== null) {
+          await tx.orm.public.PolicyVersion.where({
+            workspaceId,
+            policyId,
+            source: "drift",
+            driftFact,
+            status: "draft",
+          }).updateAll({ status: "superseded" });
+        }
+
         const last = await tx.orm.public.PolicyVersion.where({ workspaceId, policyId })
           .orderBy((row) => row.revision.desc())
           .first();
@@ -332,7 +388,9 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
           policyId,
           revision: (last?.revision ?? 0) + 1,
           body,
-          source,
+          source: driftFact === null ? source : "drift",
+          driftFact,
+          facts,
           status: "draft",
           createdById: caller.userId,
         });
@@ -349,11 +407,19 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
       read(actor, "read policy version", async (ctx) => {
         const version = await versionOf(ctx, policyId, versionId);
 
+        const facts = decodePolicyFacts(version.facts);
+
         return {
           id: version.id,
           policy_id: version.policyId,
           revision: version.revision,
           status: version.status,
+          source: isOneOf(POLICY_VERSION_SOURCES, version.source) ? version.source : "member",
+          drift_fact:
+            version.driftFact !== null && isOneOf(POLICY_FACTS, version.driftFact)
+              ? version.driftFact
+              : null,
+          facts: facts.ok ? facts.facts : {},
           body: version.body,
         };
       }),
@@ -387,9 +453,15 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
           publishedAt: now,
         });
 
+        // The published text's tool facts become the policy's, which drift compares with the
+        // tools in use (spec 9.4).
+        const facts = decodePolicyFacts(version.facts);
+        const current = decodePolicyFacts(policy.facts);
+
         await tx.orm.public.Policy.where({ id: policyId }).update({
           status: "published",
           publishedVersionId: versionId,
+          facts: facts.ok ? facts.facts : current.ok ? current.facts : {},
           nextReviewAt: addMonths(now, REVIEW_MONTHS[reviewFrequency(policy.reviewFrequency)]),
           updatedAt: now,
         });

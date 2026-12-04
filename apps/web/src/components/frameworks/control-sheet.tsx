@@ -47,6 +47,7 @@ import type {
 } from "../../lib/compliance/rows.ts";
 
 import { useOpenCreate } from "../../lib/create-sheet.ts";
+import { signalRecord } from "../../lib/compliance/pentest-rules.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import {
   counted,
@@ -304,6 +305,11 @@ export default function ControlSheet({
                 empty="No findings for this control."
                 getRowId={(row) => row.id}
                 label="Findings"
+                onRowClick={(row) => {
+                  const source = signalRecord(row);
+
+                  if (source) void openRecord(source.kind, source.id);
+                }}
                 rows={mySignals}
                 summary={counted(mySignals.length, "signal")}
               />

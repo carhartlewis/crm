@@ -1,8 +1,9 @@
 import type { ScanTrigger } from "@comp/core/compliance";
 import { parseScanOutput, ScanOutputInvalid } from "./findings.ts";
-import type { ScanTarget } from "./prowler.ts";
+import { scanScope } from "./import.ts";
 import { type ScanRunner, ScanRunnerError } from "./runner.ts";
 import { errorText, type ScanStore, type StartedScan } from "./scan-store.ts";
+import type { ScanTarget } from "./scan-targets.ts";
 import type { ScanSessions } from "./sessions.ts";
 
 /**
@@ -60,7 +61,7 @@ export const AWS_DEFAULT_REGIONS = [
 ] as const;
 
 export interface ScanJobs {
-  /** Adds the `scan` job of a scan (job id `scan:<scanId>`). */
+  /** Adds the `scan` job of a scan (job id `scan.<scanId>`). */
   readonly scan: (scanId: string) => Promise<void>;
 }
 
@@ -140,12 +141,10 @@ export function makeScans(deps: ScansDeps) {
       return "failed";
     }
 
-    const target: ScanTarget = {
-      provider: session.provider,
-      accountId: session.accountId,
-      regions:
-        session.regions && session.regions.length > 0 ? session.regions : AWS_DEFAULT_REGIONS,
-    };
+    const target: ScanTarget =
+      session.target.provider === "aws" && session.target.regions.length === 0
+        ? { ...session.target, regions: AWS_DEFAULT_REGIONS }
+        : session.target;
 
     let result: ReturnType<typeof parseScanOutput>;
 
@@ -177,7 +176,7 @@ export function makeScans(deps: ScansDeps) {
         scanId,
         result,
         provider: target.provider,
-        regions: target.regions,
+        scope: scanScope(target, claimed.connection.accountKey, result.accounts),
         now: at(),
       });
       deps.wake();

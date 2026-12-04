@@ -25,6 +25,7 @@ import type { EvidenceService } from "./Evidence.ts";
 import type { EnrichmentToolCaller } from "./enrichment-tools.ts";
 import type { PeopleService } from "./People.ts";
 import type { PoliciesService } from "./Policies.ts";
+import { draftPolicyVersionTool, policyTemplateTools } from "./policies-tools.ts";
 import type { RisksService } from "./Risks.ts";
 import type { TasksService } from "./Tasks.ts";
 import type { VendorsService } from "./Vendors.ts";
@@ -199,12 +200,13 @@ export function complianceTools(
       {
         name: "get_policy",
         description:
-          "One policy with its published version's text (Markdown), its versions and the controls it proves.",
+          "One policy with its published version's text (Markdown), the tool facts that text names, its versions and the controls it proves.",
         readOnly: true,
         input: Schema.Struct({ id: Id("A policy id, such as pol_…") }),
       },
       (input) => run(deps.reads.policy(actor, input.id)),
     ),
+    ...policyTemplateTools(),
     tool(
       {
         name: "list_vendors",
@@ -431,26 +433,7 @@ export function complianceTools(
         return done(deps.policies.create(actor, { ...input, id }), { id });
       },
     ),
-    tool(
-      {
-        name: "draft_policy_version",
-        description:
-          "Save a new draft of a policy's text, in Markdown. A draft is not published: its approver publishes or declines it.",
-        readOnly: false,
-        input: Schema.Struct({
-          policy_id: Id("A policy id, such as pol_…"),
-          body: Schema.String.annotate({ description: "The whole policy in Markdown." }),
-        }),
-      },
-      (input) => {
-        const id = createId(ID_PREFIXES.policy_version);
-
-        return done(
-          deps.policies.draftVersion(actor, input.policy_id, { id, body: input.body }, "agent"),
-          { id },
-        );
-      },
-    ),
+    draftPolicyVersionTool(deps, actor),
     tool(
       {
         name: "create_vendor",

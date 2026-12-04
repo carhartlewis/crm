@@ -14,6 +14,9 @@ import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import { makeComplianceReads } from "./compliance/reads.ts";
 import { type ComplianceToolDeps, complianceTools } from "./compliance-tools.ts";
 import { type VendorToolDeps, vendorFindingTools } from "./compliance-tools-vendor.ts";
+import { Pentests } from "./pentests/Pentests.ts";
+import type { PentestsApiService } from "./pentests/pentests-api.ts";
+import { pentestTools } from "./pentests/tools.ts";
 import { Scans } from "./scans/Scans.ts";
 import { VendorFindings } from "./vendor-findings.ts";
 import { Controls } from "./Controls.ts";
@@ -201,6 +204,8 @@ export interface CompToolDeps {
   readonly compliance?: ComplianceToolDeps;
   /** Vendor findings and scans (spec 9.1.6, 11); without it those tools aren't listed. */
   readonly vendorFindings?: VendorToolDeps;
+  /** Pentest runs and findings (spec 9.2, 11); without it those tools aren't listed. */
+  readonly pentests?: PentestsApiService;
   /**
    * Starts a workflow draft whose editor chat opens with the member's request (spec 6); without
    * it `comp__start_workflow` isn't listed. Answers the draft's id, or why it could not start.
@@ -539,6 +544,7 @@ export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): rea
       : []),
     ...(deps.compliance ? complianceTools(deps.compliance, caller) : []),
     ...(deps.vendorFindings ? vendorFindingTools(deps.vendorFindings, caller) : []),
+    ...(deps.pentests ? pentestTools(deps.pentests, caller) : []),
     // A workflow's own steps and agent sessions never start other workflows.
     ...(deps.startWorkflow && caller.origin !== "workflow"
       ? workflowTools(deps.startWorkflow, caller)
@@ -622,6 +628,7 @@ export class CompTools extends Context.Service<
           risks: yield* Risks,
         },
         vendorFindings: { findings: yield* VendorFindings, scans: yield* Scans },
+        pentests: yield* Pentests,
       };
 
       return {
@@ -646,6 +653,7 @@ export class CompTools extends Context.Service<
       Risks.layer,
       VendorFindings.layer,
       Scans.live,
+      Pentests.live,
     ]),
   );
 }

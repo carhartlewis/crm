@@ -256,3 +256,86 @@ describe("phase 2 events", () => {
     );
   });
 });
+
+/** A stored phase 3 event with a payload of codes. */
+const decodePhase3 = (type: string, subjectId: string, payload: Readonly<Record<string, string>>) =>
+  decodeEvent({ ...stored, type, subjectId, payload });
+
+describe("phase 3 events", () => {
+  const run = "ptr_0123456789ABCDEFGHIJKLMN";
+  const pentestFinding = "ptf_0123456789ABCDEFGHIJKLMN";
+  const policy = "pol_0123456789ABCDEFGHIJKLMN";
+  const decode = decodePhase3;
+
+  test("pentest events are about a run or a finding, with fixed codes", () => {
+    expect(Result.isSuccess(decode("pentest.finished", run, { outcome: "completed" }))).toBe(true);
+    expect(
+      Result.isSuccess(decode("pentest_finding.found", pentestFinding, { severity: "high" })),
+    ).toBe(true);
+    expect(
+      Result.isSuccess(decode("pentest_finding.resolved", pentestFinding, { by: "retest" })),
+    ).toBe(true);
+    expect(
+      Result.isSuccess(
+        decode("pentest_finding.status_changed", pentestFinding, { status: "accepted" }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(decode("pentest_finding.resolved", pentestFinding, { by: "member" })),
+    ).toBe(true);
+    expect(
+      Result.isFailure(decode("pentest.finished", pentestFinding, { outcome: "completed" })),
+    ).toBe(true);
+  });
+
+  test("drift events name one policy fact", () => {
+    expect(
+      Result.isSuccess(
+        decodeEvent({
+          ...stored,
+          type: "policy.drift_detected",
+          subjectId: policy,
+          payload: { fact: "identity_provider" },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeEvent({
+          ...stored,
+          type: "policy.drift_resolved",
+          subjectId: policy,
+          payload: { fact: "okta" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("the picker offers pentest and drift events", () => {
+    for (const type of [
+      "pentest.finished",
+      "pentest_finding.found",
+      "pentest_finding.resolved",
+      "pentest_finding.reopened",
+      "pentest_finding.status_changed",
+      "policy.drift_detected",
+      "policy.drift_resolved",
+      "policy.declined",
+    ] as const) {
+      expect(CUSTOMER_EVENTS).toContain(type);
+    }
+  });
+
+  test("drift and pentest dedupe keys", () => {
+    expect(DEDUPE_KEYS.drift(policy, "identity_provider", "0a1b2c3d", 2)).toBe(
+      `drift:${policy}:identity_provider:0a1b2c3d:2`,
+    );
+    expect(DEDUPE_KEYS.driftResolved(policy, "identity_provider", 2)).toBe(
+      `drift_resolved:${policy}:identity_provider:2`,
+    );
+    expect(DEDUPE_KEYS.pentestFinished(run)).toBe(`pentest:${run}:finished`);
+    expect(DEDUPE_KEYS.pentestFinding(run, pentestFinding, "reopened")).toBe(
+      `pentest:${run}:finding:${pentestFinding}:reopened`,
+    );
+  });
+});

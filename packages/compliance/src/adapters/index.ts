@@ -1,6 +1,8 @@
 import type { LinkSourceKind, SourceKind } from "@comp/core/compliance";
 import type { EventType } from "@comp/core/events";
 import { CORE_TASK_EVENTS, type TaskRuleInfo } from "../tasks.ts";
+import { type PentestFindingState, pentestFindingAdapter } from "./pentest-finding.ts";
+import { type PentestRunState, pentestRunAdapter } from "./pentest-run.ts";
 import { type PolicyState, policyAdapter } from "./policy.ts";
 import { type RiskAcceptanceState, riskAcceptanceAdapter } from "./risk-acceptance.ts";
 import { type RiskRegisterState, riskRegisterAdapter } from "./risk-register.ts";
@@ -15,6 +17,10 @@ import { type WorkforceState, workforceAdapter } from "./workforce.ts";
  * `SOURCE_KINDS` with its adapter, and the compiler then requires the entry here. The hub derives
  * its events, task rules, clock columns and link text from this registry.
  */
+
+export * from "./pentest-finding.ts";
+
+export * from "./pentest-run.ts";
 
 export * from "./policy.ts";
 
@@ -36,6 +42,7 @@ export * from "./workforce.ts";
 export interface LinkSourceStates {
   readonly vendor_finding: VendorFindingState;
   readonly vendor_requirement: VendorRequirementState;
+  readonly pentest_finding: PentestFindingState;
 }
 
 /** The state each adapter's `signals` reads, by source kind. */
@@ -45,6 +52,7 @@ export interface SourceStates extends LinkSourceStates {
   readonly vendor: VendorState;
   readonly risk_register: RiskRegisterState;
   readonly risk_acceptance: RiskAcceptanceState;
+  readonly pentest_run: PentestRunState;
 }
 
 export type SourceState<K extends SourceKind> = SourceStates[K];
@@ -53,10 +61,11 @@ export type LinkAdapters = {
   readonly [K in LinkSourceKind]: SignalAdapter<K, LinkSourceStates[K]>;
 };
 
-/** The adapters whose controls Jev links (spec 9.1.6, 9.3): `vendor_finding` and `vendor_requirement`. */
+/** The adapters whose controls Jev links (spec 9.1.6, 9.2, 9.3). */
 export const LINK_ADAPTERS: LinkAdapters = {
   vendor_finding: vendorFindingAdapter,
   vendor_requirement: vendorRequirementAdapter,
+  pentest_finding: pentestFindingAdapter,
 };
 
 export type Adapters = { readonly [K in SourceKind]: SignalAdapter<K, SourceStates[K]> };
@@ -67,6 +76,7 @@ export const ADAPTERS: Adapters = {
   vendor: vendorAdapter,
   risk_register: riskRegisterAdapter,
   risk_acceptance: riskAcceptanceAdapter,
+  pentest_run: pentestRunAdapter,
   ...LINK_ADAPTERS,
 };
 

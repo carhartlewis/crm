@@ -20,6 +20,8 @@ import {
   TASKS_SYNC_PATH,
   VENDOR_DOCUMENTS_SYNC_PATH,
   VENDOR_FINDINGS_SYNC_PATH,
+  PENTEST_FINDINGS_SYNC_PATH,
+  PENTEST_RUNS_SYNC_PATH,
   VENDOR_REQUIREMENTS_SYNC_PATH,
   VENDOR_SCANS_SYNC_PATH,
   VENDORS_SYNC_PATH,
@@ -688,9 +690,11 @@ export interface SyncedTable {
  * holds long text, files or the hub's working data, the column list leaves it out, so it never
  * reaches a browser: requirement `text`, control `description` and `question`, evidence
  * `description`, proof `details` and `file_key`, signal `proof_details`, check `details` and
- * `file_key`, version `body`, report `file_key`, `sha256` and `extracted`, and finding `details`
- * (the Prowler result). `connection` syncs through `connectionsSync`. The catalog
- * (`scf_*`), `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
+ * `file_key`, version `body`, report `file_key`, `sha256` and `extracted`, finding `details`
+ * (the Prowler result), pentest run `sandbox_id` and `report_file_key`, and pentest finding
+ * `reproduction` and `details`. `connection` syncs through `connectionsSync`. The catalog
+ * (`scf_*`), `hub_delivery`, `hub_listener_state`, `policy_drift` and `workflow_event` never
+ * sync.
  */
 export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
   { path: FRAMEWORKS_SYNC_PATH, table: "framework" },
@@ -829,6 +833,7 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "revision",
       "source",
       "drift_fact",
+      "facts",
       "status",
       "approved_by_id",
       "published_at",
@@ -891,6 +896,63 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "last_seen_at",
       "last_scan_id",
       "risk_id",
+      "created_at",
+      "updated_at",
+    ],
+  },
+  {
+    path: PENTEST_RUNS_SYNC_PATH,
+    table: "pentest_run",
+    columns: [
+      "id",
+      "workspace_id",
+      "target",
+      "trigger",
+      "retest_of_finding_id",
+      "status",
+      "requested_by_id",
+      "current_step",
+      "critical",
+      "high",
+      "medium",
+      "low",
+      "info",
+      "leased_until",
+      "cancel_requested_at",
+      "error_code",
+      "error",
+      "created_at",
+      "started_at",
+      "finished_at",
+      "updated_at",
+    ],
+  },
+  {
+    path: PENTEST_FINDINGS_SYNC_PATH,
+    table: "pentest_finding",
+    columns: [
+      "id",
+      "workspace_id",
+      "target",
+      "fingerprint",
+      "first_run_id",
+      "last_run_id",
+      "title",
+      "severity",
+      "status",
+      "resolved_by",
+      "resolved_by_run_id",
+      "resolved_at",
+      "cvss",
+      "cwe",
+      "endpoint",
+      "method",
+      "summary",
+      "impact",
+      "remediation",
+      "risk_id",
+      "first_seen_at",
+      "last_seen_at",
       "created_at",
       "updated_at",
     ],

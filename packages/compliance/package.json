@@ -8,6 +8,7 @@
     "./adapters": "./src/adapters/index.ts",
     "./frameworks": "./src/frameworks.ts",
     "./policy-facts": "./src/policy-facts.ts",
+    "./policy-templates": "./policy-templates/index.ts",
     "./score": "./src/score.ts",
     "./sources": "./src/sources.ts",
     "./state": "./src/state.ts",

@@ -3,6 +3,8 @@ import { Compliance, type ComplianceService } from "../Compliance.ts";
 import { Controls, type ControlsService } from "../Controls.ts";
 import { Evidence, type EvidenceService } from "../Evidence.ts";
 import { People, type PeopleService } from "../People.ts";
+import { Pentests } from "../pentests/Pentests.ts";
+import type { PentestsApiService } from "../pentests/pentests-api.ts";
 import { Policies, type PoliciesService } from "../Policies.ts";
 import { Risks, type RisksService } from "../Risks.ts";
 import { Tasks, type TasksService } from "../Tasks.ts";
@@ -31,4 +33,5 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(Risks, unavailable<RisksService>()),
   Layer.succeed(VendorFindings, unavailable<VendorFindingsService>()),
   Layer.succeed(VendorDocuments, unavailable<VendorDocumentsService>()),
+  Layer.succeed(Pentests, unavailable<PentestsApiService>()),
 );

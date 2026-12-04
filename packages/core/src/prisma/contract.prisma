@@ -2279,6 +2279,8 @@ model PolicyVersion {
   source       String    @default("member")
   // The fact a drift draft fixes, or null.
   driftFact    String?   @map("drift_fact")
+  // The tool facts this version's text uses (spec 9.4). Publishing copies them to `policy.facts`.
+  facts        Json(storage: jsonb) @default(json`{}`)
   // `draft`, `approved`, `published`, `declined` or `superseded`.
   status       String    @default("draft")
   approvedById String?   @map("approved_by_id")
@@ -2304,6 +2306,33 @@ model PolicyControl {
 
   @@id([policyId, controlId])
   @@map("policy_control")
+}
+
+// The drift of one fact of one policy (spec 9.4), kept by the `policy-drift` listener, its only
+// writer. The outbox is pruned a week after its events are handled, so the drift's state lives
+// here: a detection or a resolution is recorded only when this row changes. Never synced.
+
+model PolicyDrift {
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  policyId     String    @map("policy_id")
+  policy       Policy    @relation(fields: [policyId], references: [id], onDelete: Cascade, index: false)
+  // A `PolicyFact`.
+  fact         String
+  // `open` while the fact drifts, `resolved` once it matches again.
+  status       String
+  // `observedHash` of the tools in use at the newest detection.
+  observedHash String    @map("observed_hash")
+  // How many times this fact has drifted. Each detection's dedupe key holds it, so a drift that
+  // comes back is a new detection.
+  detections   Int
+  detectedAt   DateTime  @map("detected_at")
+  resolvedAt   DateTime? @map("resolved_at")
+
+  @@id([policyId, fact])
+  @@check(expression: sql`status IN ('open', 'resolved')`, name: "policy_drift_status")
+  @@check(expression: sql`detections >= 1`, name: "policy_drift_detections")
+  @@map("policy_drift")
 }
 
 // ─── Vendors (spec 5.2) ───────────────────────────────────────────────────────────────────────
@@ -2489,6 +2518,112 @@ model VendorFinding {
   @@index([connectionId])
   @@index([workspaceId, vendorId, status])
   @@map("vendor_finding")
+}
+
+// ─── Pentests (spec 9.2) ──────────────────────────────────────────────────────────────────────
+
+// One test of one web app: a run, or a retest of one finding. The runner moves it through its
+// statuses under a lease. At most one unfinished run per workspace.
+
+model PentestRun {
+  // `createId(ID_PREFIXES.pentest_run)`.
+  id                String          @id
+  workspaceId       String          @map("workspace_id")
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // The app's address: `https://host[:port]`, lowercase, without a path.
+  target            String
+  // `manual`, `schedule` or `retest`.
+  trigger           String
+  // The finding a retest checks again, when this run is one.
+  retestOfFindingId String?         @map("retest_of_finding_id")
+  retestOfFinding   PentestFinding? @relation("PentestFindingRetests", fields: [retestOfFindingId], references: [id], onDelete: SetNull)
+  // `queued`, `running`, `reporting`, `completed`, `failed` or `cancelled`.
+  status            String          @default("queued")
+  requestedById     String?         @map("requested_by_id")
+  requestedBy       User?           @relation("PentestRunRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  // The step running now, in plain words, such as "Testing the sign-in form".
+  currentStep       String?         @map("current_step")
+  // Findings this run records, by severity.
+  critical          Int             @default(0)
+  high              Int             @default(0)
+  medium            Int             @default(0)
+  low               Int             @default(0)
+  info              Int             @default(0)
+  // The runner's sandbox while one runs, and its lease. Never synced.
+  sandboxId         String?         @map("sandbox_id")
+  leasedUntil       DateTime?       @map("leased_until")
+  cancelRequestedAt DateTime?       @map("cancel_requested_at")
+  // A fixed code (`PENTEST_ERROR_CODES`); `error` holds at most 300 characters.
+  errorCode         String?         @map("error_code")
+  error             String?
+  // The report, under `workspaces/<workspaceId>/pentests/<runId>`. Never synced.
+  reportFileKey     String?         @map("report_file_key")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  startedAt         DateTime?       @map("started_at")
+  finishedAt        DateTime?       @map("finished_at")
+  updatedAt         DateTime        @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@index([workspaceId], unique: true, where: sql`status IN ('queued', 'running', 'reporting')`, name: "pentest_run_active")
+  @@index([workspaceId, createdAt])
+  @@index([retestOfFindingId])
+  // The runner finds runs whose lease ended through this index.
+  @@index([leasedUntil], where: sql`status IN ('running', 'reporting')`, name: "pentest_run_lease")
+  @@check(expression: sql`critical >= 0 AND high >= 0 AND medium >= 0 AND low >= 0 AND info >= 0`, name: "pentest_run_counts")
+  @@check(expression: sql`error IS NULL OR char_length(error) <= 300`, name: "pentest_run_error_length")
+  @@check(expression: sql`current_step IS NULL OR char_length(current_step) <= 300`, name: "pentest_run_step_length")
+  @@map("pentest_run")
+}
+
+// One problem on one app. Runs upsert it by `fingerprint`, so a later run confirms or reopens it
+// instead of adding a second row. Only a retest or a rerun resolves it.
+
+model PentestFinding {
+  // `createId(ID_PREFIXES.pentest_finding)`.
+  id              String       @id
+  workspaceId     String       @map("workspace_id")
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // The app's address, as on its runs.
+  target          String
+  // The runner's match key for the same problem across runs.
+  fingerprint     String
+  // The run that found it first and the newest run that saw it. History, not ownership.
+  firstRunId      String       @map("first_run_id")
+  lastRunId       String       @map("last_run_id")
+  title           String
+  // `critical`, `high`, `medium`, `low` or `info`.
+  severity        String
+  // `open`, `resolved` or `accepted`.
+  status          String       @default("open")
+  // `retest` or `rerun` while resolved, and the run that resolved it.
+  resolvedBy      String?      @map("resolved_by")
+  resolvedByRunId String?      @map("resolved_by_run_id")
+  resolvedAt      DateTime?    @map("resolved_at")
+  cvss            Float(storage: float4)?
+  cwe             String?
+  endpoint        String?
+  method          String?
+  // What it is, in plain words.
+  summary         String
+  impact          String?
+  remediation     String?
+  // The proof of concept. Never synced.
+  reproduction    String?
+  // The runner's record, without credentials. Never synced.
+  details         Json(storage: jsonb)?
+  // The risk an acceptance hangs on (`accepted`).
+  riskId          String?      @map("risk_id")
+  risk            Risk?        @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  retests         PentestRun[] @relation("PentestFindingRetests")
+  firstSeenAt     DateTime     @map("first_seen_at")
+  lastSeenAt      DateTime     @map("last_seen_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([workspaceId, target, fingerprint])
+  @@index([workspaceId, status, severity])
+  @@check(expression: sql`(status = 'resolved') = (resolved_at IS NOT NULL)`, name: "pentest_finding_resolution")
+  @@check(expression: sql`char_length(title) BETWEEN 1 AND 300 AND char_length(summary) BETWEEN 1 AND 4000`, name: "pentest_finding_sizes")
+  @@map("pentest_finding")
 }
 
 // ─── Risks (spec 5.2) ─────────────────────────────────────────────────────────────────────────

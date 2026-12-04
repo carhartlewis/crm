@@ -1,6 +1,6 @@
 import type { ScanErrorCode } from "@comp/core/compliance";
 import type { RawScanOutput } from "./findings.ts";
-import type { AwsScanCredentials, ScanTarget } from "./prowler.ts";
+import type { ScanCredentials, ScanTarget } from "./scan-targets.ts";
 
 /**
  * `ScanRunner` (spec 9.1.5): where Prowler runs. Production is one Vercel Sandbox per scan
@@ -12,7 +12,7 @@ import type { AwsScanCredentials, ScanTarget } from "./prowler.ts";
 export interface ScanRun {
   readonly target: ScanTarget;
   /** Only for the sandbox command's environment: never on disk, in a log or in the job. */
-  readonly credentials: AwsScanCredentials;
+  readonly credentials: ScanCredentials;
   /** When the scan must be done: the credentials' expiry less their reserve. */
   readonly deadline: Date;
   readonly signal?: AbortSignal;
