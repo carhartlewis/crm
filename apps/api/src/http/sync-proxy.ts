@@ -693,7 +693,8 @@ export interface SyncedTable {
  * `file_key`, version `body`, report `file_key`, `sha256` and `extracted`, finding `details`
  * (the Prowler result), pentest run `sandbox_id` and `report_file_key`, and pentest finding
  * `reproduction` and `details`. `connection` syncs through `connectionsSync`. The catalog
- * (`scf_*`), `hub_delivery`, `hub_listener_state` and `workflow_event` never sync.
+ * (`scf_*`), `hub_delivery`, `hub_listener_state`, `policy_drift` and `workflow_event` never
+ * sync.
  */
 export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
   { path: FRAMEWORKS_SYNC_PATH, table: "framework" },

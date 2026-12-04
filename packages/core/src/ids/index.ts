@@ -121,6 +121,7 @@ export const ID_EXEMPTIONS = {
   hub_listener_state: "one row per workspace and listener",
   slack_member: "one row per linked Slack user",
   framework_score_day: "one row per framework and day",
+  policy_drift: "one row per policy and fact",
 } as const;
 
 export type IdPrefix = (typeof ID_PREFIXES)[keyof typeof ID_PREFIXES];

@@ -2308,6 +2308,33 @@ model PolicyControl {
   @@map("policy_control")
 }
 
+// The drift of one fact of one policy (spec 9.4), kept by the `policy-drift` listener, its only
+// writer. The outbox is pruned a week after its events are handled, so the drift's state lives
+// here: a detection or a resolution is recorded only when this row changes. Never synced.
+
+model PolicyDrift {
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  policyId     String    @map("policy_id")
+  policy       Policy    @relation(fields: [policyId], references: [id], onDelete: Cascade, index: false)
+  // A `PolicyFact`.
+  fact         String
+  // `open` while the fact drifts, `resolved` once it matches again.
+  status       String
+  // `observedHash` of the tools in use at the newest detection.
+  observedHash String    @map("observed_hash")
+  // How many times this fact has drifted. Each detection's dedupe key holds it, so a drift that
+  // comes back is a new detection.
+  detections   Int
+  detectedAt   DateTime  @map("detected_at")
+  resolvedAt   DateTime? @map("resolved_at")
+
+  @@id([policyId, fact])
+  @@check(expression: sql`status IN ('open', 'resolved')`, name: "policy_drift_status")
+  @@check(expression: sql`detections >= 1`, name: "policy_drift_detections")
+  @@map("policy_drift")
+}
+
 // ─── Vendors (spec 5.2) ───────────────────────────────────────────────────────────────────────
 
 model Vendor {

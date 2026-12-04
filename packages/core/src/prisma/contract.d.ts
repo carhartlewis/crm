@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'75149428ee3d4d21e3bc4b65771d6bb3eeb6ee910351eb7fac98b60e165a8c2e'>;
+  StorageHashBase<'5e73a8e221fb13264b07ab9064e6b1def6acbde541aa7eec2b99fbbde766e672'>;
 export type ExecutionHash =
   ExecutionHashBase<'6d3f15e593467551288fe066426dffa7766a71c5ea6868d6478803a23b6220cb'>;
 export type ProfileHash =
@@ -1267,6 +1267,19 @@ export namespace Models {
     workspace: public_Workspace;
     readonly [RelationKeys]?: 'control' | 'policy' | 'workspace';
   };
+  export type public_PolicyDrift = {
+    detectedAt: FieldOutputTypes['public']['PolicyDrift']['detectedAt'];
+    detections: FieldOutputTypes['public']['PolicyDrift']['detections'];
+    fact: FieldOutputTypes['public']['PolicyDrift']['fact'];
+    observedHash: FieldOutputTypes['public']['PolicyDrift']['observedHash'];
+    policyId: FieldOutputTypes['public']['PolicyDrift']['policyId'];
+    resolvedAt: FieldOutputTypes['public']['PolicyDrift']['resolvedAt'];
+    status: FieldOutputTypes['public']['PolicyDrift']['status'];
+    workspaceId: FieldOutputTypes['public']['PolicyDrift']['workspaceId'];
+    policy: public_Policy;
+    workspace: public_Workspace;
+    readonly [RelationKeys]?: 'policy' | 'workspace';
+  };
   export type public_PolicyVersion = {
     approvedById: FieldOutputTypes['public']['PolicyVersion']['approvedById'];
     body: FieldOutputTypes['public']['PolicyVersion']['body'];
@@ -2188,6 +2201,7 @@ export declare const models: {
     PersonCheck: Models.public_PersonCheck;
     Policy: Models.public_Policy;
     PolicyControl: Models.public_PolicyControl;
+    PolicyDrift: Models.public_PolicyDrift;
     PolicyVersion: Models.public_PolicyVersion;
     Requirement: Models.public_Requirement;
     RequirementControl: Models.public_RequirementControl;
@@ -9240,6 +9254,96 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly policy_drift: {
+              columns: {
+                readonly detected_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly detections: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly fact: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly observed_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly policy_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly resolved_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly workspace_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['policy_id', 'fact'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'policy_drift_workspace_id_idx_90a9f461';
+                  readonly prefix: 'policy_drift_workspace_id_idx';
+                  readonly columns: readonly ['workspace_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'policy_drift';
+                    readonly columns: readonly ['workspace_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'workspace';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'policy_drift';
+                    readonly columns: readonly ['policy_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'policy';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly policy_version: {
               columns: {
                 readonly approved_by_id: {
@@ -14916,6 +15020,10 @@ type ContractBase = Omit<
     readonly policy_control: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'PolicyControl';
+    };
+    readonly policy_drift: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'PolicyDrift';
     };
     readonly policy_version: {
       readonly namespace: 'public' & NamespaceId;
@@ -21122,6 +21230,90 @@ type ContractBase = Omit<
                 readonly controlId: { readonly column: 'control_id' };
                 readonly evidenceCode: { readonly column: 'evidence_code' };
                 readonly policyId: { readonly column: 'policy_id' };
+                readonly workspaceId: { readonly column: 'workspace_id' };
+              };
+            };
+          };
+          readonly PolicyDrift: {
+            readonly fields: {
+              readonly detectedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly detections: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly fact: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly observedHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly policyId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly resolvedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly workspaceId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly policy: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Policy';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['policyId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly workspace: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Workspace';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['workspaceId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'policy_drift';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly detectedAt: { readonly column: 'detected_at' };
+                readonly detections: { readonly column: 'detections' };
+                readonly fact: { readonly column: 'fact' };
+                readonly observedHash: { readonly column: 'observed_hash' };
+                readonly policyId: { readonly column: 'policy_id' };
+                readonly resolvedAt: { readonly column: 'resolved_at' };
+                readonly status: { readonly column: 'status' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
               };
             };

@@ -14,7 +14,11 @@ import {
   VENDOR_REQUIREMENT_STATUSES,
 } from "@comp/core/compliance";
 import type { HubEvent } from "@comp/core/events";
-import { pentestFindingsOfRisk, pentestSourceReaders } from "./pentests/sources.ts";
+import {
+  pentestFindingsOfRisk,
+  pentestFindingsOfRun,
+  pentestSourceReaders,
+} from "./pentests/sources.ts";
 import type { DbTx } from "./txid.ts";
 
 /**
@@ -185,6 +189,8 @@ export async function lookupSources(
       if (event.type !== "risk.accepted" && event.type !== "risk_acceptance.expired") return [];
 
       return pentestFindingsOfRisk(tx, workspaceId, event.payload.riskId);
+    case "run_pentest_findings":
+      return pentestFindingsOfRun(tx, workspaceId, event.subjectId);
   }
 }
 

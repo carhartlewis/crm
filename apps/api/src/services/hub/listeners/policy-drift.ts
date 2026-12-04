@@ -1,28 +1,29 @@
 import {
   decodePolicyFacts,
+  type DriftState,
   driftChecks,
   type ObservedTools,
   observedToolsOf,
   onDomain,
   planDriftEvents,
-  policyDriftRef,
   websiteDomain,
 } from "@comp/compliance/policy-facts";
-import { PolicyFact } from "@comp/core/compliance";
+import { isOneOf, POLICY_FACTS, type PolicyFact } from "@comp/core/compliance";
 import type { Db } from "@comp/core/db";
-import { Option, Schema } from "effect";
 import type { DbTx } from "../../txid.ts";
-import { HUB_TASK_PRODUCER } from "../writers/tasks.ts";
-import { advisoryLock } from "../writers/columns.ts";
+import { advisoryLock, writePolicyDrift } from "../writers/columns.ts";
 import type { Listener, ListenerCtx } from "../listener.ts";
 import { step, unique } from "./run.ts";
 
 /**
  * `policy-drift` (spec 8.4, 9.4): compares the facts of every published policy with the tools the
- * workspace is seen to use, after any vendor change. No `prepare` and no agent, so drift is found
- * while the agent is off. It emits `policy.drift_detected` once per policy, fact and observed set
- * (`drift:<policyId>:<fact>:<observedHash>`), and `policy.drift_resolved` when a fact with an
- * open drift matches again. `tasks` opens the drift task; `policy-draft` starts the draft.
+ * workspace is seen to use, after any vendor change and when a policy is published or archived.
+ * No `prepare` and no agent, so drift is found while the agent is off. Each drift's state is a
+ * `policy_drift` row, which only this listener writes: it emits `policy.drift_detected` when a
+ * fact starts to drift or drifts from another set of tools
+ * (`drift:<policyId>:<fact>:<observedHash>:<detection>`), and `policy.drift_resolved` when an open
+ * drift matches again or its policy no longer names the fact. `tasks` opens the drift task;
+ * `policy-draft` starts the draft.
  */
 
 /** What `observedTools` reads through: a transaction, or the client outside one. */
@@ -105,41 +106,33 @@ export async function publishedPolicyFacts(db: Reader, workspaceId: string) {
   });
 }
 
-const DRIFT_EVENT_TYPES = ["policy.drift_detected", "policy.drift_resolved"];
-
-/**
- * Whether a drift of this policy and fact is open: the newest drift event for it is a detection.
- * Events are pruned a week after they are handled, so without one the open drift task answers;
- * by then `tasks` has handled the detection.
- */
-async function driftOpen(tx: DbTx, workspaceId: string, policyId: string, fact: PolicyFact) {
-  const events = await tx.orm.public.WorkflowEvent.where({ workspaceId, subjectId: policyId })
-    .where((row) => row.type.in(DRIFT_EVENT_TYPES))
-    .select("type", "payload", "occurredAt", "id")
+/** The stored drifts of a workspace's policies (`policy_drift`). */
+async function storedDrifts(tx: DbTx, workspaceId: string): Promise<readonly DriftState[]> {
+  const rows = await tx.orm.public.PolicyDrift.where({ workspaceId })
+    .select("policyId", "fact", "status", "observedHash", "detections")
     .all();
 
-  const newest = events
-    .filter((event) => Option.getOrNull(decodeDriftPayload(event.payload))?.fact === fact)
-    .toSorted(
-      (a, b) => b.occurredAt.getTime() - a.occurredAt.getTime() || (b.id < a.id ? -1 : 1),
-    )[0];
-
-  if (newest) return newest.type === "policy.drift_detected";
-
-  const task = await tx.orm.public.Task.where({
-    workspaceId,
-    producer: HUB_TASK_PRODUCER,
-    subjectRef: policyDriftRef(policyId, fact),
-  })
-    .where((row) => row.status.in(["open", "in_progress"]))
-    .select("id")
-    .first();
-
-  return task !== null;
+  return rows.flatMap((row) =>
+    isOneOf(POLICY_FACTS, row.fact)
+      ? [
+          {
+            policyId: row.policyId,
+            fact: row.fact,
+            open: row.status === "open",
+            observedHash: row.observedHash,
+            detections: row.detections,
+          },
+        ]
+      : [],
+  );
 }
 
-/** A stored drift event's payload, read for its fact. */
-const decodeDriftPayload = Schema.decodeUnknownOption(Schema.Struct({ fact: PolicyFact }));
+/** The drift of one policy fact as stored, for the draft's operation id; null before any. */
+export async function storedDrift(db: Reader, policyId: string, fact: PolicyFact) {
+  return db.orm.public.PolicyDrift.where({ policyId, fact })
+    .select("observedHash", "detections")
+    .first();
+}
 
 /** Checks every published policy against the tools in use and records the drift events. */
 export async function detectDrift(ctx: ListenerCtx) {
@@ -150,23 +143,16 @@ export async function detectDrift(ctx: ListenerCtx) {
   await advisoryLock(tx, `${workspaceId}:policy-drift`);
 
   const policies = await publishedPolicyFacts(tx, workspaceId);
+  const states = await storedDrifts(tx, workspaceId);
 
-  if (policies.length === 0) return;
+  if (policies.length === 0 && !states.some((state) => state.open)) return;
 
   const checks = driftChecks(policies, await observedTools(tx, workspaceId));
-  const open = new Set<string>();
 
-  for (const check of checks) {
-    // oxlint-disable-next-line no-await-in-loop -- a few facts, read one after another.
-    if (!check.drift && (await driftOpen(tx, workspaceId, check.policyId, check.fact))) {
-      open.add(`${check.policyId}:${check.fact}`);
-    }
-  }
-
-  const events = planDriftEvents(checks, (policyId, fact) => open.has(`${policyId}:${fact}`));
-
-  for (const event of events) {
+  for (const event of planDriftEvents(checks, states)) {
     // oxlint-disable-next-line no-await-in-loop -- recorded in order.
+    await writePolicyDrift(tx, workspaceId, event.state, ctx.now);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
     await ctx.emit({
       type: event.type,
       subjectId: event.policyId,
@@ -178,16 +164,20 @@ export async function detectDrift(ctx: ListenerCtx) {
 
 export const policyDrift: Listener = {
   id: "policy-drift",
-  version: 1,
+  // 2: the drift's state lives in `policy_drift`, and each detection's key counts detections.
+  version: 2,
   events: [
     "vendor.connected",
     "vendor.disconnected",
     "vendor.created",
     "vendor.updated",
     "vendor.archived",
+    "policy.published",
+    "policy.archived",
   ],
   emits: ["policy.drift_detected", "policy.drift_resolved"],
-  // Every vendor change of a workspace is one check of its policies, in order.
+  // Every vendor change and every published or archived policy of a workspace is one check of
+  // its policies, in order.
   subject: (event) => event.workspaceId,
   apply: (_events, _prepared, ctx) => step("policy-drift", () => detectDrift(ctx)),
   reconcile: (_workspaceId, ctx) => step("policy-drift", () => detectDrift(ctx)),

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type DriftState,
   type DriftTaskOp,
   decodePolicyFacts,
   driftChecks,
@@ -13,6 +14,7 @@ import {
   planPolicyDrift,
   type PolicyDriftTaskFacts,
   policyDriftRef,
+  storedPolicyFacts,
   TOOL_OF_INTEGRATION,
   TOOL_OF_PROVIDER,
   toolName,
@@ -53,6 +55,16 @@ describe("policy facts (9.4)", () => {
   });
 });
 
+describe("storedPolicyFacts", () => {
+  test("stored facts that do not decode read as none", () => {
+    expect(storedPolicyFacts({ identity_provider: "okta" })).toEqual({ identity_provider: "okta" });
+    expect(storedPolicyFacts({ identity_provider: "Okta Inc" })).toEqual({});
+    expect(storedPolicyFacts({ favourite_colour: "okta" })).toEqual({});
+    expect(storedPolicyFacts("okta")).toEqual({});
+    expect(storedPolicyFacts(null)).toEqual({});
+  });
+});
+
 describe("observedHash", () => {
   test("the same tools in any order give the same hash; another set gives another", () => {
     const hash = observedHash(["okta", "google-workspace"]);
@@ -88,6 +100,14 @@ describe("observedTools (9.4)", () => {
     });
   });
 
+  test("Microsoft 365 is the Entra ID identity provider", () => {
+    expect(
+      observedToolsOf({ integrations: ["m365", "google-workspace"], signInProviders: [] })
+        .identity_provider,
+    ).toEqual(["google-workspace", "microsoft-entra"]);
+    expect(isDrift("microsoft-entra", ["google-workspace", "microsoft-entra"])).toBe(false);
+  });
+
   test("nothing seen gives an empty set for every fact", () => {
     expect(observedToolsOf({ integrations: [], signInProviders: [] })).toEqual(NOTHING);
   });
@@ -116,6 +136,14 @@ describe("observedTools (9.4)", () => {
     expect(toolName("google-workspace")).toBe("Google Workspace");
     expect(toolName("some-tool")).toBe("some-tool");
   });
+});
+
+const openDrift = (hash: string, detections: number): DriftState => ({
+  policyId: "pol_ac",
+  fact: "identity_provider",
+  open: true,
+  observedHash: hash,
+  detections,
 });
 
 describe("drift (9.4)", () => {
@@ -161,48 +189,91 @@ describe("drift (9.4)", () => {
     ]);
   });
 
-  test("Okta archived and Google Workspace added: one detection, keyed by the observed set", () => {
-    const policies = [{ id: "pol_ac", facts: { identity_provider: "okta" } }];
+  const okta = [{ id: "pol_ac", facts: { identity_provider: "okta" } }] as const;
+  const google = observedHash(["google-workspace"]);
 
+  test("Okta archived and Google Workspace added: one detection, keyed by the observed set", () => {
     // Both vendors active: no drift.
-    const before = driftChecks(policies, {
+    const before = driftChecks(okta, {
       ...NOTHING,
       identity_provider: ["google-workspace", "okta"],
     });
 
-    expect(planDriftEvents(before, () => false)).toEqual([]);
+    expect(planDriftEvents(before, [])).toEqual([]);
 
-    const after = driftChecks(policies, { ...NOTHING, identity_provider: ["google-workspace"] });
-    const hash = observedHash(["google-workspace"]);
+    const after = driftChecks(okta, { ...NOTHING, identity_provider: ["google-workspace"] });
 
-    expect(planDriftEvents(after, () => false)).toEqual([
+    expect(planDriftEvents(after, [])).toEqual([
       {
         type: "policy.drift_detected",
         policyId: "pol_ac",
         fact: "identity_provider",
-        dedupeKey: `drift:pol_ac:identity_provider:${hash}`,
+        dedupeKey: `drift:pol_ac:identity_provider:${google}:1`,
+        state: openDrift(google, 1),
       },
     ]);
 
-    // The same set gives the same key, so the outbox records it once.
-    expect(planDriftEvents(after, () => true)).toEqual(planDriftEvents(after, () => false));
+    // Open with the same tools in use: nothing, also once the detection's event is pruned.
+    expect(planDriftEvents(after, [openDrift(google, 1)])).toEqual([]);
+  });
+
+  test("an open drift whose tools change to another drifting set is a new detection", () => {
+    const checks = driftChecks(okta, { ...NOTHING, identity_provider: ["jumpcloud"] });
+    const jumpcloud = observedHash(["jumpcloud"]);
+
+    expect(planDriftEvents(checks, [openDrift(google, 1)])).toEqual([
+      {
+        type: "policy.drift_detected",
+        policyId: "pol_ac",
+        fact: "identity_provider",
+        dedupeKey: `drift:pol_ac:identity_provider:${jumpcloud}:2`,
+        state: openDrift(jumpcloud, 2),
+      },
+    ]);
   });
 
   test("a fact that matches again resolves only an open drift", () => {
-    const checks = driftChecks([{ id: "pol_ac", facts: { identity_provider: "okta" } }], {
-      ...NOTHING,
-      identity_provider: ["okta"],
-    });
+    const checks = driftChecks(okta, { ...NOTHING, identity_provider: ["okta"] });
 
-    expect(planDriftEvents(checks, () => false)).toEqual([]);
-    expect(planDriftEvents(checks, () => true)).toEqual([
+    expect(planDriftEvents(checks, [])).toEqual([]);
+    expect(planDriftEvents(checks, [{ ...openDrift(google, 1), open: false }])).toEqual([]);
+    expect(planDriftEvents(checks, [openDrift(google, 1)])).toEqual([
       {
         type: "policy.drift_resolved",
         policyId: "pol_ac",
         fact: "identity_provider",
-        dedupeKey: `drift_resolved:pol_ac:identity_provider:${observedHash(["okta"])}`,
+        dedupeKey: "drift_resolved:pol_ac:identity_provider:1",
+        state: { ...openDrift(google, 1), open: false },
       },
     ]);
+  });
+
+  test("the same drift coming back after a resolution is detected again", () => {
+    const checks = driftChecks(okta, { ...NOTHING, identity_provider: ["google-workspace"] });
+    const resolved = { ...openDrift(google, 1), open: false };
+
+    expect(planDriftEvents(checks, [resolved])).toEqual([
+      {
+        type: "policy.drift_detected",
+        policyId: "pol_ac",
+        fact: "identity_provider",
+        dedupeKey: `drift:pol_ac:identity_provider:${google}:2`,
+        state: openDrift(google, 2),
+      },
+    ]);
+  });
+
+  test("an open drift of a policy no longer published, or no longer naming the fact, resolves", () => {
+    expect(planDriftEvents([], [openDrift(google, 3)])).toEqual([
+      {
+        type: "policy.drift_resolved",
+        policyId: "pol_ac",
+        fact: "identity_provider",
+        dedupeKey: "drift_resolved:pol_ac:identity_provider:3",
+        state: { ...openDrift(google, 3), open: false },
+      },
+    ]);
+    expect(planDriftEvents([], [{ ...openDrift(google, 3), open: false }])).toEqual([]);
   });
 });
 

@@ -49,14 +49,16 @@ export const DEDUPE_KEYS = {
   report: (documentId: string, kind: "expiring" | "expired", validUntil: Date) =>
     `report:${documentId}:${kind}:${at(validUntil)}`,
   /**
-   * `policy.drift_detected`, once per policy, fact and observed set of tools (`observedHash` in
-   * `@comp/compliance/policy-facts`). Also the operation id of the drift draft's agent session.
+   * `policy.drift_detected`, once per detection of a policy fact: the observed set of tools
+   * (`observedHash` in `@comp/compliance/policy-facts`) and the count of detections of that fact
+   * (`policy_drift.detections`), so the same drift coming back is a new one. Also the operation
+   * id of the drift draft's agent session.
    */
-  drift: (policyId: string, fact: string, observedHash: string) =>
-    `drift:${policyId}:${fact}:${observedHash}`,
-  /** `policy.drift_resolved`, once per policy, fact and observed set of tools. */
-  driftResolved: (policyId: string, fact: string, observedHash: string) =>
-    `drift_resolved:${policyId}:${fact}:${observedHash}`,
+  drift: (policyId: string, fact: string, observedHash: string, detection: number) =>
+    `drift:${policyId}:${fact}:${observedHash}:${detection}`,
+  /** `policy.drift_resolved`, once per detection it resolves. */
+  driftResolved: (policyId: string, fact: string, detection: number) =>
+    `drift_resolved:${policyId}:${fact}:${detection}`,
   /** `pentest.finished`, once per run. */
   pentestFinished: (runId: string) => `pentest:${runId}:finished`,
   /** `pentest_finding.found`, `.resolved` and `.reopened`, once per finding and run (the runner). */

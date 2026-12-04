@@ -1,8 +1,10 @@
+import { storedPolicyFacts } from "@comp/compliance/policy-facts";
 import { controlCredit, requirementScore } from "@comp/compliance/score";
 import {
   CONTROL_EVIDENCE_STATUSES,
   CONTROL_STATUSES,
   isOneOf,
+  POLICY_FACTS,
   RELATIONSHIPS,
 } from "@comp/core/compliance";
 import { supportedFrameworks } from "../Compliance.ts";
@@ -524,7 +526,7 @@ export function makeComplianceReads(deps: ComplianceDeps) {
           approver_user_id: policy.approverUserId,
           review_frequency: policy.reviewFrequency,
           next_review_at: iso(policy.nextReviewAt),
-          facts: policy.facts,
+          facts: storedPolicyFacts(policy.facts),
           published: published
             ? {
                 id: published.id,
@@ -538,7 +540,10 @@ export function makeComplianceReads(deps: ComplianceDeps) {
             revision: version.revision,
             status: version.status,
             source: version.source,
-            drift_fact: version.driftFact,
+            drift_fact:
+              version.driftFact !== null && isOneOf(POLICY_FACTS, version.driftFact)
+                ? version.driftFact
+                : null,
           })),
           controls: links.map((link) => ({
             control_id: link.controlId,

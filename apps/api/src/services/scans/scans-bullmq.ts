@@ -32,7 +32,7 @@ export interface ScanJobHandlers {
   readonly scan: (scanId: string) => Promise<void>;
 }
 
-/** BullMQ refuses a custom job id with a colon. */
+/** BullMQ refuses a custom job id with a colon unless it has exactly three parts: dots. */
 export const scanJobId = (scanId: string) => `scan.${scanId}`;
 
 export function createScansQueue(redisUrl: string, prefix = BULL_PREFIX) {

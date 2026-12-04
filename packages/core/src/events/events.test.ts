@@ -327,11 +327,11 @@ describe("phase 3 events", () => {
   });
 
   test("drift and pentest dedupe keys", () => {
-    expect(DEDUPE_KEYS.drift(policy, "identity_provider", "0a1b2c3d")).toBe(
-      `drift:${policy}:identity_provider:0a1b2c3d`,
+    expect(DEDUPE_KEYS.drift(policy, "identity_provider", "0a1b2c3d", 2)).toBe(
+      `drift:${policy}:identity_provider:0a1b2c3d:2`,
     );
-    expect(DEDUPE_KEYS.driftResolved(policy, "identity_provider", "0a1b2c3d")).toBe(
-      `drift_resolved:${policy}:identity_provider:0a1b2c3d`,
+    expect(DEDUPE_KEYS.driftResolved(policy, "identity_provider", 2)).toBe(
+      `drift_resolved:${policy}:identity_provider:2`,
     );
     expect(DEDUPE_KEYS.pentestFinished(run)).toBe(`pentest:${run}:finished`);
     expect(DEDUPE_KEYS.pentestFinding(run, pentestFinding, "reopened")).toBe(

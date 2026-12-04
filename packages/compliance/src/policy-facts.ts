@@ -33,6 +33,8 @@ export const TOOL_OF_INTEGRATION: ReadonlyMap<string, ToolOfIntegration> = new M
   ["okta", { fact: "identity_provider", tool: "okta" }],
   ["google-workspace", { fact: "identity_provider", tool: "google-workspace" }],
   ["microsoft-entra", { fact: "identity_provider", tool: "microsoft-entra" }],
+  // Microsoft 365 signs its members in through Entra ID.
+  ["m365", { fact: "identity_provider", tool: "microsoft-entra" }],
   ["jumpcloud", { fact: "identity_provider", tool: "jumpcloud" }],
   ["jamf", { fact: "device_management", tool: "jamf" }],
   ["kandji", { fact: "device_management", tool: "kandji" }],
@@ -58,10 +60,18 @@ export function decodePolicyFacts(input: unknown) {
     : { ok: false as const, problem: String(decoded.failure) };
 }
 
+/** A stored `facts` column as facts; one that does not decode reads as none. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- this reads a stored jsonb column.
+export function storedPolicyFacts(input: unknown): PolicyFacts {
+  const decoded = decodePolicyFacts(input);
+
+  return decoded.ok ? decoded.facts : {};
+}
+
 /**
  * The hash of the tools a workspace is seen to use for one fact, in the drift dedupe key
- * (`drift:<policyId>:<fact>:<observedHash>`, spec 8.6): the same set in any order gives the same
- * hash. FNV-1a over the sorted, distinct tool keys, as 8 hex digits.
+ * (`drift:<policyId>:<fact>:<observedHash>:<detection>`, spec 8.6): the same set in any order
+ * gives the same hash. FNV-1a over the sorted, distinct tool keys, as 8 hex digits.
  */
 export function observedHash(tools: readonly string[]) {
   const text = [...new Set(tools)].toSorted().join(",");
@@ -201,7 +211,7 @@ export interface FactCheck {
   readonly fact: PolicyFact;
   readonly value: string;
   readonly observed: readonly string[];
-  /** `observedHash(observed)`, in the drift dedupe keys and the draft's operation id. */
+  /** `observedHash(observed)`, in the detection's dedupe key and the draft's operation id. */
   readonly hash: string;
   readonly drift: boolean;
 }
@@ -233,45 +243,86 @@ export function driftChecks(
   );
 }
 
+/** The stored drift of one policy fact (`policy_drift`); none until the fact first drifts. */
+export interface DriftState {
+  readonly policyId: string;
+  readonly fact: PolicyFact;
+  readonly open: boolean;
+  /** `observedHash` of the tools in use at the newest detection. */
+  readonly observedHash: string;
+  /** How many times the fact has drifted; each detection's dedupe key holds it. */
+  readonly detections: number;
+}
+
 export interface DriftEvent {
   readonly type: "policy.drift_detected" | "policy.drift_resolved";
   readonly policyId: string;
   readonly fact: PolicyFact;
   readonly dedupeKey: string;
+  /** The drift's row after the event. */
+  readonly state: DriftState;
 }
 
+const driftKey = (policyId: string, fact: PolicyFact) => `${policyId}:${fact}`;
+
 /**
- * The drift events of the checks (spec 9.4). A drift is detected once per observed set (the
- * dedupe key holds its hash), so a change to other tools that still drifts is a new drift. A
- * fact that matches again resolves only a drift that is open.
+ * The drift events of the checks against the stored drifts (spec 9.4). An event is planned only
+ * when a drift's state changes, so the outbox's dedupe keys, which prune deletes, never decide:
+ *
+ * - a fact that drifts with no open drift is a new detection, counted in its dedupe key, so the
+ *   same drift coming back after a resolution is detected again;
+ * - an open drift whose tools in use change to another set that still drifts is a new detection;
+ * - an open drift with the same tools records nothing, also after its draft was declined;
+ * - an open drift resolves when its fact matches again, or when the policy is no longer
+ *   published or no longer names the fact.
  */
 export function planDriftEvents(
   checks: readonly FactCheck[],
-  open: (policyId: string, fact: PolicyFact) => boolean,
+  states: readonly DriftState[],
 ): readonly DriftEvent[] {
-  return checks.flatMap((check): DriftEvent[] => {
-    if (check.drift) {
-      return [
-        {
-          type: "policy.drift_detected",
-          policyId: check.policyId,
-          fact: check.fact,
-          dedupeKey: DEDUPE_KEYS.drift(check.policyId, check.fact, check.hash),
-        },
-      ];
-    }
+  const stored = new Map(states.map((state) => [driftKey(state.policyId, state.fact), state]));
 
-    if (!open(check.policyId, check.fact)) return [];
+  const resolve = (state: DriftState): DriftEvent => ({
+    type: "policy.drift_resolved",
+    policyId: state.policyId,
+    fact: state.fact,
+    dedupeKey: DEDUPE_KEYS.driftResolved(state.policyId, state.fact, state.detections),
+    state: { ...state, open: false },
+  });
+
+  const checked = checks.flatMap((check): DriftEvent[] => {
+    const state = stored.get(driftKey(check.policyId, check.fact));
+
+    if (!check.drift) return state?.open ? [resolve(state)] : [];
+
+    if (state?.open && state.observedHash === check.hash) return [];
+
+    const detections = (state?.detections ?? 0) + 1;
 
     return [
       {
-        type: "policy.drift_resolved",
+        type: "policy.drift_detected",
         policyId: check.policyId,
         fact: check.fact,
-        dedupeKey: DEDUPE_KEYS.driftResolved(check.policyId, check.fact, check.hash),
+        dedupeKey: DEDUPE_KEYS.drift(check.policyId, check.fact, check.hash, detections),
+        state: {
+          policyId: check.policyId,
+          fact: check.fact,
+          open: true,
+          observedHash: check.hash,
+          detections,
+        },
       },
     ];
   });
+
+  const named = new Set(checks.map((check) => driftKey(check.policyId, check.fact)));
+
+  const unnamed = states.flatMap((state) =>
+    state.open && !named.has(driftKey(state.policyId, state.fact)) ? [resolve(state)] : [],
+  );
+
+  return [...checked, ...unnamed];
 }
 
 // ─── The Policy drift task rule (spec 8.4.1) ─────────────────────────────────────────────────

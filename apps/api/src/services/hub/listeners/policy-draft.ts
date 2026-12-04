@@ -13,15 +13,15 @@ import { Effect } from "effect";
 import type { AgentCaller } from "../../chat-agent.ts";
 import type { AgentSessions } from "../../workflow-sessions.ts";
 import { ListenerError, type Listener } from "../listener.ts";
-import { observedTools } from "./policy-drift.ts";
+import { observedTools, storedDrift } from "./policy-drift.ts";
 
 /**
  * `policy-draft` (spec 8.4, 9.4): for each `policy.drift_detected`, `prepare` starts a `comp`
  * agent session in Auto mode with the `draft-policy-edit` skill, through `AgentSessions.start`.
  * The session drafts the new text with `comp__draft_policy_version` (`source = drift`, with the
  * fact), which its approver publishes or declines: a draft never publishes itself. The operation
- * id is the detection's dedupe key (`drift:<policyId>:<fact>:<observedHash>`, spec 8.6), so a
- * retry starts the session once. While the agent is off it fails with `agent_off`, which waits
+ * id is the detection's dedupe key (`drift:<policyId>:<fact>:<observedHash>:<detection>`, spec
+ * 8.6), so a retry starts the session once. While the agent is off it fails with `agent_off`, which waits
  * without counting an attempt (8.7). `apply` writes no rows.
  */
 
@@ -117,11 +117,23 @@ async function callerFor(
   };
 }
 
-/** The detection's dedupe key, stored on its event; recomputed from the tools in use without it. */
+/**
+ * The detection's dedupe key, stored on its event; without it, rebuilt from the stored drift,
+ * which holds the newest detection.
+ */
 async function operationIdOf(db: Db, event: HubEvent, fact: PolicyFact, hash: string) {
   const row = await db.orm.public.WorkflowEvent.where({ id: event.id }).select("dedupeKey").first();
 
-  return row?.dedupeKey ?? DEDUPE_KEYS.drift(event.subjectId, fact, hash);
+  if (row?.dedupeKey) return row.dedupeKey;
+
+  const drift = await storedDrift(db, event.subjectId, fact);
+
+  return DEDUPE_KEYS.drift(
+    event.subjectId,
+    fact,
+    drift?.observedHash ?? hash,
+    drift?.detections ?? 1,
+  );
 }
 
 async function prepareOne(

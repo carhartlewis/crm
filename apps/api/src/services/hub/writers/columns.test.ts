@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 /**
  * One writer per derived column (spec 5.6): only `columns.ts` holds SQL that writes a hub column,
  * a signal, a source link, a signal proof, a hub task, a hub risk or its control links, a trust
- * claim or a score day. Writers and the API services that need one call it as a library.
+ * claim, a score day or a policy drift. Writers and the API services that need one call it as a library.
  */
 
 const SRC = join(import.meta.dir, "../../..");
@@ -54,13 +54,20 @@ export function hubWrites(text: string): string[] {
     "source_control_link",
     "trust_claim",
     "framework_score_day",
+    "policy_drift",
   ]) {
     if (new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+${table}\\b`, "i").test(text)) {
       found.push(table);
     }
   }
 
-  for (const model of ["ControlSignal", "SourceControlLink", "TrustClaim", "FrameworkScoreDay"]) {
+  for (const model of [
+    "ControlSignal",
+    "SourceControlLink",
+    "TrustClaim",
+    "FrameworkScoreDay",
+    "PolicyDrift",
+  ]) {
     if (ormWrites(text, model).length > 0) found.push(model);
   }
 
@@ -147,6 +154,7 @@ describe("one writer per derived column (spec 5.6)", () => {
         "hub tasks",
         "hub risks",
         "hub risk links",
+        "PolicyDrift",
       ]),
     );
   });

@@ -430,7 +430,7 @@ describe("compliance shapes", () => {
       if (table.startsWith("scf_")) expect(synced.has(table)).toBe(false);
     }
 
-    for (const table of ["hub_delivery", "hub_listener_state", "workflow_event"]) {
+    for (const table of ["hub_delivery", "hub_listener_state", "policy_drift", "workflow_event"]) {
       expect(synced.has(table)).toBe(false);
     }
   });

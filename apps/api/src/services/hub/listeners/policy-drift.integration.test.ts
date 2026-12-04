@@ -312,7 +312,7 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
         "policy.drift_detected",
         policyId,
         { fact: "identity_provider" },
-        `drift:${policyId}:identity_provider:${hash}`,
+        `drift:${policyId}:identity_provider:${hash}:1`,
       ],
     ]);
 
@@ -364,7 +364,7 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
         permissionMode: "auto",
         record: { kind: "policy", id: policyId },
       },
-      operationId: `drift:${policyId}:identity_provider:${hash}`,
+      operationId: `drift:${policyId}:identity_provider:${hash}:1`,
     });
     expect(started[0]?.message).toContain(`Follow your ${DRAFT_SKILL} skill.`);
     expect(started[0]?.message).toContain('"tools_in_use":["google-workspace"]');
@@ -425,6 +425,24 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
     expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
   });
 
+  test("a declined drift stays closed after its events are pruned", async () => {
+    // What the hub's prune does a week after the events are handled, for this workspace only.
+    await pool.query(
+      `DELETE FROM workflow_event e WHERE e.workspace_id = $1 AND e.processed_at IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM hub_delivery d WHERE d.event_id = e.id
+                          AND d.status IN ('pending', 'running'))`,
+      [workspaceId],
+    );
+
+    // A later vendor change with the same tools in use detects nothing again.
+    await ok(vendors.update(asOwner, googleId, { criticality: "low" }));
+    await drain();
+
+    expect(await driftEvents()).toEqual([]);
+    expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
+    expect(sessionsByOperation.size).toBe(1);
+  });
+
   test("a drift draft gives its fact's new value, and a newer one replaces the waiting one", async () => {
     const refused = await Effect.runPromise(
       Effect.flip(
@@ -482,18 +500,47 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
 
     const events = await driftEvents();
 
-    expect(events.map((event) => event.type)).toEqual([
-      "policy.drift_detected",
-      "policy.drift_resolved",
+    expect(events.map((event) => [event.type, event.dedupe_key])).toEqual([
+      ["policy.drift_resolved", `drift_resolved:${policyId}:identity_provider:1`],
     ]);
-    expect(events[1]?.dedupe_key).toBe(
-      `drift_resolved:${policyId}:identity_provider:${observedHash(["google-workspace", "okta"])}`,
-    );
 
     // Resolved: another change that still matches records nothing.
     await ok(vendors.update(asOwner, oktaId, { criticality: "high" }));
     await drain();
-    expect(await driftEvents()).toHaveLength(2);
+    expect(await driftEvents()).toHaveLength(1);
+  });
+
+  test("the same drift coming back is detected again and reopens the task", async () => {
+    await ok(vendors.update(asOwner, oktaId, { archived: true }));
+    await drain();
+
+    const hash = observedHash(["google-workspace"]);
+
+    expect((await driftEvents()).map((event) => [event.type, event.dedupe_key])).toEqual([
+      ["policy.drift_resolved", `drift_resolved:${policyId}:identity_provider:1`],
+      ["policy.drift_detected", `drift:${policyId}:identity_provider:${hash}:2`],
+    ]);
+    expect((await driftTasks()).map((task) => task.status)).toEqual(["open"]);
+  });
+
+  test("publishing a version that matches the tools in use resolves the drift and closes its task", async () => {
+    const fixed = createId(ID_PREFIXES.policy_version);
+
+    await ok(
+      policies.draftVersion(asAuthor, policyId, {
+        id: fixed,
+        body: "# Access Control Policy\n\nGoogle Workspace is the identity provider.",
+        facts: { identity_provider: "google-workspace" },
+      }),
+    );
+    await ok(policies.publish(asOwner, policyId, fixed));
+    await drain();
+
+    expect((await driftEvents()).map((event) => [event.type, event.dedupe_key]).at(-1)).toEqual([
+      "policy.drift_resolved",
+      `drift_resolved:${policyId}:identity_provider:2`,
+    ]);
+    expect((await driftTasks()).map((task) => task.status)).toEqual(["done"]);
   });
 
   test("members on the workspace domain are seen through their sign-in provider", async () => {
@@ -503,10 +550,10 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
       [`acc_${run}`, `ms_${run}`, author.userId],
     );
 
+    // Okta is archived again by now.
     expect((await observedTools(db, workspaceId)).identity_provider).toEqual([
       "google-workspace",
       "microsoft-entra",
-      "okta",
     ]);
 
     // An address off the workspace domain is not the workspace's identity provider.
@@ -515,9 +562,6 @@ describe.skipIf(!infra)("policy drift on Postgres", () => {
       `paula-${run}@elsewhere.example`,
     ]);
 
-    expect((await observedTools(db, workspaceId)).identity_provider).toEqual([
-      "google-workspace",
-      "okta",
-    ]);
+    expect((await observedTools(db, workspaceId)).identity_provider).toEqual(["google-workspace"]);
   });
 });

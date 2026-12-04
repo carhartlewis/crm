@@ -196,6 +196,10 @@
       "model": "PolicyControl",
       "namespace": "public"
     },
+    "policy_drift": {
+      "model": "PolicyDrift",
+      "namespace": "public"
+    },
     "policy_version": {
       "model": "PolicyVersion",
       "namespace": "public"
@@ -10219,6 +10223,136 @@
               },
               "namespaceId": "public",
               "table": "policy_control"
+            }
+          },
+          "PolicyDrift": {
+            "fields": {
+              "detectedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "detections": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "fact": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "observedHash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "policyId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "resolvedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "policy": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "policyId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Policy",
+                  "namespace": "public"
+                }
+              },
+              "workspace": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "workspaceId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Workspace",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "detectedAt": {
+                  "column": "detected_at"
+                },
+                "detections": {
+                  "column": "detections"
+                },
+                "fact": {
+                  "column": "fact"
+                },
+                "observedHash": {
+                  "column": "observed_hash"
+                },
+                "policyId": {
+                  "column": "policy_id"
+                },
+                "resolvedAt": {
+                  "column": "resolved_at"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "workspaceId": {
+                  "column": "workspace_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "policy_drift"
             }
           },
           "PolicyVersion": {
@@ -27028,6 +27162,124 @@
               },
               "uniques": []
             },
+            "policy_drift": {
+              "checks": [
+                {
+                  "expression": "detections >= 1",
+                  "name": "policy_drift_detections_89b995ca",
+                  "prefix": "policy_drift_detections"
+                },
+                {
+                  "expression": "status IN ('open', 'resolved')",
+                  "name": "policy_drift_status_46ac8813",
+                  "prefix": "policy_drift_status"
+                }
+              ],
+              "columns": {
+                "detected_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "detections": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "fact": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "observed_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "policy_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "resolved_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "workspace_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "policy_drift_workspace_id_idx_90a9f461"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "workspace_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "policy_drift"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "workspace"
+                  }
+                },
+                {
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "policy_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "policy_drift"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "policy"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "workspace_id"
+                  ],
+                  "name": "policy_drift_workspace_id_idx_90a9f461",
+                  "prefix": "policy_drift_workspace_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "policy_id",
+                  "fact"
+                ]
+              },
+              "uniques": []
+            },
             "policy_version": {
               "columns": {
                 "approved_by_id": {
@@ -33667,7 +33919,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "75149428ee3d4d21e3bc4b65771d6bb3eeb6ee910351eb7fac98b60e165a8c2e"
+    "storageHash": "5e73a8e221fb13264b07ab9064e6b1def6acbde541aa7eec2b99fbbde766e672"
   },
   "execution": {
     "executionHash": "6d3f15e593467551288fe066426dffa7766a71c5ea6868d6478803a23b6220cb",

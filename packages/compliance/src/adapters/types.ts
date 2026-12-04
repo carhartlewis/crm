@@ -91,7 +91,9 @@ export type SourceLookup =
   /** The findings whose risk is the event payload's `riskId`. */
   | "risk_findings"
   /** The pentest findings whose risk is the event payload's `riskId`. */
-  | "risk_pentest_findings";
+  | "risk_pentest_findings"
+  /** The pentest findings the subject `pentest_run` saw: a run may rate a known one anew. */
+  | "run_pentest_findings";
 
 /** A time column the clock reads through a partial index (8.9). */
 export interface ClockColumn {

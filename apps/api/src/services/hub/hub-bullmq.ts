@@ -61,7 +61,8 @@ const done = { removeOnComplete: true, removeOnFail: true } as const;
 
 /**
  * The `reconcile` job of one listener and workspace, once per version or day. BullMQ refuses a
- * custom job id with a colon, so the parts are joined with dots.
+ * custom job id with a colon unless it has exactly three colon-separated parts, so the four parts
+ * are joined with dots.
  */
 export const reconcileJobId = (listener: string, workspaceId: string, tag: string) =>
   `reconcile.${listener}.${workspaceId}.${tag}`;
