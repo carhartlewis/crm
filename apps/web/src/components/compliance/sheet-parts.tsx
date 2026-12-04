@@ -83,11 +83,12 @@ export function DayDetail({
   );
 }
 
-/** A sheet tab's list with its toolbar: what it holds, its actions, then the rows. */
+/** A sheet tab's list with its toolbar: what it holds, its actions, a note, then the rows. */
 export function SheetList<Row>({
   label,
   summary,
   actions,
+  note,
   columns,
   rows,
   getRowId,
@@ -97,6 +98,8 @@ export function SheetList<Row>({
   label: string;
   summary: ReactNode;
   actions?: ReactNode;
+  /** One line about the list as a whole, between the toolbar and the rows. */
+  note?: ReactNode;
   columns: readonly EntityTableColumn<Row>[];
   rows: readonly Row[];
   getRowId: (row: Row) => string;
@@ -106,6 +109,7 @@ export function SheetList<Row>({
   return (
     <>
       <EntityToolbar summary={summary}>{actions}</EntityToolbar>
+      {note ? <p className="border-b px-5 py-3 text-pretty text-muted-foreground">{note}</p> : null}
       <EntityTable
         columns={columns}
         empty={empty}

@@ -1,3 +1,4 @@
+import { desktopBridge } from "@comp/core/desktop";
 import { PERSON_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import {
@@ -35,8 +36,8 @@ import {
   peopleCollection,
   recordCheckMutation,
 } from "../../lib/compliance/people.ts";
-import { checkTally, deviceState, personDevices } from "../../lib/compliance/device-rules.ts";
-import type { Device, Person, PersonCheck, Task } from "../../lib/compliance/rows.ts";
+import { personDevices } from "../../lib/compliance/device-rules.ts";
+import type { Person, PersonCheck, Task } from "../../lib/compliance/rows.ts";
 import { useOpenCreate } from "../../lib/create-sheet.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { DateField } from "../date-field.tsx";
@@ -49,8 +50,7 @@ import {
   usePersonChecks,
   useTasks,
 } from "../compliance/use-compliance.ts";
-import { CheckInTime, DeviceStateMark } from "../devices/device-visuals.tsx";
-import { DESKTOP_DEVICE_HINT, DesktopDownloadLink } from "../devices/desktop-download.tsx";
+import { PersonDevices } from "../devices/person-devices.tsx";
 import { DueDate, MemberCell, PersonMark, Word } from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
@@ -60,6 +60,7 @@ import {
   TextDetail,
 } from "../records/detail-fields.tsx";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
+import { devicesPlace, useThisComputer } from "../../lib/this-computer.ts";
 
 /**
  * A person's sheet (`?sheet=person:<id>`), mounted once in the shell: their details, their
@@ -85,6 +86,8 @@ export default function PersonSheet({
   const [recording, setRecording] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const now = new Date(useMinuteClock());
+  const thisComputer = useThisComputer();
+  const place = devicesPlace(desktopBridge());
 
   const mine = current ? checks.filter((check) => check.person_id === current.id) : [];
 
@@ -242,23 +245,14 @@ export default function PersonSheet({
             label: "Devices",
             count: enrolled,
             content: current ? (
-              <SheetList
-                actions={
-                  current.user_id === userId && myDevices.length === 0 ? (
-                    <DesktopDownloadLink />
-                  ) : null
-                }
-                columns={deviceColumns({ now })}
-                empty={
-                  current.user_id === userId
-                    ? `No devices yet. ${DESKTOP_DEVICE_HINT}`
-                    : "No devices yet. They show once this person signs in to the Comp AI desktop app."
-                }
-                getRowId={(row) => row.id}
-                label="Devices"
+              <PersonDevices
+                now={now}
                 onRowClick={(row) => void openRecord("device", row.id)}
+                own={current.user_id === userId}
+                place={place}
                 rows={myDevices}
-                summary={counted(enrolled, "device")}
+                state={thisComputer}
+                viewer={{ userId, workspaceId }}
               />
             ) : null,
           },
@@ -459,45 +453,6 @@ function checkColumns({ now }: { readonly now: Date }): readonly EntityTableColu
     },
     { id: "date", header: "Date", cell: (row) => shortDate(row.decided_at) ?? "—" },
     { id: "expiry", header: "Expires", cell: (row) => shortDate(row.valid_until) ?? "—" },
-  ];
-}
-
-/** A person's devices: name, state, checks and last check-in. */
-function deviceColumns({ now }: { readonly now: Date }): readonly EntityTableColumn<Device>[] {
-  return [
-    {
-      id: "name",
-      header: "Device",
-      width: "34%",
-      cell: (row) => (
-        <span className="truncate select-text" title={row.hostname}>
-          {row.name}
-        </span>
-      ),
-    },
-    {
-      id: "state",
-      header: "Status",
-      cell: (row) => <DeviceStateMark state={deviceState(row, now)} />,
-    },
-    {
-      id: "checks",
-      header: "Checks",
-      cell: (row) => {
-        const { passed, all } = checkTally(row);
-
-        return (
-          <span className="truncate tabular-nums text-muted-foreground">
-            {all ? `${passed} of ${all} pass` : "—"}
-          </span>
-        );
-      },
-    },
-    {
-      id: "check_in",
-      header: "Last check-in",
-      cell: (row) => <CheckInTime value={row.last_check_in_at} />,
-    },
   ];
 }
 

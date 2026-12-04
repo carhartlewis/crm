@@ -1,4 +1,5 @@
 import type { EnrolDevice } from "@comp/core/api";
+import type { DeviceChecksState, DeviceChecksStatus } from "@comp/core/desktop";
 import { type DeviceFacts, enrolBody, type RedeemOutcome } from "./enrolment.ts";
 import { challengeOf, createVerifier } from "./pkce.ts";
 import { type CheckInOutcome, toCheckIn } from "./reporter.ts";
@@ -18,8 +19,24 @@ import type { DeviceTokenStore } from "./store.ts";
  * stored token, the checks run shortly after and then on the API's interval. Without one, main
  * makes a PKCE verifier, sends the window only its challenge (`requestCode`), and trades the code
  * the window hands back (`enrol`) with the verifier for a token. A sign-out or a workspace switch
- * stops the old pair's checks; a 401 drops the pair's token and asks for a new enrolment.
+ * stops the old pair's checks; a 401 drops the pair's token and asks for a new enrolment. Each
+ * change of where this computer stands goes to `report`, for the window's Devices tab.
  */
+
+/** Why checks can't run without a keystore: a token would sit on disk unguarded. */
+export const NO_KEYSTORE_MESSAGE =
+  "This computer has no system keychain Comp AI can use, so it can't keep a device token safely.";
+
+/** Why checks can't run without a hardware id: the API tells computers apart by it. */
+export const NO_HARDWARE_ID_MESSAGE = "Comp AI couldn't read this computer's hardware id.";
+
+/** Before the window says who is signed in. */
+export const SIGNED_OUT_STATE: DeviceChecksState = {
+  status: "signed-out",
+  account: null,
+  checkedInAt: null,
+  message: null,
+};
 
 export interface DeviceChecksDeps {
   readonly store: DeviceTokenStore;
@@ -48,6 +65,8 @@ export interface DeviceChecksDeps {
   readonly random?: (bytes: Uint8Array) => Uint8Array;
   readonly firstCheckDelayMs?: number;
   readonly log: (message: string) => void;
+  /** Called with each new state of this computer's checks; main sends it to the window. */
+  readonly report?: (state: DeviceChecksState) => void;
 }
 
 /** An enrolment main asked the window for. The verifier stays here. */
@@ -71,6 +90,8 @@ interface Pair {
   redeeming: boolean;
   /** 401s since the last delivered check-in; only the first asks for a new enrolment at once. */
   refusals: number;
+  /** Epoch milliseconds of the pair's last delivered check-in since launch. */
+  checkedInAt: number | null;
   cancelStart: (() => void) | null;
   readonly scheduler: ReturnType<typeof createScheduler>;
 }
@@ -80,7 +101,20 @@ export const sameAccount = (a: DeviceAccount | null, b: DeviceAccount | null) =>
 
 export function createDeviceChecks(deps: DeviceChecksDeps) {
   let pair: Pair | null = null;
+  let state = SIGNED_OUT_STATE;
   const firstCheckDelay = deps.firstCheckDelayMs ?? FIRST_CHECK_DELAY_MS;
+
+  const publish = (next: DeviceChecksState) => {
+    state = next;
+    deps.report?.(next);
+  };
+
+  /** The signed-in pair's state; a pair that ended says nothing. */
+  const show = (current: Pair, status: DeviceChecksStatus, message: string | null = null) => {
+    if (pair !== current || current.ended) return;
+
+    publish({ status, account: current.account, checkedInAt: current.checkedInAt, message });
+  };
 
   const end = (ending: Pair) => {
     ending.ended = true;
@@ -111,11 +145,20 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
     current.requesting = true;
 
     try {
+      if (!(await deps.store.available().catch(() => false))) {
+        deps.log("device checks: the system keychain is not available");
+        current.requestedAt = deps.now();
+        show(current, "unavailable", NO_KEYSTORE_MESSAGE);
+
+        return;
+      }
+
       const facts = await deps.deviceFacts();
 
       if (!facts) {
         deps.log("device checks: this computer's hardware id could not be read");
         current.requestedAt = deps.now();
+        show(current, "unavailable", NO_HARDWARE_ID_MESSAGE);
 
         return;
       }
@@ -127,6 +170,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       if (current.ended || current.device || current.redeeming) return;
 
       current.pending = { challenge, verifier, facts };
+      show(current, "enrolling");
 
       if (deps.requestCode(challenge)) current.requestedAt = deps.now();
     } finally {
@@ -154,6 +198,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       switch (outcome.kind) {
         case "delivered": {
           current.refusals = 0;
+          current.checkedInAt = deps.now();
 
           const next: StoredDevice = {
             deviceId: device.deviceId,
@@ -163,6 +208,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
           };
 
           current.device = next;
+          show(current, "enrolled");
           await deps.store
             .save(current.account, next)
             .catch((error: Parameters<typeof thrownMessage>[0]) => {
@@ -176,6 +222,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
           // The device was removed, or its person left: this token is done.
           current.device = null;
           current.refusals += 1;
+          show(current, "enrolling");
           await deps.store.remove(current.account).catch(() => undefined);
 
           if (current.refusals === 1) await requestEnrolment(current, true);
@@ -206,6 +253,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       requesting: false,
       redeeming: false,
       refusals: 0,
+      checkedInAt: null,
       cancelStart: null,
       scheduler: createScheduler({
         runCycle: (runId) => cycle(opened, runId),
@@ -233,7 +281,11 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
       pair = null;
 
-      if (!account) return;
+      if (!account) {
+        publish(SIGNED_OUT_STATE);
+
+        return;
+      }
 
       const current = open(account);
 
@@ -245,6 +297,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
       if (stored) {
         current.device = stored;
+        show(current, "enrolled");
         startChecks(current, firstCheckDelay);
 
         return;
@@ -303,10 +356,14 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
       if (current.ended) return false;
 
       current.device = outcome.device;
+      show(current, "enrolled");
       startChecks(current, 0);
 
       return true;
     },
+
+    /** Where this computer's checks stand now. */
+    state: () => state,
 
     /** Stops every check; the app is quitting. */
     stop: () => {

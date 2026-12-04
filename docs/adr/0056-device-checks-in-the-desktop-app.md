@@ -16,10 +16,12 @@ Two apps means two installs, two update paths and two security reviews.
 - **One app.** The device checks live in `apps/desktop/src/device-checks/`, in the main process
   only. There is no new window, tray icon or menu bar item. `apps/device-agent`, its release
   workflow and the `/device-connect` page are gone.
-- **When they run.** In a packaged build, or a dev build started with `COMP_DEVICE_CHECKS=1`. Only
-  while a member is signed in to a workspace in the window. The first check runs 15 s after
-  sign-in or launch, then on the API's interval (`DEVICE_CHECK_IN_SECONDS`). A failed check-in is
-  retried with the same run id, as before.
+- **When they run.** In every packaged build, and in dev builds unless started with
+  `COMP_DEVICE_CHECKS=0`, so `turbo dev --filter=@comp/desktop` enrols the developer's computer
+  against the local API like any member's (the flag only turns them off; packaged builds ignore
+  it). Only while a member is signed in to a workspace in the window. The first check runs 15 s
+  after sign-in or launch, then on the API's interval (`DEVICE_CHECK_IN_SECONDS`). A failed
+  check-in is retried with the same run id, as before.
 - **Enrolment is automatic.** The window tells main who is signed in (`deviceChecks.setAccount`).
   When the computer has no token for that member and workspace, main makes a PKCE verifier and
   sends the window only its challenge. The window asks `POST /api/devices/enrolments` with its
@@ -28,7 +30,8 @@ Two apps means two installs, two update paths and two security reviews.
   the window. The IPC is checked like every other: only from the app's top-level frame, and every
   argument is decoded.
 - **One token per member and workspace.** Main keeps each token in its own file, encrypted with
-  Electron's `safeStorage`. Without the keystore it keeps nothing. A sign-out or a workspace
+  Electron's `safeStorage`. Without the keystore it keeps nothing and does not enrol, and says so
+  (below). A sign-out or a workspace
   switch stops the checks of the old pair; switching back uses its token again.
 - **A 401 enrols again.** The token is dropped and main asks the window for a new code once. If
   the new token is refused too, main waits until the window reports the account again, at most
@@ -48,13 +51,23 @@ Two apps means two installs, two update paths and two security reviews.
   devices. People has no Devices view: a device row opens the device sheet stacked over the
   person's, and a ⌘K device result opens the person's sheet on Devices with the device's sheet
   over it.
-- **Download.** The person sheet's Devices tab says to install the Comp AI desktop app and sign
-  in, with a link to the repository's latest release (`DESKTOP_DOWNLOAD_URL`), which is the desktop
-  app's newest stable build. `release-desktop.yml` ships the checks with the app. The checks start
-  with the first stable release after this change: stable 0.1.0 has none, so a stable is promoted
-  (`release-desktop.yml`, `channel=stable`) once this merges.
+- **This computer.** Main reports where this computer's checks stand (`deviceChecks.state` and
+  `onState`): `off` (a dev build with `COMP_DEVICE_CHECKS=0`), `signed-out`, `unavailable` with the
+  reason (no keystore, or no hardware id), `enrolling`, or `enrolled` with the last check-in since
+  launch. The state names its member and workspace; it carries no token, code or verifier. The
+  answer and every push go only to the app's own page, and the preload checks each field.
+- **The Devices tab knows where it runs.** The desktop app is Comp AI with device checks, not a
+  separate tool. Inside it (the bridge has `deviceChecks`), the tab never offers a download or
+  says to install anything: your own sheet shows one line about this computer ("This computer
+  reports its checks while Comp AI is open", with its state), and someone else's shows their
+  devices or "No devices yet." Only in a browser does your own sheet link to the repository's
+  latest release (`DESKTOP_DOWNLOAD_URL`, the desktop app's newest stable build), described as
+  Comp AI for desktop, this app with device checks. `release-desktop.yml` ships the checks with
+  the app. The checks start with the first stable release after this change: stable 0.1.0 has
+  none, so a stable is promoted (`release-desktop.yml`, `channel=stable`) once this merges.
 - **Older builds.** The web app checks for `deviceChecks` on the bridge and does nothing without
-  it, so a desktop build from before this change still works.
+  it, so a desktop build from before this change still works. A build with `deviceChecks` but
+  without `state` shows the tab's line about this computer without a state.
 
 ## Consequences
 

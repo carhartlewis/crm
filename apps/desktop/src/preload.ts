@@ -2,11 +2,13 @@ import {
   DESKTOP_BRIDGE_KEY,
   DESKTOP_IPC,
   DESKTOP_UPDATE_STATUSES,
+  DEVICE_CHECKS_STATUSES,
   DESKTOP_UPDATE_TRACKS,
   type DesktopBridge,
   type DesktopHandoff,
   type DesktopUpdateState,
   type DeviceChecksBridge,
+  type DeviceChecksState,
   type NativeBrowserBridge,
   type NativeChat,
 } from "@comp/core/desktop";
@@ -109,7 +111,36 @@ const nativeBrowser: NativeBrowserBridge = {
   clearCookies: (partition) => ipcRenderer.invoke(DESKTOP_IPC.nativeClearCookies, partition),
 };
 
-/** Device checks (ADR 0056): the window says who is signed in and hands main enrolment codes. */
+function isDeviceAccount(value: unknown): value is DeviceChecksState["account"] {
+  return (
+    value === null ||
+    (value instanceof Object &&
+      "userId" in value &&
+      "workspaceId" in value &&
+      String(value.userId) === value.userId &&
+      String(value.workspaceId) === value.workspaceId)
+  );
+}
+
+/** Where this computer's device checks stand, as main sent it, checked field by field. */
+function isDeviceChecksState(value: unknown): value is DeviceChecksState {
+  return (
+    value instanceof Object &&
+    "status" in value &&
+    "account" in value &&
+    "checkedInAt" in value &&
+    "message" in value &&
+    DEVICE_CHECKS_STATUSES.some((status) => status === value.status) &&
+    isDeviceAccount(value.account) &&
+    nullableNumber(value.checkedInAt) &&
+    nullableString(value.message)
+  );
+}
+
+/**
+ * Device checks (ADR 0056): the window says who is signed in and hands main enrolment codes, and
+ * reads where this computer stands for the Devices tab.
+ */
 const deviceChecks: DeviceChecksBridge = {
   setAccount(account) {
     ipcRenderer.send(
@@ -130,6 +161,25 @@ const deviceChecks: DeviceChecksBridge = {
     };
   },
   enrol: (challenge, code) => ipcRenderer.invoke(DESKTOP_IPC.deviceChecksEnrol, challenge, code),
+  async state() {
+    const state: unknown = await ipcRenderer.invoke(DESKTOP_IPC.deviceChecksState);
+
+    if (!isDeviceChecksState(state)) throw new Error("Device checks returned an invalid state");
+
+    return state;
+  },
+  onState(listener) {
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the IPC boundary; checked below.
+    const handler = (_event: IpcRendererEvent, state: unknown) => {
+      if (isDeviceChecksState(state)) listener(state);
+    };
+
+    ipcRenderer.on(DESKTOP_IPC.deviceChecksStateChanged, handler);
+
+    return () => {
+      ipcRenderer.off(DESKTOP_IPC.deviceChecksStateChanged, handler);
+    };
+  },
 };
 
 async function invokeUpdateState(channel: string, ...args: readonly string[]) {

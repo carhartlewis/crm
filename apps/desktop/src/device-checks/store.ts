@@ -64,6 +64,8 @@ export interface DeviceTokenStore {
   /** Keeps the pair's device. Throws when the keystore is not available. */
   readonly save: (account: DeviceAccount, device: StoredDevice) => Promise<void>;
   readonly remove: (account: DeviceAccount) => Promise<void>;
+  /** Whether an OS keystore can guard a token here; without one nothing is kept. */
+  readonly available: () => Promise<boolean>;
 }
 
 /** The pair's file name: a hash, so the folder does not list user or workspace ids. */
@@ -144,5 +146,6 @@ export function createDeviceTokenStore(
       await encrypt(account, JSON.stringify(entry));
     },
     remove: (account) => files.remove(path(account)),
+    available: keystore,
   };
 }
