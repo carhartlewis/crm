@@ -16,7 +16,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
@@ -236,12 +235,16 @@ export default function VendorSheet({
         }}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
-        stats={
-          current ? (
-            <EntityStats
-              stats={[
-                { label: "Criticality", value: labelOf(CRITICALITY_LABELS, current.criticality) },
+        facts={
+          current
+            ? [
                 {
+                  kind: "status",
+                  label: "Criticality",
+                  value: labelOf(CRITICALITY_LABELS, current.criticality),
+                },
+                {
+                  kind: "person",
                   label: "Owner",
                   value: owner ? (
                     <>
@@ -253,16 +256,22 @@ export default function VendorSheet({
                   ),
                 },
                 {
+                  kind: "property",
                   label: "Report",
                   value: report
                     ? `${labelOf(DOCUMENT_KIND_LABELS, report.kind)}${report.valid_until ? ` · to ${monthYear(report.valid_until)}` : ""}`
                     : "None",
                 },
-                { label: "Review due", value: shortDate(current.review_due_at) ?? "—" },
-                ...(connectionLine ? [{ label: "Connection", value: connectionLine }] : []),
-              ]}
-            />
-          ) : null
+                {
+                  kind: "due",
+                  label: "Review due",
+                  value: shortDate(current.review_due_at) ?? "—",
+                },
+                ...(connectionLine
+                  ? [{ kind: "property" as const, label: "Connection", value: connectionLine }]
+                  : []),
+              ]
+            : []
         }
         tab={record.tab}
         tabs={[

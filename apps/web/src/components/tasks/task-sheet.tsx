@@ -2,12 +2,7 @@ import { TASK_FIELDS } from "@comp/core/records";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@comp/core/compliance";
 import { RecordChip } from "@comp/ui/patterns/record-list";
 import type { ReactNode } from "react";
-import {
-  EntityHeader,
-  EntitySection,
-  EntitySheet,
-  EntityStats,
-} from "@comp/ui/patterns/entity-sheet";
+import { EntityHeader, EntitySection, EntitySheet } from "@comp/ui/patterns/entity-sheet";
 
 import {
   labelOf,
@@ -106,12 +101,16 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
       onClose={() => void record.close()}
       onTabChange={(tab) => void record.setTab(tab)}
       open={record.isOpen}
-      stats={
-        current ? (
-          <EntityStats
-            stats={[
-              { label: "Status", value: labelOf(TASK_STATUS_LABELS, current.status) },
+      facts={
+        current
+          ? [
               {
+                kind: "status",
+                label: "Status",
+                value: labelOf(TASK_STATUS_LABELS, current.status),
+              },
+              {
+                kind: "person",
                 label: "Assignee",
                 value: assignee ? (
                   <>
@@ -122,11 +121,14 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
                   "Unassigned"
                 ),
               },
-              { label: "Due", value: shortDate(current.due_at) ?? "—" },
-              { label: "Priority", value: labelOf(TASK_PRIORITY_LABELS, current.priority) },
-            ]}
-          />
-        ) : null
+              { kind: "due", label: "Due", value: shortDate(current.due_at) ?? "—" },
+              {
+                kind: "status",
+                label: "Priority",
+                value: labelOf(TASK_PRIORITY_LABELS, current.priority),
+              },
+            ]
+          : []
       }
       tab={record.tab}
       tabs={[

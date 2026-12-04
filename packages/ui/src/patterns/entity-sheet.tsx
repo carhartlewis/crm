@@ -19,6 +19,7 @@ import {
 import { CloseGlyph } from "@comp/ui/patterns/close-glyph";
 import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
 import { UI_COPY } from "@comp/ui/patterns/ui-copy";
+import { RecordRail, RailFacts, type RailFactItem } from "./record-sheet/record-rail";
 import { cn } from "../lib/utils";
 import {
   type ComponentProps,
@@ -57,7 +58,7 @@ export function EntitySheet<Tab extends string>({
   label,
   loading = false,
   header,
-  stats,
+  facts,
   tabs,
   tab,
   onTabChange,
@@ -68,7 +69,7 @@ export function EntitySheet<Tab extends string>({
   label: string;
   loading?: boolean;
   header: ReactNode;
-  stats?: ReactNode;
+  facts: readonly RailFactItem[];
   tabs: readonly EntityTab<Tab>[];
   tab: Tab;
   onTabChange: (tab: Tab) => void;
@@ -96,7 +97,6 @@ export function EntitySheet<Tab extends string>({
           <EntityCloseContext value={onClose}>
             {loading ? <HeaderSkeleton /> : header}
           </EntityCloseContext>
-          {loading ? null : stats}
           <div
             aria-label={`${label} sections`}
             className="no-scrollbar flex h-11 w-full shrink-0 items-stretch gap-6 overflow-x-auto border-b px-5 select-none"
@@ -121,12 +121,19 @@ export function EntitySheet<Tab extends string>({
               </button>
             ))}
           </div>
-          <div
-            aria-busy={loading || undefined}
-            className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto select-text"
-            role="tabpanel"
-          >
-            {loading ? <BodySkeleton /> : active?.content}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto group-data-[mode=sheet]/adaptive-sheet:flex-row group-data-[mode=sheet]/adaptive-sheet:overflow-hidden">
+            <div
+              aria-busy={loading || undefined}
+              className="flex min-w-0 shrink-0 flex-col select-text group-data-[mode=sheet]/adaptive-sheet:min-h-0 group-data-[mode=sheet]/adaptive-sheet:flex-1 group-data-[mode=sheet]/adaptive-sheet:overflow-y-auto"
+              role="tabpanel"
+            >
+              {loading ? <BodySkeleton /> : active?.content}
+            </div>
+            {!loading && facts.length > 0 ? (
+              <RecordRail>
+                <RailFacts facts={facts} />
+              </RecordRail>
+            ) : null}
           </div>
         </AdaptiveSheetContent>
       </AdaptiveSheet>
@@ -235,27 +242,6 @@ export function EntityHeader({
 /** An outline header button: icon and label, 28px high. */
 export function EntityAction(props: ComponentProps<typeof Button>) {
   return <Button size="sm" type="button" variant="outline" {...props} />;
-}
-
-export type EntityStat = { readonly label: string; readonly value: ReactNode };
-
-/** Key figures in equal cells on a faint band: label above, value below. */
-export function EntityStats({ stats }: { stats: readonly EntityStat[] }) {
-  return (
-    <dl className="flex w-full shrink-0 border-b bg-muted/40 select-text">
-      {stats.map((stat) => (
-        <div
-          className="flex min-w-0 flex-1 basis-0 flex-col gap-1 border-l px-5 py-3 first:border-l-0"
-          key={stat.label}
-        >
-          <dt className="truncate text-muted-foreground leading-5">{stat.label}</dt>
-          <dd className="flex min-w-0 items-center gap-2 truncate font-medium text-foreground text-sm leading-5 tabular-nums">
-            {stat.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 /**

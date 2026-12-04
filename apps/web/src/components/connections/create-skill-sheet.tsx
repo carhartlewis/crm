@@ -7,6 +7,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@comp/ui/components/field";
+import { RecordRail } from "@comp/ui/patterns/record-sheet/record-rail";
 import { Textarea } from "@comp/ui/components/textarea";
 import {
   AdaptiveSheet,
@@ -115,42 +116,46 @@ export function CreateSkillSheet({
               shares it.
             </AdaptiveSheetDescription>
           </AdaptiveSheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-            <FieldGroup>
-              <form.Field
-                name="name"
-                validators={{ onDynamic: ({ value }) => skillNameError(value) }}
-              >
-                {(field) => (
-                  <TextField
-                    field={field}
-                    label="Name"
-                    placeholder="deal-review"
-                    autoComplete="off"
-                  />
-                )}
-              </form.Field>
-              <form.Field
-                name="description"
-                validators={{ onDynamic: ({ value }) => skillDescriptionError(value) }}
-              >
-                {(field) => (
-                  <TextField
-                    field={field}
-                    label="When to use it"
-                    placeholder="Review a deal before the forecast call."
-                    autoComplete="off"
-                    description="The assistant reads this to decide when the skill applies."
-                  />
-                )}
-              </form.Field>
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto group-data-[mode=sheet]/adaptive-sheet:flex-row-reverse">
+            <RecordRail>
+              <FieldGroup>
+                <form.Field
+                  name="name"
+                  validators={{ onDynamic: ({ value }) => skillNameError(value) }}
+                >
+                  {(field) => (
+                    <TextField
+                      field={field}
+                      label="Name"
+                      placeholder="deal-review"
+                      autoComplete="off"
+                    />
+                  )}
+                </form.Field>
+                <form.Field
+                  name="description"
+                  validators={{ onDynamic: ({ value }) => skillDescriptionError(value) }}
+                >
+                  {(field) => (
+                    <TextField
+                      field={field}
+                      label="When to use it"
+                      placeholder="Review a deal before the forecast call."
+                      autoComplete="off"
+                      description="The assistant reads this to decide when the skill applies."
+                    />
+                  )}
+                </form.Field>
+              </FieldGroup>
+            </RecordRail>
+            <div className="min-w-0 flex-1 px-5 py-4">
               <form.Field
                 name="content"
                 validators={{ onDynamic: ({ value }) => skillInstructionsError(value) }}
               >
                 {(field) => <InstructionsField field={field} />}
               </form.Field>
-            </FieldGroup>
+            </div>
           </div>
           <AdaptiveSheetFooter>
             <div className="flex justify-end gap-2">

@@ -15,7 +15,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
@@ -125,17 +124,27 @@ export default function PersonSheet({
         onClose={() => void record.close()}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
-        stats={
-          current ? (
-            <EntityStats
-              stats={[
-                { label: "Email", value: <span className="truncate">{current.email}</span> },
-                { label: "Employment", value: labelOf(EMPLOYMENT_LABELS, current.employment) },
-                { label: "Checks", value: count.all ? `${count.done} of ${count.all}` : "None" },
-                { label: "Started", value: shortDate(current.started_at) ?? "—" },
-              ]}
-            />
-          ) : null
+        facts={
+          current
+            ? [
+                {
+                  kind: "property",
+                  label: "Email",
+                  value: <span className="truncate">{current.email}</span>,
+                },
+                {
+                  kind: "status",
+                  label: "Employment",
+                  value: labelOf(EMPLOYMENT_LABELS, current.employment),
+                },
+                {
+                  kind: "count",
+                  label: "Checks",
+                  value: count.all ? `${count.done} of ${count.all}` : "None",
+                },
+                { kind: "date", label: "Started", value: shortDate(current.started_at) ?? "—" },
+              ]
+            : []
         }
         tab={record.tab}
         tabs={[

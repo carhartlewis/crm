@@ -212,7 +212,6 @@ export default function SourceSheet({
                   kind: "status",
                   label: "Status",
                   value: status ? (
-                    // The cell is a full-width row; inline it so the rail's right alignment holds.
                     <span className="inline-flex">
                       <StatusCell tone={status.tone}>{status.label}</StatusCell>
                     </span>

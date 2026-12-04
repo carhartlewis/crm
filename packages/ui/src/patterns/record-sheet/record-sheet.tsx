@@ -169,6 +169,11 @@ function RecordSheetBody<Tab extends string>({
       {loading ? <RecordHeaderSkeleton label={label} /> : header}
       {loading ? null : stats}
 
+      {!placeholder && tabs.length > 1 ? (
+        <div className="shrink-0 border-b px-4 group-data-[mode=sheet]/adaptive-sheet:px-8">
+          <RecordTabs onChange={onTabChange} tabs={tabs} value={active?.id ?? tab} />
+        </div>
+      ) : null}
       {placeholder ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6 text-center text-muted-foreground">
           {placeholder}
@@ -176,12 +181,9 @@ function RecordSheetBody<Tab extends string>({
       ) : (
         <div
           aria-busy={loading || undefined}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden text-pretty select-text group-data-[mode=sheet]/adaptive-sheet:flex-row group-data-[mode=sheet]/adaptive-sheet:gap-12 group-data-[mode=sheet]/adaptive-sheet:overflow-hidden group-data-[mode=sheet]/adaptive-sheet:px-8 group-data-[mode=sheet]/adaptive-sheet:pt-5"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden text-pretty select-text group-data-[mode=sheet]/adaptive-sheet:flex-row group-data-[mode=sheet]/adaptive-sheet:overflow-hidden"
         >
-          <div className="flex w-full min-w-0 shrink-0 flex-col gap-4.5 px-4 pt-3 pb-6 group-data-[mode=sheet]/adaptive-sheet:min-h-0 group-data-[mode=sheet]/adaptive-sheet:flex-1 group-data-[mode=sheet]/adaptive-sheet:shrink group-data-[mode=sheet]/adaptive-sheet:px-0 group-data-[mode=sheet]/adaptive-sheet:pt-0 group-data-[mode=sheet]/adaptive-sheet:pb-0">
-            {tabs.length > 1 ? (
-              <RecordTabs onChange={onTabChange} tabs={tabs} value={active?.id ?? tab} />
-            ) : null}
+          <div className="flex w-full min-w-0 shrink-0 flex-col gap-4.5 px-4 pt-3 pb-6 group-data-[mode=sheet]/adaptive-sheet:min-h-0 group-data-[mode=sheet]/adaptive-sheet:flex-1 group-data-[mode=sheet]/adaptive-sheet:shrink group-data-[mode=sheet]/adaptive-sheet:px-8 group-data-[mode=sheet]/adaptive-sheet:pt-5 group-data-[mode=sheet]/adaptive-sheet:pb-0">
             <div
               className={cn(
                 "flex min-w-0 flex-col gap-4.5 *:shrink-0 group-data-[mode=sheet]/adaptive-sheet:min-h-0 group-data-[mode=sheet]/adaptive-sheet:flex-1 group-data-[mode=sheet]/adaptive-sheet:pb-6",
@@ -452,7 +454,7 @@ function RailSkeleton() {
   return (
     <div className="flex min-w-0 flex-col">
       {RAIL_SKELETON_ROWS.map((row) => (
-        <div className="flex min-h-9 min-w-0 items-center justify-between gap-3" key={row}>
+        <div className="flex min-w-0 flex-col gap-1 py-1.5 first:pt-0" key={row}>
           <SkeletonLine width="24" />
           <SkeletonLine width="40" />
         </div>

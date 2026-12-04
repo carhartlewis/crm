@@ -11,7 +11,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
 import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -171,20 +170,23 @@ export default function ControlSheet({
         onClose={() => void record.close()}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
-        stats={
-          current ? (
-            <EntityStats
-              stats={[
-                { label: "State", value: <ControlState state={current.state} /> },
-                { label: "Status", value: labelOf(CONTROL_STATUS_LABELS, current.status) },
+        facts={
+          current
+            ? [
+                { kind: "status", label: "State", value: <ControlState state={current.state} /> },
                 {
+                  kind: "status",
+                  label: "Status",
+                  value: labelOf(CONTROL_STATUS_LABELS, current.status),
+                },
+                {
+                  kind: "count",
                   label: "Evidence",
                   value: labelOf(EVIDENCE_STATUS_LABELS, current.evidence_status),
                 },
-                { label: "Open findings", value: String(current.open_signals) },
-              ]}
-            />
-          ) : null
+                { kind: "count", label: "Open findings", value: String(current.open_signals) },
+              ]
+            : []
         }
         tab={record.tab}
         tabs={[

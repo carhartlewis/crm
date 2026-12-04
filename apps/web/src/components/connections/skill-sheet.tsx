@@ -112,7 +112,6 @@ export default function SkillSheet({
                 kind: "status",
                 label: "Status",
                 value: (
-                  // The cell is a full-width row; inline it so the rail's right alignment holds.
                   <span className="inline-flex">
                     <StatusCell tone={detail.enabled ? "done" : "open"}>
                       {detail.enabled ? "Enabled" : "Disabled"}

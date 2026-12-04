@@ -3,7 +3,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
   type EntityTableColumn,
 } from "@comp/ui/patterns/entity-sheet";
 import { useState } from "react";
@@ -110,20 +109,27 @@ export default function DeviceSheet({
         onClose={() => void record.close()}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
-        stats={
-          current ? (
-            <EntityStats
-              stats={[
-                { label: "Status", value: <DeviceStateMark state={state} /> },
+        facts={
+          current
+            ? [
+                { kind: "status", label: "Status", value: <DeviceStateMark state={state} /> },
                 {
+                  kind: "count",
                   label: "Checks",
                   value: tally.all ? `${tally.passed} of ${tally.all} pass` : "None yet",
                 },
-                { label: "Last check-in", value: <CheckInTime value={current.last_check_in_at} /> },
-                { label: "Person", value: <span className="truncate">{person?.name ?? "—"}</span> },
-              ]}
-            />
-          ) : null
+                {
+                  kind: "date",
+                  label: "Last check-in",
+                  value: <CheckInTime value={current.last_check_in_at} />,
+                },
+                {
+                  kind: "person",
+                  label: "Person",
+                  value: <span className="truncate">{person?.name ?? "—"}</span>,
+                },
+              ]
+            : []
         }
         tab={record.tab}
         tabs={[

@@ -11,7 +11,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -221,12 +220,16 @@ export default function PolicySheet({
       onClose={() => void record.close()}
       onTabChange={(tab) => void record.setTab(tab)}
       open={record.isOpen}
-      stats={
-        current ? (
-          <EntityStats
-            stats={[
-              { label: "Status", value: labelOf(POLICY_STATUS_LABELS, current.status) },
+      facts={
+        current
+          ? [
               {
+                kind: "status",
+                label: "Status",
+                value: labelOf(POLICY_STATUS_LABELS, current.status),
+              },
+              {
+                kind: "person",
                 label: "Owner",
                 value: owner ? (
                   <>
@@ -237,14 +240,18 @@ export default function PolicySheet({
                   "—"
                 ),
               },
-              { label: "Next review", value: shortDate(current.next_review_at) ?? "—" },
               {
+                kind: "due",
+                label: "Next review",
+                value: shortDate(current.next_review_at) ?? "—",
+              },
+              {
+                kind: "count",
                 label: "Signed",
                 value: published ? `${signed.signed} of ${signed.all}` : "Not published",
               },
-            ]}
-          />
-        ) : null
+            ]
+          : []
       }
       tab={record.tab}
       tabs={[

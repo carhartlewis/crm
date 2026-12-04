@@ -2,12 +2,7 @@ import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { Button } from "@comp/ui/components/button";
 import { ScoreHistory } from "@comp/ui/patterns/score-history";
 import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
-import {
-  EntityHeader,
-  EntitySection,
-  EntitySheet,
-  EntityStats,
-} from "@comp/ui/patterns/entity-sheet";
+import { EntityHeader, EntitySection, EntitySheet } from "@comp/ui/patterns/entity-sheet";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { controlsOfFramework, stateCounts } from "../../lib/compliance/derive.ts";
@@ -116,23 +111,26 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
       onClose={() => void record.close()}
       onTabChange={(tab) => void record.setTab(tab)}
       open={record.isOpen}
-      stats={
-        framework ? (
-          <EntityStats
-            stats={[
+      facts={
+        framework
+          ? [
               {
+                kind: "status",
                 label: "Score",
                 value:
                   score?.percent === null || !score
                     ? "No applicable requirements"
                     : `${score.percent}%`,
               },
-              { label: "Met", value: score ? `${score.met} of ${score.scored}` : "—" },
-              { label: "Controls", value: String(myControls.length) },
-              { label: "No SCF control", value: String(score?.unmapped ?? 0) },
-            ]}
-          />
-        ) : null
+              {
+                kind: "count",
+                label: "Met",
+                value: score ? `${score.met} of ${score.scored}` : "—",
+              },
+              { kind: "count", label: "Controls", value: String(myControls.length) },
+              { kind: "count", label: "No SCF control", value: String(score?.unmapped ?? 0) },
+            ]
+          : []
       }
       tab={record.tab}
       tabs={[

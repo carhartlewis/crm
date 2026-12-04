@@ -9,7 +9,6 @@ import {
   EntityHeader,
   EntitySection,
   EntitySheet,
-  EntityStats,
 } from "@comp/ui/patterns/entity-sheet";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
@@ -189,20 +188,26 @@ export default function RiskSheet({
         onClose={() => void record.close()}
         onTabChange={(tab) => void record.setTab(tab)}
         open={record.isOpen}
-        stats={
-          current ? (
-            <EntityStats
-              stats={[
+        facts={
+          current
+            ? [
                 {
+                  kind: "status",
                   label: "Inherent",
                   value: score(current.inherent_likelihood, current.inherent_impact),
                 },
                 {
+                  kind: "status",
                   label: "Residual",
                   value: score(current.residual_likelihood, current.residual_impact),
                 },
-                { label: "Treatment", value: labelOf(TREATMENT_LABELS, current.treatment) },
                 {
+                  kind: "status",
+                  label: "Treatment",
+                  value: labelOf(TREATMENT_LABELS, current.treatment),
+                },
+                {
+                  kind: "person",
                   label: "Owner",
                   value: owner ? (
                     <>
@@ -213,9 +218,8 @@ export default function RiskSheet({
                     "—"
                   ),
                 },
-              ]}
-            />
-          ) : null
+              ]
+            : []
         }
         tab={record.tab}
         tabs={[
