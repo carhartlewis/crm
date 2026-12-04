@@ -701,8 +701,8 @@ export function makeConnections(deps: ConnectionsDependencies): ConnectionsServi
   };
 
   /**
-   * After a save commits: the vendor's logo (a vendor this connection made has none yet), a fresh
-   * tool list, and the first scan of a scan entry.
+   * After a save commits: a fresh tool list, the vendor's logo (a vendor this connection made has
+   * none yet), and the first scan of a scan entry.
    */
   const afterSave = async (saved: {
     readonly id: string;

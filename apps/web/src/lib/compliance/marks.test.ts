@@ -1,25 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { type LinkedRecord, personImage, taskLinks, titleParts } from "./marks.ts";
+import { type LinkedRecord, taskLinks, titleParts } from "./marks.ts";
+import { personImage } from "./person-image.ts";
 
 const members = new Map([
   ["usr_lewis", { image: "https://storage.test/users/usr_lewis/avatar" }],
   ["usr_bo", { image: null }],
 ]);
 
-const memberOf = (userId: string) => members.get(userId) ?? null;
+const memberOf = (userId: string | null) => (userId ? (members.get(userId) ?? null) : null);
 const imageOf = (person: { user_id: string | null }) => personImage(person, memberOf);
-
-describe("personImage", () => {
-  test("a person who is a member shows their member account's picture", () => {
-    expect(imageOf({ user_id: "usr_lewis" })).toBe("https://storage.test/users/usr_lewis/avatar");
-  });
-
-  test("a member without a picture, a former member and a person who isn't one show initials", () => {
-    expect(imageOf({ user_id: "usr_bo" })).toBeNull();
-    expect(imageOf({ user_id: "usr_gone" })).toBeNull();
-    expect(imageOf({ user_id: null })).toBeNull();
-  });
-});
 
 const lewis = { id: "psn_lewis", name: "Lewis Carhart", user_id: "usr_lewis" };
 const slack = { id: "vnd_slack", name: "Slack", logo: "https://storage.test/logos/slack.com" };

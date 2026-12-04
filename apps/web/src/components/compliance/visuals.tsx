@@ -15,9 +15,10 @@ import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import { RecordChip } from "@comp/ui/patterns/record-list";
 import type { ReactNode } from "react";
 import { CONTROL_STATE_LABELS, labelOf } from "../../lib/compliance/labels.ts";
+import { personImage } from "../../lib/compliance/person-image.ts";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
-import { useOpenRecord } from "../../lib/records.ts";
 import { type LinkedRecord, type RecordMark, titleParts } from "../../lib/compliance/marks.ts";
+import { useOpenRecord } from "../../lib/records.ts";
 import type { Member } from "./use-compliance.ts";
 
 /** The one size for every mark in a row: table cells, sheet fields, pickers. */
@@ -77,22 +78,27 @@ export function MemberAvatar({
 }
 
 /**
- * A person's picture, or their initials. `image` is their member account's picture: resolve it
- * with `useMembers(…).imageOf(person)`, the one place that does.
+ * A person's picture, or their initials. A person who is a member shows their member account's
+ * picture (`personImage`), as `MemberAvatar` does; `memberOf` comes from `useMembers`.
  */
 export function PersonMark({
-  name,
-  image,
+  person,
+  memberOf,
   size = MARK_SIZE,
 }: {
-  name: string;
-  image: string | null;
+  person: { readonly name: string; readonly user_id: string | null };
+  memberOf: (id: string | null) => Member | null;
   size?: "xs" | "sm" | "lg";
 }) {
-  return <EntityLogo kind="person" name={name} size={size} src={image} />;
+  return (
+    <EntityLogo kind="person" name={person.name} size={size} src={personImage(person, memberOf)} />
+  );
 }
 
-/** A person's avatar or a vendor's logo, as its table row shows it. */
+/**
+ * A person's avatar or a vendor's logo, as its table row shows it. A person's mark carries the
+ * picture `personImage` resolved for it (`useMembers(…).imageOf`), as `PersonMark` shows it.
+ */
 export function RecordMarkView({
   mark,
   size = MARK_SIZE,
@@ -101,7 +107,7 @@ export function RecordMarkView({
   size?: "xs" | "sm" | "lg";
 }) {
   return mark.kind === "person" ? (
-    <PersonMark image={mark.image} name={mark.name} size={size} />
+    <EntityLogo kind="person" name={mark.name} size={size} src={mark.image} />
   ) : (
     <VendorLogo size={size} vendor={mark} />
   );

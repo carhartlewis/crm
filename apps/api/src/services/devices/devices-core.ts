@@ -367,7 +367,7 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
         return {
           code,
           expires_at: new Date(now.getTime() + DEVICE_ENROLMENT_TTL_SECONDS * 1000).toISOString(),
-          workspace: { name: await workspaceName(tx, workspaceId) },
+          workspace: { id: workspaceId, name: await workspaceName(tx, workspaceId) },
         };
       }),
 
@@ -473,7 +473,10 @@ export function makeDevices(deps: DevicesDeps): DevicesService {
               token: issued.token,
               device_id: id,
               expected_checks: expectedChecks(facts.platform),
-              workspace: { name: await workspaceName(tx, enrolment.workspaceId) },
+              workspace: {
+                id: enrolment.workspaceId,
+                name: await workspaceName(tx, enrolment.workspaceId),
+              },
               person: { name: person.name },
             };
           }),

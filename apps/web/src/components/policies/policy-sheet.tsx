@@ -61,6 +61,7 @@ import {
 import {
   byId,
   isManager,
+  type Member,
   useControls,
   useMembers,
   usePeople,
@@ -105,7 +106,7 @@ export default function PolicySheet({
   const { rows: tasks } = useTasks(workspaceId);
   const { rows: vendors } = useVendors(workspaceId);
   const { rows: connections } = useConnections(workspaceId);
-  const { members, memberOf, roleOf, imageOf } = useMembers(workspaceId);
+  const { members, memberOf, roleOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
   const current = policies.find((row) => row.id === record.id);
   const { set } = useSave<Policy>(policiesCollection(workspaceId), current?.id ?? null);
@@ -366,7 +367,7 @@ export default function PolicySheet({
           label: "Signatures",
           content: current ? (
             <SheetList
-              columns={signatureColumns({ signedAt, imageOf })}
+              columns={signatureColumns({ signedAt, memberOf })}
               empty="No one works here yet."
               getRowId={(row) => row.id}
               label="Signatures"
@@ -680,10 +681,10 @@ function policyControlColumns({
 /** Who has signed the published version. */
 function signatureColumns({
   signedAt,
-  imageOf,
+  memberOf,
 }: {
   readonly signedAt: (person: Person) => string | null;
-  readonly imageOf: (person: Person) => string | null;
+  readonly memberOf: (id: string | null) => Member | null;
 }): readonly EntityTableColumn<Person>[] {
   return [
     {
@@ -692,7 +693,7 @@ function signatureColumns({
       width: "50%",
       cell: (row) => (
         <span className="flex min-w-0 items-center gap-2">
-          <PersonMark image={imageOf(row)} name={row.name} />
+          <PersonMark memberOf={memberOf} person={row} />
           <span className="truncate">{row.name}</span>
         </span>
       ),

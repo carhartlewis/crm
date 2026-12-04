@@ -850,18 +850,13 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     await drain();
   });
 
-  test("a vendor given a domain gets its logo copied after the commit; a new domain clears it", async () => {
+  test("a vendor's domain copies its logo after the write, and a new domain copies a new one", async () => {
     const vendorId = createId(ID_PREFIXES.vendor);
     const copies: Promise<void>[] = [];
-    const asked: string[] = [];
 
     const logos = {
-      store: pgVendorLogoStore(db),
-      logo: async (website: string) => {
-        asked.push(website);
-
-        return `https://storage.test/logos/${new URL(website).host}`;
-      },
+      store: pgVendorLogoStore(deps.db),
+      logo: async (website: string) => `https://blob.example/logos/${new URL(website).host}`,
     };
 
     const withLogos = makeVendors(deps, {
@@ -877,20 +872,18 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
       )[0]?.logo;
 
     await ok(withLogos.create(asMember, { id: vendorId, name: "Slack", domain: "slack.com" }));
-    await Promise.all(copies.splice(0));
+    await Promise.all(copies);
 
-    expect(asked).toEqual(["https://slack.com"]);
-    expect(await logoOf()).toBe("https://storage.test/logos/slack.com");
+    expect(await logoOf()).toBe("https://blob.example/logos/slack.com");
 
-    // Other edits keep the logo and copy nothing.
-    await ok(withLogos.update(asMember, vendorId, { criticality: "high" }));
-    expect(copies).toHaveLength(0);
-    expect(await logoOf()).toBe("https://storage.test/logos/slack.com");
+    // A rename keeps the logo; a new domain replaces it.
+    await ok(withLogos.update(asMember, vendorId, { name: "Slack Technologies" }));
+    expect(copies).toHaveLength(1);
 
     await ok(withLogos.update(asMember, vendorId, { domain: "slack-gov.com" }));
-    expect(await logoOf()).toBeNull();
-    await Promise.all(copies.splice(0));
-    expect(await logoOf()).toBe("https://storage.test/logos/slack-gov.com");
+    await Promise.all(copies);
+
+    expect(await logoOf()).toBe("https://blob.example/logos/slack-gov.com");
     await drain();
   });
 

@@ -29,12 +29,12 @@ import type {
 } from "./compliance/rows.ts";
 import {
   type LinkedRecord,
-  personImage,
   personMark,
   type RecordMark,
   taskLinks,
   vendorMark,
 } from "./compliance/marks.ts";
+import { personImage } from "./compliance/person-image.ts";
 import { tasksCollection } from "./compliance/tasks.ts";
 import { vendorsCollection } from "./compliance/vendors.ts";
 import { deviceEntries, type RecordEntry, type RecordKind } from "./records.ts";
@@ -311,8 +311,8 @@ export function useRecordHits(workspaceId: string) {
     useWorkspaceMembers(workspaceId).map((member) => [member.userId, member.user]),
   );
 
-  const memberOf = (userId: string) => {
-    const user = members.get(userId);
+  const memberOf = (userId: string | null) => {
+    const user = userId ? members.get(userId) : undefined;
 
     return user ? { image: user.image ?? null } : null;
   };

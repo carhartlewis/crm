@@ -38,7 +38,8 @@ import { pentestFindingsCollection, pentestRunsCollection } from "../../lib/comp
 import { devicesCollection } from "../../lib/compliance/devices.ts";
 import { trustClaimsCollection } from "../../lib/compliance/trust-center.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
-import { personImage, taskLinks } from "../../lib/compliance/marks.ts";
+import { taskLinks } from "../../lib/compliance/marks.ts";
+import { personImage } from "../../lib/compliance/person-image.ts";
 import type { Person, Task } from "../../lib/compliance/rows.ts";
 import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 
@@ -312,7 +313,7 @@ export function useMembers(workspaceId: string) {
   /** The viewer's role, for actions only owners and admins see. */
   const roleOf = (userId: string) => rows.find((member) => member.userId === userId)?.role ?? null;
 
-  /** A person's picture for `PersonMark`: their member account's, or null for initials. */
+  /** A person's picture for chips and ⌘K: their member account's, or null for initials. */
   const imageOf = (person: Pick<Person, "user_id">) => personImage(person, memberOf);
 
   return { members, memberOf, nameOf, roleOf, imageOf };

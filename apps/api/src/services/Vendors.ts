@@ -36,7 +36,6 @@ import { backfillVendorLogos, ensureVendorLogo, pgVendorLogoStore } from "./vend
  * reports; owners and admins archive. A vendor's `integration` comes from its domain when the
  * catalog or a custom connector has an entry for it, and the vendor connects through
  * `Connections`. An upload records `vendor_document.added`, and `vendor-reports` reads the report.
- * A vendor given a domain gets its logo after the write commits (`vendor-logos.ts`).
  */
 
 export interface CreateVendorInput {
@@ -402,7 +401,7 @@ export class Vendors extends Context.Service<Vendors, VendorsService>()(
       const images = yield* Images;
       const logos = { store: pgVendorLogoStore(kit.db), logo: images.logo };
 
-      // Once at start: vendors with a domain and no logo (made before logos were copied).
+      // Vendors with a domain and no logo yet (made before logos were copied) get theirs once.
       void backfillVendorLogos(logos);
 
       return makeVendors(kit, {

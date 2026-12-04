@@ -14,9 +14,10 @@ import { bearerToken } from "../services/devices/tokens.ts";
 import type { Actor } from "../services/record-writes.ts";
 
 /**
- * The device endpoints (spec 9.6, 11): members list, enrol and remove devices with their session;
- * the device agent enrols with a one-time code and its PKCE verifier, then checks in and reads
- * itself with its own token (`DeviceAgentAuthentication`), never with a session or a cookie.
+ * The device endpoints (spec 9.6, 11): members list, enrol and remove devices with their session.
+ * The desktop app's device checks enrol with a one-time code and the PKCE verifier, then check in
+ * and read the device with its own token (`DeviceAgentAuthentication`), never with a session or a
+ * cookie.
  */
 
 const actor = Effect.gen(function* () {

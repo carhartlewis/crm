@@ -7,6 +7,8 @@ name: Release desktop
 # - Stable: run this workflow on main with channel=stable. It ships the latest nightly's commit,
 #   at that nightly's version unless `version` says otherwise. Pushing a vX.Y.Z tag ships that
 #   commit instead.
+# The app's main process carries the device checks (ADR 0056), so every release ships them; there is
+# no separate device agent release.
 on:
   schedule:
     # Not on the hour, when GitHub's scheduled jobs are busiest.

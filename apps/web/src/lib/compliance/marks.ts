@@ -3,24 +3,14 @@ import type { Person, Task, Vendor } from "./rows.ts";
 
 /**
  * Records' marks, the picture before their name in a table, a sheet, a chip or ⌘K: a person's
- * avatar (their member account's picture, or initials) and a vendor's logo (copied into our
- * storage, or initials). Every mark is read from synced rows, never fetched per record.
+ * avatar (their member account's picture from `personImage`, or initials) and a vendor's logo
+ * (copied into our storage, or initials). Every mark is read from synced rows, never fetched per
+ * record.
  */
 
 export type RecordMark =
   | { readonly kind: "person"; readonly name: string; readonly image: string | null }
   | { readonly kind: "vendor"; readonly name: string; readonly logo: string | null };
-
-/**
- * A person's picture: the picture of their member account when they are a member, the same
- * image `MemberAvatar` shows. A person who is not a member has none and shows initials.
- */
-export function personImage(
-  person: Pick<Person, "user_id">,
-  memberOf: (userId: string) => { readonly image: string | null } | null,
-): string | null {
-  return person.user_id ? (memberOf(person.user_id)?.image ?? null) : null;
-}
 
 export const personMark = (person: Pick<Person, "name">, image: string | null): RecordMark => ({
   kind: "person",

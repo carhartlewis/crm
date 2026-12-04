@@ -15,6 +15,21 @@ export function isAppUrl(url: string, appOrigin: string) {
   return URL.canParse(url) && new URL(url).origin === appOrigin;
 }
 
+/**
+ * Whether IPC came from the app's own top-level frame (AGENTS.md): never a subframe, a webview or
+ * another origin. `frame` is the sender's frame, `mainFrame` its window's top-level frame.
+ */
+export function isTrustedSender<Frame extends { readonly url: string }>(
+  sender: { readonly frame: Frame | null; readonly mainFrame: Frame },
+  appOrigin: string,
+) {
+  return (
+    sender.frame !== null &&
+    sender.frame === sender.mainFrame &&
+    isAppUrl(sender.frame.url, appOrigin)
+  );
+}
+
 /** Permissions the app's own pages get: copy buttons, and notifications when a chat needs you. */
 const APP_PERMISSIONS = new Set(["clipboard-sanitized-write", "notifications"]);
 
