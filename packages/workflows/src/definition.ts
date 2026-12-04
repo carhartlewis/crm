@@ -156,6 +156,36 @@ export const BuiltinStepConfig = Schema.Struct({
 
 export type BuiltinStepConfig = typeof BuiltinStepConfig.Type;
 
+/** Outputs of a browser capture step (ADR 0058). */
+export const BROWSER_CAPTURE_OUTPUTS = ["capture_id", "proof_id", "url"] as const;
+
+/**
+ * A scheduled evidence capture (ADR 0058): the API's browser runner opens `url` with a saved
+ * browser sign-in, checks the page is ready, captures it and attaches it as proof. No model runs,
+ * and the runner can only open, wait, scroll and capture.
+ */
+export const BrowserCaptureConfig = Schema.Struct({
+  /** The `browser_signin` (`bsn_…`) whose cookies the runner loads. */
+  signinId: NonEmptyText(64),
+  /** The evidence item (`evd_…`) the capture is proof for. */
+  evidenceId: NonEmptyText(64),
+  /** An `https` page on one of the sign-in's sites. */
+  url: Schema.String.check(
+    Schema.isMaxLength(4096),
+    Schema.isPattern(/^https:\/\/[^\s]+$/, { message: "Use an https address." }),
+  ),
+  /** Text the page shows when it is ready, such as `Users`. */
+  expectText: Schema.optionalKey(NonEmptyText(200)),
+  /** The account the page should show as signed in, such as `admin@acme.com`. */
+  account: Schema.optionalKey(NonEmptyText(200)),
+  /** Capture the whole scroll height. */
+  fullPage: Schema.Boolean,
+  /** The proof summary, at most 300 characters. */
+  summary: NonEmptyText(300),
+});
+
+export type BrowserCaptureConfig = typeof BrowserCaptureConfig.Type;
+
 export const WorkflowNode = Schema.Struct({
   key: NodeKey,
   /** What the step does, in the step list. */
@@ -172,6 +202,8 @@ export const WorkflowNode = Schema.Struct({
   each: Schema.NullOr(EachConfig),
   /** Only on a check's built-in step; an optional key, so stored versions still decode. */
   builtin: Schema.optionalKey(BuiltinStepConfig),
+  /** Only on a browser capture step (ADR 0058); an optional key, so stored versions decode. */
+  browser: Schema.optionalKey(BrowserCaptureConfig),
 });
 
 export type WorkflowNode = typeof WorkflowNode.Type;
@@ -282,6 +314,8 @@ export function definitionProblems(definition: WorkflowDefinition): Problem[] {
     keys.add(node.key);
 
     for (const problem of builtinNodeProblems(node)) add(`${at}${problem.path}`, problem.message);
+
+    for (const problem of browserNodeProblems(node)) add(`${at}${problem.path}`, problem.message);
 
     for (const side of ["inputs", "outputs"] as const) {
       const names = new Set<string>();
@@ -401,6 +435,40 @@ export function definitionProblems(definition: WorkflowDefinition): Problem[] {
     if (subject !== null && !names.has(subject.from))
       add("manual.subject.from", `"${subject.from}" is not a manual input.`);
   }
+
+  return problems;
+}
+
+/**
+ * A browser capture step's own rules (ADR 0058): a read step that the API runs, with no code, no
+ * agent, no items, no tools and no inputs, whose outputs are the capture's.
+ */
+function browserNodeProblems(node: WorkflowNode): Problem[] {
+  const problems: Problem[] = [];
+  const add = (path: string, message: string) => problems.push({ path, message });
+
+  if (node.browser === undefined) return problems;
+
+  if (node.kind !== "read") add(".kind", "A browser capture step is a read step.");
+
+  if (node.code !== null) add(".code", "A browser capture step has no code.");
+
+  if (node.agent !== null) add(".agent", "A browser capture step has no agent settings.");
+
+  if (node.each !== null) add(".each", "A browser capture step does not run per item.");
+
+  if (node.builtin !== undefined) add(".builtin", "A browser capture step is not built in.");
+
+  if (node.tools.length > 0) add(".tools", "A browser capture step has no tools.");
+
+  if (node.inputs.length > 0) add(".inputs", "A browser capture step takes no inputs.");
+
+  for (const [index, port] of node.outputs.entries())
+    if (!BROWSER_CAPTURE_OUTPUTS.some((name) => name === port.name))
+      add(
+        `.outputs[${index}].name`,
+        `A browser capture step outputs ${BROWSER_CAPTURE_OUTPUTS.join(", ")}, not "${port.name}".`,
+      );
 
   return problems;
 }
@@ -559,6 +627,7 @@ export function publishProblems(definition: WorkflowDefinition): Problem[] {
     if (
       node.agent === null &&
       node.builtin === undefined &&
+      node.browser === undefined &&
       (node.code === null || node.code.trim() === "")
     )
       add(`${at}.code`, `"${node.key}" has no code yet.`);

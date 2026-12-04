@@ -13,6 +13,9 @@ import {
   TASK_RULES,
   type TaskOp,
   WORKFORCE_KINDS,
+  planSigninLost,
+  SIGNIN_LOST_DAYS,
+  signinLostRef,
 } from "./tasks.ts";
 
 const now = new Date("2026-12-03T12:00:00.000Z");
@@ -395,5 +398,62 @@ describe("policy review and vendor review", () => {
         ),
       ),
     ).toEqual(["vendor_report:vnd_1"]);
+  });
+});
+
+describe("planSigninLost (ADR 0058)", () => {
+  const lostAt = new Date("2026-12-04T09:00:00Z");
+
+  test("a sign-in that needs a sign-in opens one task for its owner", () => {
+    expect(
+      planSigninLost({
+        signinId: "bsn_1",
+        signin: { label: "Google Admin", status: "needs_login", ownerUserId: "u1", lostAt },
+        workspaceOwnerUserId: "owner",
+      }),
+    ).toEqual([
+      {
+        op: "ensure",
+        task: {
+          rule: "signin_lost",
+          subjectRef: signinLostRef("bsn_1"),
+          title: "Sign in to Google Admin again",
+          closesWhen: "Closes when the browser sign-in is saved again or removed.",
+          assigneeUserId: "u1",
+          dueAt: addDays(lostAt, SIGNIN_LOST_DAYS),
+          priority: "high",
+          links: {},
+        },
+      },
+    ]);
+  });
+
+  test("without an owner the workspace owner gets it", () => {
+    const [op] = planSigninLost({
+      signinId: "bsn_1",
+      signin: { label: "Okta", status: "needs_login", ownerUserId: null, lostAt },
+      workspaceOwnerUserId: "owner",
+    });
+
+    expect(op?.op === "ensure" ? op.task.assigneeUserId : null).toBe("owner");
+  });
+
+  test("a saved again, paused or removed sign-in closes it", () => {
+    const closing: readonly TaskOp[] = [
+      { op: "close", rule: "signin_lost", subjectRef: "browser_signin:bsn_1" },
+    ];
+
+    for (const status of ["active", "paused"] as const)
+      expect(
+        planSigninLost({
+          signinId: "bsn_1",
+          signin: { label: "Okta", status, ownerUserId: "u1", lostAt },
+          workspaceOwnerUserId: null,
+        }),
+      ).toEqual(closing);
+
+    expect(planSigninLost({ signinId: "bsn_1", signin: null, workspaceOwnerUserId: null })).toEqual(
+      closing,
+    );
   });
 });

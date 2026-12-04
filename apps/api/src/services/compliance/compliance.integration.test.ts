@@ -642,6 +642,40 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     ]);
   });
 
+  test("policy working copies preserve version history and detect concurrent edits; comment threads stay with their policy", async () => {
+    const id = createId(ID_PREFIXES.policy);
+    const base = createId(ID_PREFIXES.policy_version);
+    await ok(policies.create(asOwner, { id, name: "Editor fixture" }));
+    await ok(policies.draftVersion(asOwner, id, { id: base, body: "Original" }));
+    await ok(policies.saveWorkingCopy(asOwner, id, base, { body: "Edited", revision: 0 }));
+    expect(await ok(policies.workingCopy(asMember, id, base))).toEqual({
+      body: "Edited",
+      revision: 1,
+    });
+    expect((await ok(policies.getVersion(asOwner, id, base))).body).toBe("Original");
+    expect(
+      await fails(policies.saveWorkingCopy(asMember, id, base, { body: "Stale", revision: 0 })),
+    ).toMatchObject({ _tag: "Invalid" });
+    const thread = createId(ID_PREFIXES.policy_comment);
+    await ok(
+      policies.comment(asMember, id, { id: thread, body: "Clarify this", quote: "Original" }),
+    );
+    await ok(
+      policies.comment(asOwner, id, {
+        id: createId(ID_PREFIXES.policy_comment),
+        parentId: thread,
+        body: "Updated",
+      }),
+    );
+    await ok(policies.resolveComment(asMember, id, thread, true));
+    expect(
+      await rows<{ resolved: boolean }>(
+        "SELECT resolved FROM policy_comment WHERE workspace_id=$1 AND id=$2",
+        [thread],
+      ),
+    ).toEqual([{ resolved: true }]);
+  });
+
   test("a published policy proves the item its control link names", async () => {
     const gov = await control("GOV-02");
     const policyId = createId(ID_PREFIXES.policy);

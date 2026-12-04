@@ -87,7 +87,7 @@ const FIXTURE = {
     ],
   },
   "check:tasks": {
-    version: 5,
+    version: 6,
     triggers: [
       "control_signal.changed",
       "evidence.due",
@@ -96,6 +96,9 @@ const FIXTURE = {
       "risk.accepted",
       "risk.closed",
       "control.updated",
+      "browser_signin.lost",
+      "browser_signin.restored",
+      "browser_signin.removed",
       "person.added",
       "person.updated",
       "person_check.decided",

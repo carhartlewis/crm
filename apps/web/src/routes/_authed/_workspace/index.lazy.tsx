@@ -2,9 +2,7 @@ import { PageShell, PageShellActions } from "@comp/ui/patterns/page-shell";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
-import { FrameworkScoresSkeleton } from "@comp/ui/patterns/framework-scores";
-import { preloadable } from "@comp/ui/lib/preloadable";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { frameworksCollection } from "../../../lib/compliance/frameworks.ts";
 import { ChatMark } from "../../../components/brand.tsx";
@@ -17,18 +15,11 @@ import { WorkspacePageHeader } from "../../../components/shell/page-header.tsx";
 import { prewarmChat, queueFirstMessage, seedNewChat } from "../../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../../lib/chats.ts";
 
-// The score cards read synced rows: their own chunk, started with the page.
-const OverviewScores = preloadable(
-  () => import("../../../components/frameworks/overview-scores.tsx"),
-);
-
-void OverviewScores.preload();
-
 export const Route = createLazyFileRoute("/_authed/_workspace/")({
   component: Overview,
 });
 
-/** Overview (spec 4.3): the framework cards, then a new chat. New chats are private (ADR 0034). */
+/** Overview (spec 4.3): a new chat. New chats are private (ADR 0034). */
 function Overview() {
   const { session } = Route.useRouteContext();
   const workspaceId = session.session.activeOrganizationId ?? "";
@@ -72,12 +63,7 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
       <ArtifactPane allowBrowser messages={[]}>
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-1 flex-col items-center justify-center gap-6 px-4">
-            <div className="animate-enter w-full max-w-3xl">
-              <Suspense fallback={<FrameworkScoresSkeleton />}>
-                <OverviewScores userId={userId} workspaceId={workspaceId} />
-              </Suspense>
-            </div>
-            <div className="animate-enter enter-delay-1 flex flex-col items-center gap-3 text-center select-none">
+            <div className="animate-enter flex flex-col items-center gap-3 text-center select-none">
               <ChatMark />
               <h1 className="text-2xl font-medium tracking-tight text-balance">
                 What's on your mind?
@@ -87,7 +73,7 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
               </p>
             </div>
           </div>
-          <div className="animate-enter enter-delay-2 mx-auto w-full max-w-3xl px-4 pb-4">
+          <div className="animate-enter enter-delay-1 mx-auto w-full max-w-3xl px-4 pb-4">
             <ConnectedComposer
               workspaceId={workspaceId}
               userId={userId}

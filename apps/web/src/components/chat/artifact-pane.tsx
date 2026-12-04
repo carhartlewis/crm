@@ -185,6 +185,28 @@ export function ArtifactPane({
   const [state, set] = useQueryStates(params, { history: "push" });
   useMountEffect(() => whenIdle(() => void Viewer.preload()));
 
+  // The URL normally restores the pane. A renderer refresh can beat nuqs' queued URL write.
+  useMountEffect(() => {
+    const chatId = browserSession?.chatId;
+    const saved = sessionStorage.getItem("comp:browser-on-reload");
+    sessionStorage.removeItem("comp:browser-on-reload");
+
+    if (saved && saved === chatId && !state.browser && !state.artifact)
+      void set({ browser: true }, { history: "replace" });
+
+    // Read from the URL as the page goes away: the pane's state then, not at mount.
+    const onPageHide = () => {
+      const open = new URLSearchParams(window.location.search).get("browser") === "true";
+
+      if (open && chatId) sessionStorage.setItem("comp:browser-on-reload", chatId);
+      else sessionStorage.removeItem("comp:browser-on-reload");
+    };
+
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => window.removeEventListener("pagehide", onPageHide);
+  });
+
   const files = filesIn(messages, state.artifact !== null);
   const active = files.get(state.artifact ?? "");
   const browserOpen = state.browser && (allowBrowser || browserSession !== undefined);

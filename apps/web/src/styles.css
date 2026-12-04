@@ -52,3 +52,91 @@ body[data-reordering] [data-slot="preview-card-content"] {
 [data-section-closed] [data-sidebar="menu-item"]:not(:has([data-active])) {
   display: none;
 }
+
+/* MDXEditor uses these variables for its toolbar, menus and writing surface. */
+.policy-markdown.mdxeditor {
+  --baseBase: var(--background);
+  --baseBg: var(--muted);
+  --baseBgHover: var(--accent);
+  --basePageBg: var(--background);
+  --baseLine: var(--border);
+  --baseText: var(--muted-foreground);
+  --baseTextContrast: var(--foreground);
+  font-family: inherit;
+  color: var(--foreground);
+}
+.policy-markdown .policy-markdown-body {
+  padding: 0;
+  line-height: 1.6;
+  & :where(p, ul, ol, blockquote, table) {
+    margin-block: 0.75em;
+  }
+  & :is(h1, h2, h3, h4) {
+    margin-block: 1.5em 0.5em;
+    font-weight: 600;
+  }
+  & > :first-child {
+    margin-block-start: 0;
+  }
+  & h1 {
+    font-size: var(--text-2xl);
+  }
+  & h2 {
+    font-size: var(--text-xl);
+  }
+  & h3 {
+    font-size: var(--text-lg);
+  }
+  & ul {
+    list-style: disc;
+    padding-inline-start: 1.5rem;
+  }
+  & ol {
+    list-style: decimal;
+    padding-inline-start: 1.5rem;
+  }
+}
+
+.policy-markdown-body > [data-agent-edit] {
+  position: relative;
+}
+
+.policy-markdown-body > [data-agent-edit]::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, currentColor 1px, transparent 1px);
+  background-size: 4px 4px;
+  opacity: 0;
+  animation: policy-edit-dots 2.8s ease-out;
+}
+
+@keyframes policy-edit-dots {
+  0%,
+  50% {
+    opacity: 0.13;
+  }
+  25%,
+  70% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .policy-markdown-body > [data-agent-edit]::after {
+    animation: policy-edit-dots-still 2.8s step-end;
+  }
+}
+
+@keyframes policy-edit-dots-still {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 0;
+  }
+}

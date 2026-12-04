@@ -46,6 +46,7 @@ import {
   WORKFLOWS_SYNC_PATH,
   WORKFLOW_RUNS_SYNC_PATH,
   WORKFLOW_STEP_ITEMS_SYNC_PATH,
+  POLICY_WORKING_COPY_SYNC_PATH,
   WORKFLOW_RUN_ITEMS_SYNC_PATH,
   WORKFLOW_RUN_STEPS_SYNC_PATH,
   WORKFLOW_VERSIONS_SYNC_PATH,
@@ -85,6 +86,7 @@ import { WorkflowAgentRoutes } from "./workflow-agent-routes.ts";
 import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { ComplianceHandlers } from "./compliance-routes.ts";
+import { EvidenceCaptureRoutes } from "./evidence-capture-routes.ts";
 import { PentestsHandlers } from "./pentest-routes.ts";
 import {
   DeviceAgentAuthenticationLive,
@@ -93,6 +95,7 @@ import {
 } from "./device-routes.ts";
 import { PolicyTemplatesHandlers } from "./policy-templates-routes.ts";
 import { TrustCenterHandlers } from "./trust-center-routes.ts";
+import { BrowserSigninsHandlers } from "./browser-signin-routes.ts";
 import { ConnectionsHandlers } from "./connections.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
@@ -116,6 +119,7 @@ import {
   memorySourcesSync,
   sidebarSync,
   workspaceSettingsSync,
+  policyWorkingCopySync,
   recordVisitsSync,
   exchangeRatesSync,
   savedViewsSync,
@@ -676,6 +680,7 @@ const ApiRoutes = HttpApiBuilder.layer(CompApi).pipe(
     DeviceAgentHandlers,
     TrustCenterHandlers,
     PolicyTemplatesHandlers,
+    BrowserSigninsHandlers,
   ]),
   Layer.provide([AuthenticationLive, DeviceAgentAuthenticationLive]),
 );
@@ -840,6 +845,10 @@ const synced: ReadonlyArray<
 
       return runId ? workflowRunItemsSync(workspaceId, runId) : null;
     },
+  ],
+  [
+    POLICY_WORKING_COPY_SYNC_PATH,
+    (workspace, _user, query) => policyWorkingCopySync(workspace, query),
   ],
   ...COMPLIANCE_SYNCED.map(
     (entry) => [entry.path, (workspaceId: string) => complianceSync(entry, workspaceId)] as const,
@@ -1307,6 +1316,7 @@ export const Routes = Layer.mergeAll(
   SyncRoutes,
   ConnectionRoutes,
   AgentMemoryRoutes,
+  EvidenceCaptureRoutes,
   AgentProxyRoutes,
   WorkflowAgentRoutes,
   WorkflowRoutes,

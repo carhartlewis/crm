@@ -1,3 +1,4 @@
+import { CodeStorageError } from "@comp/core/code-storage";
 import { createDb } from "@comp/core/db";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -47,11 +48,19 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
   const pool = connected as Pool;
   const snapshots: Record<string, string>[] = [];
   let refuseArchive = false;
+  const heads = new Map<string, string>();
 
   const store = pgWorkflowAdminStore(pool, {
     provision: async () => {},
-    commit: async (_repo, files) => {
+    commit: async (repo, files) => {
       if (refuseArchive) throw new Error("Storage unavailable");
+
+      // As code.storage does: files that match the head are refused with 412.
+      const text = JSON.stringify(files);
+
+      if (heads.get(repo) === text) throw new CodeStorageError(412, "precondition_failed");
+
+      heads.set(repo, text);
       snapshots.push({ ...files });
 
       return "commit";
@@ -153,6 +162,7 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
 
     expect(kept.rows[0]?.count).toBe(2);
     expect((await store.workflow(workspaceId, workflowId))?.name).toBe("three");
+
     expect(await store.undoDraft(workspaceId, workflowId)).toEqual({ txid: expect.any(Number) });
     expect((await store.workflow(workspaceId, workflowId))?.draftDefinition).toEqual({
       name: "two",
@@ -164,6 +174,18 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
       "three",
       "two",
     ]);
+
+    // A rename leaves the draft as it is, so its archive is unchanged: the rename still saves.
+    const renamed = await store.editDraft(
+      workspaceId,
+      workflowId,
+      { id: createId(ID_PREFIXES.workflow_draft_checkpoint), createdBy: userId },
+      2,
+      () => ({ ok: true, draft: { name: "two" }, label: "Renamed", rename: { name: "Two" } }),
+    );
+
+    expect(renamed?.ok).toBe(true);
+    expect((await store.workflow(workspaceId, workflowId))?.name).toBe("Two");
 
     const refused = await store.editDraft(
       workspaceId,
@@ -298,7 +320,7 @@ describe.skipIf(!connected)("the admin store on Postgres", () => {
     expect((await store.items(runId))[0]).toMatchObject({ index: 0, items: ["com_1"] });
     expect((await store.subjectRuns(workspaceId, "company", "com_1", 10))[0]).toMatchObject({
       id: runId,
-      workflowName: "three",
+      workflowName: "Two",
     });
 
     // One chat session per workflow and member: the first save wins.

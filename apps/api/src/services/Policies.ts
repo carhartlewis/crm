@@ -58,6 +58,8 @@ export interface CreatePolicyInput {
 }
 
 export interface UpdatePolicyInput {
+  readonly classification?: string | undefined;
+  readonly audience?: string | undefined;
   readonly name?: string | undefined;
   readonly description?: string | null | undefined;
   readonly owner_user_id?: string | null | undefined;
@@ -106,6 +108,28 @@ export interface PoliciesService {
     policyId: string,
     input: DraftVersionInput,
     source?: PolicyVersionSource,
+  ) => Written;
+  readonly workingCopy: (
+    actor: Actor,
+    id: string,
+    base: string,
+  ) => Effect.Effect<{ body: string | null; revision: number }, ComplianceError>;
+  readonly saveWorkingCopy: (
+    actor: Actor,
+    id: string,
+    base: string,
+    input: { body: string; revision: number },
+  ) => Written;
+  readonly comment: (
+    actor: Actor,
+    policyId: string,
+    input: { id: string; body: string; quote?: string | undefined; parentId?: string | undefined },
+  ) => Written;
+  readonly resolveComment: (
+    actor: Actor,
+    policyId: string,
+    id: string,
+    resolved: boolean,
   ) => Written;
   readonly getVersion: (
     actor: Actor,
@@ -256,6 +280,8 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
           description,
           ownerUserId,
           approverUserId,
+          classification: input.classification ?? policy.classification,
+          audience: input.audience ?? policy.audience,
           reviewFrequency: frequency,
           nextReviewAt,
           status: archiving
@@ -373,6 +399,81 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
         if (change) await event({ type: "policy.updated", subjectId: id, payload: { change } });
       }).pipe(Effect.map(txidOf)),
 
+    workingCopy: (actor, policyId, base) =>
+      read(actor, "read policy working copy", async (ctx) => {
+        await policyOf(ctx, policyId);
+
+        return (
+          (await ctx.tx.orm.public.PolicyWorkingCopy.where({ policyId, base })
+            .select("body", "revision")
+            .first()) ?? { body: null, revision: 0 }
+        );
+      }),
+    saveWorkingCopy: (actor, policyId, base, input) =>
+      write(actor, "save policy working copy", async (ctx) => {
+        const policy = await policyOf(ctx, policyId);
+
+        if (policy.status === "archived") throw invalid("This policy is archived.");
+
+        if (base !== "new") await versionOf(ctx, policyId, base);
+        await ctx.tx.execute(
+          ctx.tx.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${policyId},0))`
+            .affectedCount()
+            .build(),
+        );
+        const copies = ctx.tx.orm.public.PolicyWorkingCopy;
+        const current = await copies.where({ policyId, base }).first();
+
+        if ((current?.revision ?? 0) !== input.revision)
+          throw invalid(
+            "Someone else edited this working copy. Save your text as a separate version.",
+          );
+        const values = { body: input.body, revision: input.revision + 1 };
+
+        if (current) await copies.where({ policyId, base }).update(values);
+        else await copies.create({ policyId, base, ...values });
+      }).pipe(Effect.map(txidOf)),
+    comment: (actor, policyId, input) =>
+      write(actor, "comment on policy", async (ctx) => {
+        await policyOf(ctx, policyId);
+        const { workspaceId, userId } = ctx.caller;
+        const comments = ctx.tx.orm.public.PolicyComment;
+        const id = requireId(ID_PREFIXES.policy_comment, input.id, "comment");
+        const body = input.body.trim();
+
+        if (!body) throw invalid("Write a comment.");
+
+        if (await comments.where({ workspaceId, policyId, id, authorId: userId }).first()) return;
+
+        if (
+          input.parentId &&
+          !(await comments
+            .where({ workspaceId, policyId, id: input.parentId, parentId: null })
+            .first())
+        )
+          throw notFound("comment thread");
+        await comments.create({
+          workspaceId,
+          policyId,
+          id,
+          body,
+          parentId: input.parentId ?? null,
+          quote: input.quote ?? null,
+          authorId: userId,
+        });
+      }).pipe(Effect.map(txidOf)),
+    resolveComment: (actor, policyId, id, resolved) =>
+      write(actor, "resolve policy comment", async (ctx) => {
+        const thread = ctx.tx.orm.public.PolicyComment.where({
+          workspaceId: ctx.caller.workspaceId,
+          policyId,
+          id,
+          parentId: null,
+        });
+
+        if (!(await thread.first())) throw notFound("comment thread");
+        await thread.update({ resolved });
+      }).pipe(Effect.map(txidOf)),
     draftVersion: (actor, policyId, input, source = "member") =>
       write(actor, "draft policy version", async (ctx) => {
         const { tx, caller } = ctx;

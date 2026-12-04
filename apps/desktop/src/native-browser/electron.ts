@@ -101,6 +101,12 @@ const configured = new Set<string>();
 /** Whether main set up `partition` for a chat browser; webviews attach only to those. */
 export const isBrowserPartition = (partition: string) => configured.has(partition);
 
+/** The sessions of those partitions, so a window in one gets a browser page's guards. */
+const browserSessions = new WeakSet<Session>();
+
+/** Whether `ses` is a chat browser partition's session: a capture window's (ADR 0058). */
+export const isBrowserSession = (ses: Session) => browserSessions.has(ses);
+
 /** This machine as Chromium describes it in `navigator.userAgentData`. */
 const identity = () => ({
   chromeVersion: process.versions.chrome,
@@ -121,6 +127,7 @@ export async function browserSession(partition: string, guardPort: number): Prom
   if (configured.has(partition)) return ses;
 
   configured.add(partition);
+  browserSessions.add(ses);
   ses.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(allowsBrowserPermission(permission)),
   );

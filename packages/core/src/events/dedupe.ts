@@ -71,6 +71,12 @@ export const DEDUPE_KEYS = {
   /** `device.stale` (clock, the `device` adapter): the newest check-in it is stale since. */
   stale: (deviceId: string, lastCheckInAt: Date) => `stale:${deviceId}:${at(lastCheckInAt)}`,
   /**
+   * `browser_signin.lost`, once per loss, and `.restored`, once per sign-in after it: `at` is
+   * the sign-in's `lost_at`, or its `updated_at` when it was saved again.
+   */
+  signinLost: (signinId: string, lostAt: Date) => `signin_lost:${signinId}:${at(lostAt)}`,
+  signinRestored: (signinId: string, savedAt: Date) => `signin_saved:${signinId}:${at(savedAt)}`,
+  /**
    * `trust_center.claim_lost`, once per loss: `updatedAt` is the claim's when it became
    * ineligible, so a claim lost, won back and lost again tells again.
    */

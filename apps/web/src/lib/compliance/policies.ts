@@ -19,6 +19,8 @@ const EDITABLE = [
   "approver_user_id",
   "review_frequency",
   "next_review_at",
+  "classification",
+  "audience",
 ] as const;
 
 export const policiesCollection = syncedRecords<Policy>({
@@ -86,6 +88,8 @@ export function newPolicy(workspaceId: string, input: PolicyInput): Policy {
     approver_user_id: input.approver_user_id,
     review_frequency: input.review_frequency,
     next_review_at: null,
+    classification: "internal",
+    audience: "everyone",
     published_version_id: null,
     facts: {},
     created_at: now,
@@ -166,12 +170,17 @@ export const policyControlsMutation = mutationOptions({
 /** Submits a draft version of a policy's text for review by its approver. */
 export const draftVersionMutation = mutationOptions({
   mutationKey: ["policies", "draft"],
-  mutationFn: (args: { workspaceId: string; policyId: string; body: string }) =>
+  mutationFn: (args: {
+    workspaceId: string;
+    policyId: string;
+    body: string;
+    facts?: PolicyVersion["facts"];
+  }) =>
     writeAndAwait(
       policyVersionsCollection(args.workspaceId),
       `/api/policies/${encodeURIComponent(args.policyId)}/versions`,
       "POST",
-      { id: createId(ID_PREFIXES.policy_version), body: args.body },
+      { id: createId(ID_PREFIXES.policy_version), body: args.body, facts: args.facts },
     ),
 });
 

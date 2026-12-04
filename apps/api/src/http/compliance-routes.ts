@@ -6,6 +6,7 @@ import { Compliance } from "../services/Compliance.ts";
 import type { StoredFile } from "../services/compliance/files.ts";
 import { Controls } from "../services/Controls.ts";
 import { Evidence } from "../services/Evidence.ts";
+import { EvidenceCaptures, type NamedFile } from "../services/evidence-captures.ts";
 import { People } from "../services/People.ts";
 import { Policies } from "../services/Policies.ts";
 import type { Actor } from "../services/record-writes.ts";
@@ -37,6 +38,17 @@ export const fileResponse = (file: StoredFile) =>
     headers: {
       "cache-control": "private, no-store",
       "content-disposition": "attachment",
+      "x-content-type-options": "nosniff",
+    },
+  });
+
+/** A stored file that downloads under its own name, never cached. */
+const namedFileResponse = (file: NamedFile) =>
+  HttpServerResponse.uint8Array(file.bytes, {
+    contentType: file.contentType,
+    headers: {
+      "cache-control": "private, no-store",
+      "content-disposition": `attachment; filename="${file.filename.replace(/[^\w.-]/g, "_")}"`,
       "x-content-type-options": "nosniff",
     },
   });
@@ -80,6 +92,7 @@ const EvidenceHandlers = HttpApiBuilder.group(
   "evidence",
   Effect.fn(function* (handlers) {
     const evidence = yield* Evidence;
+    const captures = yield* EvidenceCaptures;
 
     return handlers
       .handle("addProof", ({ params, payload }) =>
@@ -93,6 +106,14 @@ const EvidenceHandlers = HttpApiBuilder.group(
       )
       .handle("proofFile", ({ params }) =>
         as((who) => evidence.proofFile(who, params.id)).pipe(Effect.map(fileResponse)),
+      )
+      .handle("getCapture", ({ params }) => as((who) => captures.get(who, params.id)))
+      .handle("captureFile", ({ params }) =>
+        as((who) => captures.file(who, params.id, params.part)).pipe(Effect.map(namedFileResponse)),
+      )
+      .handle("verifyCapture", ({ params }) => as((who) => captures.verify(who, params.id)))
+      .handle("exportCapture", ({ params }) =>
+        as((who) => captures.exportZip(who, params.id)).pipe(Effect.map(namedFileResponse)),
       );
   }),
 );
@@ -138,6 +159,18 @@ const PoliciesHandlers = HttpApiBuilder.group(
       .handle("create", ({ payload }) => as((who) => policies.create(who, payload)))
       .handle("update", ({ params, payload }) =>
         as((who) => policies.update(who, params.id, payload)),
+      )
+      .handle("workingCopy", ({ params }) =>
+        as((who) => policies.workingCopy(who, params.id, params.base)),
+      )
+      .handle("saveWorkingCopy", ({ params, payload }) =>
+        as((who) => policies.saveWorkingCopy(who, params.id, params.base, payload)),
+      )
+      .handle("comment", ({ params, payload }) =>
+        as((who) => policies.comment(who, params.id, payload)),
+      )
+      .handle("resolveComment", ({ params, payload }) =>
+        as((who) => policies.resolveComment(who, params.id, params.commentId, payload.resolved)),
       )
       .handle("draftVersion", ({ params, payload }) =>
         as((who) => policies.draftVersion(who, params.id, payload)),

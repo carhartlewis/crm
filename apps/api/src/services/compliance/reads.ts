@@ -512,6 +512,15 @@ export function makeComplianceReads(deps: ComplianceDeps) {
 
         const published = versions.find((version) => version.id === policy.publishedVersionId);
 
+        const latest =
+          versions.find((version) => ["draft", "approved", "published"].includes(version.status)) ??
+          versions[0];
+
+        const copy = await tx.orm.public.PolicyWorkingCopy.where({
+          policyId: id,
+          base: latest?.id ?? "new",
+        }).first();
+
         const links = await tx.orm.public.PolicyControl.where({ workspaceId, policyId: id }).all();
 
         const controls =
@@ -532,6 +541,9 @@ export function makeComplianceReads(deps: ComplianceDeps) {
           review_frequency: policy.reviewFrequency,
           next_review_at: iso(policy.nextReviewAt),
           facts: storedPolicyFacts(policy.facts),
+          working_text: copy?.body ?? latest?.body ?? "",
+          classification: policy.classification,
+          audience: policy.audience,
           published: published
             ? {
                 id: published.id,

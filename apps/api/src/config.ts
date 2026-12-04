@@ -38,6 +38,9 @@ export const AppConfig = Config.all({
   tregUrl: Config.String("TREG_URL").pipe(Config.withDefault("https://treg.to")),
   // Supermemory: workspace and company memory (ADR 0014). Optional; without it, memory is off.
   supermemoryApiKey: Config.option(Config.Redacted("SUPERMEMORY_API_KEY")),
+  // An RFC 3161 timestamp authority for evidence captures (ADR 0058). Optional; without it a
+  // capture is stored with its hashes and no timestamp token.
+  evidenceTsaUrl: Config.option(Config.URL("EVIDENCE_TSA_URL")),
   /** The Vercel AI Gateway, for Jev's judgements (the AI SDK reads it from the environment). */
   aiGatewayApiKey: Config.option(Config.Redacted("AI_GATEWAY_API_KEY")),
   // Separates environments that share one Supermemory account; defaults to a hash of the

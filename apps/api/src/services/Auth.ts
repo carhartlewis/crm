@@ -194,6 +194,19 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
               Effect.runFork(Effect.logWarning("workflows: member.joined failed", cause)),
             );
         },
+        // Browser sign-ins a removed member saved stop running until an owner or admin saves
+        // them again (ADR 0058).
+        onMemberRemoved: (workspaceId, userId) => {
+          pool
+            .query(
+              `UPDATE browser_signin SET status = 'paused', updated_at = now()
+               WHERE workspace_id = $1 AND owner_user_id = $2`,
+              [workspaceId, userId],
+            )
+            .catch((cause: unknown) =>
+              Effect.runFork(Effect.logWarning("browser sign-ins: pausing failed", cause)),
+            );
+        },
         memoryEnabled: Option.isSome(supermemoryKey(config.supermemoryApiKey)),
       });
 

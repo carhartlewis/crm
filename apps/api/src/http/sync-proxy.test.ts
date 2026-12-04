@@ -3,6 +3,7 @@ import { contract } from "@comp/core/db";
 import {
   COMPLIANCE_SYNCED,
   companiesSync,
+  policyWorkingCopySync,
   complianceSync,
   connectionsSync,
   customConnectorsSync,
@@ -388,6 +389,7 @@ describe("compliance shapes", () => {
     pentest_run: ["sandbox_id", "report_file_key"],
     pentest_finding: ["reproduction", "details"],
     device: ["token_hash", "previous_token_hash", "check_details"],
+    browser_signin: ["sealed"],
   } satisfies Readonly<Record<string, readonly string[]>>;
 
   const hiddenOf = (table: string): readonly string[] =>
@@ -455,4 +457,24 @@ describe("compliance shapes", () => {
 
     expect(new Set(paths).size).toBe(paths.length);
   });
+});
+
+test("policy working copy binds the workspace, policy and base version", () => {
+  const policy = "pol_" + "a".repeat(24);
+  const base = "plv_" + "b".repeat(24);
+  const params = new URLSearchParams({ policy, base, where: "true" });
+
+  expect(policyWorkingCopySync("ws", params)).toEqual({
+    table: "policy_working_copy",
+    where:
+      "policy_id = $2 AND base = $3 AND policy_id IN (SELECT id FROM policy WHERE workspace_id = $1)",
+    params: ["ws", policy, base],
+    columns: ["policy_id", "base", "revision", "body"],
+  });
+  params.delete("base");
+  expect(policyWorkingCopySync("ws", params)).toBeNull();
+  params.set("base", "new");
+  expect(policyWorkingCopySync("ws", params)?.params).toEqual(["ws", policy, "new"]);
+  params.set("policy", base);
+  expect(policyWorkingCopySync("ws", params)).toBeNull();
 });

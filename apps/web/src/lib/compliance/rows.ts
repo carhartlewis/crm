@@ -106,6 +106,8 @@ export type EvidenceProof = {
   readonly revoked_reason: string | null;
   readonly created_by_id: string | null;
   readonly created_at: string;
+  /** A browser capture (ADR 0058) whose stamped PDF is the proof's file. */
+  readonly capture_id: string | null;
 };
 
 export type ControlSignal = {
@@ -187,6 +189,9 @@ export type PersonCheck = {
 };
 
 export type Policy = {
+  readonly template_key?: string | null;
+  readonly classification?: string;
+  readonly audience?: string;
   readonly id: string;
   readonly workspace_id: string;
   readonly name: string;

@@ -1,6 +1,7 @@
 # 0052: The agent browses in batched steps that return the page, on Claude Haiku 5.5
 
-**Status:** accepted (2026-12).
+**Status:** accepted (2026-12). Amended by [0058](0058-evidence-captures-and-browser-sign-ins.md):
+a `capture` step, which the worker runs itself and the tool uploads, answers with a capture id.
 
 ## Context
 

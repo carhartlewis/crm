@@ -71,6 +71,7 @@ import {
 } from "../compliance/use-compliance.ts";
 import { ControlState, DueDate, MemberCell, Word } from "../compliance/visuals.tsx";
 import { RecordAgentTab, useRecordChat } from "../records/agent-tab.tsx";
+import { CaptureProof } from "./capture-proof.tsx";
 import {
   ChoiceDetail,
   DetailList,
@@ -432,47 +433,62 @@ function EvidenceItem({
         <ul className="flex flex-col gap-1">
           {shown.map((proof) => (
             <li
-              className="flex min-w-0 items-center gap-3"
+              className="flex min-w-0 flex-col gap-0.5"
               data-revoked={proof.revoked_at ? true : undefined}
               key={proof.id}
             >
-              <span
-                className="min-w-0 flex-1 truncate select-text data-[revoked]:line-through"
-                data-revoked={proof.revoked_at ? true : undefined}
-              >
-                {proof.summary}
-              </span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {proof.revoked_at
-                  ? "Revoked"
-                  : proof.valid_until
-                    ? `Valid to ${shortDate(proof.valid_until)}`
-                    : shortDate(proof.collected_at)}
-              </span>
-              {proof.origin_kind === "member" && !proof.revoked_at ? (
-                <>
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="min-w-0 flex-1 truncate select-text data-[revoked]:line-through"
+                  data-revoked={proof.revoked_at ? true : undefined}
+                >
+                  {proof.summary}
+                </span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {proof.revoked_at
+                    ? "Revoked"
+                    : proof.valid_until
+                      ? `Valid to ${shortDate(proof.valid_until)}`
+                      : shortDate(proof.collected_at)}
+                </span>
+                {proof.capture_id && proof.origin_kind !== "member" && !proof.revoked_at ? (
                   <a
                     className="shrink-0 text-muted-foreground pointer-fine:hover:underline"
                     href={proofFileUrl(proof.id)}
                     rel="noreferrer"
                     target="_blank"
                   >
-                    File
+                    PDF
                   </a>
-                  <button
-                    className="shrink-0 text-muted-foreground outline-none pointer-fine:hover:underline focus-visible:underline"
-                    onClick={() =>
-                      revoke.mutate({
-                        workspaceId,
-                        proofId: proof.id,
-                        reason: "Revoked by a member",
-                      })
-                    }
-                    type="button"
-                  >
-                    Revoke
-                  </button>
-                </>
+                ) : null}
+                {proof.origin_kind === "member" && !proof.revoked_at ? (
+                  <>
+                    <a
+                      className="shrink-0 text-muted-foreground pointer-fine:hover:underline"
+                      href={proofFileUrl(proof.id)}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {proof.capture_id ? "PDF" : "File"}
+                    </a>
+                    <button
+                      className="shrink-0 text-muted-foreground outline-none pointer-fine:hover:underline focus-visible:underline"
+                      onClick={() =>
+                        revoke.mutate({
+                          workspaceId,
+                          proofId: proof.id,
+                          reason: "Revoked by a member",
+                        })
+                      }
+                      type="button"
+                    >
+                      Revoke
+                    </button>
+                  </>
+                ) : null}
+              </div>
+              {proof.capture_id && !proof.revoked_at ? (
+                <CaptureProof captureId={proof.capture_id} />
               ) : null}
             </li>
           ))}

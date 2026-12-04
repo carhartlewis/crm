@@ -37,6 +37,7 @@ import {
 import { pentestFindingsCollection, pentestRunsCollection } from "../../lib/compliance/pentests.ts";
 import { devicesCollection } from "../../lib/compliance/devices.ts";
 import { trustClaimsCollection } from "../../lib/compliance/trust-center.ts";
+import { browserSigninsCollection } from "../../lib/compliance/browser-signins.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
 import { taskLinks } from "../../lib/compliance/marks.ts";
 import type { Task } from "../../lib/compliance/rows.ts";
@@ -275,6 +276,15 @@ export function useFrameworkScoreDays(workspaceId: string) {
 export function useDevices(workspaceId: string) {
   const { data = [], isLoading } = useLiveQuery((q) =>
     q.from({ row: devicesCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+/** The workspace's saved browser sign-ins (ADR 0058), without their cookies. */
+export function useBrowserSignins(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: browserSigninsCollection(workspaceId) }),
   );
 
   return { rows: data, loading: isLoading };

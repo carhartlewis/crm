@@ -1,4 +1,4 @@
-import chatIcon from "@carbon/icons/es/chat/16.js";
+import { EditorChatPane } from "./editor-chat-pane.tsx";
 import locked from "@carbon/icons/es/locked/16.js";
 import { carbonIcon } from "@comp/ui/components/icon";
 import { Button } from "@comp/ui/components/button";
@@ -67,11 +67,10 @@ import {
   PauseCheckConfirm,
   ResetConfirm,
 } from "./editor-sheets.tsx";
-import { PANES, paneStore, usePaneCollapsed, usePaneSize } from "./pane-resize.ts";
+import { PANES, useChatPaneWidth, usePaneCollapsed, usePaneSize } from "./pane-resize.ts";
 import { PanelBoundary } from "./panel-boundary.tsx";
 import { WorkflowChat } from "./workflow-chat.tsx";
 
-const ChatIcon = carbonIcon(chatIcon);
 const LockedIcon = carbonIcon(locked);
 
 export interface WorkflowEditorProps {
@@ -199,10 +198,9 @@ function EditorBody({
   const layout = useEditorLayout(widthStore);
   const parts = layoutParts(layout);
 
-  const chatWidth = usePaneSize("chat");
+  const chatWidth = useChatPaneWidth();
   const detailWidth = usePaneSize("detail");
   const logsHeight = usePaneSize("logs");
-  const chatCollapsed = usePaneCollapsed("chat");
   const logsCollapsed = usePaneCollapsed("logs");
 
   // The synced runs of this workflow, and the steps and batches of the run on the canvas.
@@ -375,7 +373,7 @@ function EditorBody({
 
   // SAFETY: the keys are CSS custom properties (`--workflow-*`), which React sets as written.
   const vars = {
-    [PANES.chat.cssVar]: `${chatCollapsed ? PANES.chat.collapsed : chatWidth}px`,
+    [PANES.chat.cssVar]: `${chatWidth}px`,
     [PANES.detail.cssVar]: `${detailWidth}px`,
     [PANES.logs.cssVar]: `${logsCollapsed ? PANES.logs.collapsed : logsHeight}px`,
   } as CSSProperties;
@@ -427,6 +425,7 @@ function EditorBody({
         <div
           ref={frameRef}
           data-slot="workflow-editor"
+          data-pane-frame=""
           data-layout={layout}
           style={vars}
           className="flex min-h-0 flex-1 flex-col"
@@ -445,50 +444,26 @@ function EditorBody({
             </div>
           )}
           <div className="flex min-h-0 flex-1">
-            <section
-              aria-label="Chat with the workflow agent"
-              hidden={!parts.split && params.pane !== "chat"}
-              className={
-                parts.split
-                  ? "@container/chat flex min-h-0 overflow-hidden w-(--workflow-chat-width) max-w-1/2 min-w-0 shrink-0 flex-col in-data-chat-resizing:max-w-none"
-                  : "flex min-h-0 min-w-0 flex-1 flex-col"
-              }
+            <EditorChatPane
+              split={parts.split}
+              visible={parts.split || params.pane === "chat"}
+              label="Chat with the workflow agent"
+              openLabel="Open workflow chat"
             >
-              {parts.split && (
-                <Button
-                  aria-label="Open workflow chat"
-                  title="Open workflow chat"
-                  variant="ghost"
-                  size="icon"
-                  className="mx-auto mt-2 @3xs/chat:hidden"
-                  onClick={() => paneStore.setCollapsed("chat", false)}
-                >
-                  <ChatIcon />
-                </Button>
+              {mode === "read-only" ? (
+                <ReadOnlyNote check={workflow.check !== null} />
+              ) : (
+                <WorkflowChat
+                  name={workflow.name}
+                  selectedStep={step?.name}
+                  workflowId={workflowId}
+                  userId={userId}
+                  workspaceId={workspaceId}
+                  history={chat.data}
+                  check={mode === "add-after-check"}
+                />
               )}
-              <div
-                className={
-                  parts.split
-                    ? "hidden min-h-0 flex-1 flex-col @3xs/chat:flex"
-                    : "flex min-h-0 flex-1 flex-col"
-                }
-              >
-                {mode === "read-only" ? (
-                  <ReadOnlyNote check={workflow.check !== null} />
-                ) : (
-                  <WorkflowChat
-                    name={workflow.name}
-                    selectedStep={step?.name}
-                    workflowId={workflowId}
-                    userId={userId}
-                    workspaceId={workspaceId}
-                    history={chat.data}
-                    check={mode === "add-after-check"}
-                  />
-                )}
-              </div>
-            </section>
-            {parts.split && <PaneHandle pane="chat" label="Resize the chat" />}
+            </EditorChatPane>
             <section
               aria-label="Workflow"
               data-slot="workflow-pane"

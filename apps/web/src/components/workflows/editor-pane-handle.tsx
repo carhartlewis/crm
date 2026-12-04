@@ -40,7 +40,7 @@ const LIMIT_CURSORS: Readonly<Record<PaneId, string>> = {
 };
 
 /** The element that holds the panes' CSS variables. */
-const EDITOR = '[data-slot="workflow-editor"]';
+const EDITOR = "[data-pane-frame]";
 
 /** The workflow pane: the logs' share is of its height. */
 const WORKFLOW_PANE = '[data-slot="workflow-pane"]';

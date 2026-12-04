@@ -35,6 +35,8 @@ export interface AddProofInput {
   readonly summary: string;
   readonly collected_at?: string | undefined;
   readonly file?: { readonly filename: string; readonly data: string } | undefined;
+  /** A browser capture (ADR 0058): its stamped PDF becomes the proof's file, with no copy. */
+  readonly capture_id?: string | undefined;
 }
 
 export interface UpdateEvidenceInput {
@@ -74,6 +76,8 @@ export function makeEvidence(deps: ComplianceDeps): EvidenceService {
 
         if (file && !file.ok) throw invalid(file.message);
 
+        if (file && input.capture_id) throw invalid("Attach a file or a capture, not both.");
+
         const known = await tx.orm.public.EvidenceProof.where({ id }).first();
 
         if (known) {
@@ -99,14 +103,40 @@ export function makeEvidence(deps: ComplianceDeps): EvidenceService {
           throw invalid("This evidence item has no known frequency.");
         }
 
+        const capture = input.capture_id
+          ? await tx.orm.public.EvidenceCapture.where({
+              workspaceId,
+              id: requireId(ID_PREFIXES.evidence_capture, input.capture_id, "capture"),
+            }).first()
+          : null;
+
+        if (input.capture_id && !capture) throw notFound("capture");
+
+        if (capture?.evidenceId && capture.evidenceId !== evidenceId) {
+          throw invalid("This capture was made for another evidence item.");
+        }
+
         const summary = requiredText(input.summary, "The summary", PROOF_SUMMARY_MAX);
-        const collectedAt = parseTime(input.collected_at, "The collection time") ?? now;
+
+        // A capture was collected when the browser took it; a capturer whose clock runs ahead
+        // counts from when the API received it.
+        const captured = capture
+          ? capture.capturedAt > now
+            ? capture.receivedAt
+            : capture.capturedAt
+          : null;
+
+        const collectedAt = parseTime(input.collected_at, "The collection time") ?? captured ?? now;
 
         if (collectedAt > now) throw invalid("Proof cannot be collected in the future.");
 
-        const key = file?.ok ? fileKey(workspaceId, "evidence", id) : null;
+        const key = capture
+          ? capture.stampedKey
+          : file?.ok
+            ? fileKey(workspaceId, "evidence", id)
+            : null;
 
-        if (key && file?.ok) await deps.files.put(key, file.file);
+        if (key && file?.ok && !capture) await deps.files.put(key, file.file);
 
         await tx.orm.public.EvidenceProof.create({
           id,
@@ -116,6 +146,7 @@ export function makeEvidence(deps: ComplianceDeps): EvidenceService {
           originKey: `${origin}:${id}`,
           summary,
           fileKey: key,
+          captureId: capture?.id ?? null,
           collectedAt,
           validUntil: memberProofValidUntil(collectedAt, evidence.frequency),
           createdById: caller.userId,

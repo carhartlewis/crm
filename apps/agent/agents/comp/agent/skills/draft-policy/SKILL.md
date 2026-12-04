@@ -18,7 +18,9 @@ publish that exact version.
    27001 audits expect, such as `access-control` or `incident-response`, with the facts each
    names. Read one with `connections__comp__get_policy_template({ key })`. Start from the
    template whose name matches the policy; write from scratch only when none fits.
-3. Find the tools the workspace uses, for each fact the text names:
+3. Search workspace memory with `connections__comp__search_memory({ query })` for the policy topic, responsibilities and operating practices. Use relevant facts to tailor scope and procedures. If memory is unavailable, use the linked controls, vendors and the person’s instructions. Ask in chat when a missing or conflicting fact materially changes a rule. Distinguish proposed requirements from statements about existing practices.
+
+   Find the tools the workspace uses, for each fact the text names:
    - `identity_provider`: where people sign in, such as Okta or Google Workspace.
    - `device_management`: what manages laptops, such as Jamf, Kandji or Intune.
    - `cloud_provider`: where production runs, such as AWS, Google Cloud or Azure.

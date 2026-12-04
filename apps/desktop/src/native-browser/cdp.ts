@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { Option, Schema } from "effect";
-import { isSetupCommand } from "./debugger.ts";
 
 /** One tab of a chat's native browser, as the CDP relay drives it: a webview's debugger. */
 export interface BrowserTab {
@@ -74,15 +73,6 @@ const BROWSER_METHODS = new Set([
 ]);
 
 /**
- * Browser-level methods the agent can't use while the person has control: opening, closing or
- * switching tabs. In a tab it gets only setup commands then, which touch no page: its debugger
- * stays detached so the person's page is one nothing inspects (ADR 0050, amending ADR 0049).
- */
-const CONTROLLED = new Set(["Target.createTarget", "Target.closeTarget", "Target.activateTarget"]);
-
-export const USER_HAS_CONTROL = "The user has control. Their next message gives it back to you.";
-
-/**
  * Never available to the agent: saving downloads or reading files on the person's machine, and
  * reaching past the tab to the browser or other targets.
  */
@@ -128,8 +118,6 @@ export function cdpConnection(
   tabs: BrowserTabs,
   send: (message: string) => void,
   version: { product: string; userAgent: string },
-  /** Whether the person has control of this chat's browser. */
-  userHasControl: () => boolean = () => false,
 ) {
   const sessions = new Map<string, { tab: BrowserTab; stop: () => void }>();
   let discovering = false;
@@ -275,8 +263,6 @@ export function cdpConnection(
     try {
       if (REFUSED.has(method)) throw new Error(`${method} is not available`);
 
-      if (CONTROLLED.has(method) && userHasControl()) throw new Error(USER_HAS_CONTROL);
-
       if (!sessionId) {
         if (!BROWSER_METHODS.has(method)) throw new Error(`${method} is not available`);
 
@@ -294,8 +280,6 @@ export function cdpConnection(
 
         return;
       }
-
-      if (userHasControl() && !isSetupCommand(method)) throw new Error(USER_HAS_CONTROL);
 
       reply({ id, result: await session.tab.send(method, params), sessionId });
     } catch (error) {

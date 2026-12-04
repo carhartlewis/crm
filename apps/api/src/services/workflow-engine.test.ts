@@ -15,6 +15,8 @@ import {
   resumeAtOf,
   NOT_RUNNABLE_MESSAGE,
   BUILTIN_PREVIEW_SUMMARY,
+  type BrowserCaptureRequest,
+  type BrowserCaptureStep,
 } from "./workflow-engine.ts";
 import type { SessionOutcome } from "./workflow-sessions.ts";
 import { createMemorySlots } from "./workflow-slots.ts";
@@ -98,6 +100,8 @@ function setup(
     retired?: typeof RETIRED_PRESETS;
     /** No agent secret: the hub plans runs but queues no `run` job. */
     engineOff?: boolean;
+    /** Runs browser capture steps (ADR 0058). */
+    browserCapture?: BrowserCaptureStep;
   } = {},
 ) {
   let clock = T0;
@@ -168,6 +172,7 @@ function setup(
     sleep: async () => {},
     retryWaitsMs: [1, 1],
     pruneWindow: options.pruneWindow,
+    browserCapture: options.browserCapture,
   });
 
   // Provisioning is the hub's (ADR 0057); the tests make the research presets with it.
@@ -704,6 +709,121 @@ describe("advancing a run", () => {
       consecutiveFailures: 10,
       suspendedReason: "repeated_failures",
     });
+  });
+});
+
+const capture = (key: string): WorkflowNode => ({
+  ...code(key),
+  kind: "read",
+  code: null,
+  outputs: [{ name: "capture_id", description: "" }],
+  browser: {
+    signinId: "bsn_1",
+    evidenceId: "evd_1",
+    url: "https://admin.google.com/ac/users",
+    fullPage: true,
+    summary: "User list",
+  },
+});
+
+describe("browser capture steps (ADR 0058)", () => {
+  const definition = chain([capture("capture")], [["trigger", "capture"]]);
+
+  test("runs in the API, not eve, as the run's member, and succeeds with the capture", async () => {
+    const asked: BrowserCaptureRequest[] = [];
+
+    const env = setup({
+      definition,
+      browserCapture: async (request) => {
+        asked.push(request);
+
+        return {
+          kind: "captured",
+          output: { capture_id: "cap_1", proof_id: "prf_1", url: request.config.url },
+          log: "Captured.",
+        };
+      },
+    });
+
+    await env.emit();
+    await env.drain();
+
+    const run = env.onlyRun();
+
+    expect(run.status).toBe("succeeded");
+    expect(env.requests).toHaveLength(0);
+    expect(asked[0]).toMatchObject({ actsAs: ALICE, nodeKey: "capture", runId: run.id });
+    expect(env.memory.stepOf(run.id, "capture")).toMatchObject({
+      status: "succeeded",
+      output: { capture_id: "cap_1", proof_id: "prf_1" },
+    });
+  });
+
+  test("a lost sign-in leaves the step waiting with the sign-in, until its recheck", async () => {
+    let calls = 0;
+
+    const env = setup({
+      definition,
+      browserCapture: async (request) => {
+        calls += 1;
+
+        return calls === 1
+          ? { kind: "needs_login", signinId: "bsn_1", recheckAt: T0 + 86_400_000, log: "Lost." }
+          : {
+              kind: "captured",
+              output: { capture_id: "cap_2", proof_id: "prf_2", url: request.config.url },
+              log: "Captured.",
+            };
+      },
+    });
+
+    await env.emit();
+    await env.drain();
+
+    const run = env.onlyRun();
+
+    expect(env.memory.runs()[0]?.status).toBe("waiting");
+    expect(env.memory.stepOf(run.id, "capture")).toMatchObject({
+      status: "waiting",
+      resumeState: { signinId: "bsn_1", reason: "needs_login" },
+    });
+    expect(env.queued).toEqual([{ runId: run.id, at: T0 + 86_400_000 }]);
+
+    env.tick(86_400_000);
+    await env.drain();
+
+    expect(env.memory.runs()[0]?.status).toBe("succeeded");
+    expect(env.memory.stepOf(run.id, "capture")?.output).toMatchObject({ capture_id: "cap_2" });
+  });
+
+  test("fails without a browser runner, and a preview only says what it would do", async () => {
+    const env = setup({ definition });
+
+    await env.emit();
+    await env.drain();
+
+    expect(env.onlyRun().status).toBe("failed");
+
+    const preview = setup({ definition });
+
+    const started = await preview.engine.startRun({
+      workspaceId: WS,
+      workflowId: "wfk_1",
+      kind: "preview",
+      startedBy: ALICE,
+      versionId: "wfv_1",
+    });
+
+    expect(started.ok).toBe(true);
+
+    await preview.drain();
+
+    const [run] = preview.memory.runs();
+
+    expect(run?.status).toBe("succeeded");
+    expect(preview.memory.stepOf(run?.id ?? "", "capture")?.wouldDo).toEqual([
+      expect.objectContaining({ tool: "browser_capture" }),
+    ]);
   });
 });
 

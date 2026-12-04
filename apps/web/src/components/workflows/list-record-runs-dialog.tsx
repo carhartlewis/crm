@@ -61,7 +61,11 @@ function RunsSkeleton() {
   );
 }
 
-function RunList({ workspaceId, kind, subjectId }: RecordRunsProps) {
+export function RunList({
+  workspaceId,
+  kind,
+  subjectId,
+}: Omit<RecordRunsProps, "kind" | "onClose"> & { kind: RunSubjectKind | "policy" }) {
   const router = useRouter();
   const now = useMinuteClock();
 

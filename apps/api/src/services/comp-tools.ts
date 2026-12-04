@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 import { AppConfig } from "../config.ts";
 import { Auth, type AuthService } from "./Auth.ts";
 import { Brand } from "./Brand.ts";
+import { BrowserSignins } from "./browser-signins.ts";
 import { Compliance } from "./Compliance.ts";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import { makeComplianceReads } from "./compliance/reads.ts";
@@ -32,6 +33,12 @@ import { Postgres } from "./Postgres.ts";
 import { Risks } from "./Risks.ts";
 import { Tasks } from "./Tasks.ts";
 import { Vendors } from "./Vendors.ts";
+import {
+  type BrowserEvidenceToolDeps,
+  browserEvidenceTools,
+  makeSchedule,
+  pgSignins,
+} from "./browser-evidence/tools.ts";
 import { createWorkflowDraft } from "./workflow-create.ts";
 import { pgWorkflowAdminStore } from "./workflow-admin-store-pg.ts";
 import { eveWorkflowEditorAgent } from "./workflow-editor-agent.ts";
@@ -206,6 +213,8 @@ export interface CompToolDeps {
   readonly vendorFindings?: VendorToolDeps;
   /** Pentest runs and findings (spec 9.2, 11); without it those tools aren't listed. */
   readonly pentests?: PentestsApiService;
+  /** Scheduled browser captures and saved sign-ins (ADR 0058); without it those tools aren't listed. */
+  readonly browserEvidence?: BrowserEvidenceToolDeps;
   /**
    * Starts a workflow draft whose editor chat opens with the member's request (spec 6); without
    * it `comp__start_workflow` isn't listed. Answers the draft's id, or why it could not start.
@@ -545,9 +554,12 @@ export function compTools(deps: CompToolDeps, caller: EnrichmentToolCaller): rea
     ...(deps.compliance ? complianceTools(deps.compliance, caller) : []),
     ...(deps.vendorFindings ? vendorFindingTools(deps.vendorFindings, caller) : []),
     ...(deps.pentests ? pentestTools(deps.pentests, caller) : []),
-    // A workflow's own steps and agent sessions never start other workflows.
+    // A workflow's own steps and agent sessions never start or schedule other workflows.
     ...(deps.startWorkflow && caller.origin !== "workflow"
       ? workflowTools(deps.startWorkflow, caller)
+      : []),
+    ...(deps.browserEvidence && caller.origin !== "workflow"
+      ? browserEvidenceTools(deps.browserEvidence, caller)
       : []),
   ];
 }
@@ -569,6 +581,7 @@ export class CompTools extends Context.Service<
     Effect.gen(function* () {
       const config = yield* AppConfig;
       const pool = yield* Postgres;
+      const signins = yield* BrowserSignins;
 
       const directory = postgresDirectory(pool);
 
@@ -613,6 +626,43 @@ export class CompTools extends Context.Service<
                   });
             }
           : undefined,
+        browserEvidence: {
+          signins: (workspaceId) => pgSignins(pool, workspaceId),
+          schedule: async (caller, input) => {
+            // Loaded on use: `Workflows` imports the engine, which imports these tools.
+            const [{ makeWorkflows }, { WorkflowRunRefused }] = await Promise.all([
+              import("./Workflows.ts"),
+              import("./WorkflowEngine.ts"),
+            ]);
+
+            const workflows = makeWorkflows({
+              store: pgWorkflowAdminStore(
+                pool,
+                codeStorage(process.env["PIERRE_ORG"], process.env["PIERRE_PRIVATE_KEY"]),
+              ),
+              // Creating, editing and publishing a draft never starts, cancels or resumes a run.
+              engine: {
+                startRun: () =>
+                  Effect.fail(
+                    new WorkflowRunRefused({
+                      reason: "unavailable",
+                      message: "Not available here.",
+                    }),
+                  ),
+                cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
+              },
+              agent: null,
+              newId: (kind) => createId(ID_PREFIXES[kind]),
+              now: () => new Date(),
+              sleep: () => Effect.void,
+              checks: { resumed: async () => {} },
+            });
+
+            return makeSchedule(pool, workflows, (who, site, signinUrl) =>
+              signins.forSchedule({ ...who, site, signinUrl }),
+            )(caller, input);
+          },
+        },
         memory: (yield* Memory).agent,
         web: yield* Brand,
         jev: Option.isSome(config.aiGatewayApiKey) ? gatewayJev() : null,
@@ -654,6 +704,7 @@ export class CompTools extends Context.Service<
       VendorFindings.layer,
       Scans.live,
       Pentests.live,
+      BrowserSignins.layer,
     ]),
   );
 }

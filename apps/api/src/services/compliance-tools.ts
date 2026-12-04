@@ -284,12 +284,18 @@ export function complianceTools(
       {
         name: "add_evidence_proof",
         description:
-          "Add an attestation as proof to an evidence item: a short summary of what was checked and when. It lasts one period of the item's frequency.",
+          "Add proof to an evidence item: a short summary of what was checked and when, with the browser capture that shows it when there is one (capture_id from the browser's capture step; its stamped PDF becomes the proof's file). It lasts one period of the item's frequency.",
         readOnly: false,
         input: Schema.Struct({
           evidence_id: Id("An evidence item id, such as evd_…, from comp__get_control."),
           summary: Schema.String.annotate({ description: "At most 300 characters." }),
           collected_at: Schema.optional(Schema.String),
+          capture_id: Schema.optional(
+            Schema.String.annotate({
+              description:
+                "A browser capture id (cap_…) that shows the evidence. When left out of collected_at, the proof counts from the capture's time.",
+            }),
+          ),
         }),
       },
       (input) => {
@@ -299,7 +305,12 @@ export function complianceTools(
           deps.evidence.addProof(
             actor,
             input.evidence_id,
-            { id, summary: input.summary, collected_at: input.collected_at },
+            {
+              id,
+              summary: input.summary,
+              collected_at: input.collected_at,
+              capture_id: input.capture_id,
+            },
             origin,
           ),
           { id },

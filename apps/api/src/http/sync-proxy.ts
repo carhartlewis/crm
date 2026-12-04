@@ -1,6 +1,7 @@
 import {
   CONTROL_SIGNALS_SYNC_PATH,
   CONTROLS_SYNC_PATH,
+  BROWSER_SIGNINS_SYNC_PATH,
   DEVICES_SYNC_PATH,
   EVIDENCE_CONTROLS_SYNC_PATH,
   EVIDENCE_PROOFS_SYNC_PATH,
@@ -11,6 +12,7 @@ import {
   PERSON_CHECKS_SYNC_PATH,
   POLICIES_SYNC_PATH,
   POLICY_CONTROLS_SYNC_PATH,
+  POLICY_COMMENTS_SYNC_PATH,
   POLICY_VERSIONS_SYNC_PATH,
   REQUIREMENT_CONTROLS_SYNC_PATH,
   REQUIREMENTS_SYNC_PATH,
@@ -381,6 +383,23 @@ export function recordVisitsSync(
     where: `workspace_id = $1 AND ${kind}_id = $2`,
     params: [workspace, id],
     columns: ["id", "path", "referrer", "utm_source", "utm_medium", "utm_campaign", "occurred_at"],
+  };
+}
+
+export function policyWorkingCopySync(workspace: string, query: URLSearchParams): SyncSpec | null {
+  const policy = query.get("policy");
+  const base = query.get("base");
+
+  if (!policy || !isRecordId(ID_PREFIXES.policy, policy)) return null;
+
+  if (!base || (base !== "new" && !isRecordId(ID_PREFIXES.policy_version, base))) return null;
+
+  return {
+    table: "policy_working_copy",
+    where:
+      "policy_id = $2 AND base = $3 AND policy_id IN (SELECT id FROM policy WHERE workspace_id = $1)",
+    params: [workspace, policy, base],
+    columns: ["policy_id", "base", "revision", "body"],
   };
 }
 
@@ -783,6 +802,8 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "revoked_reason",
       "created_by_id",
       "created_at",
+      // A browser capture (ADR 0058); the capture itself loads through the API.
+      "capture_id",
     ],
   },
   {
@@ -825,6 +846,7 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "updated_at",
     ],
   },
+  { path: POLICY_COMMENTS_SYNC_PATH, table: "policy_comment" },
   { path: POLICIES_SYNC_PATH, table: "policy" },
   {
     path: POLICY_VERSIONS_SYNC_PATH,
@@ -988,6 +1010,25 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
     ],
   },
   { path: TRUST_CLAIMS_SYNC_PATH, table: "trust_claim" },
+  {
+    path: BROWSER_SIGNINS_SYNC_PATH,
+    table: "browser_signin",
+    columns: [
+      "id",
+      "workspace_id",
+      "owner_user_id",
+      "label",
+      "sites",
+      "signin_url",
+      "account",
+      "status",
+      "runner",
+      "lost_at",
+      "last_used_at",
+      "created_at",
+      "updated_at",
+    ],
+  },
   { path: RISKS_SYNC_PATH, table: "risk" },
   { path: RISK_CONTROLS_SYNC_PATH, table: "risk_control" },
   { path: RISK_ACCEPTANCES_SYNC_PATH, table: "risk_acceptance" },

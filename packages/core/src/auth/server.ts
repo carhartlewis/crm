@@ -1,4 +1,5 @@
 import { APIError, betterAuth, type AuthContext, type BetterAuthOptions } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { decryptOAuthToken } from "better-auth/oauth2";
 import { customSession } from "better-auth/plugins/custom-session";
 import { organization } from "better-auth/plugins/organization";
@@ -63,6 +64,11 @@ export interface AuthDependencies {
    * response: the API records the `member.joined` workflow event. Must not throw.
    */
   onMemberJoined?: (workspaceId: string, userId: string) => void;
+  /**
+   * Runs after an owner or admin removes someone from a workspace, without delaying the
+   * response: the API pauses the browser sign-ins they saved (ADR 0058). Must not throw.
+   */
+  onMemberRemoved?: (workspaceId: string, userId: string) => void;
   /**
    * Runs after a Google sign-in or link writes the member's `account` row: the API keeps the
    * mailbox (ADR 0041) in step with the grant. Failures only log; they never block sign-in.
@@ -156,6 +162,7 @@ export function workspaces(
   images?: ImageCache,
   onCreated?: (workspaceId: string) => void,
   onMemberJoined?: (workspaceId: string, userId: string) => void,
+  onMemberRemoved?: (workspaceId: string, userId: string) => void,
 ) {
   return organization({
     schema: workspaceSchema,
@@ -183,6 +190,9 @@ export function workspaces(
       },
       afterAcceptInvitation: async ({ member }) => {
         onMemberJoined?.(member.organizationId, member.userId);
+      },
+      afterRemoveMember: async ({ member }) => {
+        onMemberRemoved?.(member.organizationId, member.userId);
       },
       beforeUpdateOrganization: async ({ organization: changes }) => {
         const data = { ...changes, ...validWorkspaceFields(changes, false) };
@@ -384,6 +394,24 @@ const decodeActiveWorkspace = Schema.decodeUnknownSync(
   Schema.Struct({ activeOrganizationId: Schema.optional(Schema.NullOr(Schema.String)) }),
 );
 
+const LeftMember = Schema.Struct({ organizationId: Schema.String, userId: Schema.String });
+
+const decodeLeftMember = Schema.decodeUnknownOption(LeftMember);
+
+/**
+ * After `/organization/leave` succeeds, the member who left, as `afterRemoveMember` reports a
+ * removed one. A refused leave answers with an error, which does not decode.
+ */
+export function memberLeft(onMemberRemoved?: (workspaceId: string, userId: string) => void) {
+  return createAuthMiddleware(async (ctx) => {
+    if (!onMemberRemoved || ctx.path !== "/organization/leave") return;
+
+    Option.map(decodeLeftMember(ctx.context.returned), (member) =>
+      onMemberRemoved(member.organizationId, member.userId),
+    );
+  });
+}
+
 /**
  * Server-only better-auth instance. Sessions are read from KV on every request (no cookie
  * cache, so revocation is immediate) and also persisted in Postgres to survive a cache flush.
@@ -391,6 +419,8 @@ const decodeActiveWorkspace = Schema.decodeUnknownSync(
 export function createAuth(deps: AuthDependencies) {
   const auth = betterAuth({
     appName: "Comp AI",
+    // Leaving a workspace deletes the membership without `afterRemoveMember`: tell the API too.
+    hooks: { after: memberLeft(deps.onMemberRemoved) },
     // Only the API uses Google credentials, including for unattended mailbox sync.
     disabledPaths: ["/get-access-token", "/refresh-token"],
     database: deps.database,
@@ -486,7 +516,7 @@ export function createAuth(deps: AuthDependencies) {
       },
     },
     plugins: [
-      workspaces(deps.images, deps.onWorkspaceCreated, deps.onMemberJoined),
+      workspaces(deps.images, deps.onWorkspaceCreated, deps.onMemberJoined, deps.onMemberRemoved),
       // Desktop sign-in: system browser + loopback + PKCE (see desktop-handoff.ts).
       desktopHandoff(),
       // The agent's tokens for the connections gateway at /api/mcp.

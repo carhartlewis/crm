@@ -1,4 +1,4 @@
-import { NATIVE_CDP_PORT, nativeControl } from "@comp/core/browser-relay";
+import { NATIVE_CDP_PORT } from "@comp/core/browser-relay";
 import { readLines, type RelayStream } from "@comp/core/browser-relay/sockets";
 import { cdpConnection } from "./cdp.ts";
 import type { NativeBrowsers } from "./host.ts";
@@ -6,7 +6,7 @@ import { noTrace, traceCdp, type Trace } from "./trace.ts";
 
 /**
  * A stream the sandbox opened to a chat's native browser over the relay (ADR 0049): CDP for the
- * agent's driver on NATIVE_CDP_PORT, else the worker's control lines (who has the browser).
+ * agent's driver on NATIVE_CDP_PORT. Any other port is refused.
  */
 export function connectNativeStream(options: {
   browsers: NativeBrowsers;
@@ -26,19 +26,7 @@ export function connectNativeStream(options: {
   }
 
   if (port !== NATIVE_CDP_PORT) {
-    readLines(
-      stream,
-      (line) => {
-        try {
-          const control = nativeControl.safeParse(JSON.parse(line));
-
-          if (control.success) browsers.setOwner(chat, control.data.owner);
-        } catch {
-          stream.destroy();
-        }
-      },
-      4096,
-    );
+    stream.destroy();
 
     return;
   }
@@ -53,7 +41,6 @@ export function connectNativeStream(options: {
       if (!stream.destroyed) stream.write(`${line}\n`);
     },
     options.version,
-    () => browsers.userHasControl(chat),
   );
 
   trace("cdp.open", { chat });

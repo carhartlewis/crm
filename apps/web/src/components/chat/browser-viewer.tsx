@@ -282,6 +282,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
   const [focused, setFocused] = useState(false);
   // Import cookies in Browser options opens the same offer the pane makes by itself.
   const [importerOpen, setImporterOpen] = useState(false);
+  // Browser options → Save sign-in for workflows (ADR 0058), in the desktop app's native browser.
   // Not now: this chat's browser stops asking until the pane opens again.
   const [dismissed, setDismissed] = useState(false);
   const [cookies, setCookies] = useState<ReturnType<typeof parseBrowserCookies> | null>(null);
@@ -310,12 +311,12 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
     ? tabs.find((tab) => tab.id === nativeShown?.id)
     : tabs.find((tab) => tab.id === visible);
 
-  const controlling = view.owner === "user";
-  const onAgentTab = Boolean(shown?.agent);
+  // The agent waits for the person to sign in on its tab.
+  const waitingForSignin = view.signin !== null;
   // A native browser's own tabs work without the agent; the sandbox's need its browser running.
   const connected = nativeState ? true : view.connected;
-  // The agent's tab needs Take control; every other tab is the person's to use.
-  const usable = connected && (controlling || !onAgentTab) && (!nativeState || Boolean(shown));
+  // The person and the agent share every tab.
+  const usable = connected && (!nativeState || Boolean(shown));
 
   const error =
     action.error ??
@@ -392,14 +393,6 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           />
           <DropdownMenuContent align="end">
             <DropdownMenuGroup>
-              {!controlling && (
-                <DropdownMenuItem
-                  disabled={!connected}
-                  onClick={() => action.mutate({ type: "control", owner: "user" })}
-                >
-                  Pause agent and take control
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem
                 disabled={!usable || tabs.length < 2 || !shown}
                 onClick={() => {
@@ -482,8 +475,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
                 </DropdownMenuCheckboxItem>
               )}
               <DropdownMenuItem
-                disabled={!controlling || !connected}
-                title={controlling ? undefined : "Take control to clear cookies"}
+                disabled={!connected}
                 onClick={() =>
                   nativeState
                     ? clearNativeCookies.mutate(nativeState.partition)
@@ -571,34 +563,11 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
             );
           }}
         </addressForm.Field>
-        {controlling ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="shrink-0"
-            disabled={!connected}
-            loading={action.isPending && action.variables.type === "control"}
-            onClick={() => action.mutate({ type: "control", owner: "agent" })}
-          >
-            Return to agent
-          </Button>
-        ) : (
-          onAgentTab && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="shrink-0"
-              title="Pause the agent and use this tab yourself"
-              disabled={!connected}
-              loading={action.isPending && action.variables.type === "control"}
-              onClick={() => action.mutate({ type: "control", owner: "user" })}
-            >
-              Take control
-            </Button>
-          )
-        )}
+        {waitingForSignin ? (
+          <span className="shrink-0 text-sm text-muted-foreground select-none">
+            Sign in here. Comp AI continues when you're done.
+          </span>
+        ) : null}
       </form>
       <input
         ref={file}
@@ -719,7 +688,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           chat={chatKey}
           tab={shown?.id}
           interactive={usable}
-          cursor={!controlling}
+          cursor={!waitingForSignin}
           display={display}
           pointer={stream}
           onWatching={stream.watching}
@@ -994,7 +963,7 @@ function Viewport({
   );
 }
 
-/** The agent's cursor on its own tab, while the agent has control. */
+/** The agent's cursor on its own tab, except while it waits for the person to sign in. */
 function ViewportCursor({
   stream,
   state,
@@ -1007,7 +976,7 @@ function ViewportCursor({
   const pointer = useSyncExternalStore(stream.subscribePointer, stream.pointerSnapshot, () => null);
   const size = state.viewport;
 
-  if (!pointer || !size || state.owner === "user" || pointer.tab !== shownTab) return null;
+  if (!pointer || !size || state.signin !== null || pointer.tab !== shownTab) return null;
 
   return (
     <AgentCursor

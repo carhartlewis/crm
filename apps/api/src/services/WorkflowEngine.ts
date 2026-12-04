@@ -3,7 +3,14 @@ import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { RedisClient } from "bun";
 import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AppConfig } from "../config.ts";
+import { liveBrowserCaptureStep } from "./browser-evidence/capture-step-live.ts";
+import { CaptureRunnerPort } from "./browser-evidence/runner-port.ts";
+import { BrowserSignins } from "./browser-signins.ts";
 import { CompTools } from "./comp-tools.ts";
+import { ConnectionsLive } from "./connections-live.ts";
+import { Connections } from "./Connections.ts";
+import { Evidence } from "./Evidence.ts";
+import { EvidenceCaptures } from "./evidence-captures.ts";
 import { Kv } from "./Kv.ts";
 import { Postgres } from "./Postgres.ts";
 import { drainResearchQueue, startWorkflowWorker, upsertSchedulers } from "./workflow-bullmq.ts";
@@ -114,6 +121,11 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
       const hub = yield* Hub;
       const workflowQueue = yield* WorkflowQueue;
       const compTools = yield* CompTools;
+      const captures = yield* EvidenceCaptures;
+      const signins = yield* BrowserSignins;
+      const captureRunner = yield* CaptureRunnerPort;
+      const evidence = yield* Evidence;
+      const connections = yield* Connections;
 
       if (Option.isNone(config.agentProxySecret)) return off;
 
@@ -153,6 +165,17 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
         newId: (kind) => createId(ID_PREFIXES[kind]),
         now: Date.now,
         log,
+        browserCapture: liveBrowserCaptureStep({
+          pool,
+          kv,
+          vault: signins,
+          runner: captureRunner,
+          captures,
+          evidence,
+          slack: connections.slack,
+          appUrl: config.authUrl.origin,
+          log,
+        }),
       });
 
       // Closing the worker lets running jobs finish first.
@@ -230,6 +253,17 @@ export class WorkflowEngine extends Context.Service<WorkflowEngine, WorkflowEngi
       });
     }),
   ).pipe(
-    Layer.provide([Postgres.layer, Kv.layer, Hub.layer, WorkflowQueue.layer, CompTools.layer]),
+    Layer.provide([
+      Postgres.layer,
+      Kv.layer,
+      Hub.layer,
+      WorkflowQueue.layer,
+      CompTools.layer,
+      EvidenceCaptures.layer,
+      BrowserSignins.layer,
+      CaptureRunnerPort.layer,
+      Evidence.layer,
+      ConnectionsLive,
+    ]),
   );
 }

@@ -17,7 +17,6 @@ interface SheetProps {
 const sheets = {
   task: preloadable(() => import("../tasks/task-sheet.tsx")),
   person: preloadable(() => import("../people/person-sheet.tsx")),
-  policy: preloadable(() => import("../policies/policy-sheet.tsx")),
   vendor: preloadable(() => import("../vendors/vendor-sheet.tsx")),
   risk: preloadable(() => import("../risks/risk-sheet.tsx")),
   framework: preloadable(() => import("../frameworks/framework-sheet.tsx")),
@@ -25,7 +24,7 @@ const sheets = {
   pentest: preloadable(() => import("../pentests/pentest-sheet.tsx")),
   pentest_finding: preloadable(() => import("../pentests/pentest-finding-sheet.tsx")),
   device: preloadable(() => import("../devices/device-sheet.tsx")),
-} satisfies { readonly [K in RecordKind]: ComponentType<SheetProps> };
+} satisfies { readonly [K in Exclude<RecordKind, "policy">]: ComponentType<SheetProps> };
 
 // Only the record on top renders, so warm every kind's chunk with the shell: a record opened
 // from another then swaps in at once instead of leaving the sheet empty while it loads.
@@ -42,10 +41,10 @@ export function RecordSheets(props: SheetProps) {
   const stack = useRecordStack();
   const shown = useShownRecord(stack);
   const kind = shown && isRecordKind(shown.kind) ? shown.kind : undefined;
-  const Sheet = kind ? sheets[kind] : undefined;
+  const Sheet = kind && kind !== "policy" ? sheets[kind] : undefined;
 
   return (
-    <RecordSheetHost onClose={stack.pop} open={stack.entries.length > 0}>
+    <RecordSheetHost onClose={stack.pop} open={stack.entries.length > 0 && kind !== "policy"}>
       <Suspense fallback={null}>
         {Sheet && shown ? <Sheet key={`${shown.kind}:${shown.id}`} {...props} /> : null}
       </Suspense>

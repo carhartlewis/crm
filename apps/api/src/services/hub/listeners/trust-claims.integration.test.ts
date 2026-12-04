@@ -11,6 +11,7 @@ import { dropFixtures, seedCatalog, seedWorkspace } from "../../compliance/fixtu
 import { makeControls } from "../../Controls.ts";
 import { makeEvidence } from "../../Evidence.ts";
 import { makePolicies } from "../../Policies.ts";
+import { makeRisks } from "../../Risks.ts";
 import { makeTrustCenter } from "../../trust-center/TrustCenter.ts";
 import { makeVendors } from "../../Vendors.ts";
 import { makeHub } from "../hub-core.ts";
@@ -131,6 +132,7 @@ describe.skipIf(!infra)("trust claims on Postgres", () => {
   const vendors = makeVendors(deps);
   const policies = makePolicies(deps);
   const trust = makeTrustCenter(deps);
+  const risks = makeRisks(deps);
 
   /** Dispatch and deliver until the workspace's events are all handled. */
   async function drain() {
@@ -172,9 +174,49 @@ describe.skipIf(!infra)("trust claims on Postgres", () => {
       ])
     )[0]?.id ?? "";
 
+  /**
+   * Gives every open risk an owner, a treatment and a review date. Adoption provisions the
+   * framework's SCF risks without them, so the risk register fails RSK-09 until they are set.
+   */
+  async function completeRisks() {
+    const open = await rows<{ id: string }>(
+      "SELECT id FROM risk WHERE workspace_id = $1 AND status = 'open' AND archived_at IS NULL",
+    );
+
+    const reviewDueAt = new Date(Date.now() + 90 * 86_400_000).toISOString();
+
+    for (const risk of open) {
+      // oxlint-disable-next-line no-await-in-loop -- a few fixture risks.
+      await ok(
+        risks.update(asOwner, risk.id, {
+          owner_user_id: owner.userId,
+          treatment: "mitigate",
+          review_due_at: reviewDueAt,
+        }),
+      );
+    }
+  }
+
+  /**
+   * Archives the draft policies adoption provisioned from templates. This suite publishes its own
+   * policy; a provisioned draft's failing signal would keep its controls from passing.
+   */
+  async function archiveProvisionedPolicies() {
+    const provisioned = await rows<{ id: string }>(
+      "SELECT id FROM policy WHERE workspace_id = $1 AND template_key IS NOT NULL",
+    );
+
+    for (const policy of provisioned) {
+      // oxlint-disable-next-line no-await-in-loop -- a few fixture policies.
+      await ok(policies.update(asOwner, policy.id, { archived: true }));
+    }
+  }
+
   /** Marks a control implemented and proves each of its items, so its state is `passing`. */
   async function pass(scfId: string) {
     const id = await controlId(scfId);
+
+    if (scfId === "RSK-09") await completeRisks();
 
     await ok(controls.updateControl(asOwner, id, { status: "implemented" }));
 
@@ -266,6 +308,7 @@ describe.skipIf(!infra)("trust claims on Postgres", () => {
     await seedWorkspace(pool, workspaceId, [owner, member]);
 
     frameworkId = (await ok(compliance.adopt(asOwner, { key: "soc2" }))).id;
+    await archiveProvisionedPolicies();
     await drain();
 
     const all = await claims();

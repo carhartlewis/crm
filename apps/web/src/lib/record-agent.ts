@@ -106,9 +106,7 @@ export interface AgentPrompt {
  */
 export const draftPolicyPrompt = (name: string, template: string | null = null): AgentPrompt => ({
   title: `Draft ${name}`,
-  text: template
-    ? `Draft the "${name}" policy for this workspace with your draft-policy skill, from the ${template} policy template. Save it as a draft version for review; don't publish it.`
-    : `Draft the "${name}" policy for this workspace with your draft-policy skill. Save it as a draft version for review; don't publish it.`,
+  text: `Draft the "${name}" policy with your draft-policy skill${template ? ` using the ${template} policy template` : ""}. Use workspace memory, linked controls and the tools we use to tailor the text. Save a draft version for review.`,
 });
 
 /** Each record's open conversation: a chat id, or absent for New conversation. */

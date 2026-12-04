@@ -62,19 +62,14 @@ function memoryTabs() {
   return { tabs, value };
 }
 
-function connect(userHasControl = () => false) {
+function connect() {
   const memory = memoryTabs();
   const received: CdpParams[] = [];
 
-  const connection = cdpConnection(
-    memory.value,
-    (line) => received.push(JSON.parse(line)),
-    {
-      product: "Chrome/140.0.0.0",
-      userAgent: "Mozilla/5.0",
-    },
-    userHasControl,
-  );
+  const connection = cdpConnection(memory.value, (line) => received.push(JSON.parse(line)), {
+    product: "Chrome/140.0.0.0",
+    userAgent: "Mozilla/5.0",
+  });
 
   const call = async (message: CdpParams) => {
     await connection.message(JSON.stringify(message));
@@ -138,6 +133,36 @@ test("attaching gives a flat session: page commands reach the tab, events come b
   expect(tabs[0]?.sent).toEqual(["Page.navigate"]);
 });
 
+test("an evidence capture's full-page screenshot reaches the tab (ADR 0058)", async () => {
+  const { call, tabs } = connect();
+  await call({ id: 1, method: "Target.getTargets" });
+
+  const attached = await call({
+    id: 2,
+    method: "Target.attachToTarget",
+    params: { targetId: "TAB1", flatten: true },
+  });
+
+  const sessionId = String(Object(attached?.["result"])["sessionId"]);
+
+  // What agent-browser sends for `screenshot --full`: the page's size, then one capture past the
+  // viewport. Neither is refused nor a no-op, so the capture is the whole page.
+  await call({ id: 3, method: "Page.getLayoutMetrics", sessionId });
+
+  expect(
+    await call({
+      id: 4,
+      method: "Page.captureScreenshot",
+      params: {
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: 756, height: 13608, scale: 1 },
+      },
+      sessionId,
+    }),
+  ).toEqual({ id: 4, result: { echoed: "Page.captureScreenshot" }, sessionId });
+  expect(tabs[0]?.sent).toEqual(["Page.getLayoutMetrics", "Page.captureScreenshot"]);
+});
+
 test("createTarget opens a tab; closing it detaches its sessions", async () => {
   const { call, received } = connect();
   await call({ id: 1, method: "Target.setDiscoverTargets", params: { discover: true } });
@@ -192,43 +217,6 @@ test("browser-level methods it doesn't offer are refused, and so are unknown ses
   expect(await call({ id: 3, method: "Runtime.evaluate", sessionId: "NOPE" })).toMatchObject({
     error: { message: "No such session" },
     sessionId: "NOPE",
-  });
-});
-
-test("while the person has control, the agent can set a session up but not touch the page", async () => {
-  let user = true;
-  const { call } = connect(() => user);
-  await call({ id: 1, method: "Target.getTargets" });
-
-  const attached = await call({
-    id: 2,
-    method: "Target.attachToTarget",
-    params: { targetId: "TAB1" },
-  });
-
-  const sessionId = String(Object(attached?.["result"])["sessionId"]);
-
-  // A driver reconnecting meanwhile still connects: setup touches no page.
-  expect(await call({ id: 7, method: "Page.enable", sessionId })).toMatchObject({
-    result: { echoed: "Page.enable" },
-  });
-
-  const refused = ["Accessibility.getFullAXTree", "Input.dispatchMouseEvent"];
-
-  expect(
-    await Promise.all(refused.map((method, index) => call({ id: 30 + index, method, sessionId }))),
-  ).toMatchObject(
-    refused.map(() => ({ error: { message: expect.stringContaining("The user has control") } })),
-  );
-  expect(
-    await call({ id: 5, method: "Target.createTarget", params: { url: "https://x.example" } }),
-  ).toMatchObject({
-    error: { message: expect.stringContaining("The user has control") },
-  });
-
-  user = false;
-  expect(await call({ id: 6, method: "Input.dispatchMouseEvent", sessionId })).toMatchObject({
-    result: { echoed: "Input.dispatchMouseEvent" },
   });
 });
 

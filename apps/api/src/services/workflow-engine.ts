@@ -110,7 +110,46 @@ export interface EngineDependencies {
   readonly retryWaitsMs?: readonly number[];
   /** Finished runs one retention batch reads (`PRUNE_WINDOW`); tests make it small. */
   readonly pruneWindow?: number | undefined;
+  /**
+   * Runs a browser capture step (ADR 0058) in the API: the browser runner with a saved sign-in.
+   * Absent where scheduled captures aren't set up; such a step then fails.
+   */
+  readonly browserCapture?: BrowserCaptureStep | undefined;
 }
+
+/** What a browser capture step needs to know about its run. */
+export interface BrowserCaptureRequest {
+  readonly workspaceId: string;
+  readonly runId: string;
+  readonly nodeKey: string;
+  /** The member the run acts for. */
+  readonly actsAs: string | null;
+  readonly config: NonNullable<WorkflowNode["browser"]>;
+}
+
+/** How a browser capture step ended: done, waiting for a sign-in, or failed. */
+export type BrowserCaptureResult =
+  | {
+      readonly kind: "captured";
+      readonly output: {
+        readonly capture_id: string;
+        readonly proof_id: string;
+        readonly url: string;
+      };
+      readonly log: string;
+    }
+  | {
+      readonly kind: "needs_login";
+      readonly signinId: string;
+      /** What it waits for: a new sign-in, or its owner's desktop app. */
+      readonly reason?: "needs_login" | "desktop";
+      /** When to look again if no sign-in wakes the step first. */
+      readonly recheckAt: number;
+      readonly log: string;
+    }
+  | { readonly kind: "failed"; readonly error: string };
+
+export type BrowserCaptureStep = (request: BrowserCaptureRequest) => Promise<BrowserCaptureResult>;
 
 /** A manual run or a preview (spec 4.5, 6). */
 export interface StartRunInput {
@@ -1091,6 +1130,8 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     try {
       if (node.builtin) return await builtinStep(context, node);
 
+      if (node.browser) return await browserStep(context, node, row);
+
       if (node.each) return await planEach(context, node, row, steps);
 
       if (node.agent) return await startAgentStep(context, node, row, steps);
@@ -1163,6 +1204,92 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
       },
       ["pending", "waiting"],
     );
+  }
+
+  /**
+   * A browser capture step (ADR 0058): the API's browser runner opens the page with a saved
+   * sign-in and attaches the capture as proof. A preview captures nothing and says what it would
+   * do. A lost sign-in leaves the step waiting until the sign-in is saved again
+   * (`CaptureRuns.resumeSignin`), or until its recheck time.
+   */
+  async function browserStep(context: PassContext, node: WorkflowNode, row: StepRow) {
+    const config = node.browser;
+
+    if (!config) return;
+
+    const startedAt = new Date(now());
+
+    if (context.preview) {
+      await store.updateStep(
+        context.run.id,
+        node.key,
+        {
+          status: "succeeded",
+          output: null,
+          wouldDo: [
+            {
+              tool: "browser_capture",
+              input: { url: config.url, evidenceId: config.evidenceId },
+              summary: `Would capture ${config.url} and add it as proof.`,
+            },
+          ],
+          startedAt,
+          finishedAt: startedAt,
+        },
+        ["pending", "waiting"],
+      );
+
+      return;
+    }
+
+    const claimed = await store.updateStep(
+      context.run.id,
+      node.key,
+      { status: "running", attempt: row.attempt + 1, startedAt, finishedAt: null },
+      ["pending", "waiting"],
+    );
+
+    if (!claimed) return;
+
+    const result: BrowserCaptureResult = deps.browserCapture
+      ? await deps.browserCapture({
+          workspaceId: context.run.workspaceId,
+          runId: context.run.id,
+          nodeKey: node.key,
+          actsAs: context.run.actsAs,
+          config,
+        })
+      : { kind: "failed", error: "Scheduled browser captures are not set up on this server." };
+
+    const finishedAt = new Date(now());
+
+    const patch: StepPatch =
+      result.kind === "captured"
+        ? {
+            status: "succeeded",
+            output: result.output,
+            log: result.log,
+            finishedAt,
+            resumeAt: null,
+            resumeState: null,
+          }
+        : result.kind === "needs_login"
+          ? {
+              status: "waiting",
+              resumeAt: new Date(Math.max(result.recheckAt, now() + MIN_WAIT_MS)),
+              resumeState: { signinId: result.signinId, reason: result.reason ?? "needs_login" },
+              log: result.log,
+              finishedAt,
+            }
+          : {
+              status: "failed",
+              error: result.error,
+              finishedAt,
+              resumeAt: null,
+              resumeState: null,
+            };
+
+    await store.updateStep(context.run.id, node.key, patch, ["running"]);
   }
 
   /** The step token for one execution (spec 5.2). */

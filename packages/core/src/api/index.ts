@@ -1,6 +1,11 @@
 import { Context, Schema } from "effect";
 import { StoredFolders, StoredPinned, StoredRecent } from "../chat/index.ts";
 import {
+  BROWSER_SIGNIN_RUNNERS,
+  BROWSER_SIGNIN_STATUSES,
+  BrowserCookies,
+} from "../evidence-capture/index.ts";
+import {
   ConnectionStatus,
   ControlStatus,
   DEVICE_REPORTABLE_CHECK_KINDS,
@@ -1822,6 +1827,17 @@ const FileBody = HttpApiSchema.StreamUint8Array({
   contentType: ["application/pdf", "image/png", "image/jpeg", "text/csv", "text/plain"],
 });
 
+/** A capture's files and its audit package (ADR 0058). */
+const CaptureFileBody = HttpApiSchema.StreamUint8Array({
+  contentType: [
+    "application/pdf",
+    "image/png",
+    "application/json",
+    "application/timestamp-reply",
+    "application/zip",
+  ],
+});
+
 /** A framework a workspace can adopt (`@comp/compliance/frameworks`). */
 export const SupportedFrameworkInfo = Schema.Struct({
   key: Schema.String,
@@ -1933,7 +1949,54 @@ export const AddProof = Schema.Struct({
   collected_at: Schema.optional(Schema.String),
   /** An attestation has no file. */
   file: Schema.optional(ComplianceFile),
+  /** A browser capture (ADR 0058) instead of a file: its stamped PDF becomes the proof's file. */
+  capture_id: Schema.optional(Schema.String),
 });
+
+/** A browser capture's record (ADR 0058). Captures don't sync: the proof sheet reads one here. */
+export const CaptureDetail = Schema.Struct({
+  id: Schema.String,
+  evidence_id: Schema.NullOr(Schema.String),
+  /** `chat` or `workflow`. */
+  origin_kind: Schema.String,
+  origin_id: Schema.NullOr(Schema.String),
+  actor_user_id: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  title: Schema.String,
+  /** The browser's clock. */
+  captured_at: Schema.String,
+  /** Comp AI's clock. */
+  received_at: Schema.String,
+  sha256: Schema.String,
+  stamped_sha256: Schema.String,
+  manifest_sha256: Schema.String,
+  timestamped: Schema.Boolean,
+  timestamp_at: Schema.NullOr(Schema.String),
+  tsa_url: Schema.NullOr(Schema.String),
+});
+
+export type CaptureDetail = typeof CaptureDetail.Type;
+
+/** The files of a capture: the PNG, the stamped PDF, the manifest and the RFC 3161 answer. */
+export const CAPTURE_FILE_PARTS = ["original", "stamped", "manifest", "timestamp"] as const;
+
+export const CapturePart = Schema.Literals(CAPTURE_FILE_PARTS);
+
+/** One check of a capture's files against its record. */
+export const CaptureCheck = Schema.Struct({
+  check: CapturePart,
+  status: Schema.Literals(["pass", "fail", "missing"]),
+  detail: Schema.String,
+});
+
+export const CaptureVerification = Schema.Struct({
+  /** True when no check failed; a missing timestamp is not a failure. */
+  ok: Schema.Boolean,
+  verified_at: Schema.String,
+  checks: Schema.Array(CaptureCheck),
+});
+
+export type CaptureVerification = typeof CaptureVerification.Type;
 
 export const UpdateEvidence = Schema.Struct({
   /** Owners and admins: true pauses the hub's proofs and tasks for the item, false resumes them. */
@@ -1968,6 +2031,28 @@ export class EvidenceApi extends HttpApiGroup.make("evidence")
     HttpApiEndpoint.get("proofFile", "/proofs/:id/file", {
       params: { id: Schema.String },
       success: FileBody,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("getCapture", "/evidence-captures/:id", {
+      params: { id: Schema.String },
+      success: CaptureDetail,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("captureFile", "/evidence-captures/:id/files/:part", {
+      params: { id: Schema.String, part: CapturePart },
+      success: CaptureFileBody,
+      error: ComplianceErrors,
+    }),
+    /** Re-reads the files and checks every hash and the timestamp token against the record. */
+    HttpApiEndpoint.post("verifyCapture", "/evidence-captures/:id/verify", {
+      params: { id: Schema.String },
+      success: CaptureVerification,
+      error: ComplianceErrors,
+    }),
+    /** The files and a README with the commands that check them, as one zip. */
+    HttpApiEndpoint.get("exportCapture", "/evidence-captures/:id/export", {
+      params: { id: Schema.String },
+      success: CaptureFileBody,
       error: ComplianceErrors,
     }),
   )
@@ -2101,6 +2186,12 @@ export const CreatePolicy = Schema.Struct({
 });
 
 export const UpdatePolicy = Schema.Struct({
+  classification: Schema.optional(
+    Schema.Literals(["public", "internal", "confidential", "restricted"]),
+  ),
+  audience: Schema.optional(
+    Schema.Literals(["everyone", "employees", "employees_and_contractors"]),
+  ),
   name: Schema.optional(Schema.String),
   description: Patchable,
   owner_user_id: Patchable,
@@ -2159,6 +2250,37 @@ export class PoliciesApi extends HttpApiGroup.make("policies")
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
       payload: UpdatePolicy,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("workingCopy", "/:id/working-copy/:base", {
+      params: { id: Schema.String, base: Schema.String },
+      success: Schema.Struct({ body: Schema.NullOr(Schema.String), revision: Schema.Int }),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.put("saveWorkingCopy", "/:id/working-copy/:base", {
+      params: { id: Schema.String, base: Schema.String },
+      payload: Schema.Struct({
+        body: Schema.String.check(Schema.isMaxLength(1_000_000)),
+        revision: Schema.Int,
+      }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("comment", "/:id/comments", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({
+        id: Schema.String,
+        body: Schema.String.check(Schema.isMaxLength(10000)),
+        quote: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+        parentId: Schema.optional(Schema.String),
+      }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("resolveComment", "/:id/comments/:commentId", {
+      params: { id: Schema.String, commentId: Schema.String },
+      payload: Schema.Struct({ resolved: Schema.Boolean }),
       success: TxId,
       error: ComplianceErrors,
     }),
@@ -2399,6 +2521,8 @@ export const PERSON_CHECKS_SYNC_PATH = "/api/shapes/person-checks";
 export const POLICIES_SYNC_PATH = "/api/shapes/policies";
 
 /** Without `body`. */
+export const POLICY_WORKING_COPY_SYNC_PATH = "/api/shapes/policy-working-copy";
+export const POLICY_COMMENTS_SYNC_PATH = "/api/shapes/policy-comments";
 export const POLICY_VERSIONS_SYNC_PATH = "/api/shapes/policy-versions";
 
 /** Which controls each policy proves. */
@@ -3180,6 +3304,53 @@ export const DeviceCheckOutcome = Schema.Struct({
   ...DeviceCheckResult.fields,
 });
 
+/**
+ * A scheduled capture for this computer's member to run in their desktop app (ADR 0058): a
+ * sign-in whose site binds its session to the device that signed in.
+ */
+export const DesktopCaptureJob = Schema.Struct({
+  id: Schema.String,
+  url: Schema.String,
+  /** The sign-in's sites: the page must stay on them. */
+  sites: Schema.Array(Schema.String),
+  expect_text: Schema.NullOr(Schema.String),
+  account: Schema.NullOr(Schema.String),
+  full_page: Schema.Boolean,
+});
+
+export type DesktopCaptureJob = typeof DesktopCaptureJob.Type;
+
+/**
+ * What the desktop app saw for a job: the page as it read it from the browser, the PNG, and
+ * whether the page showed the expected text and account. The API judges it, as it judges device
+ * checks. The page's text never leaves the computer, only its hash.
+ */
+export const DesktopCaptureResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    png: Schema.String.check(Schema.isMaxLength(30_000_000)),
+    url: Schema.String.check(Schema.isMaxLength(4096)),
+    title: Schema.String.check(Schema.isMaxLength(500)),
+    captured_at: Schema.String,
+    viewport: Schema.Struct({
+      width: Schema.Number,
+      height: Schema.Number,
+      device_scale: Schema.Number,
+    }),
+    user_agent: Schema.String.check(Schema.isMaxLength(512)),
+    text_sha256: Schema.NullOr(Schema.String),
+    shows_expected: Schema.Boolean,
+    shows_account: Schema.Boolean,
+  }),
+  Schema.Struct({
+    ok: Schema.Literal(false),
+    stage: Schema.Literals(["open", "capture"]),
+    error: Schema.String.check(Schema.isMaxLength(300)),
+  }),
+]);
+
+export type DesktopCaptureResult = typeof DesktopCaptureResult.Type;
+
 export const DeviceCheckedIn = Schema.Struct({
   device_id: Schema.String,
   status: DeviceCheckStatus,
@@ -3190,6 +3361,8 @@ export const DeviceCheckedIn = Schema.Struct({
   /** A new token when the current one is old; the old one works for a grace period. */
   token: Schema.optional(Schema.String),
   expected_checks: Schema.Array(DeviceCheckKind),
+  /** Scheduled captures for this computer's member to run now (ADR 0058). */
+  capture_jobs: Schema.optional(Schema.Array(DesktopCaptureJob)),
 });
 
 export type DeviceCheckedIn = typeof DeviceCheckedIn.Type;
@@ -3230,6 +3403,12 @@ export class DeviceAgentApi extends HttpApiGroup.make("deviceAgent")
     }).middleware(DeviceAgentAuthentication),
     HttpApiEndpoint.get("me", "/me", {
       success: DeviceAgentMe,
+    }).middleware(DeviceAgentAuthentication),
+    HttpApiEndpoint.post("captureResult", "/capture-jobs/:id", {
+      params: { id: Schema.String },
+      payload: DesktopCaptureResult,
+      success: Schema.Struct({ status: Schema.Literals(["done", "failed"]) }),
+      error: [Invalid, NotFound],
     }).middleware(DeviceAgentAuthentication),
   )
   .prefix("/device-agent") {}
@@ -3377,6 +3556,92 @@ export class PolicyTemplatesApi extends HttpApiGroup.make("policyTemplates")
   .middleware(Authentication)
   .prefix("/policy-templates") {}
 
+// ─── Browser sign-ins (ADR 0058) ─────────────────────────────────────────────────────────────
+
+/**
+ * A code for one save of a browser sign-in. Owners and admins ask for it with their session; the
+ * desktop app's main process sends it with the cookies, so cookies never pass through the window.
+ * `signin_id` renews that sign-in (Sign in again) instead of saving a new one.
+ */
+export const StartBrowserSignin = Schema.Struct({
+  label: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+  signin_url: Schema.String.check(Schema.isMaxLength(4096)),
+  account: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
+  signin_id: Schema.optional(Schema.String),
+});
+
+export const BrowserSigninCode = Schema.Struct({
+  /** `bsc1_…`; works once, for 10 minutes. */
+  code: Schema.String,
+  expires_at: Schema.String,
+  /** The site the cookies are kept for, such as `google.com`. */
+  site: Schema.String,
+});
+
+/** What the desktop app's main process sends: the code, the page it read and the cookies. */
+export const SaveBrowserSignin = Schema.Struct({
+  code: Schema.String.check(Schema.isMaxLength(200)),
+  url: Schema.String.check(Schema.isMaxLength(4096)),
+  cookies: BrowserCookies,
+});
+
+export const BrowserSigninSaved = Schema.Struct({
+  id: Schema.String,
+  txid: Schema.Number,
+});
+
+/** A browser sign-in as the shape syncs it: never its sealed cookies. */
+export const BrowserSigninInfo = Schema.Struct({
+  id: Schema.String,
+  workspace_id: Schema.String,
+  owner_user_id: Schema.NullOr(Schema.String),
+  label: Schema.String,
+  sites: Schema.Array(Schema.String),
+  signin_url: Schema.String,
+  account: Schema.NullOr(Schema.String),
+  status: Schema.Literals(BROWSER_SIGNIN_STATUSES),
+  runner: Schema.Literals(BROWSER_SIGNIN_RUNNERS),
+  lost_at: Schema.NullOr(Schema.String),
+  last_used_at: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type BrowserSigninInfo = typeof BrowserSigninInfo.Type;
+
+/**
+ * Browser sign-ins (ADR 0058). Owners and admins start a save and remove a sign-in with their
+ * session; the save itself is authenticated by its single-use code alone.
+ */
+export class BrowserSigninsApi extends HttpApiGroup.make("browserSignins")
+  .add(
+    HttpApiEndpoint.post("startSave", "/codes", {
+      payload: StartBrowserSignin,
+      success: BrowserSigninCode,
+      error: ComplianceErrors,
+    }).middleware(Authentication),
+    HttpApiEndpoint.post("save", "/", {
+      payload: SaveBrowserSignin,
+      success: BrowserSigninSaved,
+      error: [Unauthorized, Invalid],
+    }),
+    HttpApiEndpoint.delete("remove", "/:id", {
+      params: { id: Schema.String },
+      success: TxId,
+      error: ComplianceErrors,
+    }).middleware(Authentication),
+    HttpApiEndpoint.patch("setRunner", "/:id", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({ runner: Schema.Literals(BROWSER_SIGNIN_RUNNERS) }),
+      success: TxId,
+      error: ComplianceErrors,
+    }).middleware(Authentication),
+  )
+  .prefix("/browser-signins") {}
+
+/** Without `sealed`. */
+export const BROWSER_SIGNINS_SYNC_PATH = "/api/shapes/browser-signins";
+
 // Phase 4 shapes (spec 5.5).
 
 /** Without `token_hash`, `previous_token_hash` and `check_details`. */
@@ -3421,4 +3686,5 @@ export class CompApi extends HttpApi.make("comp")
   .add(DeviceAgentApi)
   .add(TrustCenterApi)
   .add(PolicyTemplatesApi)
+  .add(BrowserSigninsApi)
   .prefix("/api") {}

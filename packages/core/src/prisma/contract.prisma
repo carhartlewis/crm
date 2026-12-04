@@ -2036,6 +2036,9 @@ model EvidenceProof {
   details       Json(storage: jsonb)?
   // A storage key under `workspaces/<workspaceId>/evidence/`. Never synced.
   fileKey       String?   @map("file_key")
+  // The browser capture this proof attaches (ADR 0058); its stamped PDF is `file_key`.
+  captureId     String?   @map("capture_id")
+  capture       EvidenceCapture? @relation(fields: [captureId], references: [id], onDelete: SetNull, index: false)
   collectedAt   DateTime  @map("collected_at")
   validUntil    DateTime? @map("valid_until")
   revokedAt     DateTime? @map("revoked_at")
@@ -2048,6 +2051,121 @@ model EvidenceProof {
   @@unique([evidenceId, originKey])
   @@check(expression: sql`char_length(summary) <= 300`, name: "evidence_proof_summary_length")
   @@map("evidence_proof")
+}
+
+// ─── Evidence captures and browser sign-ins (ADR 0058) ─────────────────────────────────────
+
+// One page captured as evidence by trusted code (the browser tool, or a workflow's runner),
+// never by the agent. The API hashes what it received, keeps the original, writes a stamped
+// PDF and a manifest, and asks a timestamp authority for a token over the manifest's hash.
+// Rows are never edited. Never synced: the proof sheet reads one through the API.
+model EvidenceCapture {
+  // `createId(ID_PREFIXES.evidence_capture)`.
+  id              String    @id
+  workspaceId     String    @map("workspace_id")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // The evidence item the capturer named, if any. A proof links it for good.
+  evidenceId      String?   @map("evidence_id")
+  // `chat` (the agent's browser) or `workflow` (a scheduled capture).
+  originKind      String    @map("origin_kind")
+  // The chat, or the workflow run, that made it.
+  originId        String?   @map("origin_id")
+  // The member the capture acts for.
+  actorUserId     String?   @map("actor_user_id")
+  actorUser       User?     @relation("EvidenceCaptureActor", fields: [actorUserId], references: [id], onDelete: SetNull, index: false)
+  url             String
+  title           String
+  // When the browser took it (the capturer's clock), and when the API received it (ours).
+  capturedAt      DateTime  @map("captured_at")
+  receivedAt      DateTime  @map("received_at")
+  // Hex SHA-256 of the original PNG, of the stamped PDF and of the canonical manifest.
+  sha256          String
+  stampedSha256   String    @map("stamped_sha256")
+  manifestSha256  String    @map("manifest_sha256")
+  // Storage keys under `workspaces/<workspaceId>/evidence/captures/<id>/`.
+  fileKey         String    @map("file_key")
+  stampedKey      String    @map("stamped_key")
+  manifest        Json(storage: jsonb)
+  // The RFC 3161 token over `manifest_sha256` (`timestamp.tsr`), when a TSA answered.
+  timestampKey    String?   @map("timestamp_key")
+  timestampAt     DateTime? @map("timestamp_at")
+  tsaUrl          String?   @map("tsa_url")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([workspaceId, createdAt])
+  @@check(expression: sql`origin_kind IN ('chat', 'workflow')`, name: "evidence_capture_origin_kind")
+  @@map("evidence_capture")
+}
+
+// A browser sign-in saved for scheduled captures (ADR 0058): the session cookies of one account
+// on one site, sealed like connection credentials and opened only by the browser runner. Owners
+// and admins save one from the desktop app. Synced without `sealed`.
+model BrowserSignin {
+  // `createId(ID_PREFIXES.browser_signin)`.
+  id              String    @id
+  workspaceId     String    @map("workspace_id")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // Who saved it: their tasks ask them to sign in again.
+  ownerUserId     String?   @map("owner_user_id")
+  ownerUser       User?     @relation("BrowserSigninOwner", fields: [ownerUserId], references: [id], onDelete: SetNull, index: false)
+  label           String
+  // The registrable domains the cookies belong to, such as `["google.com"]`.
+  sites           Json(storage: jsonb)
+  // The page to open to sign in again.
+  signinUrl       String    @map("signin_url")
+  // The account the person said it is, such as `admin@acme.com`.
+  account         String?
+  // Sealed JSON cookies. Only the API opens it; never synced.
+  sealed          String
+  // `active`, `needs_login` or `paused` (its owner left the workspace).
+  status          String    @default("active")
+  // Where its captures run: `sandbox` (Comp AI's browser runner) or `desktop` (its owner's
+  // desktop app, for a site that binds a session to the device that signed in).
+  runner          String    @default("sandbox")
+  // When it last needed a sign-in; a new loss has a new time.
+  lostAt          DateTime? @map("lost_at")
+  lastUsedAt      DateTime? @map("last_used_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@index([workspaceId])
+  @@check(expression: sql`status IN ('active', 'needs_login', 'paused')`, name: "browser_signin_status")
+  @@check(expression: sql`runner IN ('sandbox', 'desktop')`, name: "browser_signin_runner")
+  @@check(expression: sql`char_length(label) <= 120`, name: "browser_signin_label_length")
+  @@map("browser_signin")
+}
+
+// A scheduled capture that runs in its sign-in owner's desktop app (ADR 0058): the browser
+// capture step writes it, the owner's next device check-in hands it to the app, and the app
+// posts what it saw. One per workflow step run. Never synced.
+model DesktopCaptureJob {
+  // `createId(ID_PREFIXES.desktop_capture_job)`.
+  id           String    @id
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  signinId     String    @map("signin_id")
+  signin       BrowserSignin @relation(fields: [signinId], references: [id], onDelete: Cascade, index: false)
+  // The member whose desktop app runs it: the sign-in's owner.
+  ownerUserId  String    @map("owner_user_id")
+  runId        String    @map("run_id")
+  nodeKey      String    @map("node_key")
+  url          String
+  expectText   String?   @map("expect_text")
+  account      String?
+  fullPage     Boolean   @map("full_page")
+  // `pending`, `done` or `failed`.
+  status       String    @default("pending")
+  // For a failed job: `signin_lost`, `recipe_stale` or `page_failed`, and the reason.
+  failure      String?
+  error        String?
+  captureId    String?   @map("capture_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  @@unique([runId, nodeKey])
+  @@index([workspaceId, ownerUserId], where: sql`status = 'pending'`, name: "desktop_capture_job_pending")
+  @@check(expression: sql`status IN ('pending', 'done', 'failed')`, name: "desktop_capture_job_status")
+  @@map("desktop_capture_job")
 }
 
 // ─── Signals (spec 5.2) ───────────────────────────────────────────────────────────────────────
@@ -2239,7 +2357,37 @@ model PersonCheck {
 
 // ─── Policies (spec 5.2) ──────────────────────────────────────────────────────────────────────
 
+model PolicyWorkingCopy {
+  policyId String @map("policy_id")
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  base String
+  revision Int
+  body String
+  @@id([policyId, base])
+  @@map("policy_working_copy")
+}
+
+model PolicyComment {
+  id String @id
+  workspaceId String @map("workspace_id")
+  policyId String @map("policy_id")
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  parentId String? @map("parent_id")
+  quote String?
+  body String
+  authorId String @map("author_id")
+  resolved Boolean @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, policyId])
+  @@map("policy_comment")
+}
+
 model Policy {
+  classification String @default("internal")
+  audience String @default("everyone")
+  comments PolicyComment[]
+  workingCopies PolicyWorkingCopy[]
   templateKey String? @map("template_key")
   // `createId(ID_PREFIXES.policy)`.
   id                 String         @id

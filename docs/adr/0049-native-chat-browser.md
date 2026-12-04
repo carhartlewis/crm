@@ -2,7 +2,9 @@
 
 **Status:** accepted (2026-11). Amends the Electron checklist in AGENTS.md ("no `webview`").
 Amended by [0050](0050-native-browser-looks-like-chrome.md): debuggers attach only while the agent
-works, and the agent can't read the page while the person has control.
+works, and the agent can't read the page while the person has control. Amended by
+[0058](0058-evidence-captures-and-browser-sign-ins.md): an owner or admin can save a site's cookies
+from a partition as a browser sign-in for scheduled captures; main sends them to the API.
 
 ## Context
 

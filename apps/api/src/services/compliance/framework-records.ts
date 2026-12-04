@@ -1,3 +1,5 @@
+import { workspacePolicyText } from "@comp/compliance/policy-facts";
+import { observedTools } from "../hub/listeners/policy-drift.ts";
 import { fillTemplate, POLICY_TEMPLATES } from "@comp/compliance/policy-templates";
 import { ID_PREFIXES } from "@comp/core/ids";
 import { ensureRiskForSource } from "../hub/writers/risks.ts";
@@ -18,6 +20,7 @@ export async function provisionFrameworkRecords(
   if (!workspace) throw new Error("Workspace missing during framework adoption");
 
   const companyName = workspace.name;
+  const tools = await observedTools(tx, workspaceId);
 
   // The caller holds the adoption lock for this workspace throughout provisioning.
   async function provisionPolicy(template: (typeof POLICY_TEMPLATES)[number]) {
@@ -55,9 +58,11 @@ export async function provisionFrameworkRecords(
         workspaceId,
         policyId,
         revision: 1,
-        body: fillTemplate(template.body, { company: companyName }),
+        ...workspacePolicyText(
+          fillTemplate(template.body, { company: companyName }),
+          (fact) => tools[fact],
+        ),
         createdById: userId,
-        facts: {},
       });
       await event({ type: "policy.created", subjectId: policyId, payload: {} });
     }
