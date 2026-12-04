@@ -434,7 +434,11 @@ export function makeComplianceReads(deps: ComplianceDeps) {
 
     people: (
       actor: Actor,
-      filter: { readonly status?: string | undefined; readonly limit?: number | undefined },
+      filter: {
+        readonly id?: string | undefined;
+        readonly status?: string | undefined;
+        readonly limit?: number | undefined;
+      },
     ) =>
       read(actor, "list people", async ({ tx, caller }) => {
         const rows = await tx.orm.public.Person.where({ workspaceId: caller.workspaceId })
@@ -448,6 +452,7 @@ export function makeComplianceReads(deps: ComplianceDeps) {
 
         return {
           people: rows
+            .filter((row) => !filter.id || row.id === filter.id)
             .filter((row) => !filter.status || row.status === filter.status)
             .slice(0, filter.limit ?? 200)
             .map((row) => ({

@@ -477,6 +477,8 @@ function EditorBody({
                   <ReadOnlyNote check={workflow.check !== null} />
                 ) : (
                   <WorkflowChat
+                    name={workflow.name}
+                    selectedStep={step?.name}
                     workflowId={workflowId}
                     userId={userId}
                     workspaceId={workspaceId}

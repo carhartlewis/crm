@@ -9,7 +9,7 @@ import { ID_PREFIXES, isRecordId } from "../ids/index.ts";
  */
 
 /** The record kinds a chat can be about (a record sheet's Agent tab). */
-export const CHAT_RECORD_KINDS = ["policy", "vendor", "risk", "control"] as const;
+export const CHAT_RECORD_KINDS = ["policy", "vendor", "risk", "control", "person"] as const;
 
 export type ChatRecordKind = (typeof CHAT_RECORD_KINDS)[number];
 

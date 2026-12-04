@@ -190,12 +190,12 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
       )
     )[0];
 
-  const signal = async (sourceKind: string, scfId: string) =>
+  const signal = async (sourceKind: string, scfId: string, sourceId: string | null = null) =>
     (
       await rows<{ id: string; outcome: string; source_version: string }>(
         `SELECT id, outcome, source_version FROM control_signal
-          WHERE workspace_id = $1 AND source_kind = $2 AND scf_control_id = $3`,
-        [sourceKind, scfId],
+          WHERE workspace_id = $1 AND source_kind = $2 AND scf_control_id = $3 AND ($4::text IS NULL OR source_id = $4)`,
+        [sourceKind, scfId, sourceId],
       )
     )[0];
 
@@ -301,6 +301,16 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(items.find((item) => item.code === "E-GOV-01.16")?.frequency).toBe("quarterly");
     expect(items.find((item) => item.code === "E-HRS-19")?.frequency).toBe("yearly");
 
+    expect(
+      await rows(
+        "SELECT template_key FROM policy WHERE workspace_id = $1 AND template_key = 'access-control'",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await rows(
+        "SELECT rc.control_id FROM risk r JOIN risk_control rc ON rc.risk_id = r.id WHERE r.workspace_id = $1 AND r.source_kind = 'framework' AND r.scf_risk_id = 'R-AC-1'",
+      ),
+    ).toHaveLength(1);
     expect(await fails(compliance.adopt(asOwner, { key: "soc2" }))).toMatchObject({
       _tag: "AlreadyAdopted",
     });
@@ -648,7 +658,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     );
     await drain();
 
-    expect(await signal("policy", "GOV-02")).toMatchObject({ outcome: "fail" });
+    expect(await signal("policy", "GOV-02", policyId)).toMatchObject({ outcome: "fail" });
 
     expect(await fails(policies.publish(asMember, policyId, versionId))).toMatchObject({
       _tag: "Forbidden",
@@ -657,7 +667,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     await ok(policies.publish(asOwner, policyId, versionId));
     await drain();
 
-    expect(await signal("policy", "GOV-02")).toMatchObject({
+    expect(await signal("policy", "GOV-02", policyId)).toMatchObject({
       outcome: "pass",
       source_version: expect.stringContaining(`published:${versionId}`),
     });
@@ -680,10 +690,10 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
 
   test("a new version keeps the signal passing, writes its proof and revokes the old one", async () => {
     const [policy] = await rows<{ id: string; published_version_id: string }>(
-      "SELECT id, published_version_id FROM policy WHERE workspace_id = $1",
+      "SELECT id, published_version_id FROM policy WHERE workspace_id = $1 AND published_version_id IS NOT NULL",
     );
 
-    const before = await signal("policy", "GOV-02");
+    const before = await signal("policy", "GOV-02", policy?.id);
     const versionId = createId(ID_PREFIXES.policy_version);
 
     await ok(
@@ -695,7 +705,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     await ok(policies.publish(asOwner, policy?.id ?? "", versionId));
     await drain();
 
-    const after = await signal("policy", "GOV-02");
+    const after = await signal("policy", "GOV-02", policy?.id);
 
     expect(after).toMatchObject({ id: before?.id, outcome: "pass" });
     expect(after?.source_version).not.toBe(before?.source_version);
@@ -964,6 +974,12 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
       _tag: "Forbidden",
     });
 
+    await rows(
+      "UPDATE policy SET name = 'Edited policy' WHERE workspace_id = $1 AND template_key = 'access-control'",
+    );
+    await rows(
+      "UPDATE risk SET status = 'closed' WHERE workspace_id = $1 AND source_kind = 'framework'",
+    );
     await ok(compliance.archive(asOwner, frameworkId));
     await drain();
 
@@ -974,6 +990,14 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     );
 
     expect(restored.id).toBe(frameworkId);
+    expect(
+      await rows(
+        "SELECT name FROM policy WHERE workspace_id = $1 AND template_key = 'access-control'",
+      ),
+    ).toEqual([{ name: "Edited policy" }]);
+    expect(
+      await rows("SELECT status FROM risk WHERE workspace_id = $1 AND source_kind = 'framework'"),
+    ).toEqual([{ status: "closed" }]);
     await drain();
 
     expect(await control("IAC-02")).toMatchObject({ in_scope: true, state: "passing" });

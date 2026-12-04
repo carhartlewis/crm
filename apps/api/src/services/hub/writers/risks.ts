@@ -50,7 +50,9 @@ export async function ensureRiskForSource(
 
   if (!risk) throw new Error(`The hub risk of ${input.sourceKind} ${input.sourceId} is missing.`);
 
-  const reopened = inserted ? false : await reopenHubRisk(tx, risk.id);
+  const reopened =
+    inserted || input.sourceKind === "framework" ? false : await reopenHubRisk(tx, risk.id);
+
   const linked = await linkHubRiskControls(tx, workspaceId, risk.id, input.controlIds);
 
   if (inserted) {

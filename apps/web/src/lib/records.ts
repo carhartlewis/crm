@@ -28,7 +28,7 @@ export type RecordKind = (typeof RECORD_KINDS)[number];
 /** Each kind's sheet tabs; the first is the default, left out of the URL. */
 export const RECORD_TABS = {
   task: ["overview"],
-  person: ["overview", "checks", "devices", "tasks"],
+  person: ["overview", "checks", "devices", "tasks", "agent"],
   policy: ["overview", "document", "controls", "signatures", "agent"],
   vendor: ["overview", "documents", "findings", "requirements", "risks", "agent"],
   risk: ["overview", "controls", "acceptances", "agent"],

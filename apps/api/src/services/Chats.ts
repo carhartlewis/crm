@@ -1,3 +1,4 @@
+import { composerPrompts, type ComposerContext } from "@comp/core/chat";
 import {
   AgentUnavailable,
   type ChatHistory,
@@ -148,6 +149,12 @@ const CachedHistory = Schema.fromJsonString(
 const decodeCached = Schema.decodeUnknownOption(CachedHistory);
 
 export interface ChatsService {
+  readonly recommend: (
+    actor: ChatActor,
+    chatId: string | null,
+    draft: string,
+    context?: ComposerContext | undefined,
+  ) => Effect.Effect<readonly string[], Failure>;
   readonly prewarm: (actor: ChatActor) => Effect.Effect<void, Failure>;
   readonly create: (
     actor: ChatActor,
@@ -320,6 +327,7 @@ export function makeChats(
   historyReadWaitMs = HISTORY_READ_WAIT_MS,
   /** Judges messages sent mid-turn; without one (no AI Gateway key), they steer. */
   judge: FollowUpJudge | null = null,
+  recommender: ReturnType<typeof gatewayJev> | null = null,
 ): ChatsService {
   /** Membership, the write and the txid in one transaction. */
   const write = (
@@ -378,6 +386,65 @@ export function makeChats(
   };
 
   return {
+    recommend: (actor, chatId, draft, context) =>
+      run<readonly string[]>("recommend", async () => {
+        const workspace = actor.activeWorkspaceId;
+
+        if (!workspace || (await store.role(workspace, actor.id)) === null)
+          return fail(noWorkspace());
+        const chat = chatId === null ? null : await visibleChat(actor, chatId);
+
+        if (chat && !chat.ok) return chat;
+
+        const stored = chat?.value;
+
+        const subject =
+          stored?.recordId &&
+          stored.recordKind &&
+          (context?.id !== stored.recordId || context.kind !== stored.recordKind)
+            ? { kind: stored.recordKind, id: stored.recordId, name: "" }
+            : context;
+
+        const prompts = composerPrompts(subject);
+
+        if (draft && recommender) {
+          const choices = new Map(prompts.map((prompt, index) => [`prompt_${index}`, prompt]));
+
+          const result = await recommender
+            .decide(
+              {
+                state: {
+                  draft,
+                  chat: stored?.title,
+                  location: subject ?? { kind: chatId ? "chat" : "overview" },
+                },
+                questions: {
+                  intent: {
+                    type: "choice",
+                    instructions:
+                      "Choose a prompt only if the draft clearly expresses its intent in this context. Choose none for small talk, ambiguous fragments, or a different request.",
+                    criteria: Object.fromEntries([...choices, ["none", "No relevant prompt"]]),
+                  },
+                },
+              },
+              AbortSignal.timeout(2500),
+            )
+            .catch(() => null);
+
+          const answer = result?.answers["intent"];
+
+          const selected = answer?.type === "choice" ? choices.get(answer.choice) : undefined;
+
+          if (selected && answer?.type === "choice" && answer.probability >= 0.8)
+            return ok([selected]);
+        }
+
+        return ok(
+          draft
+            ? prompts.filter((prompt) => prompt.toLowerCase().startsWith(draft.toLowerCase()))
+            : prompts,
+        );
+      }),
     prewarm: (actor) =>
       run("prewarm", async () => {
         const workspaceId = actor.activeWorkspaceId;
@@ -860,6 +927,7 @@ export class Chats extends Context.Service<Chats, ChatsService>()("@comp/api/ser
         yield* Kv,
         HISTORY_READ_WAIT_MS,
         judge,
+        Option.isSome(config.aiGatewayApiKey) ? gatewayJev() : null,
       );
     }),
   ).pipe(Layer.provide([Database.layer, Kv.layer]));

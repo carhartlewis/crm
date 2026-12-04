@@ -6,9 +6,10 @@ import { FrameworkScoresSkeleton } from "@comp/ui/patterns/framework-scores";
 import { preloadable } from "@comp/ui/lib/preloadable";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
+import { frameworksCollection } from "../../../lib/compliance/frameworks.ts";
 import { ChatMark } from "../../../components/brand.tsx";
 import { ArtifactPane, BrowserButton } from "../../../components/chat/artifact-pane.tsx";
-import { Composer } from "../../../components/chat/composer.tsx";
+import { ConnectedComposer } from "../../../components/chat/connected-composer.tsx";
 import { PermissionModeMenu } from "../../../components/chat/permission-mode-menu.tsx";
 import { lastPermissionMode, rememberPermissionMode } from "../../../lib/permission-mode.ts";
 import type { PermissionMode } from "@comp/core/chat";
@@ -42,6 +43,11 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
 
   // New chats start in the person's mode, which their chats share (ADR 0033), until they pick one.
   const chats = useLiveQuery(() => chatsCollection(workspaceId));
+
+  const { data: frameworks } = useLiveQuery({
+    query: (q) => q.from({ framework: frameworksCollection(workspaceId) }),
+  });
+
   const [picked, setPermissionMode] = useState<PermissionMode | null>(null);
   const permissionMode = picked ?? lastPermissionMode(userId, chats.data ?? []);
 
@@ -82,7 +88,12 @@ function NewChatForm({ userId, workspaceId }: { userId: string; workspaceId: str
             </div>
           </div>
           <div className="animate-enter enter-delay-2 mx-auto w-full max-w-3xl px-4 pb-4">
-            <Composer
+            <ConnectedComposer
+              workspaceId={workspaceId}
+              userId={userId}
+              draftKey={`comp:draft:${userId}:${workspaceId}:new`}
+              showUpload
+              frameworks={frameworks?.filter((framework) => framework.status === "active")}
               focusOnMount
               status={start.isPending || start.isSuccess ? "submitted" : "ready"}
               disabled={start.isPending || start.isSuccess}

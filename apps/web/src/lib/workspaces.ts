@@ -8,7 +8,7 @@ import { resetAuth, workspaceChanged } from "./session.ts";
  * The slug derives from the name; if it's taken, retries with a short random suffix.
  */
 async function createWorkspace(value: WorkspaceInput) {
-  const { name, website } = toWorkspaceInput(value);
+  const { name, website, setupAnswers } = toWorkspaceInput(value);
   const suffixes = [undefined, ...Array.from({ length: 3 }, () => crypto.randomUUID().slice(0, 4))];
 
   for (const suffix of suffixes) {
@@ -16,6 +16,7 @@ async function createWorkspace(value: WorkspaceInput) {
     const { data, error } = await authClient.organization.create({
       name,
       website,
+      ...(setupAnswers && { metadata: { setupAnswers } }),
       slug: workspaceSlug(name, suffix),
     });
 
@@ -71,7 +72,10 @@ export const createAndOpenWorkspaceMutation = mutationOptions({
 export const updateWorkspaceMutation = mutationOptions({
   mutationKey: ["workspaces", "update"],
   mutationFn: async (
-    { workspaceId, data }: { workspaceId: string; data: Partial<WorkspaceInput> },
+    {
+      workspaceId,
+      data,
+    }: { workspaceId: string; data: Partial<Pick<WorkspaceInput, "name" | "website">> },
     { client },
   ) => {
     const { error } = await authClient.organization.update({ organizationId: workspaceId, data });

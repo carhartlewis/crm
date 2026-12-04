@@ -9,7 +9,9 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  Menu,
   nativeImage,
+  screen,
   nativeTheme,
   safeStorage,
   session,
@@ -234,6 +236,7 @@ app.on("web-contents-created", (_event, contents) => {
 
 function hardenSession() {
   const ses = session.defaultSession;
+  ses.setSpellCheckerEnabled(false);
 
   // Deny by default; the app itself may copy and notify (`allowsPermission`).
   ses.setPermissionRequestHandler((contents, permission, callback) =>
@@ -250,10 +253,40 @@ function hardenSession() {
   });
 }
 
+let quitting = false;
+
+function savedBounds() {
+  try {
+    const bounds = JSON.parse(
+      readFileSync(join(app.getPath("userData"), "window-bounds.json"), "utf8"),
+    );
+
+    const { x, y, width, height } = bounds;
+
+    if (
+      [x, y, width, height].every(Number.isSafeInteger) &&
+      width >= 900 &&
+      height >= 600 &&
+      screen
+        .getAllDisplays()
+        .some(
+          ({ workArea: r }) =>
+            x + width > r.x + 80 && x < r.x + r.width - 80 && y >= r.y && y < r.y + r.height - 40,
+        )
+    )
+      return { x, y, width, height };
+  } catch {
+    /* First launch or an unreadable preference. */
+  }
+
+  return {};
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
+    ...savedBounds(),
     minWidth: 900,
     minHeight: 600,
     show: false,
@@ -271,11 +304,27 @@ function createWindow() {
       nodeIntegration: false,
       // Chat browser tabs (ADR 0049); `will-attach-webview` hardens every one.
       webviewTag: true,
-      spellcheck: true,
+      spellcheck: false,
     },
   });
 
-  win.once("ready-to-show", () => win.show());
+  win.webContents.on("context-menu", (_event, params) => {
+    if (params.isEditable) {
+      Menu.buildFromTemplate([
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+      ]).popup({ window: win });
+    } else if (params.selectionText) {
+      Menu.buildFromTemplate([{ role: "copy" }]).popup({ window: win });
+    }
+  });
+
+  win.once("ready-to-show", () => win.showInactive());
 
   // Dev only: the web server may still be starting. Retry connection errors with backoff, and
   // show the window after a few tries so a dead server is visible, not an app that never opens.
@@ -292,7 +341,7 @@ function createWindow() {
 
     attempt += 1;
 
-    if (attempt === 4) win.show();
+    if (attempt === 4) win.showInactive();
 
     setTimeout(
       () => {
@@ -312,6 +361,21 @@ function createWindow() {
       nativeTrace("window.navigated", { url: _url.slice(0, 120) });
       stopBrowserRelays();
       nativeBrowsers.clear();
+    }
+  });
+  win.on("close", (event) => {
+    try {
+      writeFileSync(
+        join(app.getPath("userData"), "window-bounds.json"),
+        JSON.stringify(win.getNormalBounds()),
+      );
+    } catch {
+      /* Optional preference. */
+    }
+
+    if (process.platform === "darwin" && !quitting) {
+      event.preventDefault();
+      win.hide();
     }
   });
   win.on("closed", () => {
@@ -1052,7 +1116,10 @@ ipcMain.handle(DESKTOP_IPC.deviceChecksEnrol, async (event, challenge: string, c
   await deviceChecks?.enrol(decodeChallenge(challenge), decodeCode(code));
 });
 
-app.on("before-quit", () => deviceChecks?.stop());
+app.on("before-quit", () => {
+  quitting = true;
+  deviceChecks?.stop();
+});
 
 async function launch() {
   await app.whenReady();
@@ -1064,7 +1131,7 @@ async function launch() {
   updates.start();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) window = createWindow();
+    focusWindow();
   });
 }
 

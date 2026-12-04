@@ -10320,6 +10320,13 @@
                   "kind": "scalar"
                 }
               },
+              "templateKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -10453,6 +10460,9 @@
                 },
                 "status": {
                   "column": "status"
+                },
+                "templateKey": {
+                  "column": "template_key"
                 },
                 "updatedAt": {
                   "column": "updated_at"
@@ -27844,6 +27854,11 @@
                   },
                   "nullable": false
                 },
+                "template_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "updated_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -27990,6 +28005,12 @@
                 {
                   "columns": [
                     "published_version_id"
+                  ]
+                },
+                {
+                  "columns": [
+                    "workspace_id",
+                    "template_key"
                   ]
                 }
               ]
@@ -35153,7 +35174,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0f4473a53d331db9e57c8c152226f11b53ac355f78f17a934635990025069407"
+    "storageHash": "377f546c3dbc7237c9e46c48ab7d51aa9ae718c6a7d5bb8d1070703a0c41ae5c"
   },
   "execution": {
     "executionHash": "388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104",

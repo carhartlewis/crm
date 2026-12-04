@@ -44,6 +44,7 @@ export type PromptInputProps = Omit<HTMLAttributes<HTMLFormElement>, "onSubmit">
   onSubmit: (message: PromptInputMessage, event: FormEvent<HTMLFormElement>) => void;
   /** Keep the border beam running, as while the agent replies. It always runs while the composer has focus. */
   beam?: boolean;
+  menu?: ReactNode;
 };
 
 /**
@@ -51,7 +52,14 @@ export type PromptInputProps = Omit<HTMLAttributes<HTMLFormElement>, "onSubmit">
  * while the composer has focus (or `beam` is set), so it stays calm at rest. Enter sends and
  * Shift+Enter adds a line (see `PromptInputTextarea`).
  */
-function PromptInput({ className, onSubmit, beam = false, children, ...props }: PromptInputProps) {
+function PromptInput({
+  className,
+  onSubmit,
+  beam = false,
+  menu,
+  children,
+  ...props
+}: PromptInputProps) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -71,6 +79,7 @@ function PromptInput({ className, onSubmit, beam = false, children, ...props }: 
       }}
       {...props}
     >
+      {menu}
       <BorderBeam
         active={beam || focused}
         onFocus={() => setFocused(true)}
@@ -461,6 +470,7 @@ export {
   PromptInputBody,
   PromptInputButton,
   PromptInputCommands,
+  PromptInputMenu,
   PromptInputEmoji,
   PromptInputFooter,
   PromptInputAttachments,

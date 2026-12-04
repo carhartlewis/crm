@@ -130,6 +130,7 @@ const sourceKindOf = (value: string) =>
   value === "vendor_finding" ||
   value === "pentest_finding" ||
   value === "vendor_document" ||
+  value === "framework" ||
   value === "control_gap"
     ? value
     : "member";

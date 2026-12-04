@@ -1,6 +1,5 @@
-import { Button } from "@comp/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
-import { createLazyFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { OnboardingShell } from "../../components/onboarding-shell.tsx";
 import { WorkspaceForm } from "../../components/workspaces/workspace-form.tsx";
@@ -16,7 +15,6 @@ export const Route = createLazyFileRoute("/_authed/new-workspace")({
 
 function NewWorkspace() {
   const navigate = useNavigate();
-  const router = useRouter();
 
   const create = useMutation({
     ...createAndOpenWorkspaceMutation,
@@ -32,11 +30,7 @@ function NewWorkspace() {
         onSubmit={async (value) => {
           await create.mutateAsync(value);
         }}
-        footer={
-          <Button size="hero" variant="ghost" type="button" onClick={() => router.history.back()}>
-            Cancel
-          </Button>
-        }
+        onCancel={() => void navigate({ to: "/", replace: true })}
       />
     </OnboardingShell>
   );

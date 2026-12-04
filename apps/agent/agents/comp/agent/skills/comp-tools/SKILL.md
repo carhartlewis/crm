@@ -54,7 +54,7 @@ R connections__comp__list_controls(framework?, state?, owner_user_id?, domain?, 
 R connections__comp__get_control(id)
 R connections__comp__search_scf(query, limit?)
 R connections__comp__list_tasks(status?, assignee_user_id?, limit?)
-R connections__comp__list_people(status?, limit?)
+R connections__comp__list_people(id?, status?, limit?)
 R connections__comp__list_policies()
 R connections__comp__get_policy(id)
 R connections__comp__list_policy_templates()

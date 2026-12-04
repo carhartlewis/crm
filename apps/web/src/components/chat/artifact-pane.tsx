@@ -212,7 +212,7 @@ export function ArtifactPane({
     if (!chat.current?.getClientRects().length)
       void set({ artifact: null, expanded: null, artifactPage: null });
     requestAnimationFrame(() =>
-      chat.current?.querySelector<HTMLTextAreaElement>('textarea[name="message"]')?.focus(),
+      chat.current?.querySelector<HTMLElement>("[data-chat-editor]")?.focus(),
     );
   }
 

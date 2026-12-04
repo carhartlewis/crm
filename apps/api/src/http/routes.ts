@@ -447,6 +447,11 @@ const ChatsHandlers = HttpApiBuilder.group(CompApi, "chats", (handlers) =>
     });
 
     return handlers
+      .handle("recommend", ({ payload }) =>
+        Effect.flatMap(chatActor, (who) =>
+          chats.recommend(who, payload.chatId, payload.draft, payload.context),
+        ),
+      )
       .handle("prewarm", () => Effect.flatMap(chatActor, chats.prewarm))
       .handle("create", ({ payload }) =>
         Effect.flatMap(chatActor, (who) => chats.create(who, payload)),

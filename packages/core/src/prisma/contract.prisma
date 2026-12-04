@@ -2240,6 +2240,7 @@ model PersonCheck {
 // ─── Policies (spec 5.2) ──────────────────────────────────────────────────────────────────────
 
 model Policy {
+  templateKey String? @map("template_key")
   // `createId(ID_PREFIXES.policy)`.
   id                 String         @id
   workspaceId        String         @map("workspace_id")
@@ -2265,6 +2266,7 @@ model Policy {
 
   // The clock finds policies due for review through this index.
   @@index([nextReviewAt], where: sql`next_review_at IS NOT NULL AND status = 'published'`, name: "policy_next_review")
+  @@unique([workspaceId, templateKey])
   @@map("policy")
 }
 

@@ -1,3 +1,4 @@
+import { RecordAgentTab } from "../records/agent-tab.tsx";
 import { desktopBridge } from "@comp/core/desktop";
 import { PERSON_FIELDS } from "@comp/core/records";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
@@ -283,6 +284,21 @@ export default function PersonSheet({
                 onRowClick={(row) => void openRecord("task", row.id)}
                 rows={myTasks}
                 summary={counted(myTasks.length, "task")}
+              />
+            ) : null,
+          },
+          {
+            id: "agent",
+            label: "Agent",
+            content: current ? (
+              <RecordAgentTab
+                key={current.id}
+                kind="person"
+                recordId={current.id}
+                name={current.name}
+                detail={`${current.status}, ${count.done} of ${count.all} checks completed`}
+                userId={userId}
+                workspaceId={workspaceId}
               />
             ) : null,
           },

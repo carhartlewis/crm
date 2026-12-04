@@ -1,4 +1,20 @@
+import {
+  composerPrompts,
+  mentionedFramework,
+  type ComposerFramework,
+  type ComposerContext,
+} from "@comp/core/chat";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { Document } from "@tiptap/extension-document";
+import { Paragraph } from "@tiptap/extension-paragraph";
+import { Text } from "@tiptap/extension-text";
+import { HardBreak } from "@tiptap/extension-hard-break";
+import { UndoRedo } from "@tiptap/extensions";
+import { useQuery } from "@tanstack/react-query";
+import { recommendations } from "../../lib/chat-api.ts";
+
 import attachment from "@carbon/icons/es/attachment/16.js";
+import add from "@carbon/icons/es/add/16.js";
 import {
   type ChatStatus,
   PromptInput,
@@ -9,7 +25,7 @@ import {
   PromptInputEmoji,
   PromptInputFooter,
   PromptInputSubmit,
-  PromptInputTextarea,
+  PromptInputMenu,
   PromptInputTools,
 } from "@comp/ui/components/ai-elements/prompt-input";
 import { carbonIcon } from "@comp/ui/components/icon";
@@ -19,7 +35,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  useCallback,
+  useImperativeHandle,
   useContext,
   useRef,
   useState,
@@ -40,7 +56,6 @@ import {
   loadedEmoji,
   loadEmoji,
   matchEmoji,
-  sameEmojiQuery,
 } from "../../lib/emoji.ts";
 
 import {
@@ -54,13 +69,63 @@ import { ArtifactContext, withArtifact } from "./artifact-context.ts";
 import close from "@carbon/icons/es/close/16.js";
 import { Button } from "@comp/ui/components/button";
 
+function focusSearch(input: HTMLInputElement | null) {
+  input?.focus();
+}
+
+function inlineText(value: string) {
+  const nodes: { type: string; text?: string }[] = [];
+
+  for (const [index, line] of value.split("\n").entries()) {
+    if (index) nodes.push({ type: "hardBreak" });
+
+    if (line) nodes.push({ type: "text", text: line });
+  }
+
+  return nodes;
+}
+
+function draftDocument(value: string) {
+  return {
+    type: "doc",
+    content: [{ type: "paragraph", content: inlineText(value) }],
+  };
+}
+
+function readDraft(key: string) {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveDraft(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* Storage can be unavailable in private sessions. */
+  }
+}
+
 const CloseIcon = carbonIcon(close);
 
-const AttachIcon = carbonIcon(attachment);
+const AttachmentIcon = carbonIcon(attachment);
+
+const AddIcon = carbonIcon(add);
+
+const NO_CONNECTIONS: readonly string[] = [];
 
 const NO_COMMANDS: readonly SlashCommand[] = [];
 
 export interface ComposerProps {
+  readonly connections?: readonly string[];
+  readonly context?: ComposerContext | undefined;
+  readonly showUpload?: boolean;
+  readonly frameworks?: readonly ComposerFramework[] | undefined;
+  readonly draftKey: string;
+  readonly chatId?: string;
   /** The message: its text (trimmed) and any files the person attached. */
   readonly onSend: (text: string, files: readonly Attachment[]) => void;
   /** Stops the agent's turn; the submit button becomes Stop while it works. */
@@ -74,28 +139,24 @@ export interface ComposerProps {
   /** Runs once when the person starts typing, such as prewarming a session. */
   readonly onTypingStart?: () => void;
   /** The text field, for putting a message back to edit. */
-  readonly fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  readonly fieldRef?: RefObject<((text: string) => void) | null>;
   /** What `/` offers. A sent message that names one runs it instead of sending. */
   readonly commands?: readonly SlashCommand[];
   /** The empty field's hint while the agent is idle. */
   readonly placeholder?: string;
 }
 
-/**
- * Focuses the field once, as it mounts, without scrolling the page: you open a chat to type, as
- * in desktop chat apps. Not on touch screens, where focus raises the keyboard over the chat.
- */
-function focusField(field: HTMLTextAreaElement | null) {
-  if (field && matchMedia("(pointer: fine)").matches) field.focus({ preventScroll: true });
+export function Composer(props: ComposerProps) {
+  return <ComposerEditor key={props.draftKey} {...props} />;
 }
 
-/**
- * The chat composer: AI Elements' prompt input in the border beam. Enter sends, also while the
- * agent works (the chat decides whether that redirects the reply or waits for it), and Escape
- * stops the turn. The button is Stop while the box is empty and Send once there's text. Files
- * come in by paste, drop or the attach button and upload when the message is sent.
- */
-export function Composer({
+function ComposerEditor({
+  context,
+  showUpload = false,
+  frameworks,
+  connections = NO_CONNECTIONS,
+  draftKey,
+  chatId,
   onSend,
   onStop,
   status = "ready",
@@ -108,79 +169,189 @@ export function Composer({
   placeholder = "Work on anything",
 }: ComposerProps) {
   const artifact = useContext(ArtifactContext);
-  const field = useRef<HTMLTextAreaElement | null>(null);
+  const working = status === "streaming" || status === "submitted";
+  const [initialValue] = useState(() => readDraft(draftKey));
+  const [value, setValue] = useState(initialValue);
+  const hasText = !!value.trim();
+  const [intent, setIntent] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [search, setSearch] = useState("");
+  const [palette, setPalette] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(true);
+  const [atEnd, setAtEnd] = useState(true);
 
-  const setField = useCallback(
-    (element: HTMLTextAreaElement | null) => {
-      field.current = element;
+  const framework =
+    !context && frameworks && value.length <= 256
+      ? mentionedFramework(value, frameworks)
+      : undefined;
 
-      if (fieldRef) fieldRef.current = element;
+  const subject = framework
+    ? { kind: "framework", id: framework.id, name: framework.name }
+    : context;
 
-      if (focusOnMount) focusField(element);
-    },
-    [fieldRef, focusOnMount],
+  const initial = useQuery(recommendations(draftKey, chatId ?? null, "", subject));
+
+  const prefix = value.trim().toLowerCase();
+
+  const suggest =
+    focused &&
+    atEnd &&
+    !working &&
+    !disabled &&
+    !dismissed &&
+    !palette &&
+    prefix.length >= 2 &&
+    value.length <= 256 &&
+    !/[\r\n]/.test(value) &&
+    !/^[:/]/.test(prefix);
+
+  const ranked = useQuery({
+    ...recommendations(draftKey, chatId ?? null, intent, subject),
+    enabled: suggest && !!intent && intent === value.trim(),
+  });
+
+  const completions = (initial.data ?? composerPrompts(subject)).filter(
+    (prompt) =>
+      (framework || prompt.toLowerCase().startsWith(prefix)) && prompt.toLowerCase() !== prefix,
   );
 
-  const working = status === "streaming" || status === "submitted";
-  const [hasText, setHasText] = useState(false);
+  const semantic = intent === value.trim() ? ranked.data?.[0] : undefined;
+
+  const prompts = suggest
+    ? [
+        ...new Set([
+          ...(semantic && semantic.toLowerCase() !== prefix ? [semantic] : []),
+          ...completions,
+        ]),
+      ].slice(0, 3)
+    : [];
+
   const [files, setFiles] = useState<readonly Attachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
   // The `/` menu: open while only `/name` is typed, until Escape or a pick.
   const [query, setQuery] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
-  const matches = query === null ? [] : matchCommands(query, commands);
+  const [rowIndex, setRowIndex] = useState(0);
+  const [selectedPrompt, selectPrompt] = useState<string>();
+
+  const active =
+    selectedPrompt && prompts.includes(selectedPrompt) ? prompts.indexOf(selectedPrompt) : rowIndex;
+
+  const setActive = (index: number) => {
+    setRowIndex(index);
+    selectPrompt(palette ? undefined : prompts[index]);
+  };
+
+  const matches = palette
+    ? matchCommands(search, commands)
+    : query === null
+      ? []
+      : matchCommands(query, commands);
 
   // The `:` emoji menu: open while a `:name` ends at the caret, until Escape or a pick.
   const [emojiAt, setEmojiAt] = useState<EmojiQuery | null>(null);
   const [catalog, setCatalog] = useState(loadedEmoji);
   const emoji = emojiAt && catalog ? matchEmoji(emojiAt.query, catalog) : [];
-  const rows = emoji.length > 0 ? emoji.length : matches.length;
+
+  const actions = palette
+    ? [
+        ...("upload files".includes(search.toLowerCase()) ? ["Upload files"] : []),
+        ...matches.map((command) => command.name),
+        ...connections
+          .filter((key) => key.includes(search.toLowerCase()))
+          .map((key) => `Use ${key}`),
+      ]
+    : [];
+
+  const rows = palette ? actions.length : emoji.length || matches.length || prompts.length;
   const menuOpen = rows > 0;
+  const [editorContent] = useState(() => draftDocument(initialValue));
 
-  // Follows the caret, as typing, clicks and arrow keys move it.
-  const trackEmoji = (box: HTMLTextAreaElement) => {
-    // The catalog starts loading on the first colon, so it's there by the second letter.
-    if (!catalog && box.value.includes(":")) loadEmoji().then(setCatalog, () => {});
+  const editor = useEditor(
+    {
+      extensions: [Document, Paragraph, Text, HardBreak, UndoRedo],
+      content: editorContent,
+      shouldRerenderOnTransaction: false,
+      editorProps: {
+        attributes: {
+          role: "textbox",
+          "aria-label": "Message",
+          "aria-multiline": "true",
+          class: "composer-editor",
+          "data-chat-editor": "",
+        },
+        handleDrop: (_view, event) => !!event.dataTransfer?.files.length,
+      },
+      onCreate: ({ editor: instance }) => {
+        if (
+          focusOnMount &&
+          document.hasFocus() &&
+          document.activeElement === document.body &&
+          matchMedia("(pointer:fine)").matches
+        )
+          instance.commands.focus("end");
+      },
+      onFocus: () => setFocused(true),
+      onBlur: () => {
+        setFocused(false);
+        setDismissed(true);
+      },
+      onDestroy: () => clearTimeout(timer.current),
+      onUpdate: ({ editor: instance }) => {
+        const text = instance.getText({ blockSeparator: "\n" });
+        setValue(text);
+        saveDraft(draftKey, text);
+        setQuery(slashQuery(text));
+        setRowIndex(0);
+        selectPrompt(undefined);
+        setDismissed(false);
 
-    const next =
-      box.selectionStart === box.selectionEnd ? emojiQuery(box.value, box.selectionStart) : null;
+        if (text.includes(":") && !catalog) void loadEmoji().then(setCatalog, () => {});
+        const sel = instance.state.selection;
+        setEmojiAt(sel.empty ? emojiQuery(text, sel.from - 1) : null);
+        clearTimeout(timer.current);
 
-    if (sameEmojiQuery(next, emojiAt)) return;
+        if (
+          !working &&
+          !palette &&
+          text.trim().length >= 4 &&
+          text.length <= 256 &&
+          !/[\r\n]/.test(text) &&
+          !/^[:/]/.test(text.trim())
+        )
+          timer.current = setTimeout(() => setIntent(text.trim()), 420);
 
-    setActive(0);
-    setEmojiAt(next);
-  };
+        if (text) onTypingStart?.();
+      },
+      onSelectionUpdate: ({ editor: instance }) => {
+        const sel = instance.state.selection;
+        setAtEnd(sel.empty && sel.to === instance.state.doc.content.size - 1);
+        setEmojiAt(sel.empty ? emojiQuery(instance.getText(), sel.from - 1) : null);
+      },
+    },
+    [draftKey],
+  );
 
   const setText = (text: string) => {
-    const box = field.current;
-
-    if (!box) return;
-
-    box.value = text;
-    setHasText(text.trim() !== "");
-    setQuery(null);
-    setEmojiAt(null);
-    box.focus();
-    box.setSelectionRange(text.length, text.length);
+    editor?.commands.setContent(draftDocument(text));
+    editor?.commands.focus("end");
+    setDismissed(true);
   };
 
+  useImperativeHandle(fieldRef, () => setText);
+
   const pickEmoji = (match: EmojiMatch | undefined) => {
-    const box = field.current;
-
-    if (!box || !emojiAt || !match) return;
-
-    const inserted = emojiInsertion(box.value, emojiAt, match.glyph);
-
-    box.focus();
-    box.setSelectionRange(emojiAt.start, emojiAt.end);
-
-    // insertText keeps the swap in the field's undo history; setRangeText is the fallback.
-    if (!document.execCommand("insertText", false, inserted))
-      box.setRangeText(inserted, emojiAt.start, emojiAt.end, "end");
-
+    if (!match || !emojiAt || !editor) return;
+    editor.view.dispatch(
+      editor.state.tr.insertText(
+        emojiInsertion(value, emojiAt, match.glyph),
+        emojiAt.start + 1,
+        emojiAt.end + 1,
+      ),
+    );
+    editor.commands.focus();
     setEmojiAt(null);
-    setHasText(box.value.trim() !== "");
   };
 
   const pick = (command: SlashCommand | undefined) => {
@@ -206,13 +377,18 @@ export function Composer({
   };
 
   // A pasted screenshot is attached; pasted text goes in the box as usual.
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
     const pasted = [...event.clipboardData.files];
 
-    if (pasted.length === 0) return;
+    const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+
+    if (!text && !pasted.length) return;
 
     event.preventDefault();
-    attach(pasted);
+
+    if (text) editor?.commands.insertContent(inlineText(text));
+
+    if (pasted.length) attach(pasted);
   };
 
   const onDrop = (event: DragEvent<HTMLFormElement>) => {
@@ -224,7 +400,29 @@ export function Composer({
     attach(dropped);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const pickAction = (action: string | undefined) => {
+    setPalette(false);
+    editor?.commands.focus();
+
+    if (action === "Upload files") picker.current?.click();
+    else if (action?.startsWith("Use ") && connections.includes(action.slice(4)))
+      setText(value ? `${value} (using ${action.slice(4)})` : `${action} to `);
+    else pick(commands.find((cmd) => cmd.name === action));
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+
+    if (event.shiftKey && event.key === "Tab") return;
+
+    if (palette && event.key === "Escape") {
+      event.preventDefault();
+      setPalette(false);
+      editor?.commands.focus();
+
+      return;
+    }
+
     if (menuOpen && !event.nativeEvent.isComposing) {
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
 
@@ -235,12 +433,18 @@ export function Composer({
         return;
       }
 
-      if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+      if (
+        !event.shiftKey &&
+        ((event.key === "Enter" && (palette || emoji.length || matches.length || selectedPrompt)) ||
+          (event.key === "Tab" && (prefix || palette || selectedPrompt)))
+      ) {
         event.preventDefault();
 
         const index = Math.min(active, rows - 1);
 
-        if (emoji.length > 0) pickEmoji(emoji[index]);
+        if (palette) pickAction(actions[index]);
+        else if (!emoji.length && !matches.length && prompts[index]) setText(prompts[index]);
+        else if (emoji.length > 0) pickEmoji(emoji[index]);
         else pick(matches[index]);
 
         return;
@@ -249,10 +453,21 @@ export function Composer({
       if (event.key === "Escape") {
         event.preventDefault();
         setQuery(null);
+        setDismissed(true);
+        setPalette(false);
         setEmojiAt(null);
 
         return;
       }
+    }
+
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+
+      if (event.shiftKey && !palette) editor?.commands.setHardBreak();
+      else if (!disabled && !palette) event.currentTarget.closest("form")?.requestSubmit();
+
+      return;
     }
 
     if (event.key === "Escape" && working && onStop) {
@@ -263,14 +478,45 @@ export function Composer({
 
   return (
     <PromptInput
-      // The beam runs always on the chat composer, focused or not.
-      beam
-      onSubmit={({ text }) => {
-        const message = text.trim();
+      menu={
+        palette || (!emoji.length && !matches.length && prompts.length > 0) ? (
+          <PromptInputMenu
+            label={palette ? "Add to message" : "Suggested prompts"}
+            slot={palette ? "composer-actions" : "composer-options"}
+            items={palette ? actions : prompts}
+            itemKey={(p) => p}
+            renderItem={(p) => p}
+            active={active}
+            onActive={setActive}
+            onPick={(i) => {
+              if (palette) pickAction(actions[i]);
+              else if (prompts[i]) setText(prompts[i]);
+            }}
+          />
+        ) : emoji.length > 0 ? (
+          <PromptInputEmoji
+            emoji={emoji}
+            active={Math.min(active, emoji.length - 1)}
+            onActive={setActive}
+            onPick={(index) => pickEmoji(emoji[index])}
+          />
+        ) : (
+          <PromptInputCommands
+            commands={matches}
+            active={Math.min(active, matches.length - 1)}
+            onActive={setActive}
+            onPick={(index) => pick(matches[index])}
+          />
+        )
+      }
+      onSubmit={() => {
+        if (disabled) return;
+        const message = editor?.getText({ blockSeparator: "\n" }).trim() ?? "";
 
         if (!message && files.length === 0) return;
 
-        setHasText(false);
+        editor?.commands.clearContent();
+        setPalette(false);
         setQuery(null);
         setEmojiAt(null);
 
@@ -291,21 +537,6 @@ export function Composer({
       }}
       onDrop={onDrop}
     >
-      {emoji.length > 0 ? (
-        <PromptInputEmoji
-          emoji={emoji}
-          active={Math.min(active, emoji.length - 1)}
-          onActive={setActive}
-          onPick={(index) => pickEmoji(emoji[index])}
-        />
-      ) : (
-        <PromptInputCommands
-          commands={matches}
-          active={Math.min(active, matches.length - 1)}
-          onActive={setActive}
-          onPick={(index) => pick(matches[index])}
-        />
-      )}
       <PromptInputAttachments
         attachments={files.map((file) => ({
           id: file.id,
@@ -334,41 +565,79 @@ export function Composer({
         </div>
       )}
       <PromptInputBody>
-        <PromptInputTextarea
-          name="message"
-          placeholder={working ? "Add to this, or ask something else" : placeholder}
-          aria-label="Message"
-          aria-expanded={menuOpen}
-          aria-autocomplete="list"
-          ref={setField}
-          disabled={disabled}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          onSelect={(event) => trackEmoji(event.currentTarget)}
-          onInput={(event) => {
-            const { value } = event.currentTarget;
-            const next = slashQuery(value);
+        <div
+          className="composer-field"
+          inert={disabled}
+          onKeyDownCapture={(event) => {
+            onKeyDown(event);
 
-            setHasText(value.trim() !== "");
-
-            if (next !== query) setActive(0);
-
-            setQuery(next);
-            trackEmoji(event.currentTarget);
-            onTypingStart?.();
+            if (event.defaultPrevented) event.stopPropagation();
           }}
-        />
+          onPasteCapture={(event) => {
+            if (!palette) onPaste(event);
+
+            if (event.defaultPrevented) event.stopPropagation();
+          }}
+        >
+          {palette && (
+            <input
+              aria-label="Search composer actions"
+              placeholder="Type to search…"
+              className="composer-search"
+              ref={focusSearch}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setActive(0);
+              }}
+            />
+          )}
+          <div hidden={palette}>
+            {!value && (
+              <span aria-hidden="true" className="composer-hint">
+                {working ? "Add to this, or ask something else" : placeholder}
+              </span>
+            )}
+            <EditorContent editor={editor} />
+            {!palette &&
+              prompts[active]?.toLowerCase().startsWith(value.toLowerCase()) &&
+              value && (
+                <span aria-hidden="true" className="composer-hint">
+                  <span className="invisible">{value}</span>
+                  {prompts[active]?.slice(value.length)} ⇥
+                </span>
+              )}
+          </div>
+        </div>
       </PromptInputBody>
       <PromptInputFooter>
         <PromptInputTools>
-          <PromptInputButton
-            tooltip="Attach files"
-            aria-label="Attach files"
-            disabled={disabled}
-            onClick={() => picker.current?.click()}
-          >
-            <AttachIcon />
-          </PromptInputButton>
+          {showUpload && (
+            <PromptInputButton
+              tooltip="Upload files"
+              aria-label="Upload files"
+              disabled={disabled}
+              onClick={() => picker.current?.click()}
+            >
+              <AttachmentIcon />
+            </PromptInputButton>
+          )}
+          {(!showUpload || commands.length > 0 || connections.length > 0) && (
+            <PromptInputButton
+              tooltip="Add to message"
+              aria-label="Add to message"
+              disabled={disabled}
+              onClick={() => {
+                setSearch("");
+                setPalette(!palette);
+                setActive(0);
+
+                if (palette) editor?.commands.focus();
+              }}
+            >
+              {palette ? <CloseIcon /> : <AddIcon />}
+            </PromptInputButton>
+          )}
           <input
             ref={picker}
             type="file"
@@ -387,7 +656,7 @@ export function Composer({
             // With text in the box, the button sends (and redirects); empty, it stops.
             status={working && !hasText && files.length === 0 ? status : "ready"}
             onStop={onStop}
-            disabled={disabled}
+            disabled={disabled || (!working && !hasText && files.length === 0)}
           />
         </div>
       </PromptInputFooter>

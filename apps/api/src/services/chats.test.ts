@@ -659,3 +659,46 @@ describe("record chats", () => {
     }
   });
 });
+
+test("composer intent uses the private chat context and falls back to prefix matches", async () => {
+  const { store, agent, kv } = setup();
+  const id = chatId();
+  const prompt = "Review vendors that need attention";
+  const states: unknown[] = [];
+
+  const chats = makeChats(store, agent, kv, 10, null, {
+    async decide(input) {
+      states.push(input.state);
+
+      return {
+        model: "test",
+        answers: { intent: { type: "choice", choice: "prompt_1", probability: 1 } },
+      };
+    },
+  });
+
+  await run(chats.create(alice, { id, title: "Vendor review" }));
+  expect(await outcome(chats.recommend(bob, id, "renewals"))).toBe("NotFound");
+  expect(states).toHaveLength(0);
+  expect((await run(chats.recommend(alice, id, "renewals")))[0]).toBe(prompt);
+  expect(states[0]).toMatchObject({ draft: "renewals", chat: "Vendor review" });
+  const offline = makeChats(store, agent, kv);
+  expect(await run(offline.recommend(alice, null, "review ven"))).toEqual([prompt]);
+  expect(await run(offline.recommend(alice, null, "the"))).toEqual([]);
+  expect(await run(offline.recommend(alice, null, "unrelated"))).toEqual([]);
+});
+
+test("a workflow step and a person's checks have distinct recommendation sets", async () => {
+  const { chats } = setup();
+  const subject = { kind: "workflow", id: "wf_1", name: "Access review", detail: "Notify owners" };
+  const workflow = await run(chats.recommend(alice, null, "", subject));
+  expect(workflow.every((prompt) => prompt.includes("Access review"))).toBe(true);
+  expect(workflow.some((prompt) => prompt.includes("Notify owners"))).toBe(true);
+
+  const personPrompts = await run(
+    chats.recommend(alice, null, "", { kind: "person", id: "person_a", name: "Alice" }),
+  );
+
+  expect(personPrompts.every((prompt) => prompt.includes("Alice"))).toBe(true);
+  expect(personPrompts.some((prompt) => prompt.includes("checks"))).toBe(true);
+});

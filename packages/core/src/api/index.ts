@@ -752,6 +752,22 @@ export const ChatFile = Schema.Struct({ url: Schema.String, mediaType: Schema.St
 export class ChatsApi extends HttpApiGroup.make("chats")
   .add(
     /** Keeps an eve session ready for the caller's next chat (10 minutes, in Redis). */
+    HttpApiEndpoint.post("recommend", "/recommend", {
+      payload: Schema.Struct({
+        chatId: Schema.NullOr(Schema.String),
+        draft: Schema.String.check(Schema.isMaxLength(256)),
+        context: Schema.optional(
+          Schema.Struct({
+            kind: Schema.String.check(Schema.isMaxLength(32)),
+            id: Schema.String.check(Schema.isMaxLength(128)),
+            name: Schema.String.check(Schema.isMaxLength(256)),
+            detail: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+          }),
+        ),
+      }),
+      success: Schema.Array(Schema.String),
+      error: ChatErrors,
+    }),
     HttpApiEndpoint.post("prewarm", "/prewarm", {
       success: HttpApiSchema.NoContent,
       error: ChatErrors,

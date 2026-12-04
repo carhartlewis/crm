@@ -1,0 +1,110 @@
+[
+  {
+    "id": "column.public.policy.template_key",
+    "label": "Add column \"template_key\" to \"policy\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "template_key",
+        "table": "policy"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"template_key\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "template_key"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"template_key\" on \"policy\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"template_key\"",
+        "sql": "ALTER TABLE \"public\".\"policy\" ADD COLUMN \"template_key\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"template_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "template_key"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"template_key\" on \"policy\""
+        }
+      },
+      {
+        "description": "verify column \"template_key\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "template_key",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.policy.policy_workspace_id_template_key_key",
+    "label": "Add unique constraint on \"policy\" (workspace_id, template_key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "policy_workspace_id_template_key_key",
+        "table": "policy"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"policy_workspace_id_template_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "policy_workspace_id_template_key_key",
+          "public",
+          "\"public\".\"policy\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"policy_workspace_id_template_key_key\" on \"policy\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"policy_workspace_id_template_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"policy\" ADD CONSTRAINT \"policy_workspace_id_template_key_key\" UNIQUE (\"workspace_id\", \"template_key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"policy_workspace_id_template_key_key\" exists on (workspace_id, template_key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "policy_workspace_id_template_key_key",
+          "public",
+          "\"public\".\"policy\"",
+          "u",
+          "[\"workspace_id\",\"template_key\"]"
+        ]
+      }
+    ]
+  }
+]

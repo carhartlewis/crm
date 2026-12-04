@@ -353,3 +353,10 @@ export function fileExtension(filename: string) {
 export function chatFileTypeOf(filename: string): string | null {
   return CHAT_FILE_TYPES.get(fileExtension(filename)) ?? null;
 }
+
+export {
+  composerPrompts,
+  mentionedFramework,
+  type ComposerFramework,
+  type ComposerContext,
+} from "./recommendations.ts";

@@ -952,3 +952,86 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     animation-play-state: paused, running !important;
   }
 }
+
+.composer-field {
+  position: relative;
+  width: 100%;
+  padding: 0.75rem;
+  font-size: 0.9375rem;
+}
+.composer-editor,
+.composer-hint {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.composer-editor {
+  min-height: 3rem;
+  max-height: 12rem;
+  overflow: auto;
+  outline: none;
+  user-select: text;
+}
+.composer-editor p {
+  margin: 0;
+  text-wrap: wrap;
+}
+.composer-hint {
+  position: absolute;
+  inset: 0.75rem;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="composer-actions"] {
+    animation: composer-options-in 100ms ease-out;
+  }
+  @keyframes composer-options-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+}
+.composer-search {
+  width: 100%;
+  min-height: 3rem;
+  outline: none;
+}
+html[data-desktop] body {
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  user-select: none;
+  accent-color: AccentColor;
+}
+html[data-desktop] :is(a, button, [role="button"]) {
+  cursor: default;
+}
+html[data-desktop]
+  :is(input, textarea, [contenteditable="true"], [data-slot="message-content"], pre, article) {
+  user-select: text;
+}
+html[data-desktop] [data-slot="sidebar-menu-button"] {
+  transition: none;
+}
+
+[data-slot="prompt-input"] {
+  position: relative;
+}
+[data-slot="prompt-input"] > [data-slot="input-group-addon"] {
+  position: absolute;
+  bottom: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 10;
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
+}
+
+html[data-desktop] [data-slot="prompt-input-submit"]:enabled {
+  background-color: AccentColor;
+  color: AccentColorText;
+}

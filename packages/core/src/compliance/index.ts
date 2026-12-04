@@ -606,6 +606,7 @@ export const RISK_SOURCE_KINDS = [
   "pentest_finding",
   "vendor_document",
   "control_gap",
+  "framework",
 ] as const;
 
 export const RiskSourceKind = Schema.Literals(RISK_SOURCE_KINDS);

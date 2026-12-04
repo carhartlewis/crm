@@ -229,6 +229,7 @@ export const RISK_SOURCE_LABELS = {
   vendor_finding: "Vendor scan",
   pentest_finding: "Pentest",
   vendor_document: "Vendor report",
+  framework: "Framework catalog",
   control_gap: "Control gap",
 } satisfies Record<string, string>;
 

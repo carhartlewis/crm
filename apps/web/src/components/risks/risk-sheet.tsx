@@ -386,6 +386,7 @@ export default function RiskSheet({
             onIntent: () => agent.warm(),
             content: current ? (
               <RecordAgentTab
+                name={current.title}
                 key={current.id}
                 kind="risk"
                 recordId={current.id}

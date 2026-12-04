@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0f4473a53d331db9e57c8c152226f11b53ac355f78f17a934635990025069407'>;
+  StorageHashBase<'377f546c3dbc7237c9e46c48ab7d51aa9ae718c6a7d5bb8d1070703a0c41ae5c'>;
 export type ExecutionHash =
   ExecutionHashBase<'388a7d93df9c34371c31e159e52e668c24f38b7f43aa8461d59171ed71b36104'>;
 export type ProfileHash =
@@ -1279,6 +1279,7 @@ export namespace Models {
     publishedVersionId: FieldOutputTypes['public']['Policy']['publishedVersionId'];
     reviewFrequency: FieldOutputTypes['public']['Policy']['reviewFrequency'];
     status: FieldOutputTypes['public']['Policy']['status'];
+    templateKey: FieldOutputTypes['public']['Policy']['templateKey'];
     updatedAt: FieldOutputTypes['public']['Policy']['updatedAt'];
     workspaceId: FieldOutputTypes['public']['Policy']['workspaceId'];
     approver: public_User | null;
@@ -9388,6 +9389,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly template_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly updated_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -9404,7 +9411,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['published_version_id'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['published_version_id'] },
+                { readonly columns: readonly ['workspace_id', 'template_key'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'policy_approver_user_id_idx_5262ccc5';
@@ -21803,6 +21813,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly templateKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -21886,6 +21900,7 @@ type ContractBase = Omit<
                 readonly publishedVersionId: { readonly column: 'published_version_id' };
                 readonly reviewFrequency: { readonly column: 'review_frequency' };
                 readonly status: { readonly column: 'status' };
+                readonly templateKey: { readonly column: 'template_key' };
                 readonly updatedAt: { readonly column: 'updated_at' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
               };

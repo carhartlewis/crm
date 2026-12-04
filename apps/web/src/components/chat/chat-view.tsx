@@ -1,3 +1,4 @@
+import type { ComposerContext } from "@comp/core/chat";
 import { browserPartition, desktopBridge } from "@comp/core/desktop";
 import { displayMessage } from "./artifact-context.ts";
 import { publishedArtifact } from "./artifact.ts";
@@ -66,7 +67,7 @@ import {
   type TurnRecord,
   turnRecords,
 } from "../../lib/turn-records.ts";
-import { Composer } from "./composer.tsx";
+import { ConnectedComposer } from "./connected-composer.tsx";
 
 import {
   messageBlocks,
@@ -137,6 +138,7 @@ export function latestQuestions(messages: readonly EveMessage[]): WaitingQuestio
 }
 
 export interface ChatViewProps {
+  readonly context?: ComposerContext | undefined;
   readonly workspaceId: string;
   readonly chatId: string;
   readonly userId: string;
@@ -167,6 +169,7 @@ const NO_SKILLS: readonly ChatSkill[] = [];
  * through the agent proxy (ADR 0018). Remount it (`key`) for another chat.
  */
 export function ChatView({
+  context,
   workspaceId,
   chatId,
   userId,
@@ -179,7 +182,7 @@ export function ChatView({
   skills = NO_SKILLS,
 }: ChatViewProps) {
   // The composer's text box, for Edit to put a message back.
-  const field = useRef<HTMLTextAreaElement | null>(null);
+  const field = useRef<((text: string) => void) | null>(null);
   const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
   // This member's chat browsers in this workspace share one partition (ADR 0049).
   const partition = browserPartition(userId, workspaceId);
@@ -334,14 +337,7 @@ export function ChatView({
       edit:
         idle && message.id === lastUser?.id && text
           ? () => {
-              const box = field.current;
-
-              if (!box) return;
-
-              box.value = text;
-              box.dispatchEvent(new Event("input", { bubbles: true }));
-              box.focus();
-              box.setSelectionRange(text.length, text.length);
+              field.current?.(text);
             }
           : undefined,
       branch:
@@ -553,7 +549,12 @@ export function ChatView({
               label={activityLabel(agent.messages, activeTurn(agent.view)?.turnId)}
             />
           )}
-          <Composer
+          <ConnectedComposer
+            workspaceId={workspaceId}
+            userId={userId}
+            context={context}
+            draftKey={`comp:draft:${userId}:${workspaceId}:${chatId}`}
+            chatId={chatId}
             focusOnMount
             fieldRef={field}
             status={working ? "streaming" : "ready"}

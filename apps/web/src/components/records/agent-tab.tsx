@@ -1,3 +1,4 @@
+import type { ComposerContext } from "@comp/core/chat";
 import add16 from "@carbon/icons/es/add/16.js";
 import chevronDown16 from "@carbon/icons/es/chevron--down/16.js";
 import { isPermissionMode, titleFromMessage } from "@comp/core/chat";
@@ -43,7 +44,7 @@ import {
 import type { RecordKind } from "../../lib/records.ts";
 import { ChatMark } from "../brand.tsx";
 import { ChatView } from "../chat/chat-view.tsx";
-import { Composer } from "../chat/composer.tsx";
+import { ConnectedComposer } from "../chat/connected-composer.tsx";
 
 const AddIcon = carbonIcon(add16);
 const ChevronIcon = carbonIcon(chevronDown16);
@@ -106,7 +107,7 @@ function recordChats(chats: readonly Chat[], recordId: string) {
     .toSorted((left, right) => right.last_message_at.localeCompare(left.last_message_at));
 }
 
-export type RecordAgentTabProps = RecordChatTarget;
+export type RecordAgentTabProps = RecordChatTarget & { name: string; detail?: string };
 
 /**
  * A record sheet's Agent tab (Paper: "Company agent tab"): a conversation picker over this
@@ -114,6 +115,7 @@ export type RecordAgentTabProps = RecordChatTarget;
  */
 export function RecordAgentTab(target: RecordAgentTabProps) {
   const { kind, recordId, userId, workspaceId } = target;
+  const context = { kind, id: recordId, name: target.name.slice(0, 256), detail: target.detail };
   const copy = AGENT_TAB_COPY[kind];
   const synced = useLiveQuery(() => chatsCollection(workspaceId));
   const chats = recordChats(synced.data ?? [], recordId);
@@ -171,6 +173,7 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
       {openId ? (
         <Suspense fallback={<ConversationSkeleton />}>
           <RecordConversation
+            context={context}
             chat={current}
             chatId={openId}
             key={openId}
@@ -184,23 +187,13 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
             <ChatMark />
             <p className="font-medium text-base text-balance">{copy.title}</p>
             <p className="text-muted-foreground text-pretty">{copy.description}</p>
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              {copy.suggestions.map((suggestion) => (
-                <Button
-                  disabled={busy}
-                  key={suggestion}
-                  onClick={() => send(suggestion)}
-                  onPointerEnter={() => prewarmChat()}
-                  size="sm"
-                  variant="outline"
-                >
-                  {suggestion}
-                </Button>
-              ))}
-            </div>
           </div>
           <div className="px-4 pb-4">
-            <Composer
+            <ConnectedComposer
+              workspaceId={workspaceId}
+              userId={userId}
+              context={context}
+              draftKey={`comp:draft:${userId}:${workspaceId}:record-${recordId}`}
               disabled={busy}
               onSend={send}
               onTypingStart={() => prewarmChat()}
@@ -216,12 +209,14 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
 
 /** One of the record's chats, embedded: its saved events, then the live stream. */
 function RecordConversation({
+  context,
   chatId,
   chat,
   userId,
   workspaceId,
 }: {
   chatId: string;
+  context: ComposerContext;
   chat: Chat | null;
   userId: string;
   workspaceId: string;
@@ -238,6 +233,7 @@ function RecordConversation({
 
   return (
     <ChatView
+      context={context}
       workspaceId={workspaceId}
       chatId={chatId}
       firstMessage={peekFirstMessage(chatId)?.text}

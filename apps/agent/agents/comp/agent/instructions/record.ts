@@ -3,6 +3,7 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 import { compCaller } from "../lib/comp-caller.ts";
 
 const READ_TOOL: Record<ChatRecordKind, string> = {
+  person: "connections__comp__list_people",
   policy: "connections__comp__get_policy",
   vendor: "connections__comp__get_vendor",
   risk: "connections__comp__get_risk",
@@ -11,6 +12,7 @@ const READ_TOOL: Record<ChatRecordKind, string> = {
 
 /** What the read already includes, so the agent doesn't list it again. */
 const RELATED: Record<ChatRecordKind, string> = {
+  person: "the person’s status and checks when you pass their id",
   policy: "its published text, its versions and the controls it proves",
   vendor: "its security reports and their validity",
   risk: "its scores, its treatment, its linked controls and its acceptances",
@@ -19,6 +21,7 @@ const RELATED: Record<ChatRecordKind, string> = {
 
 /** The next read that keeps a follow-up question on this record. */
 const NEXT_READ: Record<ChatRecordKind, string> = {
+  person: "the checks on their directory entry",
   policy: "`…get_control` for one of the controls it proves",
   vendor: "`…list_risks` for the risks that name it",
   risk: "`…get_control` for one of its linked controls",

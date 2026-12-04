@@ -100,6 +100,7 @@ export function websiteError(value: string) {
 }
 
 export interface WorkspaceInput {
+  setupAnswers?: Record<string, string | string[]>;
   name: string;
   website: string;
 }
@@ -113,5 +114,5 @@ export function toWorkspaceInput(value: WorkspaceInput): WorkspaceInput {
 
   if (!website.ok) throw new Error(website.message);
 
-  return { name: name.name, website: website.url };
+  return { ...value, name: name.name, website: website.url };
 }

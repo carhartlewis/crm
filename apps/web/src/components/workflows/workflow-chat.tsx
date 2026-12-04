@@ -29,6 +29,8 @@ import { workflowKeys } from "../../lib/workflows.ts";
 import { writingStore } from "../../lib/workflow-writing.ts";
 
 export interface WorkflowChatProps {
+  readonly name: string;
+  readonly selectedStep?: string | undefined;
   readonly workflowId: string;
   readonly userId: string;
   readonly workspaceId: string;
@@ -64,6 +66,8 @@ const EMPTY_CHAT = {
  * and pause asks wait in the approval card, its questions in the question card.
  */
 export function WorkflowChat({
+  name,
+  selectedStep,
   workflowId,
   userId,
   workspaceId,
@@ -210,6 +214,13 @@ export function WorkflowChat({
             />
           )}
           <Composer
+            context={{
+              kind: check ? "check" : "workflow",
+              id: workflowId,
+              name: name.slice(0, 256),
+              detail: selectedStep?.slice(0, 256),
+            }}
+            draftKey={`comp:draft:${userId}:${workspaceId}:workflow-${workflowId}`}
             status={working ? "streaming" : "ready"}
             disabled={agent.status === "resuming"}
             placeholder={empty.placeholder}

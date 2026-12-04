@@ -360,6 +360,7 @@ export default function ControlSheet({
             onIntent: () => agent.warm(),
             content: current ? (
               <RecordAgentTab
+                name={current.name}
                 key={current.id}
                 kind="control"
                 recordId={current.id}

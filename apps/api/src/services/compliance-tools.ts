@@ -181,6 +181,7 @@ export function complianceTools(
           "The people who work for the workspace's company, with their status and checks (background check, policy acknowledgement, security awareness, departure).",
         readOnly: true,
         input: Schema.Struct({
+          id: Schema.optional(Id("The person whose checks to read")),
           status: Schema.optional(Schema.Literals(PERSON_STATUSES)),
           limit: Limit,
         }),

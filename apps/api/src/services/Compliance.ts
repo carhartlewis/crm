@@ -18,6 +18,7 @@ import {
   FREQUENCY_RANK,
   requirementRows,
 } from "./compliance/adoption.ts";
+import { provisionFrameworkRecords } from "./compliance/framework-records.ts";
 import { ComplianceKit } from "./compliance/ComplianceKit.ts";
 import {
   type ComplianceDeps,
@@ -254,7 +255,7 @@ export async function copyFramework(
     erlLinks.map((link) => ({ erlId: link.erlId, scfId: link.controlId })),
   );
 
-  if (items.length === 0) return;
+  if (items.length === 0) return { items, controls };
 
   const ranks = json(FREQUENCY_RANK);
 
@@ -301,6 +302,8 @@ export async function copyFramework(
       .affectedCount()
       .build(),
   );
+
+  return { items, controls };
 }
 
 /** Rewrites `requirement.scored` for a SOC 2 framework's profiles (spec 6.6, Profiles). */
@@ -410,13 +413,21 @@ export function makeCompliance(deps: ComplianceDeps): ComplianceService {
           });
         }
 
-        await copyFramework(tx, deps, {
+        const { items, controls } = await copyFramework(tx, deps, {
           workspaceId,
           frameworkId: id,
           releaseId: release.id,
           framework,
           profiles,
         });
+
+        await provisionFrameworkRecords(
+          { tx, caller, now, event },
+          deps,
+          release.id,
+          items,
+          controls,
+        );
 
         await event({
           type: "framework.adopted",

@@ -1,3 +1,4 @@
+import type { ComposerContext } from "@comp/core/chat";
 import type { Attachment } from "./attachments.ts";
 import type { ChatHistory } from "@comp/core/api";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
@@ -126,3 +127,21 @@ export function branchMessage(title: string, transcript: string) {
 export function branchOf(text: string) {
   return BRANCH_LEAD.exec(text)?.[1] ?? null;
 }
+
+export const recommendations = (
+  scope: string,
+  chatId: string | null,
+  draft: string,
+  context?: ComposerContext,
+) =>
+  queryOptions({
+    queryKey: ["composer", scope, context, draft],
+    staleTime: 300_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      request<string[]>("/api/chats/recommend", {
+        method: "POST",
+        body: JSON.stringify({ chatId, draft, context }),
+        signal,
+      }),
+  });

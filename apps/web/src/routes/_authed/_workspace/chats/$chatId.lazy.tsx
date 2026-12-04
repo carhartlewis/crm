@@ -98,6 +98,11 @@ function ChatPage() {
         </PageShellActions>
       </WorkspacePageHeader>
       <ChatView
+        context={
+          chat?.record_kind && chat.record_id
+            ? { kind: chat.record_kind, id: chat.record_id, name: "" }
+            : undefined
+        }
         workspaceId={workspaceId}
         // Another chat is another session: a fresh store and stream.
         key={chatId}

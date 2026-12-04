@@ -17,7 +17,6 @@ import {
 import { initials } from "../../lib/initials.ts";
 import { fullName, nameParts } from "../../lib/person-name.ts";
 import { TextField } from "../text-field.tsx";
-import { DesktopUpdateSettings } from "./desktop-update-settings.tsx";
 import { SettingsCard } from "./settings-card.tsx";
 
 interface ProfileUser {
@@ -26,7 +25,7 @@ interface ProfileUser {
   readonly image?: string | null;
 }
 
-/** Your name, picture and theme, and in the desktop app its updates. */
+/** Your name, picture and theme. */
 export function ProfileSettings({ user }: { user: ProfileUser }) {
   return (
     <>
@@ -34,7 +33,6 @@ export function ProfileSettings({ user }: { user: ProfileUser }) {
       <NameCard key={user.name} name={user.name} />
       <AvatarCard user={user} />
       <ThemeCard />
-      <DesktopUpdateSettings />
     </>
   );
 }

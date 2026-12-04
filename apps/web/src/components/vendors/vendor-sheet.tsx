@@ -474,6 +474,7 @@ export default function VendorSheet({
             onIntent: () => agent.warm(),
             content: current ? (
               <RecordAgentTab
+                name={current.name}
                 key={current.id}
                 kind="vendor"
                 recordId={current.id}

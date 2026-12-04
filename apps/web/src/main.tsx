@@ -14,6 +14,10 @@ if (import.meta.hot) ignoreResizeObserverNotice(globalThis);
 
 // Clean launch: correct theme on the first frame, and text that enters in its final font
 // rather than swapping mid-animation. The font is local (~29 kB); the wait is capped.
+const desktop = desktopBridge();
+
+if (desktop) document.documentElement.dataset["desktop"] = desktop.platform;
+
 applyInitialTheme();
 
 // Keyboard-opened overlays and ⌘B snap instead of animating (globals.css).
@@ -21,7 +25,7 @@ trackInputModality();
 
 const fontWait = new Promise<void>((resolve) => setTimeout(resolve, 300));
 
-await Promise.race([loadFonts().catch(() => undefined), fontWait]);
+if (!desktop) await Promise.race([loadFonts().catch(() => undefined), fontWait]);
 
 const root = document.getElementById("root");
 
