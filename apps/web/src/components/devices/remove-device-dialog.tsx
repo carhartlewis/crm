@@ -5,7 +5,7 @@ import { removeDeviceMutation } from "../../lib/compliance/devices.ts";
 import type { Device } from "../../lib/compliance/rows.ts";
 
 /**
- * Asks before removing a device: its agent's token stops working, its checks leave the fleet,
+ * Asks before removing a device: its device token stops working, its checks leave the fleet,
  * and the task to collect it closes. Mounted while open, so each removal starts clean.
  */
 export function RemoveDeviceDialog({
@@ -28,7 +28,7 @@ export function RemoveDeviceDialog({
   return (
     <ConfirmDialog
       confirmLabel="Remove device"
-      description="Its agent stops checking in, and its checks no longer count. Enrol it again to bring it back."
+      description="Its token stops working, and its checks no longer count. If Comp AI is still signed in on it, the app adds it again."
       error={remove.error?.message}
       onConfirm={() => remove.mutate({ workspaceId, deviceId: device.id })}
       onOpenChange={(open) => {

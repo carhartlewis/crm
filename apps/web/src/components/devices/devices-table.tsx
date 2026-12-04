@@ -21,6 +21,7 @@ import { useOpenRecord } from "../../lib/records.ts";
 import {
   byId,
   isManager,
+  type Member,
   useDevices,
   useMembers,
   usePeople,
@@ -29,6 +30,7 @@ import { NameWithMark, PersonMark } from "../compliance/visuals.tsx";
 import { RecordTable, valueOptions } from "../records/record-table.tsx";
 import { CheckInTime, DeviceStateMark } from "./device-visuals.tsx";
 import { RemoveDeviceDialog } from "./remove-device-dialog.tsx";
+import { DESKTOP_DEVICE_HINT, DesktopDownloadLink } from "./desktop-download.tsx";
 
 type Facet = "state" | "platform" | "person";
 
@@ -47,9 +49,11 @@ type Column = "name" | "person" | "platform" | "state" | "checks" | "check_in" |
 function deviceColumns({
   peopleById,
   stateOf,
+  memberOf,
 }: {
   readonly peopleById: ReadonlyMap<string, Person>;
   readonly stateOf: (device: Device) => DeviceState;
+  readonly memberOf: (id: string | null) => Member | null;
 }): DataTableColumn<Device, Column>[] {
   return [
     {
@@ -73,7 +77,10 @@ function deviceColumns({
         const person = peopleById.get(row.person_id);
 
         return person ? (
-          <NameWithMark mark={<PersonMark name={person.name} />} name={person.name} />
+          <NameWithMark
+            mark={<PersonMark memberOf={memberOf} person={person} />}
+            name={person.name}
+          />
         ) : (
           <TextCell>{null}</TextCell>
         );
@@ -132,7 +139,7 @@ function deviceColumns({
 export function DevicesTable({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const { rows: devices, loading } = useDevices(workspaceId);
   const { rows: people } = usePeople(workspaceId);
-  const { roleOf } = useMembers(workspaceId);
+  const { roleOf, memberOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
   const [removing, setRemoving] = useState<Device | null>(null);
   const now = new Date(useMinuteClock());
@@ -147,9 +154,10 @@ export function DevicesTable({ userId, workspaceId }: { userId: string; workspac
       <RecordTable
         blank={{
           title: "No devices yet",
-          description: "Enrol a device to check its encryption, screen lock and firewall.",
+          description: DESKTOP_DEVICE_HINT,
+          action: <DesktopDownloadLink />,
         }}
-        columns={deviceColumns({ peopleById, stateOf })}
+        columns={deviceColumns({ peopleById, stateOf, memberOf })}
         facetOf={{
           state: stateOf,
           platform: (row) => row.platform,

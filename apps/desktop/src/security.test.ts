@@ -9,9 +9,24 @@ import {
   contentSecurityPolicy,
   isAllowedExternal,
   isAppUrl,
+  isTrustedSender,
 } from "./security.ts";
 
 describe("desktop security policy", () => {
+  test("IPC, including the device checks bridge, comes only from the app's top-level frame", () => {
+    const app = "https://app.trycomp.ai";
+    const top = { url: `${app}/people` };
+
+    expect(isTrustedSender({ frame: top, mainFrame: top }, app)).toBe(true);
+    // A subframe on the app origin, another origin's top frame, or a frame already gone.
+    expect(isTrustedSender({ frame: { url: `${app}/frame` }, mainFrame: top }, app)).toBe(false);
+
+    const other = { url: "https://evil.example/people" };
+
+    expect(isTrustedSender({ frame: other, mainFrame: other }, app)).toBe(false);
+    expect(isTrustedSender({ frame: null, mainFrame: top }, app)).toBe(false);
+  });
+
   test("only https and mailto links leave the app", () => {
     expect(isAllowedExternal("https://accounts.google.com/o/oauth2")).toBe(true);
     expect(isAllowedExternal("mailto:alice@example.com")).toBe(true);

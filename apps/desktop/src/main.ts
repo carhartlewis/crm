@@ -1,4 +1,9 @@
-import { DESKTOP_IPC, DESKTOP_UPDATE_TRACKS, type DesktopHandoff } from "@comp/core/desktop";
+import {
+  DESKTOP_IPC,
+  DESKTOP_UPDATE_TRACKS,
+  type DesktopHandoff,
+  type DeviceChecksAccount,
+} from "@comp/core/desktop";
 import { parseBrowserCookies } from "@comp/core/browser";
 import {
   app,
@@ -6,6 +11,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  safeStorage,
   session,
   shell,
   webContents,
@@ -58,7 +64,22 @@ import {
   hardenWebview,
   isAllowedExternal,
   isAppUrl,
+  isTrustedSender,
 } from "./security.ts";
+import { createDeviceChecks } from "./device-checks/controller.ts";
+import { getCurrentOSVersion, getDeviceInfo } from "./device-checks/device-info.ts";
+import { redeemEnrolment } from "./device-checks/enrolment.ts";
+import { runAllChecks } from "./device-checks/checks/index.ts";
+import {
+  decodeAccount,
+  decodeChallenge,
+  decodeCode,
+  deviceChecksEnabled,
+} from "./device-checks/ipc.ts";
+import { sendCheckIn } from "./device-checks/reporter.ts";
+import { realTimers } from "./device-checks/scheduler.ts";
+import { toDevicePlatform } from "./device-checks/shared/platform.ts";
+import { createDeviceTokenStore } from "./device-checks/store.ts";
 import { startNetworkGuard } from "./native-browser/guard.ts";
 import { createNativeBrowsers } from "./native-browser/host.ts";
 import { connectNativeStream } from "./native-browser/stream.ts";
@@ -312,9 +333,12 @@ function focusWindow() {
 
 /** IPC is accepted only from the app's own top-level frame. */
 function assertTrustedSender(event: IpcMainEvent | IpcMainInvokeEvent) {
-  const frame = event.senderFrame;
-
-  if (!frame || frame !== event.sender.mainFrame || !isAppUrl(frame.url, WEB_URL.origin)) {
+  if (
+    !isTrustedSender(
+      { frame: event.senderFrame, mainFrame: event.sender.mainFrame },
+      WEB_URL.origin,
+    )
+  ) {
     throw new Error("IPC from an untrusted frame");
   }
 }
@@ -949,6 +973,62 @@ ipcMain.handle(DESKTOP_IPC.setUpdateTrack, (event, track: string) => {
 
   return updates.setTrack(chosen);
 });
+
+// Device checks (ADR 0056): this computer's security settings, reported to the signed-in member's
+// workspace with the device's own token. Packaged builds only, or dev with COMP_DEVICE_CHECKS=1.
+const devicePlatform = toDevicePlatform(process.platform);
+
+const deviceChecks = deviceChecksEnabled({
+  packaged: app.isPackaged,
+  flag: process.env["COMP_DEVICE_CHECKS"],
+})
+  ? createDeviceChecks({
+      store: createDeviceTokenStore(join(app.getPath("userData"), "device-checks"), safeStorage),
+      appVersion: app.getVersion(),
+      deviceFacts: async () => {
+        const info = await getDeviceInfo();
+
+        return info.hardwareUuid === null ? null : { ...info, hardwareUuid: info.hardwareUuid };
+      },
+      // Only the challenge goes to the window; the verifier stays in this process.
+      requestCode: (challenge) => {
+        const contents = window?.webContents;
+
+        if (!contents || contents.isDestroyed() || !isAppUrl(contents.getURL(), WEB_URL.origin))
+          return false;
+
+        contents.send(DESKTOP_IPC.deviceChecksCodeRequest, challenge);
+
+        return true;
+      },
+      // Node's fetch: it never sends the window's cookies, and the token is the only credential.
+      redeem: (body) => redeemEnrolment({ fetch, apiUrl: API_URL.origin }, body),
+      runChecks: (expected) => runAllChecks({ platform: devicePlatform, expected }),
+      osVersion: () => getCurrentOSVersion(),
+      send: (token, body) => sendCheckIn({ fetch, apiUrl: API_URL.origin }, token, body),
+      newRunId: () => crypto.randomUUID(),
+      timers: realTimers,
+      now: Date.now,
+      log: (message) => console.log(`[device-checks] ${message}`),
+    })
+  : null;
+
+ipcMain.on(DESKTOP_IPC.deviceChecksAccount, (event, account: DeviceChecksAccount | null) => {
+  assertTrustedSender(event);
+
+  const decoded = decodeAccount(account);
+
+  void deviceChecks?.setAccount(decoded).catch((error: Error) => {
+    console.log(`[device-checks] ${error.message}`);
+  });
+});
+
+ipcMain.handle(DESKTOP_IPC.deviceChecksEnrol, async (event, challenge: string, code: string) => {
+  assertTrustedSender(event);
+  await deviceChecks?.enrol(decodeChallenge(challenge), decodeCode(code));
+});
+
+app.on("before-quit", () => deviceChecks?.stop());
 
 async function launch() {
   await app.whenReady();

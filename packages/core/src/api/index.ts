@@ -2971,10 +2971,10 @@ export const PENTEST_FINDINGS_SYNC_PATH = "/api/shapes/pentest-findings";
 
 // ─── Devices (phase 4, spec 9.6, 11) ─────────────────────────────────────────────────────────
 //
-// A member enrols a device for themselves: the agent opens the web app with a PKCE challenge, the
-// page asks for an enrolment code (`POST /api/devices/enrolments`) and hands it to the agent's
-// loopback callback, and the agent trades code and verifier for its own token
-// (`POST /api/device-agent/enrolments`). From then on the agent checks in with that token as a
+// A member's desktop app enrols their computer (ADR 0056): main sends the window a PKCE challenge,
+// the window asks for an enrolment code with its session (`POST /api/devices/enrolments`) and
+// hands it back, and main trades code and verifier for the device's own token
+// (`POST /api/device-agent/enrolments`). From then on the app checks in with that token as a
 // bearer credential (`DeviceAgentAuthentication`), never with a session.
 
 /** PostgreSQL text cannot hold a NUL byte: refuse it as `Invalid`, not a failed write. */
@@ -3023,7 +3023,7 @@ export const StartDeviceEnrolment = Schema.Struct({
   code_challenge: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
 });
 
-/** A one-time enrolment code for the caller's own person, for the agent's loopback callback. */
+/** A one-time enrolment code for the caller's own person, which the desktop window hands to main. */
 export const DeviceEnrolment = Schema.Struct({
   /** `de1_…`; works once, for `DEVICE_ENROLMENT_TTL_SECONDS`. */
   code: Schema.String,

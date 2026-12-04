@@ -85,9 +85,7 @@ type Unlisted =
   | "/chats/$chatId"
   // New workflow opens with ⌥⇧W and from the Workflows page; a workflow needs an id.
   | "/workflows/new"
-  | "/workflows/$workflowId"
-  // The device agent opens it with its pairing request.
-  | "/device-connect";
+  | "/workflows/$workflowId";
 
 type Fails<Missing extends never> = Missing;
 

@@ -1728,9 +1728,12 @@ The `workforce` rule adapter has one source per check kind (`source_kind = workf
 - **Tasks.** The adapter's Person check rule opens one task per person who lacks a counting check (8.4.1). So the to-do list names people, not a percentage. The Fail signal rule does not apply to `workforce` signals.
 - **Sources of checks.** Members record checks (`comp__record_person_check`, the person sheet), and a member's **Acknowledge** on a policy writes `policy_acknowledgement`. Provider integrations come later as modules with their own events.
 
-### 9.6 Device agent (phase 4)
+### 9.6 Device checks (phase 4)
 
-- **Port.** comp-neo's `apps/device-agent` with a check-in route that writes `device` (`dev`) and emits `device.checked`. comp-neo emits no device events today; its check-in only refreshes the UI (`apps/api/src/modules/devices/devices.service.ts`).
+- **Port.** comp-neo's device agent checks, run inside the Comp AI desktop app's main process (`apps/desktop/src/device-checks/`, ADR 0056). There is no separate agent app. A check-in route writes `device` (`dev`) and emits `device.checked`. comp-neo emits no device events today; its check-in only refreshes the UI (`apps/api/src/modules/devices/devices.service.ts`).
+- **When.** Packaged builds, or dev with `COMP_DEVICE_CHECKS=1`. Only while a member is signed in to a workspace in the app. Once shortly after launch or sign-in, then every `DEVICE_CHECK_IN_SECONDS`.
+- **Enrolment.** Automatic. When the computer has no token for the signed-in member and workspace, main makes a PKCE verifier and sends the window only its challenge. The window asks `POST /api/devices/enrolments` with its session and hands the code back. Main trades code and verifier at `POST /api/device-agent/enrolments` for a `da1_` token, kept per member and workspace with Electron's `safeStorage`. A sign-out or a workspace switch stops the old pair's checks. A 401 drops the token and enrols again.
+- **Install.** People and the person sheet say to install the Comp AI desktop app and sign in, with the desktop download link.
 - **Rule links.** `disk_encryption` → `CRY-07.1` Encrypting Storage Media and `MDM-04`; `screen_lock` → `CFG-04.3` Session Lock; `firewall` → `END-07` Software Firewall; `antivirus` → `END-04` Malicious Code Protection; `os_up_to_date` → `VPM-08` Software & Firmware Patching; `password_policy` → `IAC-15` Password-Based Authentication.
 - **Fleet signal.** One `device` source per workspace and check kind. `sourcesOf` returns every check kind of the device for `device.checked`, `device.removed` and `device.stale`. The outcome is `pass` when every active device of an active person passed the check at its newest check-in within 7 days. Otherwise it is `fail` (medium, no fix-by). Proof: device counts and the newest check-in time.
 - **Tasks.** The adapter's Device check rule opens one task per device and check kind that does not pass (a fail, or a result the API could not verify or the agent did not report, which fail the fleet signal too), for the person's member account or their manager (8.4.1). The Fail signal rule does not apply to `device` signals.
@@ -1952,7 +1955,7 @@ This phase replaces the old cloud security phase. There is no cloud module.
 
 **Phase 4: devices and trust center**
 
-- Device agent port (9.6) and `trust-claims` (9.7), with the public site as its own spec.
+- Device checks in the desktop app (9.6) and `trust-claims` (9.7), with the public site as its own spec.
 - **Exit:** a device that fails disk encryption opens one task for its person and fails `CRY-07.1`. A lost claim emits `trust_center.claim_lost`.
 
 ## 14. Testing

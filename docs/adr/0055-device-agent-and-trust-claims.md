@@ -1,6 +1,8 @@
 # 0055: The device agent and trust claims
 
 **Status:** accepted (2026-12). Builds on [0054](0054-compliance-hub.md) (phase 4 of the spec).
+The separate `apps/device-agent` and its browser enrolment are superseded by
+[0056](0056-device-checks-in-the-desktop-app.md): the checks run in the desktop app.
 
 ## Context
 

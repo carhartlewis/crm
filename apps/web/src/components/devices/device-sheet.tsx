@@ -36,7 +36,7 @@ const DATE_TIME = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeSt
 /** A date and time, as "Mar 3, 2026, 4:05 PM", or null. */
 const dateTime = (value: string | null) => (value ? DATE_TIME.format(new Date(value)) : null);
 
-/** Text the agent reported: copyable, on one line. */
+/** Text the desktop app reported: copyable, on one line. */
 function Reported({ value }: { value: string | null }) {
   return (
     <StaticDetail>
@@ -50,9 +50,9 @@ function Reported({ value }: { value: string | null }) {
 }
 
 /**
- * A device's sheet (`?sheet=device:<id>`), mounted once in the shell (spec 9.6): what the agent
- * reported, its person, its state and each check with its result. Its person, owners and admins
- * remove it.
+ * A device's sheet (`?sheet=device:<id>`), mounted once in the shell (spec 9.6): what the
+ * desktop app reported, its person, its state and each check with its result. Its person, owners
+ * and admins remove it.
  */
 export default function DeviceSheet({
   userId,
@@ -136,14 +136,14 @@ export default function DeviceSheet({
                   <EntitySection label="No recent check-in">
                     <p className="text-pretty">
                       It hasn't checked in for {DEVICE_STALE_DAYS} days, so its checks no longer
-                      count. Open the agent on it, or remove it if it's gone.
+                      count. Open Comp AI on it, or remove it if it's gone.
                     </p>
                   </EntitySection>
                 ) : null}
                 {current.last_check_in_at === null && current.removed_at === null ? (
                   <EntitySection label="Waiting for its first check-in">
                     <p className="text-pretty text-muted-foreground">
-                      Its checks show here once the agent checks in.
+                      Its checks show here once the desktop app checks in.
                     </p>
                   </EntitySection>
                 ) : null}
@@ -176,7 +176,7 @@ export default function DeviceSheet({
                     <DetailRow label="Serial number">
                       <Reported value={current.serial_number} />
                     </DetailRow>
-                    <DetailRow label="Agent">
+                    <DetailRow label="App version">
                       <Reported value={current.agent_version} />
                     </DetailRow>
                     <DetailRow label="Enrolled">
@@ -202,7 +202,7 @@ export default function DeviceSheet({
             content: current ? (
               <SheetList
                 columns={checkColumns}
-                empty="No checks yet. They show after the agent's first check-in."
+                empty="No checks yet. They show after the desktop app's first check-in."
                 getRowId={(row) => row.kind}
                 label="Checks"
                 rows={checks}

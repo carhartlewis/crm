@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { TASK_FIELDS } from "@comp/core/records";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@comp/core/compliance";
 import {
@@ -33,7 +34,7 @@ import {
   useTasks,
   useVendors,
 } from "../compliance/use-compliance.ts";
-import { MemberAvatar, RecordLink } from "../compliance/visuals.tsx";
+import { MemberAvatar, PersonMark, RecordLink, VendorLogo } from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
   DetailList,
@@ -217,6 +218,7 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const pentestRuns = byId(usePentestRuns(workspaceId).rows);
   const pentestFindings = byId(usePentestFindings(workspaceId).rows);
   const devices = byId(useDevices(workspaceId).rows);
+  const { memberOf } = useMembers(workspaceId);
   const source = signalRecord(signalSource(task.subject_ref));
 
   const control = task.control_id ? controls.get(task.control_id) : undefined;
@@ -227,13 +229,28 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
     kind: RecordKind,
     id: string | null,
     name: (id: string) => string | undefined,
+    mark?: (id: string) => ReactNode,
   ) => {
     const found = id ? name(id) : undefined;
 
-    return id && found ? [{ label, name: found, open: () => void openRecord(kind, id) }] : [];
+    return id && found
+      ? [{ label, name: found, mark: mark?.(id), open: () => void openRecord(kind, id) }]
+      : [];
   };
 
-  const links: readonly { label: string; name: string; open?: () => void }[] = [
+  const vendorMark = (id: string) => {
+    const vendor = vendors.get(id);
+
+    return vendor ? <VendorLogo size="xs" vendor={vendor} /> : undefined;
+  };
+
+  const personMark = (id: string) => {
+    const person = people.get(id);
+
+    return person ? <PersonMark memberOf={memberOf} person={person} size="xs" /> : undefined;
+  };
+
+  const links: readonly { label: string; name: string; mark?: ReactNode; open?: () => void }[] = [
     ...(control
       ? [
           {
@@ -245,8 +262,8 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
       : []),
     ...(item ? [{ label: "Evidence", name: `${item.code} ${item.name}` }] : []),
     ...named("Risk", "risk", task.risk_id, (id) => risks.get(id)?.title),
-    ...named("Person", "person", task.person_id, (id) => people.get(id)?.name),
-    ...named("Vendor", "vendor", task.vendor_id, (id) => vendors.get(id)?.name),
+    ...named("Person", "person", task.person_id, (id) => people.get(id)?.name, personMark),
+    ...named("Vendor", "vendor", task.vendor_id, (id) => vendors.get(id)?.name, vendorMark),
     ...named("Policy", "policy", task.policy_id, (id) => policies.get(id)?.name),
     ...(source?.kind === "pentest"
       ? named("Pentest", "pentest", source.id, (id) => {
@@ -268,7 +285,8 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
       <DetailList columns={2}>
         {links.map((entry) => (
           <DetailRow key={entry.label} label={entry.label}>
-            <span className="flex min-w-0 px-2 py-1">
+            <span className="flex min-w-0 items-center gap-2 px-2 py-1">
+              {entry.mark ? <span className="flex shrink-0">{entry.mark}</span> : null}
               {entry.open ? (
                 <RecordLink onOpen={entry.open}>{entry.name}</RecordLink>
               ) : (

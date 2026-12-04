@@ -14,6 +14,7 @@ import { carbonIcon } from "@comp/ui/components/icon";
 import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import type { ReactNode } from "react";
 import { CONTROL_STATE_LABELS, labelOf } from "../../lib/compliance/labels.ts";
+import { personImage } from "../../lib/compliance/person-image.ts";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
 import { useOpenRecord } from "../../lib/records.ts";
 import type { Member } from "./use-compliance.ts";
@@ -74,15 +75,22 @@ export function MemberAvatar({
   return <EntityLogo kind="person" name={member.name} size={size} src={member.image} />;
 }
 
-/** A person's initials, or a picture when they have one. */
+/**
+ * A person's picture, or their initials. A person who is a member shows their member account's
+ * picture (`personImage`), as `MemberAvatar` does; `memberOf` comes from `useMembers`.
+ */
 export function PersonMark({
-  name,
+  person,
+  memberOf,
   size = MARK_SIZE,
 }: {
-  name: string;
+  person: { readonly name: string; readonly user_id: string | null };
+  memberOf: (id: string | null) => Member | null;
   size?: "xs" | "sm" | "lg";
 }) {
-  return <EntityLogo kind="person" name={name} size={size} src={null} />;
+  return (
+    <EntityLogo kind="person" name={person.name} size={size} src={personImage(person, memberOf)} />
+  );
 }
 
 /** A logo (or avatar) and a name on one line that truncates. */

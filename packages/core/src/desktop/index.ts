@@ -115,6 +115,33 @@ export function browserPartition(userId: string, workspaceId: string) {
 /** The format main accepts for a browser partition. */
 export const BROWSER_PARTITION = /^persist:comp-browser-[a-f0-9]{16}$/;
 
+/** Who is signed in in the desktop window, for device checks (ADR 0056). */
+export interface DeviceChecksAccount {
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+/**
+ * Device checks in the desktop app (ADR 0056). The window says who is signed in; when this
+ * computer has no device token for that member and workspace, main asks for an enrolment code
+ * bound to a PKCE challenge. The window gets it with its session (`POST /api/devices/enrolments`)
+ * and hands it back. The verifier and the token never leave main.
+ */
+export interface DeviceChecksBridge {
+  /** The signed-in member and workspace, or null when signed out or without a workspace. */
+  setAccount(account: DeviceChecksAccount | null): void;
+  /** Calls `listener` with each challenge main needs a code for; returns the unsubscribe. */
+  onCodeRequest(listener: (challenge: string) => void): () => void;
+  /** Hands main the one-time code the API gave for `challenge`. */
+  enrol(challenge: string, code: string): Promise<void>;
+}
+
+/**
+ * Where people download the desktop app: the repository's latest release, which only the desktop
+ * app's stable releases are marked as (ADR 0051).
+ */
+export const DESKTOP_DOWNLOAD_URL = "https://github.com/carhartlewis/crm/releases/latest";
+
 export interface DesktopBridge {
   readonly platform: "darwin" | "win32" | "linux";
   /** The desktop app's update state, current when it resolves. */
@@ -171,6 +198,8 @@ export interface DesktopBridge {
   ): Promise<{ readonly browser: string; readonly count: number }>;
   /** A chat browser shown natively; absent in builds without it (ADR 0049). */
   readonly nativeBrowser?: NativeBrowserBridge;
+  /** Device checks; absent in builds without them (ADR 0056). */
+  readonly deviceChecks?: DeviceChecksBridge;
 }
 
 export const DESKTOP_BRIDGE_KEY = "compDesktop";
@@ -196,6 +225,9 @@ export const DESKTOP_IPC = {
   nativeCloseTab: "browser:native:close",
   nativeRegisterTab: "browser:native:register",
   nativeClearCookies: "browser:native:clear-cookies",
+  deviceChecksAccount: "device-checks:account",
+  deviceChecksCodeRequest: "device-checks:code-request",
+  deviceChecksEnrol: "device-checks:enrol",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */
