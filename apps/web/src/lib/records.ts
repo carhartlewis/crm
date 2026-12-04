@@ -108,6 +108,30 @@ export function useOpenRecord() {
     stack.push({ kind, id, tab: tab ?? RECORD_TABS[kind][0] });
 }
 
+/** One sheet of the stack: a record, on one of its tabs. */
+export type RecordEntry = {
+  readonly [K in RecordKind]: { readonly kind: K; readonly id: string; readonly tab: RecordTab<K> };
+}[RecordKind];
+
+/**
+ * The sheets a device opens: its person's sheet on Devices, the one list of a person's devices
+ * (spec 9.6), with the device's sheet over it, so closing the device returns to its person.
+ */
+export const deviceEntries = (device: {
+  readonly id: string;
+  readonly person_id: string;
+}): readonly RecordEntry[] => [
+  { kind: "person", id: device.person_id, tab: "devices" },
+  { kind: "device", id: device.id, tab: "overview" },
+];
+
+/** Opens several sheets over the current page in order, each over the one before. */
+export function useOpenRecords() {
+  const stack = useRecordStack();
+
+  return (entries: readonly RecordEntry[]) => stack.push(...entries);
+}
+
 /** A link to a page with one record's sheet open, such as a toast's "View". */
 export function recordUrl(base: string, kind: RecordKind, id: string) {
   return sheetUrl(base, recordSheets, [{ kind, id, tab: RECORD_TABS[kind][0] }]);

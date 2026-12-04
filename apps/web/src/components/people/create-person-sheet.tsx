@@ -19,7 +19,7 @@ import {
   CreateForm,
   CreateSheetFrame,
 } from "../compliance/create-frame.tsx";
-import { usePeople } from "../compliance/use-compliance.ts";
+import { useMembers, usePeople } from "../compliance/use-compliance.ts";
 import { PersonMark } from "../compliance/visuals.tsx";
 import { ChoiceDetail, SearchDetail } from "../records/detail-fields.tsx";
 import { TextField } from "../text-field.tsx";
@@ -33,6 +33,7 @@ const text = (spec: (typeof PERSON_FIELDS)[keyof typeof PERSON_FIELDS], raw: str
 /** New person (⌥⇧P), from anywhere. */
 export default function CreatePersonSheet({ open, onOpenChange, workspaceId }: CreateSheetProps) {
   const { rows: people } = usePeople(workspaceId);
+  const { imageOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
 
   const create = useMutation({
@@ -70,6 +71,7 @@ export default function CreatePersonSheet({ open, onOpenChange, workspaceId }: C
             input,
           });
         }}
+        imageOf={imageOf}
         people={people.filter((person) => !person.archived_at && person.status !== "left")}
       />
     </CreateSheetFrame>
@@ -78,10 +80,12 @@ export default function CreatePersonSheet({ open, onOpenChange, workspaceId }: C
 
 function PersonForm({
   people,
+  imageOf,
   onSubmit,
   onCancel,
 }: {
   people: readonly Person[];
+  imageOf: (person: Person) => string | null;
   onSubmit: (input: PersonInput) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -177,7 +181,7 @@ function PersonForm({
                   options={people.map((person) => ({
                     value: person.id,
                     label: person.name,
-                    mark: <PersonMark name={person.name} />,
+                    mark: <PersonMark image={imageOf(person)} name={person.name} />,
                   }))}
                   placeholder="Search people…"
                   value={field.state.value || null}

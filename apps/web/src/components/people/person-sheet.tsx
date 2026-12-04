@@ -77,7 +77,7 @@ export default function PersonSheet({
   const { rows: checks } = usePersonChecks(workspaceId);
   const { rows: tasks } = useTasks(workspaceId);
   const { rows: devices } = useDevices(workspaceId);
-  const { memberOf } = useMembers(workspaceId);
+  const { memberOf, imageOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
   const openCreate = useOpenCreate();
   const current = people.find((row) => row.id === record.id);
@@ -106,7 +106,7 @@ export default function PersonSheet({
               actions={
                 <EntityAction onClick={() => setRecording(true)}>Record a check</EntityAction>
               }
-              leading={<PersonMark name={current.name} size="lg" />}
+              leading={<PersonMark image={imageOf(current)} name={current.name} size="lg" />}
               menu={
                 active
                   ? [{ id: "leave", label: "Mark as left", onSelect: () => setLeaving(true) }]
@@ -180,7 +180,7 @@ export default function PersonSheet({
                         .map((person) => ({
                           value: person.id,
                           label: person.name,
-                          mark: <PersonMark name={person.name} />,
+                          mark: <PersonMark image={imageOf(person)} name={person.name} />,
                         }))}
                       placeholder="Search people…"
                       value={current.manager_person_id}

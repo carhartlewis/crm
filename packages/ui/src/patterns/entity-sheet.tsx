@@ -152,12 +152,15 @@ export type EntityMenuItem = {
 export function EntityHeader({
   leading,
   title,
+  heading,
   status,
   actions,
   menu = NO_MENU,
 }: {
   leading?: ReactNode;
   title: string;
+  /** The title as it shows, such as with a record it names as a chip; `title` by default. */
+  heading?: ReactNode;
   /** A few muted words after the title, on the same line ("Archived", "Primary contact"). */
   status?: ReactNode;
   /** Outline buttons (`EntityAction`) or a control such as a stage picker. */
@@ -179,7 +182,7 @@ export function EntityHeader({
           tabIndex={-1}
           title={title}
         >
-          {title}
+          {heading ?? title}
         </h2>
         {status ? (
           <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground">

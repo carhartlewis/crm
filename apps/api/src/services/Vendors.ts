@@ -26,14 +26,17 @@ import {
   txidOf,
 } from "./compliance/context.ts";
 import { decodeComplianceFile, fileKey, sha256Hex, type StoredFile } from "./compliance/files.ts";
+import { Images } from "./Images.ts";
 import type { Actor } from "./record-writes.ts";
 import type { DbTx } from "./txid.ts";
+import { backfillVendorLogos, ensureVendorLogo, pgVendorLogoStore } from "./vendor-logos.ts";
 
 /**
  * Vendors (spec 4.7, 9.1.2, 9.3, 12). Any member adds and edits vendors and uploads their
  * reports; owners and admins archive. A vendor's `integration` comes from its domain when the
  * catalog or a custom connector has an entry for it, and the vendor connects through
  * `Connections`. An upload records `vendor_document.added`, and `vendor-reports` reads the report.
+ * A vendor given a domain gets its logo after the write commits (`vendor-logos.ts`).
  */
 
 export interface CreateVendorInput {
@@ -145,7 +148,13 @@ const dataShared = (values: readonly string[]) => {
 
 type VendorChange = (typeof VENDOR_CHANGES)[number];
 
-export function makeVendors(deps: ComplianceDeps): VendorsService {
+/** Work that follows a committed vendor write, off the request path. */
+export interface VendorEvents {
+  /** A vendor got a domain, or a new one: copy its logo (`vendor-logos.ts`). */
+  readonly domainSet?: (workspaceId: string, vendorId: string) => void;
+}
+
+export function makeVendors(deps: ComplianceDeps, events: VendorEvents = {}): VendorsService {
   const write = complianceWrite(deps);
   const read = complianceRead(deps);
 
@@ -159,7 +168,7 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
         if (known) {
           if (known.workspaceId !== workspaceId) throw invalid("That vendor id is taken.");
 
-          return;
+          return null;
         }
 
         const domain = vendorDomain(input.domain) ?? null;
@@ -178,7 +187,16 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
         });
 
         await event({ type: "vendor.created", subjectId: id, payload: {} });
-      }).pipe(Effect.map(txidOf)),
+
+        return domain ? { workspaceId, id } : null;
+      }).pipe(
+        Effect.tap(({ result }) =>
+          Effect.sync(() => {
+            if (result) events.domainSet?.(result.workspaceId, result.id);
+          }),
+        ),
+        Effect.map(txidOf),
+      ),
 
     update: (actor, id, input) =>
       write(actor, "update vendor", async ({ tx, caller, now, event }) => {
@@ -231,6 +249,8 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
           name:
             input.name === undefined ? vendor.name : requiredValue(VENDOR_FIELDS.name, input.name),
           domain,
+          // A new domain needs a new logo; the old one would show the wrong vendor.
+          logo: domain === vendor.domain ? vendor.logo : null,
           integration,
           criticality,
           status,
@@ -250,10 +270,12 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
           updatedAt: now,
         });
 
+        const copyLogo = domain !== null && domain !== vendor.domain;
+
         if (status === "archived" && vendor.status !== "archived") {
           await event({ type: "vendor.archived", subjectId: id, payload: {} });
 
-          return;
+          return { workspaceId, copyLogo };
         }
 
         // The change that matters most, when one field did.
@@ -273,7 +295,16 @@ export function makeVendors(deps: ComplianceDeps): VendorsService {
                       : "details";
 
         await event({ type: "vendor.updated", subjectId: id, payload: { change } });
-      }).pipe(Effect.map(txidOf)),
+
+        return { workspaceId, copyLogo };
+      }).pipe(
+        Effect.tap(({ result }) =>
+          Effect.sync(() => {
+            if (result.copyLogo) events.domainSet?.(result.workspaceId, id);
+          }),
+        ),
+        Effect.map(txidOf),
+      ),
 
     uploadDocument: (actor, vendorId, input) => {
       const file = decodeComplianceFile(input.file);
@@ -367,7 +398,16 @@ export class Vendors extends Context.Service<Vendors, VendorsService>()(
   static readonly layer = Layer.effect(
     Vendors,
     Effect.gen(function* () {
-      return makeVendors(yield* ComplianceKit);
+      const kit = yield* ComplianceKit;
+      const images = yield* Images;
+      const logos = { store: pgVendorLogoStore(kit.db), logo: images.logo };
+
+      // Once at start: vendors with a domain and no logo (made before logos were copied).
+      void backfillVendorLogos(logos);
+
+      return makeVendors(kit, {
+        domainSet: (workspaceId, vendorId) => void ensureVendorLogo(logos, workspaceId, vendorId),
+      });
     }),
-  ).pipe(Layer.provide(ComplianceKit.layer));
+  ).pipe(Layer.provide([ComplianceKit.layer, Images.layer]));
 }

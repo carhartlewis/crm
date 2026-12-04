@@ -11,7 +11,7 @@ import {
 } from "../../lib/compliance/labels.ts";
 import { checkCount, peopleCollection } from "../../lib/compliance/people.ts";
 import type { Person, PersonCheck } from "../../lib/compliance/rows.ts";
-import { byId, usePeople, usePersonChecks } from "../compliance/use-compliance.ts";
+import { byId, useMembers, usePeople, usePersonChecks } from "../compliance/use-compliance.ts";
 import { NameWithMark, PersonMark, Word } from "../compliance/visuals.tsx";
 import { RecordTable, valueOptions } from "../records/record-table.tsx";
 import { useMinuteClock } from "../../lib/minute-clock.ts";
@@ -40,9 +40,11 @@ type Column =
 function personColumns({
   peopleById,
   counted,
+  imageOf,
 }: {
   readonly peopleById: ReadonlyMap<string, Person>;
   readonly counted: (person: Person) => { done: number; all: number };
+  readonly imageOf: (person: Person) => string | null;
 }): DataTableColumn<Person, Column>[] {
   return [
     {
@@ -51,7 +53,13 @@ function personColumns({
       header: "Name",
       sortable: true,
       hideable: false,
-      cell: (row) => <NameWithMark mark={<PersonMark name={row.name} />} name={row.name} strong />,
+      cell: (row) => (
+        <NameWithMark
+          mark={<PersonMark image={imageOf(row)} name={row.name} />}
+          name={row.name}
+          strong
+        />
+      ),
     },
     {
       id: "email",
@@ -128,6 +136,7 @@ export function PeopleTable({ workspaceId }: { userId: string; workspaceId: stri
   const collection = peopleCollection(workspaceId);
   const { rows: people, loading } = usePeople(workspaceId);
   const { rows: checks } = usePersonChecks(workspaceId);
+  const { imageOf } = useMembers(workspaceId);
   const now = new Date(useMinuteClock());
   const peopleById = byId(people);
 
@@ -150,7 +159,7 @@ export function PeopleTable({ workspaceId }: { userId: string; workspaceId: stri
     onError: (error) => toast.error(error.message),
   });
 
-  const columns = personColumns({ peopleById, counted });
+  const columns = personColumns({ peopleById, counted, imageOf });
 
   return (
     <RecordTable

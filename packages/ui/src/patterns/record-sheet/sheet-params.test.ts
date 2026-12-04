@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import { poppedSheet, pushedSheet, sheetStackParser, sheetUrl, withTopTab } from "./sheet-params";
+import {
+  poppedSheet,
+  pushedSheet,
+  pushedSheets,
+  sheetStackParser,
+  sheetUrl,
+  withTopTab,
+} from "./sheet-params";
 
 const TABS = {
   company: ["overview", "contacts", "deals"],
@@ -40,6 +47,15 @@ describe("pushedSheet", () => {
   it("returns to a record already in the stack instead of opening it twice", () => {
     expect(pushedSheet([company, contact], { ...company, tab: "deals" })).toEqual([
       { ...company, tab: "deals" },
+    ]);
+  });
+});
+
+describe("pushedSheets", () => {
+  it("opens several sheets in order, each over the one before", () => {
+    expect(pushedSheets([], [company, contact])).toEqual([company, contact]);
+    expect(pushedSheets([contact], [company, { ...contact, tab: "deals" }])).toEqual([
+      { ...contact, tab: "deals" },
     ]);
   });
 });

@@ -228,9 +228,10 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 
 ### 4.5 People (`/people`)
 
-- **List.** Columns: Name (avatar, `select-text`), Email, Title, Department, Manager, Employment (Employee, Contractor), Status (Joining, Active, Leaving, Left), Checks (for example "3 of 4", derived from `person_check` rows), Started.
+- **List.** Columns: Name (avatar, `select-text`), Email, Title, Department, Manager, Employment (Employee, Contractor), Status (Joining, Active, Leaving, Left), Checks (for example "3 of 4", derived from `person_check` rows), Started. A person who is a member shows their member account's picture, the one `MemberAvatar` shows (from the synced workspace directory); anyone else shows initials. Every person mark (list, sheet, pickers, policy signatures, ⌘K, chips) resolves it the same way (`useMembers(…).imageOf`).
 - **Facets.** Status, Employment, Department, Checks (complete or incomplete).
-- **Sheet** (`person`, tabs: overview, checks, tasks). The Checks tab lists each check kind with its state, date, expiry and proof. Actions: Record a check, Mark as left.
+- **Sheet** (`person`, tabs: overview, checks, devices, tasks). The Checks tab lists each check kind with its state, date, expiry and proof. The Devices tab is the one list of the person's devices (9.6): People has no Devices view, and a device row opens the device sheet over the person's. Actions: Record a check, Mark as left.
+- **Chips.** A hub task about a person or a vendor names it in its title ("Run a background check for Ada Park"). The Tasks list, the task sheet and ⌘K show that name as the record's chip (`RecordChip`) with its avatar or logo; the chip opens the record.
 - **Create.** ⌥⇧P (P was contact; contact leaves) opens `CreatePersonSheet`: name, email, title, department, manager, employment, start date.
 - **Members.** A member who joins the workspace becomes a person by email (listener `people-directory`).
 - **Mark as left.** The status becomes `leaving` and the person gets a departure check. The hub opens departure tasks: revoke access, collect devices (phase 4).
@@ -1736,6 +1737,7 @@ The `workforce` rule adapter has one source per check kind (`source_kind = workf
 - **Tasks.** The adapter's Device check rule opens one task per device and check kind that does not pass (a fail, or a result the API could not verify or the agent did not report, which fail the fleet signal too), for the person's member account or their manager (8.4.1). The Fail signal rule does not apply to `device` signals.
 - **Departure.** When a person leaves, the adapter's Device return rule opens "Collect or wipe <device>" for each active device. `device.removed` closes it.
 - **Clock.** The adapter's `clock` field adds `device.last_check_in_at` plus 7 days → `device.stale` (8.9). A device that never checked in counts from `device.created_at`.
+- **Where devices show.** Only on the person sheet's Devices tab (4.5): there is no `/people?view=devices`. A device row opens the device sheet stacked over the person's, and a ⌘K device result opens the person's sheet on Devices with the device's sheet over it (`?sheet=person:<id>:devices,device:<id>`), so closing the device returns to its person.
 
 ### 9.7 Trust center (phase 4)
 
