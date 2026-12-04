@@ -66,6 +66,8 @@ export const policyVersionQuery = (policyId: string, versionId: string) =>
 
 export interface PolicyInput {
   readonly name: string;
+  /** What it covers, such as a template's description. */
+  readonly description?: string | null;
   readonly owner_user_id: string | null;
   readonly approver_user_id: string | null;
   readonly review_frequency: string;
@@ -78,7 +80,7 @@ export function newPolicy(workspaceId: string, input: PolicyInput): Policy {
     id: createId(ID_PREFIXES.policy),
     workspace_id: workspaceId,
     name: input.name,
-    description: null,
+    description: input.description ?? null,
     status: "draft",
     owner_user_id: input.owner_user_id,
     approver_user_id: input.approver_user_id,

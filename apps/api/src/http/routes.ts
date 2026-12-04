@@ -86,6 +86,13 @@ import { WorkflowRoutes, WorkflowsHandlers } from "./workflow-routes.ts";
 import { AuthenticationLive } from "./Authentication.ts";
 import { ComplianceHandlers } from "./compliance-routes.ts";
 import { PentestsHandlers } from "./pentest-routes.ts";
+import {
+  DeviceAgentAuthenticationLive,
+  DeviceAgentHandlers,
+  DevicesHandlers,
+} from "./device-routes.ts";
+import { PolicyTemplatesHandlers } from "./policy-templates-routes.ts";
+import { TrustCenterHandlers } from "./trust-center-routes.ts";
 import { ConnectionsHandlers } from "./connections.ts";
 import { TrackingHandlers, TrackingRoutes } from "./tracking-routes.ts";
 import { clientIp, withClientIp } from "./client-ip.ts";
@@ -660,8 +667,12 @@ const ApiRoutes = HttpApiBuilder.layer(CompApi).pipe(
     WorkflowsHandlers,
     ComplianceHandlers,
     PentestsHandlers,
+    DevicesHandlers,
+    DeviceAgentHandlers,
+    TrustCenterHandlers,
+    PolicyTemplatesHandlers,
   ]),
-  Layer.provide(AuthenticationLive),
+  Layer.provide([AuthenticationLive, DeviceAgentAuthenticationLive]),
 );
 
 /** Client IP for better-auth and the desktop start limiter (see client-ip.ts). */

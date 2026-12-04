@@ -112,8 +112,7 @@ export type Severity = typeof Severity.Type;
 
 /**
  * The kinds of source that produce signals, one per signal adapter (spec 8.10). Only the kinds
- * whose module has landed: a module adds its kind with its adapter (phase 4: `device`,
- * `DEVICE_SOURCE_KINDS`).
+ * whose module has landed: a module adds its kind with its adapter.
  */
 export const SOURCE_KINDS = [
   "workforce",
@@ -125,6 +124,7 @@ export const SOURCE_KINDS = [
   "risk_acceptance",
   "pentest_run",
   "pentest_finding",
+  "device",
 ] as const;
 
 export const SourceKind = Schema.Literals(SOURCE_KINDS);
@@ -432,10 +432,7 @@ export type PentestResolvedBy = typeof PentestResolvedBy.Type;
 
 // ─── Devices (phase 4, spec 9.6) ─────────────────────────────────────────────────────────────
 
-/**
- * The device source kind: one fleet source per workspace and check kind (`<workspaceId>:<kind>`).
- * It joins `SOURCE_KINDS` with its signal adapter.
- */
+/** The device source kind: one fleet source per workspace and check kind (`<kind>`). */
 export const DEVICE_SOURCE_KINDS = ["device"] as const;
 export const DeviceSourceKind = Schema.Literals(DEVICE_SOURCE_KINDS);
 

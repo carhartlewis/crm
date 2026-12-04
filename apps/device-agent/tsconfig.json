@@ -12,5 +12,5 @@
     "jsx": "react-jsx",
     "types": ["bun"]
   },
-  "include": ["src"]
+  "include": ["src", "build.ts", "package.ts", "electron-builder.config.ts"]
 }

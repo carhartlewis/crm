@@ -92,5 +92,6 @@ export const CLOCK_EVENTS = {
   "risk_acceptance.expired": "acceptance",
   "vendor_document.expiring": "report",
   "vendor_document.expired": "report",
+  "device.stale": "stale",
   "workspace.day_closed": "day",
 } as const satisfies Readonly<Record<string, DedupeKeyName>>;

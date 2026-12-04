@@ -1,6 +1,7 @@
 import type { LinkSourceKind, SourceKind } from "@comp/core/compliance";
 import type { EventType } from "@comp/core/events";
 import { CORE_TASK_EVENTS, type TaskRuleInfo } from "../tasks.ts";
+import { type DeviceState, deviceAdapter } from "./device.ts";
 import { type PentestFindingState, pentestFindingAdapter } from "./pentest-finding.ts";
 import { type PentestRunState, pentestRunAdapter } from "./pentest-run.ts";
 import { type PolicyState, policyAdapter } from "./policy.ts";
@@ -17,6 +18,8 @@ import { type WorkforceState, workforceAdapter } from "./workforce.ts";
  * `SOURCE_KINDS` with its adapter, and the compiler then requires the entry here. The hub derives
  * its events, task rules, clock columns and link text from this registry.
  */
+
+export * from "./device.ts";
 
 export * from "./pentest-finding.ts";
 
@@ -53,6 +56,7 @@ export interface SourceStates extends LinkSourceStates {
   readonly risk_register: RiskRegisterState;
   readonly risk_acceptance: RiskAcceptanceState;
   readonly pentest_run: PentestRunState;
+  readonly device: DeviceState;
 }
 
 export type SourceState<K extends SourceKind> = SourceStates[K];
@@ -77,6 +81,7 @@ export const ADAPTERS: Adapters = {
   risk_register: riskRegisterAdapter,
   risk_acceptance: riskAcceptanceAdapter,
   pentest_run: pentestRunAdapter,
+  device: deviceAdapter,
   ...LINK_ADAPTERS,
 };
 

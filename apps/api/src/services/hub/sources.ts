@@ -23,6 +23,7 @@ import {
   VENDOR_STATUSES,
 } from "@comp/core/compliance";
 import { Option, Schema } from "effect";
+import { deviceSourceReaders } from "../devices/sources.ts";
 import type { DbTx } from "../txid.ts";
 import { pentestSourceReaders } from "../pentests/sources.ts";
 import { linkSourceReaders } from "../vendor-findings-sources.ts";
@@ -121,6 +122,7 @@ export function pgSourceReaders(now: () => Date): SourceReaders<DbTx> {
   return {
     ...linkSourceReaders,
     pentest_run: pentestSourceReaders.pentest_run,
+    device: deviceSourceReaders.device,
     workforce: {
       sources: async () => WORKFORCE_KINDS,
       read: async (tx, workspaceId, sourceId) => {

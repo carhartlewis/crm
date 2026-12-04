@@ -91,7 +91,6 @@
       "version": "0.1.0",
       "dependencies": {
         "@comp/core": "workspace:*",
-        "@comp/ui": "workspace:*",
         "effect": "4.1.6",
         "electron-updater": "6.8.11",
         "react": "19.3.1",

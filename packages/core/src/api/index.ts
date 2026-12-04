@@ -3344,14 +3344,6 @@ export class PolicyTemplatesApi extends HttpApiGroup.make("policyTemplates")
   .middleware(Authentication)
   .prefix("/policy-templates") {}
 
-/** The phase 4 groups, to join `CompApi` once their handlers land. */
-export const PHASE_4_GROUPS = [
-  DevicesApi,
-  DeviceAgentApi,
-  TrustCenterApi,
-  PolicyTemplatesApi,
-] as const;
-
 // Phase 4 shapes (spec 5.5).
 
 /** Without `token_hash`, `previous_token_hash` and `check_details`. */
@@ -3392,4 +3384,8 @@ export class CompApi extends HttpApi.make("comp")
   .add(ControlLinksApi)
   .add(VendorDocumentsApi)
   .add(PentestsApi)
+  .add(DevicesApi)
+  .add(DeviceAgentApi)
+  .add(TrustCenterApi)
+  .add(PolicyTemplatesApi)
   .prefix("/api") {}

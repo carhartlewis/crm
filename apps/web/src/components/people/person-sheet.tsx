@@ -35,18 +35,22 @@ import {
   peopleCollection,
   recordCheckMutation,
 } from "../../lib/compliance/people.ts";
-import type { Person, PersonCheck, Task } from "../../lib/compliance/rows.ts";
+import { checkTally, deviceState, personDevices } from "../../lib/compliance/device-rules.ts";
+import type { Device, Person, PersonCheck, Task } from "../../lib/compliance/rows.ts";
 import { useOpenCreate } from "../../lib/create-sheet.ts";
 import { useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { DateField } from "../date-field.tsx";
 import { counted, DayDetail, SheetList, shortDate, useSave } from "../compliance/sheet-parts.tsx";
 import {
   type Member,
+  useDevices,
   useMembers,
   usePeople,
   usePersonChecks,
   useTasks,
 } from "../compliance/use-compliance.ts";
+import { CheckInTime, DeviceStateMark } from "../devices/device-visuals.tsx";
+import { EnrolDeviceButton } from "../devices/enrol-device-button.tsx";
 import { DueDate, MemberCell, PersonMark, Word } from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
@@ -58,14 +62,21 @@ import {
 import { useMinuteClock } from "../../lib/minute-clock.ts";
 
 /**
- * A person's sheet (`?sheet=person:<id>`), mounted once in the shell: their details, their checks
- * and their tasks (spec 4.5).
+ * A person's sheet (`?sheet=person:<id>`), mounted once in the shell: their details, their
+ * checks, their devices (spec 9.6) and their tasks (spec 4.5).
  */
-export default function PersonSheet({ workspaceId }: { userId: string; workspaceId: string }) {
+export default function PersonSheet({
+  userId,
+  workspaceId,
+}: {
+  userId: string;
+  workspaceId: string;
+}) {
   const record = useRecordSheet("person");
   const { rows: people, loading } = usePeople(workspaceId);
   const { rows: checks } = usePersonChecks(workspaceId);
   const { rows: tasks } = useTasks(workspaceId);
+  const { rows: devices } = useDevices(workspaceId);
   const { memberOf } = useMembers(workspaceId);
   const openRecord = useOpenRecord();
   const openCreate = useOpenCreate();
@@ -81,6 +92,8 @@ export default function PersonSheet({ workspaceId }: { userId: string; workspace
     ? tasks.filter((task) => task.person_id === current.id && !task.archived_at)
     : [];
 
+  const myDevices = current ? personDevices(devices, current.id) : [];
+  const enrolled = myDevices.filter((device) => device.removed_at === null).length;
   const count = checkCount(mine, now);
   const active = current && current.status !== "leaving" && current.status !== "left";
 
@@ -225,6 +238,31 @@ export default function PersonSheet({ workspaceId }: { userId: string; workspace
             ) : null,
           },
           {
+            id: "devices",
+            label: "Devices",
+            count: enrolled,
+            content: current ? (
+              <SheetList
+                actions={
+                  current.user_id === userId ? (
+                    <EnrolDeviceButton inSheet userId={userId} workspaceId={workspaceId} />
+                  ) : null
+                }
+                columns={deviceColumns({ now })}
+                empty={
+                  current.user_id === userId
+                    ? "No devices yet. Enrol the computer you work on."
+                    : "No devices enrolled."
+                }
+                getRowId={(row) => row.id}
+                label="Devices"
+                onRowClick={(row) => void openRecord("device", row.id)}
+                rows={myDevices}
+                summary={counted(enrolled, "device")}
+              />
+            ) : null,
+          },
+          {
             id: "tasks",
             label: "Tasks",
             count: myTasks.length,
@@ -260,7 +298,7 @@ export default function PersonSheet({ workspaceId }: { userId: string; workspace
           ) : null}
           <ConfirmDialog
             confirmLabel="Mark as left"
-            description="Their status becomes Leaving, and Comp AI opens the departure tasks: revoke their access."
+            description="Their status becomes Leaving, and Comp AI opens the departure tasks: revoke their access and collect or wipe their devices."
             onConfirm={() => {
               set({ status: "leaving", left_at: new Date().toISOString() });
               setLeaving(false);
@@ -421,6 +459,45 @@ function checkColumns({ now }: { readonly now: Date }): readonly EntityTableColu
     },
     { id: "date", header: "Date", cell: (row) => shortDate(row.decided_at) ?? "—" },
     { id: "expiry", header: "Expires", cell: (row) => shortDate(row.valid_until) ?? "—" },
+  ];
+}
+
+/** A person's devices: name, state, checks and last check-in. */
+function deviceColumns({ now }: { readonly now: Date }): readonly EntityTableColumn<Device>[] {
+  return [
+    {
+      id: "name",
+      header: "Device",
+      width: "34%",
+      cell: (row) => (
+        <span className="truncate select-text" title={row.hostname}>
+          {row.name}
+        </span>
+      ),
+    },
+    {
+      id: "state",
+      header: "Status",
+      cell: (row) => <DeviceStateMark state={deviceState(row, now)} />,
+    },
+    {
+      id: "checks",
+      header: "Checks",
+      cell: (row) => {
+        const { passed, all } = checkTally(row);
+
+        return (
+          <span className="truncate tabular-nums text-muted-foreground">
+            {all ? `${passed} of ${all} pass` : "—"}
+          </span>
+        );
+      },
+    },
+    {
+      id: "check_in",
+      header: "Last check-in",
+      cell: (row) => <CheckInTime value={row.last_check_in_at} />,
+    },
   ];
 }
 

@@ -1,7 +1,9 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { controlsCollection, frameworksCollection } from "./compliance/frameworks.ts";
+import { devicesCollection } from "./compliance/devices.ts";
 import {
   CONTROL_STATE_LABELS,
+  DEVICE_PLATFORM_LABELS,
   labelOf,
   PENTEST_FINDING_STATUS_LABELS,
   PENTEST_RUN_STATUS_LABELS,
@@ -15,6 +17,7 @@ import { policiesCollection } from "./compliance/policies.ts";
 import { risksCollection } from "./compliance/risks.ts";
 import type {
   Control,
+  Device,
   Framework,
   PentestFinding,
   PentestRun,
@@ -147,6 +150,26 @@ export function pentestFindingHit(finding: PentestFinding): RecordHit {
   };
 }
 
+/**
+ * A device, found by its name, hostname, serial number or platform, or by its person's name
+ * ("ada's macbook" finds Ada's Mac).
+ */
+export function deviceHit(device: Device, personName: string | null): RecordHit {
+  return {
+    kind: "device",
+    id: device.id,
+    label: device.name,
+    keywords: present([
+      device.hostname,
+      device.serial_number,
+      device.hardware_model,
+      labelOf(DEVICE_PLATFORM_LABELS, device.platform),
+      personName,
+    ]),
+    mark: null,
+  };
+}
+
 /** The in-scope control whose SCF id is exactly `query` (`iac-02` too), for ⌘K to put first. */
 export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
   controls: readonly C[],
@@ -159,7 +182,7 @@ export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
     : undefined;
 }
 
-/** Records ⌘K offers: active ones, and only the controls a framework maps. */
+/** Records ⌘K offers: active ones, only the controls a framework maps, and enrolled devices. */
 export function recordHits(rows: {
   readonly tasks: readonly Task[];
   readonly people: readonly Person[];
@@ -170,7 +193,10 @@ export function recordHits(rows: {
   readonly controls: readonly Control[];
   readonly pentestRuns: readonly PentestRun[];
   readonly pentestFindings: readonly PentestFinding[];
+  readonly devices: readonly Device[];
 }): readonly RecordHit[] {
+  const names = new Map(rows.people.map((person) => [person.id, person.name]));
+
   const byKind = {
     task: rows.tasks.filter((task) => !task.archived_at).map(taskHit),
     person: rows.people.filter((person) => !person.archived_at).map(personHit),
@@ -183,6 +209,9 @@ export function recordHits(rows: {
     control: rows.controls.filter((control) => control.in_scope).map(controlHit),
     pentest: rows.pentestRuns.map(pentestHit),
     pentest_finding: rows.pentestFindings.map(pentestFindingHit),
+    device: rows.devices
+      .filter((device) => device.removed_at === null)
+      .map((device) => deviceHit(device, names.get(device.person_id) ?? null)),
   } satisfies { readonly [K in RecordKind]: readonly RecordHit[] };
 
   return Object.values(byKind).flat();
@@ -219,6 +248,8 @@ export function useRecordHits(workspaceId: string) {
     useLiveQuery((q) => q.from({ row: pentestFindingsCollection(workspaceId) })).data,
   );
 
+  const devices = live(useLiveQuery((q) => q.from({ row: devicesCollection(workspaceId) })).data);
+
   return {
     hits: recordHits({
       tasks,
@@ -230,6 +261,7 @@ export function useRecordHits(workspaceId: string) {
       controls,
       pentestRuns,
       pentestFindings,
+      devices,
     }),
     controls,
   };

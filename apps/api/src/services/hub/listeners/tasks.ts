@@ -23,6 +23,7 @@ import {
 } from "@comp/core/compliance";
 import type { HubEvent } from "@comp/core/events";
 import { workspaceOwner } from "../../compliance/context.ts";
+import { deviceReconcileOps, deviceTaskOps } from "../../devices/tasks.ts";
 import type { DbTx } from "../../txid.ts";
 import { reportTaskOps, vendorReviewTaskOps } from "../../vendor-report-tasks.ts";
 import {
@@ -393,6 +394,13 @@ async function requirementOps(ctx: ListenerCtx, requirementId: string) {
 
 // ─── Events to rules ─────────────────────────────────────────────────────────────────────────
 
+const deviceCtx = (ctx: ListenerCtx) => ({
+  tx: ctx.tx,
+  workspaceId: ctx.workspaceId,
+  now: ctx.now,
+  lock: (subject: string) => lockSubject(ctx, subject),
+});
+
 /** The task operations of one event, over every rule that lists its type. */
 async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp[]> {
   const { tx, workspaceId } = ctx;
@@ -455,10 +463,20 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
     }
 
     case "person.added":
-    case "person.updated":
       await lockSubject(ctx, `person:${event.subjectId}`);
 
       return personCheckOps(ctx, event.subjectId);
+    case "person.updated":
+      await lockSubject(ctx, `person:${event.subjectId}`);
+
+      return [
+        ...(await personCheckOps(ctx, event.subjectId)),
+        ...(await deviceTaskOps(deviceCtx(ctx), event)),
+      ];
+    case "device.checked":
+    case "device.removed":
+    case "device.stale":
+      return deviceTaskOps(deviceCtx(ctx), event);
     case "person_check.decided":
     case "person_check.expired": {
       // A check's person never changes, so it is read before the person's lock.
@@ -676,12 +694,14 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
     ops.push(...(await requirementTaskOps(tx, workspaceId, requirementId)));
   }
 
+  ops.push(...(await deviceReconcileOps(tx, workspaceId, ctx.now)));
+
   return ops;
 }
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 4,
+  version: 5,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed"],
   daily: true,

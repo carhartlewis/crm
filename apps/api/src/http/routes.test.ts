@@ -317,6 +317,11 @@ describe("api routes", () => {
     });
   });
 
+  test("the device agent's endpoints take its token, never a session cookie", async () => {
+    expect((await get("/api/device-agent/me", "session=valid")).status).toBe(401);
+    expect((await get("/api/device-agent/me")).status).toBe(401);
+  });
+
   test("me rejects a missing session with 401", async () => {
     const response = await get("/api/account/me");
 

@@ -6,6 +6,7 @@ import {
   PERSON_CHECK_KINDS,
   VENDOR_DOCUMENT_KINDS,
 } from "@comp/core/compliance";
+import { deviceStaleEvents } from "../devices/clock.ts";
 import type { ClockRow, HubRecordInput } from "./hub-store.ts";
 
 /**
@@ -194,6 +195,9 @@ function rowEvents(row: ClockRow, from: Date, to: Date): HubRecordInput[] {
 
       return events;
     }
+
+    case "device_last_check_in":
+      return deviceStaleEvents(row, from, to);
   }
 }
 

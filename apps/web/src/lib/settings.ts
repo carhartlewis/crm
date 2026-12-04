@@ -2,6 +2,7 @@ import book from "@carbon/icons/es/book/16.js";
 import receipt from "@carbon/icons/es/receipt/16.js";
 import building from "@carbon/icons/es/building/16.js";
 import certificate from "@carbon/icons/es/certificate/16.js";
+import globe from "@carbon/icons/es/globe/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
 import toolKit from "@carbon/icons/es/tool-kit/16.js";
 import user from "@carbon/icons/es/user/16.js";
@@ -18,6 +19,7 @@ export const settingsGroups = [
     pages: [
       { to: "/settings", label: "General", icon: carbonIcon(building) },
       { to: "/settings/frameworks", label: "Frameworks", icon: carbonIcon(certificate) },
+      { to: "/settings/trust-center", label: "Trust center", icon: carbonIcon(globe) },
       { to: "/settings/memory", label: "Workspace Memory", icon: carbonIcon(book) },
       { to: "/settings/skills", label: "Workspace Skills", icon: carbonIcon(toolKit) },
       { to: "/settings/usage", label: "Usage", icon: carbonIcon(receipt) },

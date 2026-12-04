@@ -35,6 +35,8 @@ import {
   vendorScansCollection,
 } from "../../lib/compliance/vendor-connections.ts";
 import { pentestFindingsCollection, pentestRunsCollection } from "../../lib/compliance/pentests.ts";
+import { devicesCollection } from "../../lib/compliance/devices.ts";
+import { trustClaimsCollection } from "../../lib/compliance/trust-center.ts";
 import { connectionsCollection, customConnectorsCollection } from "../../lib/connections.ts";
 import { useWorkspaceMembers } from "../../lib/workspace-directory.ts";
 
@@ -263,6 +265,22 @@ export function usePentestFindings(workspaceId: string) {
 export function useFrameworkScoreDays(workspaceId: string) {
   const { data = [], isLoading } = useLiveQuery((q) =>
     q.from({ row: frameworkScoreDaysCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useDevices(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: devicesCollection(workspaceId) }),
+  );
+
+  return { rows: data, loading: isLoading };
+}
+
+export function useTrustClaims(workspaceId: string) {
+  const { data = [], isLoading } = useLiveQuery((q) =>
+    q.from({ row: trustClaimsCollection(workspaceId) }),
   );
 
   return { rows: data, loading: isLoading };

@@ -67,6 +67,8 @@ describe("the adapter registry (8.10)", () => {
     expect(new Set(TASK_EVENTS)).toEqual(expected);
     expect(ADAPTER_TASK_RULES.map((rule) => rule.id).toSorted()).toEqual([
       "customer_requirement",
+      "device_check",
+      "device_return",
       "person_check",
       "policy_drift",
       "policy_review",
@@ -116,6 +118,7 @@ describe("the adapter registry (8.10)", () => {
         event: "vendor_document.expired",
         offsetsDays: [0],
       },
+      { table: "device", column: "last_check_in_at", event: "device.stale", offsetsDays: [7] },
     ]);
   });
 });

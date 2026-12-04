@@ -5,6 +5,7 @@ import certificate from "@carbon/icons/es/certificate/16.js";
 import chat from "@carbon/icons/es/chat/16.js";
 import checkboxChecked from "@carbon/icons/es/checkbox--checked/16.js";
 import debug from "@carbon/icons/es/debug/16.js";
+import laptop from "@carbon/icons/es/laptop/16.js";
 import security from "@carbon/icons/es/security/16.js";
 import link from "@carbon/icons/es/link/16.js";
 import plug from "@carbon/icons/es/plug/16.js";
@@ -56,6 +57,7 @@ const FrameworkIcon = carbonIcon(certificate);
 const ControlIcon = carbonIcon(checkboxChecked);
 const PentestIcon = carbonIcon(security);
 const PentestFindingIcon = carbonIcon(debug);
+const DeviceIcon = carbonIcon(laptop);
 const LinkIcon = carbonIcon(link);
 const LogoutIcon = carbonIcon(logout);
 const ConnectionIcon = carbonIcon(plug);
@@ -83,7 +85,9 @@ type Unlisted =
   | "/chats/$chatId"
   // New workflow opens with ⌥⇧W and from the Workflows page; a workflow needs an id.
   | "/workflows/new"
-  | "/workflows/$workflowId";
+  | "/workflows/$workflowId"
+  // The device agent opens it with its pairing request.
+  | "/device-connect";
 
 type Fails<Missing extends never> = Missing;
 
@@ -111,6 +115,7 @@ const recordPages = {
   control: { label: "Controls", icon: ControlIcon },
   pentest: { label: "Pentests", icon: PentestIcon },
   pentest_finding: { label: "Pentest findings", icon: PentestFindingIcon },
+  device: { label: "Devices", icon: DeviceIcon },
 } satisfies {
   readonly [K in RecordKind]: { readonly label: string; readonly icon: ComponentType };
 };

@@ -3,7 +3,8 @@ import { fieldError, POLICY_FIELDS } from "@comp/core/records";
 import { Button } from "@comp/ui/components/button";
 import { Field, FieldLabel } from "@comp/ui/components/field";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { PolicyTemplateInfo } from "@comp/core/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { queueFirstMessage, seedNewChat } from "../../lib/chat-api.ts";
 import { chatsCollection, startChatMutation } from "../../lib/chats.ts";
@@ -15,9 +16,9 @@ import {
   type PolicyInput,
 } from "../../lib/compliance/policies.ts";
 import {
-  type PolicyTemplate,
-  policyTemplates,
-  templateControls,
+  policyTemplatesQuery,
+  templateChoices,
+  templatedName,
 } from "../../lib/compliance/policy-templates.ts";
 import type { Control } from "../../lib/compliance/rows.ts";
 import { lastPermissionMode } from "../../lib/permission-mode.ts";
@@ -29,15 +30,7 @@ import {
   CreateForm,
   CreateSheetFrame,
 } from "../compliance/create-frame.tsx";
-import {
-  type Member,
-  useControls,
-  useEvidence,
-  useEvidenceControls,
-  useMembers,
-  usePolicies,
-  usePolicyControls,
-} from "../compliance/use-compliance.ts";
+import { type Member, useControls, useMembers, usePolicies } from "../compliance/use-compliance.ts";
 import { MemberAvatar } from "../compliance/visuals.tsx";
 import { ChoiceDetail, SearchDetail } from "../records/detail-fields.tsx";
 import { TextField } from "../text-field.tsx";
@@ -46,15 +39,15 @@ interface Submit {
   readonly input: PolicyInput;
   readonly controlIds: readonly string[];
   /** The template it starts from, if one was picked. */
-  readonly template: PolicyTemplate | undefined;
+  readonly template: PolicyTemplateInfo | undefined;
   /** Start a chat that drafts the body with the `draft-policy` skill (spec 4.6). */
   readonly draft: boolean;
 }
 
 /**
- * New policy (⌥⇧O), from anywhere. It can start from a template: a policy the workspace's
- * frameworks ask for, which names it and links the controls it proves. The body starts empty,
- * or from the agent.
+ * New policy (⌥⇧O), from anywhere. It can start from one of the policy templates (spec 9.4),
+ * which names it and describes it; "Draft it for me" then drafts the body from that template.
+ * The body starts empty, or from the agent.
  */
 export default function CreatePolicySheet({
   open,
@@ -63,12 +56,11 @@ export default function CreatePolicySheet({
   workspaceId,
 }: CreateSheetProps) {
   const { rows: controls } = useControls(workspaceId);
-  const { rows: evidence } = useEvidence(workspaceId);
-  const { rows: evidenceControls } = useEvidenceControls(workspaceId);
   const { rows: policies } = usePolicies(workspaceId);
-  const { rows: policyControls } = usePolicyControls(workspaceId);
   const { members } = useMembers(workspaceId);
-  const templates = policyTemplates({ evidence, evidenceControls, policies, policyControls });
+  // The sheet stays mounted while closed: read the templates only once it opens.
+  const { data: allTemplates = [] } = useQuery({ ...policyTemplatesQuery, enabled: open });
+  const templates = templateChoices(allTemplates, policies);
   const openRecord = useOpenRecord();
   const queryClient = useQueryClient();
 
@@ -93,7 +85,7 @@ export default function CreatePolicySheet({
       collection: policiesCollection(workspaceId),
       workspaceId,
       input,
-      controls: templateControls(template, controlIds),
+      controls: controlIds.map((control_id) => ({ control_id, evidence_code: null })),
     });
 
     onOpenChange(false);
@@ -102,7 +94,7 @@ export default function CreatePolicySheet({
       draftChat.mutate({
         workspaceId,
         userId,
-        ...draftPolicyPrompt(input.name, template?.code ?? null),
+        ...draftPolicyPrompt(input.name, template?.key ?? null),
         permissionMode: lastPermissionMode(userId, chatsCollection(workspaceId).toArray),
         record: { kind: "policy", id },
       });
@@ -143,7 +135,7 @@ function PolicyForm({
 }: {
   controls: readonly Control[];
   members: readonly Member[];
-  templates: readonly PolicyTemplate[];
+  templates: readonly PolicyTemplateInfo[];
   userId: string;
   onSubmit: (submit: Submit) => Promise<void>;
   onCancel: () => void;
@@ -163,12 +155,13 @@ function PolicyForm({
       await onSubmit({
         input: {
           name: value.name.trim(),
+          description: templates.find((template) => template.key === value.template)?.description,
           owner_user_id: value.owner_user_id || null,
           approver_user_id: value.approver_user_id || null,
           review_frequency: value.review_frequency,
         },
         controlIds: value.control_ids,
-        template: templates.find((template) => template.code === value.template),
+        template: templates.find((template) => template.key === value.template),
         draft: value.draft,
       }).catch(() => undefined);
     },
@@ -184,7 +177,7 @@ function PolicyForm({
     <form.Subscribe selector={(state) => state.isSubmitting}>
       {(submitting) => (
         <CreateForm
-          description="Start from a policy your frameworks ask for, or a blank one. Write its body on the Document tab, or let Comp AI draft it."
+          description="Start from a template or a blank policy. Write its body on the Document tab, or let Comp AI draft it."
           extra={
             <Button
               disabled={submitting}
@@ -217,21 +210,17 @@ function PolicyForm({
                     label="Template"
                     none="Blank policy"
                     onSave={(next) => {
-                      const previous = templates.find((entry) => entry.code === field.state.value);
-                      const chosen = templates.find((entry) => entry.code === next);
-                      const name = form.getFieldValue("name");
+                      const previous = templates.find((entry) => entry.key === field.state.value);
+                      const chosen = templates.find((entry) => entry.key === next);
 
-                      field.handleChange(chosen?.code ?? "");
-
-                      // A template names the policy unless the member already typed a name.
-                      if (!name.trim() || name === previous?.name) {
-                        form.setFieldValue("name", chosen?.name ?? "");
-                      }
-
-                      form.setFieldValue("control_ids", chosen?.controlIds ?? NO_CONTROLS);
+                      field.handleChange(chosen?.key ?? "");
+                      form.setFieldValue(
+                        "name",
+                        templatedName(form.getFieldValue("name"), previous, chosen),
+                      );
                     }}
                     options={templates.map((template) => ({
-                      value: template.code,
+                      value: template.key,
                       label: template.name,
                     }))}
                     placeholder="Search templates…"

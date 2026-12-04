@@ -3,9 +3,10 @@ import { type SheetStack, useSheetStack } from "@comp/ui/patterns/record-sheet/u
 import { useState } from "react";
 
 /**
- * Every kind of record that has a sheet (spec 4.10, and the pentest runs and findings of 9.2). A
- * sheet opens from anywhere through the sheet stack in the URL (`?sheet=task:<id>`), so record
- * sheets are mounted once in the shell. Adding a kind here fails type checking until it has a sheet
+ * Every kind of record that has a sheet (spec 4.10, the pentest runs and findings of 9.2 and the
+ * devices of 9.6). A sheet opens from anywhere through the sheet stack in the URL
+ * (`?sheet=task:<id>`), so record sheets are mounted once in the shell. Adding a kind here fails
+ * type checking until it has a sheet
  * (`components/shell/record-sheets.tsx`), a ⌘K search source (`lib/record-search.ts`) and a ⌘K
  * section (`components/shell/command-palette.tsx`).
  */
@@ -19,6 +20,7 @@ export const RECORD_KINDS = [
   "control",
   "pentest",
   "pentest_finding",
+  "device",
 ] as const;
 
 export type RecordKind = (typeof RECORD_KINDS)[number];
@@ -26,7 +28,7 @@ export type RecordKind = (typeof RECORD_KINDS)[number];
 /** Each kind's sheet tabs; the first is the default, left out of the URL. */
 export const RECORD_TABS = {
   task: ["overview"],
-  person: ["overview", "checks", "tasks"],
+  person: ["overview", "checks", "devices", "tasks"],
   policy: ["overview", "document", "controls", "signatures", "agent"],
   vendor: ["overview", "documents", "findings", "requirements", "risks", "agent"],
   risk: ["overview", "controls", "acceptances", "agent"],
@@ -34,6 +36,7 @@ export const RECORD_TABS = {
   control: ["overview", "evidence", "findings", "frameworks", "tasks", "agent"],
   pentest: ["overview", "findings"],
   pentest_finding: ["overview", "controls"],
+  device: ["overview", "checks"],
 } as const satisfies { [K in RecordKind]: readonly [string, ...string[]] };
 
 export type RecordTab<K extends RecordKind> = (typeof RECORD_TABS)[K][number];

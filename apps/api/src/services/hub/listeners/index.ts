@@ -9,6 +9,7 @@ import { risks } from "./risks.ts";
 import { scoreHistory } from "./score-history.ts";
 import { signals } from "./signals.ts";
 import { tasks } from "./tasks.ts";
+import { trustClaims } from "./trust-claims.ts";
 import { makeVendorReports, type VendorReportsDeps } from "./vendor-reports.ts";
 
 /**
@@ -24,6 +25,7 @@ export const LISTENERS: readonly RegisteredListener[] = [
   controlState,
   tasks,
   risks,
+  trustClaims,
   scoreHistory,
   policyDrift,
 ];

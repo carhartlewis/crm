@@ -103,6 +103,8 @@ const TASK_SOURCE_BY_RULE = {
   evidence: "Evidence",
   risk: "Risk",
   risk_acceptance: "Risk",
+  device: "Devices",
+  device_return: "Devices",
 } satisfies Record<string, string>;
 
 const TASK_SOURCE_BY_LISTENER = {
@@ -120,6 +122,7 @@ export const TASK_SOURCES = [
   "People",
   "Evidence",
   "Risk",
+  "Devices",
   "Workflow",
   "Agent",
 ] as const;
@@ -317,6 +320,66 @@ export const LINKED_BY_LABELS = {
   jev: "Comp AI",
   rule: "Rule",
   member: "Member",
+} satisfies Record<string, string>;
+
+export const DEVICE_PLATFORM_LABELS = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+} satisfies Record<string, string>;
+
+export const DEVICE_CHECK_KIND_LABELS = {
+  disk_encryption: "Disk encryption",
+  screen_lock: "Screen lock",
+  password_policy: "Password policy",
+  firewall: "Firewall",
+  antivirus: "Antivirus",
+  os_up_to_date: "OS up to date",
+} satisfies Record<string, string>;
+
+/** One check's result. */
+export const DEVICE_CHECK_STATUS_LABELS = {
+  pass: "Pass",
+  fail: "Fail",
+  unknown: "Unknown",
+} satisfies Record<string, string>;
+
+/** A device as a whole: its checks, or no recent check-in, or removed (spec 9.6). */
+export const DEVICE_STATE_LABELS = {
+  pass: "Passing",
+  fail: "Failing",
+  unknown: "Not checked",
+  stale: "Stale",
+  removed: "Removed",
+} satisfies Record<string, string>;
+
+/** Why a check has its result: what the agent read, or why it couldn't. */
+export const DEVICE_CHECK_REASON_LABELS = {
+  enabled: "On",
+  disabled: "Off",
+  command_failed: "The check couldn't run",
+  permission_denied: "The agent needs permission",
+  unrecognized_output: "Output Comp AI doesn't recognise",
+  empty_output: "No output",
+  timed_out: "Timed out",
+  not_reported: "Not reported",
+  unverifiable: "Couldn't be verified",
+} satisfies Record<string, string>;
+
+export const TRUST_CLAIM_REASON_LABELS = {
+  passing: "Passing",
+  failing: "Failing",
+  incomplete: "Incomplete",
+  not_applicable: "Not applicable",
+  framework_archived: "Framework archived",
+} satisfies Record<string, string>;
+
+/** A claim as the trust center sees it (spec 9.7). */
+export const TRUST_CLAIM_STATE_LABELS = {
+  shown: "Shown",
+  lost: "Lost",
+  eligible: "Not published yet",
+  ineligible: "Not eligible",
 } satisfies Record<string, string>;
 
 /** A label from a map, or the raw value when the map doesn't know it. */

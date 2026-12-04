@@ -149,6 +149,7 @@ describe("one writer per derived column (spec 5.6)", () => {
         "control hub columns",
         "evidence status",
         "control_signal",
+        "trust_claim",
         "framework_score_day",
         "signal proofs",
         "hub tasks",
@@ -172,6 +173,12 @@ describe("one writer per derived column (spec 5.6)", () => {
     expect(hubWrites("await tx.orm.public.ControlSignal.where({ id }).delete();")).toEqual([
       "ControlSignal",
     ]);
+    expect(
+      hubWrites("tx.raw.sql`UPDATE trust_claim SET eligible = false WHERE id = ${id}`"),
+    ).toEqual(["trust_claim"]);
+    expect(
+      hubWrites("await tx.orm.public.TrustClaim.where({ workspaceId, eligible: true }).all();"),
+    ).toEqual([]);
     expect(
       hubWrites("await tx.orm.public.ControlSignal.where({ workspaceId }).select('id').all();"),
     ).toEqual([]);

@@ -7,7 +7,6 @@ import {
   DeviceAgentApi,
   DeviceAgentAuthentication,
   DeviceCheckIn,
-  PHASE_4_GROUPS,
 } from "./index.ts";
 
 describe("compliance API groups", () => {
@@ -91,15 +90,11 @@ describe("phase 3 endpoints", () => {
   });
 });
 
-describe("phase 4 groups", () => {
-  test("join CompApi's groups with no clashing endpoint", () => {
-    const api = HttpApi.make("phase-4")
-      .add(...PHASE_4_GROUPS)
-      .prefix("/api");
-
+describe("phase 4 endpoints", () => {
+  test("are served by CompApi with no clashing endpoint", () => {
     const routes: string[] = [];
 
-    for (const group of [...Object.values(CompApi.groups), ...Object.values(api.groups)]) {
+    for (const group of Object.values(CompApi.groups)) {
       for (const endpoint of Object.values(group.endpoints)) {
         routes.push(`${endpoint.method} ${endpoint.path}`);
       }
