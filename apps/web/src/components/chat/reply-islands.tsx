@@ -4,8 +4,15 @@ import type { ReactiveIslands } from "@comp/ui/components/markdown";
 import { RecordChip } from "@comp/ui/patterns/record-list";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { memberMarkdown, type MentionableRecord, tidyReply } from "../../lib/reply-markdown.ts";
+import {
+  memberMarkdown,
+  type MentionableRecord,
+  RECORD_MENTIONS,
+  type RecordMention,
+  tidyReply,
+} from "../../lib/reply-markdown.ts";
 import { useWorkspaces } from "../../lib/workspace-directory.ts";
+import { RecordMentionChip, useMentionableRecords } from "./record-mentions.tsx";
 
 /** ```` ```island-records ```` : CRM records an older reply listed, by id. */
 const RecordsIsland = Schema.Struct({
@@ -66,6 +73,20 @@ const retired: ReactiveIslands[string] = {
     }),
 };
 
+/** A workspace record a message names (`:vendor[Slack]{record="ven_…"}`): its chip. */
+const recordMention = (kind: RecordMention): ReactiveIslands[string] => ({
+  inline: true,
+  render: (data) =>
+    Option.match(decodeMention(data), {
+      onNone: () => null,
+      onSome: (found) => <RecordMentionChip kind={kind} id={found.record} label={found.label} />,
+    }),
+});
+
+const recordMentions: ReactiveIslands = Object.fromEntries(
+  RECORD_MENTIONS.map((kind) => [kind, recordMention(kind)]),
+);
+
 /**
  * Components a reply can embed (see the agent's instructions.md). Model output is untrusted: each
  * `render` decodes its data and returns null to show the source instead.
@@ -90,6 +111,7 @@ export const replyIslands: ReactiveIslands = {
   company: retired,
   contact: retired,
   deal: retired,
+  ...recordMentions,
 };
 
 const NO_RECORDS: readonly MentionableRecord[] = [];
@@ -98,7 +120,8 @@ const NO_COMPANIES: readonly { id: string; name: string }[] = [];
 
 /**
  * An agent reply with its components, tidied first (`tidyReply`). `touched` are the records the
- * turn's tool calls touched (`turnRecords`); the reply's names for them open them.
+ * turn's tool calls touched (`turnRecords`); the reply's names for them open them, as do its and
+ * the member's names for the workspace's records (`ChatRecordsProvider`).
  */
 export function ReplyResponse({
   text,
@@ -112,12 +135,13 @@ export function ReplyResponse({
   touched?: readonly MentionableRecord[];
 }) {
   const workspace = useActiveWorkspace();
+  const records = useMentionableRecords();
 
   return (
     <MessageResponse isAnimating={streaming} islands={replyIslands}>
       {role === "user"
-        ? memberMarkdown(text, NO_COMPANIES, workspace)
-        : tidyReply(text, NO_COMPANIES, touched, workspace)}
+        ? memberMarkdown(text, NO_COMPANIES, workspace, records)
+        : tidyReply(text, NO_COMPANIES, touched, workspace, records)}
     </MessageResponse>
   );
 }

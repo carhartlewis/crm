@@ -12,12 +12,36 @@ export interface NamedRecord {
   readonly name: string;
 }
 
-/** A record this turn's tool calls touched (`turnRecords`), so the reply's name for it can open it. */
+/**
+ * The workspace's records a chat names as chips, by the directive their mention uses
+ * (`:vendor[Slack]{record="ven_…"}`). A pentest finding is `finding`; evidence opens its control.
+ */
+export const RECORD_MENTIONS = [
+  "task",
+  "person",
+  "policy",
+  "vendor",
+  "risk",
+  "framework",
+  "control",
+  "evidence",
+  "finding",
+  "device",
+] as const;
+
+export type RecordMention = (typeof RECORD_MENTIONS)[number];
+
+/**
+ * A record the chat may name: one this turn's tool calls touched (`turnRecords`), the workspace,
+ * or one of the workspace's synced records, so the text's name for it can open it.
+ */
 export interface MentionableRecord {
-  readonly kind: "company" | "contact" | "deal" | "workspace";
+  readonly kind: "company" | "contact" | "deal" | "workspace" | RecordMention;
   readonly id: string;
   readonly name: string | undefined;
 }
+
+const CRM_KINDS = new Set<MentionableRecord["kind"]>(["company", "contact", "deal", "workspace"]);
 
 const RECORDS_FENCE = /```island-records\s*\n([\s\S]*?)\n```/g;
 const IDS = /"ids"\s*:\s*\[([^\]]*)\]/;
@@ -135,13 +159,16 @@ function proseLines(lines: readonly string[], change: (line: string) => string) 
 
 /** Text a name must never be linked inside: inline code, a mention, a link, a heading. */
 const PROTECTED =
-  /https?:\/\/[^\s<>]+|`[^`\n]*`|:(?:company|contact|deal|workspace)\[[^\]\n]*\]\{[^}\n]*\}|!?\[[^\]\n]*\]\([^)\n]*\)|^\s*#.*$/g;
+  /https?:\/\/[^\s<>]+|`[^`\n]*`|:[a-z]+\[[^\]\n]*\]\{[^}\n]*\}|!?\[[^\]\n]*\]\([^)\n]*\)|^\s*#.*$/g;
 
 const NO_RECORDS: readonly MentionableRecord[] = [];
 
 const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A record's name alone, bold or not, never inside a longer word. */
+/**
+ * A record's name alone, bold or not, never inside a longer word, an id (`IAC-08` in
+ * `E-IAC-08` or `IAC-08.1`), a domain or an email (`slack.com`, `ops@slack.com`).
+ */
 function namePattern(name: string, kind: MentionableRecord["kind"]) {
   const exact = escapeRegExp(name);
   const split = name.indexOf(" ");
@@ -153,21 +180,42 @@ function namePattern(name: string, kind: MentionableRecord["kind"]) {
       : "";
 
   return new RegExp(
-    `(?<![\\p{L}\\p{N}_])(\\*\\*|__)?(${exact}${alias})\\1(?![\\p{L}\\p{N}_])`,
-    "iu",
+    `(?<![\\p{L}\\p{N}_.@/-])(\\*\\*|__)?(${exact}${alias})\\1(?![\\p{L}\\p{N}_]|[-.@/][\\p{L}\\p{N}])`,
+    "giu",
   );
 }
 
+const isCapital = (char: string) => char !== char.toLowerCase() && char === char.toUpperCase();
+
 /**
- * Replaces the first match of `pattern` in `line` outside protected spans, or returns null when
- * there is none.
+ * Whether the text's words name the record: a workspace or CRM name in any case; a synced
+ * record's capitalised name only with its capital ("Slack", not "slack off").
  */
-function replaceOutside(line: string, pattern: RegExp, replacement: (label: string) => string) {
+function namesRecord(record: MentionableRecord & { readonly name: string }, written: string) {
+  const first = record.name[0] ?? "";
+
+  return CRM_KINDS.has(record.kind) || !isCapital(first) || written[0] === first;
+}
+
+/**
+ * Replaces the first match of `pattern` (global) in `line` outside protected spans that `accept`
+ * takes, or returns null when there is none.
+ */
+function replaceOutside(
+  line: string,
+  pattern: RegExp,
+  replacement: (label: string) => string,
+  accept: (label: string) => boolean,
+) {
   let start = 0;
 
   for (const span of [...line.matchAll(PROTECTED), null]) {
     const end = span ? (span.index ?? 0) : line.length;
-    const match = pattern.exec(line.slice(start, end));
+
+    const match = line
+      .slice(start, end)
+      .matchAll(pattern)
+      .find((found) => accept(found[2] ?? found[0]));
 
     if (match) {
       const at = start + match.index;
@@ -182,41 +230,56 @@ function replaceOutside(line: string, pattern: RegExp, replacement: (label: stri
 }
 
 /**
- * The first time the reply names a record the turn touched, the name becomes its mention, so it
- * shows as a chip that opens it. Longer names go first ("Mercury — New opportunity" before
- * "Mercury"); a record already mentioned, and a name of under three letters, stay as they are.
+ * The first time the text names a record, the name becomes its mention, so it shows as a chip
+ * that opens it. Longer names go first ("Mercury — New opportunity" before "Mercury", "E-IAC-08
+ * (User list)" before "E-IAC-08"); a record gets one chip however many names it has. A record
+ * already mentioned, a name of under three letters, and a name two records share stay as they are.
  */
 function linkNames(lines: readonly string[], records: readonly MentionableRecord[]) {
   const text = lines.join("\n");
+  const prose = text.toLowerCase();
+  const owners = new Map<string, string | null>();
 
-  const named = records
-    .flatMap((record) => {
-      const name = record.name?.trim();
+  const named = records.flatMap((record) => {
+    const name = record.name?.trim();
 
-      return name &&
-        (record.kind === "workspace" || name.length >= 3) &&
-        !/[[\]\n|]/.test(name) &&
-        !text.includes(record.id)
-        ? [{ ...record, name }]
-        : [];
-    })
-    .toSorted((a, b) => b.name.length - a.name.length);
+    if (
+      !name ||
+      (record.kind !== "workspace" && name.length < 3) ||
+      /[[\]\n|]/.test(name) ||
+      // A quick check before the pattern: every word of the name is in the text.
+      !key(name)
+        .split(/\s+/)
+        .every((word) => prose.includes(word)) ||
+      text.includes(record.id)
+    )
+      return [];
 
+    const owner = owners.get(key(name));
+
+    owners.set(key(name), owner === undefined || owner === record.id ? record.id : null);
+
+    return [{ ...record, name }];
+  });
+
+  const linked = new Set<string>();
   let out = [...lines];
 
-  for (const record of named) {
+  for (const record of named.toSorted((a, b) => b.name.length - a.name.length)) {
+    if (linked.has(record.id) || owners.get(key(record.name)) !== record.id) continue;
+
     const pattern = namePattern(record.name, record.kind);
     const mention = (label: string) => `:${record.kind}[${label}]{record="${record.id}"}`;
-    let done = false;
+    const accept = (label: string) => namesRecord(record, label);
 
     out = proseLines(out, (line) => {
-      if (done) return line;
+      if (linked.has(record.id)) return line;
 
-      const changed = replaceOutside(line, pattern, mention);
+      const changed = replaceOutside(line, pattern, mention, accept);
 
       if (changed === null) return line;
 
-      done = true;
+      linked.add(record.id);
 
       return changed;
     });
@@ -225,11 +288,17 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
   return out;
 }
 
-/** Resolve names in a member's message against the workspace and its synced companies. */
+const NO_RECORDS_YET: readonly MentionableRecord[] = [];
+
+/**
+ * Resolve names in a member's message against the workspace, its synced companies and its
+ * synced records (`records`).
+ */
 export function memberMarkdown(
   text: string,
   companies: readonly NamedRecord[],
   workspace?: NamedRecord,
+  records: readonly MentionableRecord[] = NO_RECORDS_YET,
 ) {
   const prose = text.toLowerCase();
   const matches = new Map<string, NamedRecord | null>();
@@ -242,20 +311,25 @@ export function memberMarkdown(
     }
   }
 
-  const records: MentionableRecord[] = workspace ? [{ ...workspace, kind: "workspace" }] : [];
+  const mentioned: MentionableRecord[] = workspace ? [{ ...workspace, kind: "workspace" }] : [];
 
   for (const company of matches.values()) {
-    if (company) records.push({ ...company, kind: "company" });
+    if (company) mentioned.push({ ...company, kind: "company" });
   }
 
-  return linkNames(text.split("\n"), records).join("\n");
+  return linkNames(text.split("\n"), [...mentioned, ...records]).join("\n");
 }
 
+/**
+ * `touched` are the records this turn's calls touched; `records` the workspace's synced records,
+ * whose names in the reply become their chips too.
+ */
 export function tidyReply(
   text: string,
   companies: readonly NamedRecord[],
   touched: readonly MentionableRecord[] = NO_RECORDS,
   workspace?: NamedRecord,
+  records: readonly MentionableRecord[] = NO_RECORDS,
 ) {
   const byName = new Map(companies.map((company) => [key(company.name), company]));
   const shown = shownIds(text);
@@ -264,10 +338,11 @@ export function tidyReply(
     companies.flatMap((company) => (shown.has(company.id) ? [key(company.name)] : [])),
   );
 
-  const lines = linkNames(
-    listsToTables(proseLines(text.split("\n"), bareMentions), byName),
-    workspace ? [...touched, { ...workspace, kind: "workspace" }] : touched,
-  );
+  const lines = linkNames(listsToTables(proseLines(text.split("\n"), bareMentions), byName), [
+    ...touched,
+    ...(workspace ? [{ ...workspace, kind: "workspace" as const }] : []),
+    ...records,
+  ]);
 
   const out: string[] = [];
   let index = 0;

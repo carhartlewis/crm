@@ -35,6 +35,11 @@ the server, as Vanta's agent does, the user said yes.
 - **Proofs can carry a capture.** `add_evidence_proof` takes an optional `capture_id`. It stays
   a change call, so the chat's permission mode decides: Manual asks, Auto and Bypass attach,
   Plan refuses. A workflow run attaches without asking: the publisher approved it.
+- **A capture proves every item it satisfies.** The agent reads the workspace's whole evidence
+  list (`list_evidence`) and attaches one capture to each item the page proves, not to one item
+  it picked. It judges which items fit: no fixed table maps pages to items. A capture made for
+  one item stays proof only for it; one taken for several names none. A scheduled capture
+  carries all its recurring items (`alsoEvidenceIds`) and runs as often as the most frequent.
 - **Stored browser sign-ins.** An owner or admin can save a sign-in for scheduled use: one
   `browser_signin` row (`bsn_`) per site and account, holding the session cookies for the site's
   domains, sealed with AES-256-GCM as connection credentials are (HKDF of `BETTER_AUTH_SECRET`,

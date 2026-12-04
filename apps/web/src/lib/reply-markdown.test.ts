@@ -135,3 +135,56 @@ test("a sent pitch request links its workspace and target company before a tool 
   );
   expect(memberMarkdown("Mercury", [mercury, { ...mercury, id: "com_other" }])).toBe("Mercury");
 });
+
+describe("the workspace's records in a chat", () => {
+  const evidence = [
+    {
+      kind: "evidence" as const,
+      id: "evd_8",
+      name: "E-IAC-08 (Conditions for Group / Role Membership)",
+    },
+    { kind: "evidence" as const, id: "evd_8", name: "E-IAC-08" },
+    { kind: "evidence" as const, id: "evd_8", name: "Conditions for Group / Role Membership" },
+  ];
+
+  const control = { kind: "control" as const, id: "ctl_8", name: "IAC-08" };
+  const slack = { kind: "vendor" as const, id: "ven_s", name: "Slack" };
+
+  test("a record named by its code and name is one chip, and a control id inside it is no chip", () => {
+    expect(
+      tidyReply(
+        "Saved as evidence for E-IAC-08 (Conditions for Group / Role Membership). IAC-08 passes.",
+        [],
+        [],
+        undefined,
+        [...evidence, control],
+      ),
+    ).toBe(
+      'Saved as evidence for :evidence[E-IAC-08 (Conditions for Group / Role Membership)]{record="evd_8"}. :control[IAC-08]{record="ctl_8"} passes.',
+    );
+
+    expect(
+      tidyReply("Only E-IAC-08 here, not IAC-08.1.", [], [], undefined, [...evidence, control]),
+    ).toBe('Only :evidence[E-IAC-08]{record="evd_8"} here, not IAC-08.1.');
+  });
+
+  test("a capitalised name needs its capital, and never matches inside a domain or an email", () => {
+    const vendors = [slack];
+
+    expect(tidyReply("We slack off on slack.com.", [], [], undefined, vendors)).toBe(
+      "We slack off on slack.com.",
+    );
+    expect(tidyReply("Ask ops@slack.com, then Slack.", [], [], undefined, vendors)).toBe(
+      'Ask ops@slack.com, then :vendor[Slack]{record="ven_s"}.',
+    );
+  });
+
+  test("a name two records share stays text, and the member's own message links records too", () => {
+    const twins = [slack, { ...slack, id: "ven_other" }];
+
+    expect(tidyReply("Slack is fine.", [], [], undefined, twins)).toBe("Slack is fine.");
+    expect(memberMarkdown("Review Slack", [], undefined, [slack])).toBe(
+      'Review :vendor[Slack]{record="ven_s"}',
+    );
+  });
+});

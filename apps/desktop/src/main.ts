@@ -723,9 +723,14 @@ ipcMain.handle(
     browserPages.set(contents.id, { chat: key, tab: id });
     const changed = () => nativeBrowsers.changed(key, id);
 
+    contents.on("did-start-navigation", (_event, url, inPlace, isMainFrame) => {
+      if (isMainFrame && !inPlace) nativeBrowsers.opening(key, id, url);
+    });
     contents.on("did-navigate", changed);
     contents.on("did-navigate-in-page", changed);
     contents.on("page-title-updated", changed);
+    // A load that fails or is refused leaves the address the tab really has.
+    contents.on("did-stop-loading", changed);
     contents.once("destroyed", () => {
       browserPages.delete(contents.id);
       nativeBrowsers.unregister(key, id);

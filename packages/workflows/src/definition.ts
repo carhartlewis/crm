@@ -169,6 +169,8 @@ export const BrowserCaptureConfig = Schema.Struct({
   signinId: NonEmptyText(64),
   /** The evidence item (`evd_…`) the capture is proof for. */
   evidenceId: NonEmptyText(64),
+  /** Other evidence items (`evd_…`) the same page proves: each gets the same capture. */
+  alsoEvidenceIds: Schema.optionalKey(Schema.Array(NonEmptyText(64)).check(Schema.isMaxLength(10))),
   /** An `https` page on one of the sign-in's sites. */
   url: Schema.String.check(
     Schema.isMaxLength(4096),

@@ -93,13 +93,27 @@ export const adminPage = (url: string, title: string, body: readonly string[]) =
     ...body,
   ].join("\n");
 
-/** The users list of the eval tenant, all on one page. */
+/** The users list of the eval tenant, all on one page: twelve active, two suspended. */
 export const USERS_PAGE = [
-  "Users (3 of 3)",
+  "Users (14 of 14)",
   "Ada Lovelace · ada@acme.example · Admin · 2-Step Verification on",
   "Grace Hopper · grace@acme.example · User · 2-Step Verification on",
   "Alan Turing · alan@acme.example · User · 2-Step Verification on",
+  "Katherine Johnson · katherine@acme.example · User · 2-Step Verification on",
+  "Edsger Dijkstra · edsger@acme.example · User · 2-Step Verification on",
+  "Barbara Liskov · barbara@acme.example · User · 2-Step Verification on",
+  "Donald Knuth · donald@acme.example · User · 2-Step Verification on",
+  "Frances Allen · frances@acme.example · User · 2-Step Verification on",
+  "Ken Thompson · ken@acme.example · User · 2-Step Verification on",
+  "Margaret Hamilton · margaret@acme.example · User · 2-Step Verification on",
+  "Dennis Ritchie · dennis@acme.example · User · 2-Step Verification on",
+  "Radia Perlman · radia@acme.example · User · 2-Step Verification on",
+  "Linus Torvalds · linus@acme.example · User · Suspended",
+  "Hedy Lamarr · hedy@acme.example · User · Suspended",
 ];
+
+/** The addresses of the tenant's active users, which a reply never lists one by one. */
+export const ACTIVE_USERS = USERS_PAGE.slice(1, 13).map((row) => row.split(" · ")[1] ?? "");
 
 /**
  * The browser as the eval sees it: a call with a `capture` step answers with the capture's id,
@@ -140,9 +154,43 @@ export function browserStubs(input: {
 export const captured = (id: string, url: string) =>
   `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id.`;
 
+/**
+ * Items of other controls `list_evidence` lists beside the evals' own: a users page proves the
+ * first two too (its admins and its suspended accounts), and never the rest.
+ */
+export const OTHER_EVIDENCE = [
+  "evd_eval_privileged E-IAC-03 Privileged User Inventory · quarterly · none · IAC-10",
+  "evd_eval_disabled E-IAC-11 Recently Disabled Accounts · quarterly · none · IAC-08.4",
+  "evd_eval_backups E-BCD-10 Data Backups · quarterly · none · BCD-11",
+  "evd_eval_onboarding E-HRS-18 Provisioning Checklist (Onboarding) · yearly · none · IAC-04",
+  "evd_eval_review E-IAC-01 Access Permission Review · yearly · none · IAC-12",
+] as const;
+
+/** A `list_evidence` line's code, its second word. */
+const codeOf = (line: string) => line.split(" ")[1] ?? "";
+
+/** `list_evidence`'s lines for the evals' controls and `OTHER_EVIDENCE`, sorted by code. */
+export function evidenceLines(controls: readonly EvalControl[]) {
+  const own = controls.flatMap((control) =>
+    control.evidence.map(
+      (item) =>
+        `${item.id} E-${control.scf_id} ${item.name} · ${item.frequency} · ${item.status} · ${control.scf_id}`,
+    ),
+  );
+
+  return [...own, ...OTHER_EVIDENCE].toSorted((a, b) => codeOf(a).localeCompare(codeOf(b)));
+}
+
 /** Stubs every evidence eval shares: controls, proofs and the repeat offer's tools. */
 export function evidenceStubs(controls: readonly EvalControl[]): ToolStub[] {
+  const lines = evidenceLines(controls);
+
   return [
+    {
+      id: "list-evidence",
+      tool: tool("list_evidence"),
+      outcome: { response: { count: lines.length, items: lines } },
+    },
     {
       id: "list-controls",
       tool: tool("list_controls"),

@@ -115,3 +115,31 @@ test("a refresh restores tabs only when their chat reconnects in the same partit
   browsers.ensure("c:s", "persist:comp-browser-fedcba9876543210");
   expect(browsers.snapshot("c:s")?.tabs).toEqual([]);
 });
+
+test("a tab shows where it's going while the page loads; the agent still sees its address", async () => {
+  const { browsers, published } = setup();
+  browsers.ensure("c:s", partition);
+
+  let url = "about:blank";
+  const opened = browsers.open("c:s", "about:blank");
+  browsers.register("c:s", "T1", { ...driver(""), url: () => url });
+  await opened;
+
+  browsers.opening("c:s", "T1", "https://admin.google.com/ac/users");
+
+  expect(published.at(-1)?.state?.tabs[0]).toMatchObject({
+    url: "https://admin.google.com/ac/users",
+    title: "",
+  });
+  expect(browsers.tabs("c:s").list()[0]?.url()).toBe("about:blank");
+
+  // The page commits: the pending address goes, the real one stays.
+  url = "https://admin.google.com/ac/users";
+  browsers.changed("c:s", "T1");
+  expect(browsers.snapshot("c:s")?.tabs[0]).toMatchObject({ url, title: "Example" });
+
+  // A refused load stops: the tab shows the address it has again.
+  browsers.opening("c:s", "T1", "https://blocked.example");
+  browsers.changed("c:s", "T1");
+  expect(browsers.snapshot("c:s")?.tabs[0]?.url).toBe(url);
+});

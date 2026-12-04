@@ -75,34 +75,44 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
       log,
     });
 
-    /** Adds the capture as the step's proof, as the run's member. */
+    // Every item the page proves gets the same capture as its proof.
+    const items = [config.evidenceId, ...(config.alsoEvidenceIds ?? [])];
+
+    /** Adds the capture as the proof of each of the step's items, as the run's member. */
     const attach = async (
       captureId: string,
       url: string,
       at: string | null,
     ): Promise<BrowserCaptureResult> => {
-      const proofId = deps.newProofId();
+      const proofIds: string[] = [];
 
-      try {
-        await deps.addProof({
-          workspaceId,
-          userId: actsAs,
-          evidenceId: config.evidenceId,
-          proofId,
-          summary: config.summary,
-          captureId,
-        });
-      } catch (cause) {
-        return {
-          kind: "failed",
-          error: `Captured ${captureId}, but the proof was refused: ${message(cause, "unknown reason")}`,
-        };
+      for (const evidenceId of items) {
+        const proofId = deps.newProofId();
+
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- one proof after another, as the member.
+          await deps.addProof({
+            workspaceId,
+            userId: actsAs,
+            evidenceId,
+            proofId,
+            summary: config.summary,
+            captureId,
+          });
+        } catch (cause) {
+          return {
+            kind: "failed",
+            error: `Captured ${captureId}, but the proof for ${evidenceId} was refused: ${message(cause, "unknown reason")}`,
+          };
+        }
+
+        proofIds.push(proofId);
       }
 
       return {
         kind: "captured",
-        output: { capture_id: captureId, proof_id: proofId, url },
-        log: `Captured ${url}${at ? ` at ${time(at)} UTC` : ""} as ${captureId}; added proof ${proofId}.`,
+        output: { capture_id: captureId, proof_id: proofIds[0] ?? "", url },
+        log: `Captured ${url}${at ? ` at ${time(at)} UTC` : ""} as ${captureId}; added proof ${proofIds.join(", ")}.`,
       };
     };
 
@@ -219,7 +229,8 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
     try {
       const created = await deps.captures.create({
         workspaceId,
-        evidenceId: config.evidenceId,
+        // A capture made for one item is proof only for it; one for several names none.
+        evidenceId: items.length === 1 ? config.evidenceId : null,
         actor: { kind: "workflow", userId: actsAs, originId: runId, step: nodeKey },
         png: outcome.png,
         facts: outcome.facts,
