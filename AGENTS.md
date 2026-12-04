@@ -161,7 +161,7 @@ Before writing Effect code, read `node_modules/effect/AGENTS.md` and the install
 - Hub tasks (`producer` `hub:<listener>`) open and close with their source. Members can reassign them but not complete or archive them; the API refuses it.
 - The score is computed in render from synced rows with `@comp/compliance/score` (Overview cards, framework sheet); nothing stores the live score. `score-history` writes one row per framework and UTC day.
 - Compliance endpoints are groups of `CompApi` (`FrameworksApi` … `RisksApi`, `VendorFindingsApi`, `ControlLinksApi`, `VendorDocumentsApi`, `PentestsApi`; connections are `ConnectionsApi`) served by `apps/api/src/http/compliance-routes.ts` and `pentest-routes.ts`; every write returns its txid. Proof files, check files, vendor reports and pentest reports are private (`ComplianceFiles`, `workspaces/<ws>/…`), served after a membership check as `no-store` attachments.
-- Integration tests for the domain and the hub (`*.integration.test.ts`) run against the local Postgres and Redis of `turbo dev` (database `comp_workflows_engine_test`) and skip without them. Suites that dispatch the shared outbox take turns through `holdOutbox` (`hub/outbox-test-lock.ts`).
+- Integration tests for the domain and the hub (`*.integration.test.ts`) run against the local Postgres and Redis of `turbo dev` (database `comp_workflows_engine_test`) and skip without them. A skipped suite's body still runs, so make clients and seed data only when the pool exists (in `beforeAll`, or `infra ? createDb(infra) : null`); CI has no database. Suites that dispatch the shared outbox take turns through `holdOutbox` (`hub/outbox-test-lock.ts`).
 
 ### Desktop (Electron)
 
