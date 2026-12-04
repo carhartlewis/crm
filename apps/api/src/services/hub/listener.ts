@@ -1,3 +1,4 @@
+import type { EventType } from "@comp/core/events";
 import type { ApplyCtx, HubListener } from "@comp/core/events/listener";
 import type { DbTx } from "../txid.ts";
 import type { HubWriters } from "./writers/index.ts";
@@ -25,3 +26,13 @@ export type ListenerCtx = ApplyCtx<DbTx, HubWriters>;
 
 /** A listener of the registry, whatever its prepared value: the hub passes it straight on. */
 export type RegisteredListener = HubListener<DbTx, HubWriters, unknown>;
+
+/**
+ * A listener's id, version and events, without its deps: what a check preset is built from
+ * (ADR 0057). `LISTENER_SPECS` in `listeners/index.ts` holds one per listener.
+ */
+export interface ListenerSpec {
+  readonly id: string;
+  readonly version: number;
+  readonly events: readonly EventType[];
+}

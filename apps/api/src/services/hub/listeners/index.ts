@@ -1,16 +1,20 @@
-import type { RegisteredListener } from "../listener.ts";
-import { type ControlLinkDeps, makeControlLink } from "./control-link.ts";
+import type { ListenerSpec, RegisteredListener } from "../listener.ts";
+import { CONTROL_LINK_SPEC, type ControlLinkDeps, makeControlLink } from "./control-link.ts";
 import { controlState } from "./control-state.ts";
 import { evidence } from "./evidence.ts";
 import { peopleDirectory } from "./people-directory.ts";
-import { makePolicyDraft, type PolicyDraftDeps } from "./policy-draft.ts";
+import { makePolicyDraft, POLICY_DRAFT_SPEC, type PolicyDraftDeps } from "./policy-draft.ts";
 import { policyDrift } from "./policy-drift.ts";
 import { risks } from "./risks.ts";
 import { scoreHistory } from "./score-history.ts";
 import { signals } from "./signals.ts";
 import { tasks } from "./tasks.ts";
 import { trustClaims } from "./trust-claims.ts";
-import { makeVendorReports, type VendorReportsDeps } from "./vendor-reports.ts";
+import {
+  makeVendorReports,
+  VENDOR_REPORTS_SPEC,
+  type VendorReportsDeps,
+} from "./vendor-reports.ts";
 
 /**
  * Every hub listener (ADR 0054, spec 8.4), as code in a static registry. A listener's id is
@@ -46,4 +50,16 @@ export const hubListeners = (deps: ListenerDeps): readonly RegisteredListener[] 
   makeControlLink(deps.controlLink),
   makeVendorReports(deps.vendorReports),
   makePolicyDraft(deps.policyDraft),
+];
+
+/**
+ * Every listener's id, version and events, built without deps: each is the built-in step of one
+ * system check (ADR 0057, `check-presets.ts`). `registry.test.ts` keeps it equal to
+ * `hubListeners(deps)`.
+ */
+export const LISTENER_SPECS: readonly ListenerSpec[] = [
+  ...LISTENERS.map(({ id, version, events }) => ({ id, version, events })),
+  CONTROL_LINK_SPEC,
+  VENDOR_REPORTS_SPEC,
+  POLICY_DRAFT_SPEC,
 ];

@@ -7,7 +7,10 @@ import { Database } from "../Database.ts";
 import { Kv } from "../Kv.ts";
 import { Postgres } from "../Postgres.ts";
 import type { DbTx } from "../txid.ts";
+import { type CheckId, SCAN_CHECK_ID } from "@comp/workflows/checks";
+import { makeProvisioning } from "../workflow-provision.ts";
 import { eveAgentSessions } from "../workflow-sessions.ts";
+import { pgWorkflowStore } from "../workflow-store-pg.ts";
 import { WorkflowQueue } from "../WorkflowQueue.ts";
 import { createHubQueue, startHubWorker, upsertHubSchedulers } from "./hub-bullmq.ts";
 import { pgHubStore } from "./hub-store-pg.ts";
@@ -23,6 +26,11 @@ import { hubWriters } from "./writers/index.ts";
  * call `wake()` after the commit. Dispatch plans workflow runs and fans events out to the
  * listeners of `hubListeners`. It runs whether or not `AGENT_PROXY_SECRET` is set; without it,
  * planned runs wait `queued` until the engine starts.
+ *
+ * Each listener is the built-in step of a system workflow (ADR 0057): every delivery is a run of
+ * the workspace's `check:<listener>` workflow, and pausing that workflow holds its deliveries.
+ * The hub also provisions the system workflows: a new workspace's `provision` job, and every
+ * workspace at its start.
  */
 export interface HubService {
   /** Records one event in the write's own transaction, so it exists only if the write commits. */
@@ -31,6 +39,14 @@ export interface HubService {
   readonly recordNow: (events: readonly HubRecordInput[]) => Promise<void>;
   /** After the commit: the deduplicated `dispatch` job. Never fails the caller. */
   readonly wake: () => void;
+  /** Queues the workspace's `provision` job: its system workflows (ADR 0057). */
+  readonly provision: (workspaceId: string) => Promise<void>;
+  /**
+   * After a resume of a check committed (ADR 0057): its held deliveries run in order, and its
+   * listener reconciles the workspace. Nothing to do for the scan check: due connections scan at
+   * the next tick. Never fails the caller.
+   */
+  readonly resumed: (workspaceId: string, check: CheckId) => Promise<void>;
 }
 
 const log = (message: string, cause?: unknown) =>
@@ -88,6 +104,14 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
         ({ queue: open }) => Effect.promise(() => open.close()),
       );
 
+      const provisioning = makeProvisioning({
+        store: pgWorkflowStore(pool, () => createId(ID_PREFIXES.workflow_event)),
+        kv,
+        newId: (kind) => createId(ID_PREFIXES[kind]),
+        now: Date.now,
+        log,
+      });
+
       const hub = makeHub({
         store: pgHubStore(pool, db, () => createId(ID_PREFIXES.hub_delivery)),
         listeners,
@@ -129,6 +153,9 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
               daily: async () => {
                 await hub.daily();
               },
+              provision: async (workspaceId) => {
+                await provisioning.provisionWorkspace(workspaceId);
+              },
             },
             log,
           ),
@@ -137,6 +164,14 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
       );
 
       yield* Effect.promise(() => upsertHubSchedulers(queue));
+
+      // The system workflows of every workspace, once per preset version (ADR 0057), off the
+      // start path.
+      yield* Effect.promise(() =>
+        provisioning
+          .provisionAll()
+          .catch((cause: unknown) => log("hub: startup provisioning failed", cause)),
+      ).pipe(Effect.delay("3 seconds"), Effect.forkScoped);
 
       const wake = () => {
         void hub.wake();
@@ -148,6 +183,14 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
           await hub.recordNow(events);
         },
         wake,
+        provision: (workspaceId) => jobs.provision(workspaceId),
+        resumed: async (workspaceId, check) => {
+          if (check === SCAN_CHECK_ID) return;
+
+          await hub
+            .resumed(workspaceId, check)
+            .catch((cause: unknown) => log(`hub: resume of ${check} in ${workspaceId}`, cause));
+        },
       });
     }),
   ).pipe(Layer.provide([Postgres.layer, Database.layer, WorkflowQueue.layer, Kv.layer]));

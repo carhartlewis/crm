@@ -81,6 +81,8 @@ export function createMemoryScanStore(newFindingId: () => string) {
   const findings = new Map<string, MemoryFinding>();
   const events: HubRecordInput[] = [];
   const keys = new Set<string>();
+  /** Workspaces whose scan check is paused (ADR 0057). */
+  const paused = new Set<string>();
   let txid = 0;
 
   const record = (event: HubRecordInput) => {
@@ -132,6 +134,8 @@ export function createMemoryScanStore(newFindingId: () => string) {
       if (!connection || connection.scanIntervalMinutes === null || connection.status !== "active")
         return null;
 
+      if (paused.has(connection.workspaceId)) return "paused";
+
       if (trigger === "schedule") connection.nextScanAt = later(connection, now);
 
       txid += 1;
@@ -169,6 +173,7 @@ export function createMemoryScanStore(newFindingId: () => string) {
         .filter(
           (connection) =>
             connection.status === "active" &&
+            !paused.has(connection.workspaceId) &&
             connection.scanIntervalMinutes !== null &&
             connection.nextScanAt !== null &&
             connection.nextScanAt <= now,
@@ -416,5 +421,5 @@ export function createMemoryScanStore(newFindingId: () => string) {
     },
   };
 
-  return { store, connections, scans, findings, events };
+  return { store, connections, scans, findings, events, paused };
 }

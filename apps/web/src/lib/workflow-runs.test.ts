@@ -8,6 +8,10 @@ import type {
   WorkflowTriggerRow,
 } from "./synced-workflows.ts";
 import {
+  builtinNode,
+  checkOf,
+  checkSummaryText,
+  checkTriggerViews,
   failuresByWorkflow,
   fieldFill,
   lastRun,
@@ -415,6 +419,115 @@ describe("views", () => {
     expect(wouldDoLines(null)).toBeUndefined();
     expect(wouldDoLines([])).toBeUndefined();
     expect(wouldDoLines([{ summary: "A" }, { tool: "b" }, 3, {}])).toEqual(["A", "b"]);
+  });
+});
+
+describe("system checks", () => {
+  const checkNode = node("check", {
+    name: "Keep evidence up to date",
+    label: "Built in",
+    kind: "builtin",
+    hasCode: false,
+    outputs: [{ name: "summary", description: "What the check wrote" }],
+  });
+
+  const events = ["company.created", "contact.created", "deal.created"].map((event) => ({
+    type: "event",
+    event,
+    enabled: true,
+  }));
+
+  const check: WorkflowGraph = {
+    nodes: [checkNode, node("post", { kind: "notify" })],
+    edges: [
+      { from: "trigger", to: "check" },
+      { from: "check", to: "post" },
+    ],
+    triggers: events,
+    manual: null,
+  };
+
+  test("a check is a system workflow from a check: preset", () => {
+    expect(checkOf({ owner_kind: "system", preset_key: "check:signals" })).toBe("signals");
+    expect(checkOf({ system: true, presetKey: "check:vendor-scans" })).toBe("vendor-scans");
+    expect(checkOf({ owner_kind: "workspace", preset_key: "check:signals" })).toBeNull();
+    expect(checkOf({ owner_kind: "system", preset_key: "fill-field" })).toBeNull();
+    expect(checkOf({ owner_kind: "system", preset_key: "check:nope" })).toBeNull();
+    expect(checkOf({ owner_kind: "system", preset_key: null })).toBeNull();
+  });
+
+  test("a check's triggers read as one start line, never the manual line", () => {
+    expect(triggerWords(events, { check: "signals" })).toEqual(["Starts on 3 events"]);
+    expect(triggerWords([], { check: "vendor-scans" })).toEqual([
+      "On each connection's scan interval",
+    ]);
+    expect(
+      checkTriggerViews("signals", [...events, { type: "event", event: "x", enabled: false }]),
+    ).toEqual([{ kind: "event", sentence: "Starts on 3 events" }]);
+    expect(checkTriggerViews("vendor-scans", [])).toEqual([
+      { kind: "schedule", sentence: "On each connection's scan interval" },
+    ]);
+  });
+
+  test("the canvas shows the built-in step locked, with what it does and when it starts", () => {
+    const view = workflowView(check, { description: "Keeps evidence current.", check: "evidence" });
+
+    expect(view.triggers).toEqual([{ kind: "event", sentence: "Starts on 3 events" }]);
+    expect(view.nodes[0]).toEqual({
+      key: "check",
+      name: "Keep evidence up to date",
+      label: "Built in",
+      kind: "builtin",
+      each: null,
+      inputs: [],
+      outputs: [{ name: "summary", description: "What the check wrote" }],
+      grants: [],
+      agent: null,
+      hasCode: false,
+      builtin: { description: "Keeps evidence current.", starts: "Starts on 3 events" },
+    });
+    expect(view.nodes[1]?.kind).toBe("notify");
+    expect(builtinNode(check.nodes)?.key).toBe("check");
+    expect(builtinNode([node("load")])).toBeUndefined();
+  });
+
+  test("a check's summary reads as words; a scan's says what it found", () => {
+    expect(
+      checkSummaryText({
+        batch: 3,
+        written: { proofs_added: 2, tasks_opened: 1, signals: 0 },
+        emitted: 1,
+      }),
+    ).toBe("Wrote: 2 proofs added, 1 task opened.\nEmitted 1 event.\nApplied with 2 other events.");
+    expect(checkSummaryText({ batch: 1, written: {}, emitted: 0 })).toBe("Nothing to change.");
+    expect(
+      checkSummaryText({
+        scanId: "vsc_1",
+        vendorId: "ven_1",
+        connectionId: "cnx_1",
+        coverage: 0.9,
+        found: 4,
+        reopened: 1,
+        fixed: 0,
+      }),
+    ).toBe("Found 4 findings.\nReopened 1.");
+    expect(checkSummaryText({ anything: 1 })).toBeUndefined();
+  });
+
+  test("the run view shows the built-in step's summary in words", () => {
+    const view = runView({
+      run: run({ status: "succeeded" }),
+      steps: [
+        {
+          ...step({ node_key: "check", status: "succeeded" }),
+          output: { batch: 1, written: { signals: 1 }, emitted: 0 },
+          log: null,
+        },
+      ],
+      nodes: check.nodes,
+    });
+
+    expect(view.steps.check?.output).toBe("Wrote: 1 signal.");
   });
 });
 

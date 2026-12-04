@@ -21,7 +21,6 @@ import { Kv } from "./Kv.ts";
 import { Memory, supermemoryKey } from "./Memory.ts";
 import { Postgres } from "./Postgres.ts";
 import { Hub } from "./hub/Hub.ts";
-import { WorkflowQueue } from "./WorkflowQueue.ts";
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect(),
@@ -125,7 +124,6 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
       const images = yield* Images;
       const memory = yield* Memory;
       const hub = yield* Hub;
-      const workflowQueue = yield* WorkflowQueue;
 
       const gateway = new URL("/api/mcp", config.authUrl).href;
 
@@ -172,8 +170,9 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
         // Researches the new workspace's website into its memory (ADR 0014).
         onWorkspaceCreated: (workspaceId) => {
           void memory.researchWorkspace(workspaceId);
-          // The workspace's system workflows (spec 5.4), on the engine's queue.
-          workflowQueue
+          // The workspace's system workflows, its core checks among them (ADR 0057), on the
+          // hub's queue, so they exist whether or not the agent is on.
+          hub
             .provision(workspaceId)
             .catch((cause: unknown) =>
               Effect.runFork(Effect.logWarning("workflows: provision failed", cause)),
@@ -344,14 +343,5 @@ export class Auth extends Context.Service<Auth, AuthService>()("@comp/api/servic
         desktopFinish,
       });
     }),
-  ).pipe(
-    Layer.provide([
-      Postgres.layer,
-      Kv.layer,
-      Images.layer,
-      Memory.layer,
-      Hub.layer,
-      WorkflowQueue.layer,
-    ]),
-  );
+  ).pipe(Layer.provide([Postgres.layer, Kv.layer, Images.layer, Memory.layer, Hub.layer]));
 }

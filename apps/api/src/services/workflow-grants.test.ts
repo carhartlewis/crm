@@ -33,6 +33,7 @@ function setup() {
   let ids = 0;
 
   const workflows = makeWorkflows({
+    checks: { resumed: async () => {} },
     store: memory.store,
     engine: {
       startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),

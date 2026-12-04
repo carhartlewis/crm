@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { RunView, WorkflowStepView } from "@comp/ui/patterns/workflow/types";
 import type { WorkflowRow, WorkflowVersionRow } from "../../lib/synced-workflows.ts";
 import {
+  canResetCheck,
+  chatMode,
   editorWorkflow,
   itemState,
   logEntries,
@@ -42,6 +44,20 @@ const step = (key: string, extra: Partial<WorkflowStepView> = {}): WorkflowStepV
 
 const graph = { nodes: [], edges: [], triggers: [], manual: null };
 
+/** A check's built-in step as the synced draft has it. */
+const checkNode = {
+  key: "check",
+  name: "Keep evidence up to date",
+  label: "Built in",
+  kind: "builtin",
+  inputs: [],
+  outputs: [{ name: "summary", description: "What the check wrote" }],
+  tools: [],
+  agent: null,
+  each: null,
+  hasCode: false,
+};
+
 describe("publishState", () => {
   test("has three states", () => {
     expect(publishState({ activeVersionId: null, draftDiffers: true })).toBe("new");
@@ -51,7 +67,7 @@ describe("publishState", () => {
 });
 
 describe("runNowBlock", () => {
-  const published = { status: "active", activeVersionId: "wfv_1" };
+  const published = { status: "active", activeVersionId: "wfv_1", system: false, presetKey: null };
 
   test("runs a published workflow with no live run", () => {
     expect(runNowBlock(published, false)).toBeNull();
@@ -61,6 +77,14 @@ describe("runNowBlock", () => {
     expect(runNowBlock({ ...published, status: "archived" }, false)).toContain("Archived");
     expect(runNowBlock({ ...published, activeVersionId: null }, false)).toContain("Publish");
     expect(runNowBlock(published, true)).toContain("already going");
+  });
+
+  test("a check never runs by hand", () => {
+    const check = { ...published, system: true, presetKey: "check:evidence" };
+
+    expect(runNowBlock(check, false)).toContain("can't run by hand");
+    // A retired preset is a system workflow but not a check.
+    expect(runNowBlock({ ...check, presetKey: "fill-field" }, false)).toBeNull();
   });
 });
 
@@ -121,6 +145,27 @@ describe("statusActions", () => {
     expect(statusActions("suspended")).toEqual(["resume", "archive"]);
     expect(statusActions("draft")).toEqual(["archive"]);
     expect(statusActions("archived")).toEqual([]);
+  });
+
+  test("a check pauses and resumes but never archives", () => {
+    expect(statusActions("active", true)).toEqual(["pause"]);
+    expect(statusActions("paused", true)).toEqual(["resume"]);
+    expect(statusActions("suspended", true)).toEqual(["resume"]);
+  });
+});
+
+describe("chatMode and canResetCheck", () => {
+  test("members see a system workflow read-only; managers add steps after a check", () => {
+    expect(chatMode({ canEdit: false, check: "evidence" })).toBe("read-only");
+    expect(chatMode({ canEdit: true, check: "evidence" })).toBe("add-after-check");
+    expect(chatMode({ canEdit: true, check: null })).toBe("write");
+  });
+
+  test("only a changed check offers Reset to default, to owners and admins", () => {
+    expect(canResetCheck({ check: "tasks", canEdit: true, customized: true })).toBe(true);
+    expect(canResetCheck({ check: "tasks", canEdit: true, customized: false })).toBe(false);
+    expect(canResetCheck({ check: "tasks", canEdit: false, customized: true })).toBe(false);
+    expect(canResetCheck({ check: null, canEdit: true, customized: true })).toBe(false);
   });
 });
 
@@ -267,6 +312,7 @@ describe("publishSummary", () => {
     const summary = publishSummary(
       {
         problems: [{ path: "nodes[0].code", message: "Step 1 has no code." }],
+        check: null,
         definition: {
           ...graph,
           triggers: [{ type: "event", event: "company.created", enabled: true }],
@@ -290,6 +336,26 @@ describe("publishSummary", () => {
     expect(summary.steps).toEqual(["A", "B"]);
     expect(summary.writes).toEqual(["update_company", "Slack"]);
     expect(summary.apps).toEqual([app]);
+  });
+
+  test("a check starts on its events as one line, never by hand", () => {
+    const summary = publishSummary(
+      {
+        problems: [],
+        check: "evidence",
+        definition: {
+          ...graph,
+          nodes: [{ ...checkNode }],
+          triggers: [
+            { type: "event", event: "company.created", enabled: true },
+            { type: "event", event: "contact.created", enabled: true },
+          ],
+        },
+      },
+      { nodes: [] },
+    );
+
+    expect(summary.startsWhen).toEqual(["Starts on 2 events"]);
   });
 });
 
@@ -439,6 +505,7 @@ describe("editorWorkflow", () => {
     expect(workflow.canEdit).toBe(false);
     expect(workflow.presetUpdate).toBe(4);
     expect(workflow.system).toBe(true);
+    expect(workflow.check).toBeNull();
     expect(workflow.customized).toBe(true);
     // Published, but the version has not synced yet: still published, revision unknown.
     expect(workflow.activeRevision).toBeNull();
@@ -460,6 +527,20 @@ describe("editorWorkflow", () => {
     expect(workflow.definition).toBe(syncedGraph);
     expect(workflow.draftDiffers).toBe(false);
     expect(workflow.draftRevision).toBe(0);
+  });
+
+  test("a system workflow from a check: preset is a check", () => {
+    const workflow = editorWorkflow(
+      workflowRow({ owner_kind: "system", preset_key: "check:evidence" }),
+      [],
+      detailRead,
+    );
+
+    expect(workflow.check).toBe("evidence");
+    // A workspace's own workflow is never a check, whatever its preset key says.
+    expect(
+      editorWorkflow(workflowRow({ preset_key: "check:evidence" }), [], detailRead).check,
+    ).toBeNull();
   });
 
   test("a never published workflow has no active revision", () => {

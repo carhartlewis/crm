@@ -19,8 +19,16 @@ import { WORKFLOW_COPY } from "./copy";
 import { RunMark } from "./run-mark";
 import { formatSpan } from "./timeline";
 import { stepErrorText } from "./step-error";
+import { LOCKED_ICON } from "./kind-icons";
 import { StepTile } from "./step-tile";
-import type { NodeRunState, Port, StepGrant, StepRunView, WorkflowStepView } from "./types";
+import type {
+  BuiltinStepView,
+  NodeRunState,
+  Port,
+  StepGrant,
+  StepRunView,
+  WorkflowStepView,
+} from "./types";
 
 // The step detail panel (spec 8.5). The app docks it to the right of the
 // canvas when wide, or puts it in a bottom Sheet when narrow, and loads it with
@@ -91,7 +99,39 @@ function GrantRows({ grants }: { grants: readonly StepGrant[] }) {
   );
 }
 
+/** A built-in step's details: what it does, when it starts, the lock, and what it gives. */
+function BuiltinDetails({
+  builtin,
+  outputs,
+}: {
+  builtin: BuiltinStepView;
+  outputs: readonly Port[];
+}) {
+  return (
+    <div className="flex flex-col gap-5">
+      <Section title={WORKFLOW_COPY.whatItDoes}>
+        <p className="text-sm text-pretty select-text">{builtin.description}</p>
+      </Section>
+      <Section title={WORKFLOW_COPY.starts}>
+        <p className="text-sm text-pretty select-text">{builtin.starts}</p>
+      </Section>
+      <p
+        className="flex items-start gap-2 rounded-md bg-muted px-3 py-2.5 text-sm text-pretty text-muted-foreground"
+        data-slot="workflow-step-locked"
+      >
+        <Icon icon={LOCKED_ICON} className="mt-0.5 shrink-0" />
+        <span>{WORKFLOW_COPY.builtinLocked}</span>
+      </p>
+      <Section title={WORKFLOW_COPY.outputs}>
+        <PortRows ports={outputs} />
+      </Section>
+    </div>
+  );
+}
+
 function DetailsTab({ step }: { step: WorkflowStepView }) {
+  if (step.builtin) return <BuiltinDetails builtin={step.builtin} outputs={step.outputs} />;
+
   return (
     <div className="flex flex-col gap-5">
       <Section title={WORKFLOW_COPY.inputs}>
@@ -157,11 +197,14 @@ function duration(run: StepRunView): string | null {
 
 function LastRunTab({
   run,
+  builtin,
   items,
   notFound,
   onOpenTranscript,
 }: {
   run?: StepRunView;
+  /** A built-in step never runs by hand: its empty state says it runs on its own. */
+  builtin?: boolean;
   items?: readonly StepItemView[];
   notFound?: readonly string[];
   onOpenTranscript?: () => void;
@@ -174,7 +217,9 @@ function LastRunTab({
             <Icon icon={playOutline} />
           </EmptyMedia>
           <EmptyTitle>{WORKFLOW_COPY.notRunYet}</EmptyTitle>
-          <EmptyDescription>{WORKFLOW_COPY.notRunYetDescription}</EmptyDescription>
+          <EmptyDescription>
+            {builtin ? WORKFLOW_COPY.builtinNotRunYet : WORKFLOW_COPY.notRunYetDescription}
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -259,7 +304,9 @@ export function StepDetail({
   /** An agent step's session; opens its transcript. */
   onOpenTranscript?: () => void;
 }) {
-  const code = step.hasCode && renderCode !== undefined;
+  const code = step.hasCode && step.kind !== "builtin" && renderCode !== undefined;
+  // A built-in step's own label is "Built in"; its kind's lock says that, so it shows when it starts.
+  const label = step.builtin?.starts ?? step.label;
   const current = tab === "code" && !code ? "details" : tab;
 
   return (
@@ -272,9 +319,9 @@ export function StepDetail({
         <StepTile size="lg" step={step} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="truncate text-sm font-medium select-text">{step.name}</h2>
-          {step.label ? (
+          {label ? (
             <p className="line-clamp-2 text-label text-pretty text-muted-foreground select-text">
-              {step.label}
+              {label}
             </p>
           ) : null}
         </div>
@@ -304,6 +351,7 @@ export function StepDetail({
           value="last-run"
         >
           <LastRunTab
+            builtin={step.kind === "builtin"}
             items={items}
             notFound={notFound}
             onOpenTranscript={onOpenTranscript}

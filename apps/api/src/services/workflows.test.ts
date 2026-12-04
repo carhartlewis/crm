@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { presetByKey } from "@comp/workflows/presets";
+import { retiredPresetByKey } from "@comp/workflows/presets";
 import { Effect, Exit, Option } from "effect";
 import { WorkflowRunRefused } from "./WorkflowEngine.ts";
 import { makeWorkflows, type WorkflowActor } from "./Workflows.ts";
@@ -13,7 +13,7 @@ const owner: WorkflowActor = { userId: "u_owner", activeWorkspaceId: "ws_a" };
 const ana: WorkflowActor = { userId: "u_ana", activeWorkspaceId: "ws_a" };
 const outsider: WorkflowActor = { userId: "u_out", activeWorkspaceId: "ws_a" };
 
-const research = presetByKey("research-company");
+const research = retiredPresetByKey("research-company");
 
 if (!research) throw new Error("research-company preset is missing");
 
@@ -65,6 +65,7 @@ function setup(options: { refuse?: WorkflowRunRefused["reason"] } = {}) {
   };
 
   const workflows = makeWorkflows({
+    checks: { resumed: async () => {} },
     store: memory.store,
     engine: {
       startRun: (input) => {

@@ -16,7 +16,7 @@ import { Hub } from "../hub/Hub.ts";
 import { Kv } from "../Kv.ts";
 import type { Actor } from "../record-writes.ts";
 import { type ScanRunner, unavailableRunner } from "./runner.ts";
-import { makeScans } from "./scan-core.ts";
+import { makeScans, ScansPaused } from "./scan-core.ts";
 import type { StartedScan } from "./scan-store.ts";
 import { pgScanStore } from "./scan-store-pg.ts";
 import { createScansQueue, startScansWorker, upsertScansScheduler } from "./scans-bullmq.ts";
@@ -163,8 +163,15 @@ export class Scans extends Context.Service<Scans, ScansService>()("@comp/api/ser
 
       yield* Effect.promise(() => upsertScansScheduler(queue));
 
-      const enqueue = async (connectionId: string, trigger: ScanTrigger) => {
-        const started = await scans.start(connectionId, trigger);
+      const enqueue = async (
+        connectionId: string,
+        trigger: ScanTrigger,
+        startedBy: string | null = null,
+      ) => {
+        const started = await scans.start(connectionId, trigger, startedBy).catch((cause) => {
+          // The scan check is paused in Workflows (ADR 0057).
+          throw cause instanceof ScansPaused ? new ScansUnavailable(cause.message) : cause;
+        });
 
         if (!started) throw new ScansUnavailable("This connection has no scan.");
 
@@ -209,7 +216,7 @@ export class Scans extends Context.Service<Scans, ScansService>()("@comp/api/ser
           check(actor, connectionId).pipe(
             Effect.andThen(
               Effect.tryPromise({
-                try: () => enqueue(connectionId, "manual"),
+                try: () => enqueue(connectionId, "manual", actor.userId),
                 catch: (cause) => cause,
               }).pipe(
                 Effect.catch((cause) =>

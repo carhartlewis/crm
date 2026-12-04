@@ -315,8 +315,7 @@ export function useTaskLinks(workspaceId: string) {
 }
 
 /** Whether a role may adopt, archive, accept risks and change access (owners and admins). */
-export const isManager = (role: string | null) =>
-  role !== null && role.split(",").some((part) => part === "owner" || part === "admin");
+export { isManager } from "../../lib/roles.ts";
 
 /** Rows by id, for joins in render. */
 export function byId<R extends { readonly id: string }>(rows: readonly R[]) {

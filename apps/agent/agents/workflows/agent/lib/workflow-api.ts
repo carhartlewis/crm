@@ -16,7 +16,7 @@ import { Option, Result, Schema } from "effect";
 /** The subset of `fetch` the client uses, so tests pass their own. */
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export const REFUSAL_CODES = ["forbidden", "not_found", "invalid", "conflict"] as const;
+export const REFUSAL_CODES = ["forbidden", "locked", "not_found", "invalid", "conflict"] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
@@ -231,6 +231,7 @@ const isRefusalCode = (code: string | undefined): code is RefusalCode =>
 
 const FALLBACK_MESSAGES = {
   forbidden: "You may not do this to this workflow.",
+  locked: "This part of a system check is locked.",
   not_found: "That is not part of this workflow.",
   invalid: "Comp AI refused this change.",
   conflict: "The workflow changed at the same time. Read it again and retry.",

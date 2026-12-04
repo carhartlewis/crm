@@ -12,7 +12,7 @@ import {
   type StepToolRequest,
   type StepToolResponse,
 } from "./index.ts";
-import { presetByKey } from "../presets.ts";
+import { retiredPresetByKey } from "../presets.ts";
 import { FILL_LIST_LIMIT, FILL_MAX_ITEMS } from "../presets/fill-field.ts";
 
 /** One request the fake gateway saw. */
@@ -480,7 +480,7 @@ describe("previews", () => {
 });
 
 const codeOf = (key: string, node: string) => {
-  const code = presetByKey(key)?.definition.nodes.find((entry) => entry.key === node)?.code;
+  const code = retiredPresetByKey(key)?.definition.nodes.find((entry) => entry.key === node)?.code;
 
   if (!code) throw new Error(`No code for ${key}.${node}`);
 

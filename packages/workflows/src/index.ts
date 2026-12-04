@@ -1,5 +1,7 @@
 export * from "./agent.ts";
 
+export * from "./checks.ts";
+
 export * from "./definition.ts";
 
 export * from "./duration.ts";

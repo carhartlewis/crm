@@ -1,4 +1,11 @@
-import type { TriggerSpec, WorkflowDefinition } from "./definition.ts";
+import {
+  builtinStepOf,
+  type Problem,
+  TRIGGER_KEY,
+  type TriggerSpec,
+  type WorkflowDefinition,
+  type WorkflowEdge,
+} from "./definition.ts";
 import { isJsonObject, type JsonValue } from "./json.ts";
 import { syncCalendar, syncConnectedMail, syncGoogleMail } from "./presets/contact-sync.ts";
 import { fillField } from "./presets/fill-field.ts";
@@ -10,6 +17,10 @@ import { nextRunAt } from "./schedule.ts";
  * ships in code. Provisioning materializes it into each workspace as a real workflow
  * (`owner_kind = system`), and moves workflows that nobody changed to each newer preset version.
  * The functions here are pure plans: the API writes them in one transaction.
+ *
+ * The current presets are the core checks (ADR 0057). Their triggers come from the hub's
+ * listener registry, so the list lives in the API (`apps/api/src/services/system-presets.ts`);
+ * this module keeps the plans, the locked-part rules and the retired presets.
  *
  * A preset's triggers are its definition's `triggers` (and `manual`), so the triggers a version
  * froze are the triggers it runs with.
@@ -28,12 +39,6 @@ export interface WorkflowPreset {
 }
 
 /**
- * No system workflows (ADR 0054): every core check is a direct job in the API, as in comp-neo.
- * The mechanism stays for a later need.
- */
-export const SYSTEM_PRESETS: readonly WorkflowPreset[] = [];
-
-/**
  * The CRM's research, fill and contact sync presets (ADR 0053). Provisioning archives their
  * workflows in every workspace; stored workflows and versions still name them.
  */
@@ -47,13 +52,9 @@ export const RETIRED_PRESETS: readonly WorkflowPreset[] = [
   syncGoogleMail,
 ];
 
-/** A preset in code, current or retired: stored workflows still name retired ones. */
-export function presetByKey(key: string): WorkflowPreset | null {
-  return (
-    SYSTEM_PRESETS.find((preset) => preset.key === key) ??
-    RETIRED_PRESETS.find((preset) => preset.key === key) ??
-    null
-  );
+/** A retired preset: stored workflows and versions still name them. */
+export function retiredPresetByKey(key: string): WorkflowPreset | null {
+  return RETIRED_PRESETS.find((preset) => preset.key === key) ?? null;
 }
 
 /** Whether a preset key belongs to a retired preset, whose workflows provisioning archives. */
@@ -352,4 +353,108 @@ export function updatePlan(
     },
     triggers: matchPresetTriggers(rows, preset, workflow, deps),
   };
+}
+
+// -----------------------------------------------------------------------------------------------
+// The locked parts of a check (ADR 0057, spec 10.4, 10.5).
+
+/** The edges that belong to the built-in step: those from the trigger and those into the step. */
+function lockedEdges(definition: WorkflowDefinition, builtinKey: string | null): WorkflowEdge[] {
+  return definition.edges.filter((edge) => edge.from === TRIGGER_KEY || edge.to === builtinKey);
+}
+
+/** A value as stored JSON, for a comparison that ignores key order. */
+const canonicalOf = <T>(value: T) => {
+  const parsed: JsonValue = JSON.parse(JSON.stringify(value ?? null));
+
+  return canonical(parsed);
+};
+
+const sameJson = <T>(a: T, b: T) => canonicalOf(a) === canonicalOf(b);
+
+/** The same items in any order. */
+const sameSet = <T>(a: readonly T[], b: readonly T[]) =>
+  a.map(canonicalOf).toSorted().join("\n") === b.map(canonicalOf).toSorted().join("\n");
+
+/**
+ * A customized check moved to a newer preset version: the preset's built-in step, its edge from
+ * the trigger, its triggers and `manual: null`, with the added steps and their edges kept. A
+ * preset without a built-in step gives its own definition.
+ */
+export function mergeLocked(
+  definition: WorkflowDefinition,
+  preset: WorkflowPreset,
+): WorkflowDefinition {
+  const locked = builtinStepOf(preset.definition);
+
+  if (!locked) return preset.definition;
+
+  const added = definition.nodes.filter(
+    (node) => node.builtin === undefined && node.key !== locked.key,
+  );
+
+  const keys = new Set(added.map((node) => node.key));
+
+  const kept = definition.edges.filter(
+    (edge) => keys.has(edge.to) && (edge.from === locked.key || keys.has(edge.from)),
+  );
+
+  return {
+    nodes: [locked, ...added],
+    edges: [...lockedEdges(preset.definition, locked.key), ...kept],
+    triggers: preset.definition.triggers,
+    manual: preset.definition.manual,
+  };
+}
+
+/** The sentence every locked-part refusal starts with, so the API can answer `locked`. */
+export const LOCKED_MESSAGE = "This part of a system check is locked.";
+
+/**
+ * Changes to the locked parts of a check (spec 10.5): its built-in step, the step's edges, the
+ * triggers and the manual input must stay the preset's. For a workflow that is not a check
+ * (`preset` null, or a preset without a built-in step), a built-in step is refused.
+ */
+export function lockedProblems(
+  definition: WorkflowDefinition,
+  preset: WorkflowPreset | null,
+): Problem[] {
+  const problems: Problem[] = [];
+  const add = (path: string, message: string) => problems.push({ path, message });
+  const locked = preset ? builtinStepOf(preset.definition) : null;
+
+  const builtins = definition.nodes.flatMap((node, index) =>
+    node.builtin === undefined ? [] : [{ node, index }],
+  );
+
+  if (!preset || !locked) {
+    for (const { index } of builtins)
+      add(`nodes[${index}]`, "Only a system check has a built-in step. Pick another kind.");
+
+    return problems;
+  }
+
+  const own = definition.nodes.findIndex((node) => node.key === locked.key);
+  const node = definition.nodes[own];
+
+  if (!node) add("nodes", `${LOCKED_MESSAGE} Its built-in step cannot be removed.`);
+  else if (!sameJson(node, locked))
+    add(`nodes[${own}]`, `${LOCKED_MESSAGE} Its built-in step cannot be changed.`);
+
+  for (const { node: other, index } of builtins)
+    if (other.key !== locked.key) add(`nodes[${index}]`, "A check has one built-in step.");
+
+  if (!sameSet(lockedEdges(definition, locked.key), lockedEdges(preset.definition, locked.key)))
+    add(
+      "edges",
+      `${LOCKED_MESSAGE} The built-in step runs first, from the trigger; added steps go after it.`,
+    );
+
+  if (!sameSet(definition.triggers, preset.definition.triggers))
+    add("triggers", `${LOCKED_MESSAGE} Its triggers are the check's events and cannot change.`);
+
+  if (!sameJson(definition.manual, preset.definition.manual))
+    add("manual", `${LOCKED_MESSAGE} A check cannot be started by hand.`);
+
+  return problems;
 }

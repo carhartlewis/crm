@@ -24,6 +24,7 @@ export const WORKFLOW_COPY = {
     notify: "Notify",
     agent: "Agent",
     wait: "Wait",
+    builtin: "Built in",
   } satisfies Record<StepKind, string>,
   stepKindSpoken: {
     read: "read step",
@@ -32,6 +33,7 @@ export const WORKFLOW_COPY = {
     notify: "notify step",
     agent: "agent step",
     wait: "wait step",
+    builtin: "built-in step",
   } satisfies Record<StepKind, string>,
   triggerKind: {
     event: "Event",
@@ -62,6 +64,7 @@ export const WORKFLOW_COPY = {
   notRunYet: "No runs yet",
   notRunYetDescription:
     "Its input, output and log show here after a run. Press Run now, or ask the agent for a preview.",
+  builtinNotRunYet: "Comp AI runs it on its own when it starts. Each run shows here.",
   input: "Input",
   output: "Output",
   wouldDo: "Would do",
@@ -70,6 +73,11 @@ export const WORKFLOW_COPY = {
   items: "Items",
   notFound: "Not found",
   openTranscript: "Open transcript",
+  whatItDoes: "What it does",
+  starts: "Starts",
+  locked: "Locked",
+  builtinLocked:
+    "Comp AI runs this step. Nobody can edit, move or delete it. Steps added after it run when it ends.",
 
   // Logs
   logs: "Logs",

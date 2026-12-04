@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readPartialJson } from "./partial-json";
 import {
-  STEP_KINDS,
+  AUTHORED_STEP_KINDS,
   type StepKind,
   type StepWriting,
   TRIGGER_ID,
@@ -51,7 +51,7 @@ const streamedEdit = z.object({
   key: text,
   after: z.array(edge).optional().catch(undefined),
   name: text,
-  kind: z.enum(STEP_KINDS).optional().catch(undefined),
+  kind: z.enum(AUTHORED_STEP_KINDS).optional().catch(undefined),
   label: text,
 });
 
@@ -149,6 +149,9 @@ export function writingSteps(saved: WorkflowView, calls: readonly WritingCall[])
       }
 
       if (edit.op === undefined || at === -1 || added.has(key)) continue;
+
+      // A built-in step is locked (ADR 0057): the API refuses an edit to it, so it never shows one.
+      if (nodes[at]?.kind === "builtin") continue;
 
       nodes = nodes.map((node, place) =>
         place === at ? { ...node, writing: { phase: "editing", field } } : node,

@@ -85,6 +85,37 @@ describe("StepDetail", () => {
     expect(html).toContain('data-slot="workflow-step-detail"');
   });
 
+  it("shows a built-in step as locked, with what it does and no Code tab", () => {
+    const html = renderToStaticMarkup(
+      <StepDetail
+        onClose={() => {}}
+        onTabChange={() => {}}
+        renderCode={() => <p>code</p>}
+        step={step("check", {
+          name: "Keep evidence up to date",
+          label: "Built in",
+          kind: "builtin",
+          inputs: [],
+          outputs: [{ name: "summary", description: "What the check wrote" }],
+          grants: [],
+          hasCode: false,
+          builtin: {
+            description: "Keeps each evidence item current.",
+            starts: "Starts on 12 events",
+          },
+        })}
+        tab="code"
+      />,
+    );
+
+    expect(html).toContain("Keeps each evidence item current.");
+    expect(html).toContain("Starts on 12 events");
+    expect(html).toContain('data-slot="workflow-step-locked"');
+    expect(html).toContain("Nobody can edit, move or delete it.");
+    expect(html).not.toContain(">Code<");
+    expect(html).not.toContain("get_company");
+  });
+
   it("shows an unknown outcome as the plain sentence in the error block", () => {
     const html = renderToStaticMarkup(
       <StepDetail

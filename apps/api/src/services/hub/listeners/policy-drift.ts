@@ -152,6 +152,7 @@ export async function detectDrift(ctx: ListenerCtx) {
   for (const event of planDriftEvents(checks, states)) {
     // oxlint-disable-next-line no-await-in-loop -- recorded in order.
     await writePolicyDrift(tx, workspaceId, event.state, ctx.now);
+    ctx.tally("drifts");
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await ctx.emit({
       type: event.type,

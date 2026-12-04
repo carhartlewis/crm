@@ -5,6 +5,7 @@ import edit from "@carbon/icons/es/edit/16.js";
 import eventSchedule from "@carbon/icons/es/event--schedule/16.js";
 import flash from "@carbon/icons/es/flash/16.js";
 import hourglass from "@carbon/icons/es/hourglass/16.js";
+import locked from "@carbon/icons/es/locked/16.js";
 import play from "@carbon/icons/es/play/16.js";
 import repeat from "@carbon/icons/es/repeat/16.js";
 import sendAlt from "@carbon/icons/es/send--alt/16.js";
@@ -21,7 +22,11 @@ export const STEP_KIND_ICON: Readonly<Record<StepKind, CarbonIconDescriptor>> = 
   notify: sendAlt,
   agent: aiAgent,
   wait: hourglass,
+  builtin: locked,
 };
+
+/** The lock on a built-in step: nobody can edit, move or delete it. */
+export const LOCKED_ICON = locked;
 
 export const TRIGGER_ICON: Readonly<Record<TriggerKind, CarbonIconDescriptor>> = {
   event: flash,

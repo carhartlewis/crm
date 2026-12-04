@@ -188,6 +188,9 @@ function StepBody({ step }: { step: WorkflowStepView }) {
   const streaming =
     step.writing && step.writing.phase !== "settling" ? step.writing.field : undefined;
 
+  // A built-in step says when it starts; its kind word already says "Built in".
+  const label = step.builtin?.starts ?? step.label;
+
   return (
     <div className="flex flex-col gap-0.5 px-3 pt-2.5 pb-3">
       {step.name ? (
@@ -199,14 +202,14 @@ function StepBody({ step }: { step: WorkflowStepView }) {
       ) : (
         <Skeleton className="my-0.5 h-4 w-40" />
       )}
-      {step.label ? (
+      {label ? (
         <span
           className={cn(
             "truncate text-label text-muted-foreground",
             streaming === "label" && "text-shimmer",
           )}
         >
-          {step.label}
+          {label}
         </span>
       ) : null}
       <GrantsLine step={step} />
@@ -252,6 +255,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepNode>) {
         "relative overflow-hidden rounded-xl border border-border bg-card text-card-foreground select-none",
         faded && "opacity-50",
       )}
+      data-locked={step.kind === "builtin" || undefined}
       data-selected={selected || undefined}
       data-slot="workflow-step"
       data-status={state}

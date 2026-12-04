@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createDb } from "@comp/core/db";
 import { utcDay } from "@comp/core/events";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { materializePlan, presetByKey } from "@comp/workflows/presets";
+import { materializePlan, retiredPresetByKey } from "@comp/workflows/presets";
 import { Effect } from "effect";
 import { Pool, type QueryResultRow } from "pg";
 import { makeCompliance } from "../Compliance.ts";
@@ -323,7 +323,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
 
   test("a control marked implemented with a proof passes, and its state change starts a workflow run", async () => {
     // A member's workflow that runs on every control state change (spec 13, phase 1 exit).
-    const preset = presetByKey("research-company");
+    const preset = retiredPresetByKey("research-company");
 
     if (!preset) throw new Error("research-company preset");
 

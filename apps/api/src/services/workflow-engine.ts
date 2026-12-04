@@ -7,6 +7,7 @@ import {
   renderAgentTask,
 } from "@comp/workflows/agent";
 import {
+  builtinStepOf,
   DEFAULT_AGENT_TIMEOUT,
   decodeDefinition,
   MAX_AGENT_TIMEOUT_MS,
@@ -39,16 +40,6 @@ import {
   MAX_PARALLEL_STEPS,
   type RunStatusValue,
 } from "@comp/workflows/model";
-import {
-  materializePlan,
-  type PresetIdKind,
-  RETIRED_PRESETS,
-  SYSTEM_PRESETS,
-  shouldUpdate,
-  updatePlan,
-  type WorkflowPreset,
-} from "@comp/workflows/presets";
-
 import { nextRunAt, ScheduleConfig } from "@comp/workflows/schedule";
 import { Option, Schema } from "effect";
 import type { AgentCaller } from "./chat-agent.ts";
@@ -119,10 +110,6 @@ export interface EngineDependencies {
   readonly retryWaitsMs?: readonly number[];
   /** Finished runs one retention batch reads (`PRUNE_WINDOW`); tests make it small. */
   readonly pruneWindow?: number | undefined;
-  /** The presets provisioning materializes; `SYSTEM_PRESETS` by default. */
-  readonly presets?: readonly WorkflowPreset[];
-  /** The presets whose workflows provisioning archives; `RETIRED_PRESETS` by default. */
-  readonly retired?: readonly WorkflowPreset[];
 }
 
 /** A manual run or a preview (spec 4.5, 6). */
@@ -148,7 +135,7 @@ export type StartRunResult =
   | { readonly ok: true; readonly runId: string; readonly existing: boolean }
   | {
       readonly ok: false;
-      readonly reason: "not_found" | "not_published" | "invalid";
+      readonly reason: "not_found" | "not_published" | "invalid" | "not_runnable";
       readonly message: string;
     };
 
@@ -255,9 +242,6 @@ const provisionKey = (workspaceId: string) => `workflow:provision-request:${work
 
 const PROVISION_REQUEST_SECONDS = 60;
 
-/** Records one provisioning researches when it makes a workspace's research workflow. */
-const CATCH_UP_LIMIT = 1000;
-
 /** A run with no free slot keeps one retry job; the mark ends before that job runs. */
 const busyKey = (runId: string) => `workflow:busy:${runId}`;
 
@@ -271,10 +255,12 @@ const BLOCKED_MARK_SECONDS = 4;
 /** At most one follow-up job per run in 5 seconds for jobs that found the run in a pass. */
 const rewakeKey = (runId: string) => `workflow:rewake:${runId}`;
 
-/** Set once these retired presets' workflows are archived in every workspace. */
-const retiredMark = (keys: readonly string[]) => `workflow:retired:${keys.join(",")}`;
+/** A manual run of a check (ADR 0057). */
+export const NOT_RUNNABLE_MESSAGE =
+  "A system check runs on its own events. It cannot be started by hand.";
 
-const presetMark = (preset: WorkflowPreset) => `workflow:preset:${preset.key}:v${preset.version}`;
+/** What a preview records for a check's built-in step. */
+export const BUILTIN_PREVIEW_SUMMARY = "Would run the built-in check in Comp AI.";
 
 export const AGENT_QUESTION_ERROR =
   "The agent asked a question, and nobody can answer it in a workflow.";
@@ -552,22 +538,11 @@ function once<A>(cache: Map<string, Promise<A>>, key: string, load: () => Promis
 
 export function makeWorkflowEngine(deps: EngineDependencies) {
   const { store, slots, kv, jobs, now } = deps;
-  const presets = deps.presets ?? SYSTEM_PRESETS;
-  const retiredKeys = (deps.retired ?? RETIRED_PRESETS).map((preset) => preset.key);
 
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   const retryWaits = deps.retryWaitsMs ?? RETRY_WAITS_MS;
-
-  const newPresetId = (kind: PresetIdKind) =>
-    deps.newId(
-      kind === "workflow"
-        ? "workflow"
-        : kind === "workflowVersion"
-          ? "workflow_version"
-          : "workflow_trigger",
-    );
 
   /** Tries `attempt` up to three times while it reports that nothing ran. */
   async function withInfraRetries<T>(
@@ -700,7 +675,13 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
 
     const target = await runTarget(workflow, input);
 
-    return target.ok ? createRun(input, target) : target;
+    if (!target.ok) return target;
+
+    // A check runs on its own events or scans (ADR 0057); a preview may still try its steps.
+    if (input.kind === "manual" && builtinStepOf(target.definition))
+      return { ok: false, reason: "not_runnable", message: NOT_RUNNABLE_MESSAGE };
+
+    return createRun(input, target);
   }
 
   /** The version a run of the workflow runs, decoded; a preview saves the draft as one first. */
@@ -926,7 +907,9 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     let holdUntil: number | null = null;
 
     try {
-      if (before.startedAt === null) {
+      // A check's run comes from the hub with its start time set; its added steps still act as
+      // the version's publisher, checked here (ADR 0057).
+      if (before.startedAt === null || builtinStepOf(definition)) {
         const actor = await actorFor(run, version);
 
         if ("error" in actor) {
@@ -937,7 +920,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
           return "done";
         }
 
-        const patch = { actsAs: actor.userId, startedAt: new Date(now()) };
+        const patch = { actsAs: actor.userId, startedAt: before.startedAt ?? new Date(now()) };
 
         await store.updateRun(run.id, patch, ["running"]);
         run = { ...run, ...patch };
@@ -1106,6 +1089,8 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     computeUsedMs: number,
   ) {
     try {
+      if (node.builtin) return await builtinStep(context, node);
+
       if (node.each) return await planEach(context, node, row, steps);
 
       if (node.agent) return await startAgentStep(context, node, row, steps);
@@ -1139,6 +1124,45 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
         ["pending", "running", "waiting"],
       );
     }
+  }
+
+  /**
+   * A check's built-in step in the engine (ADR 0057). Only a preview reaches it, and stubs it as
+   * "would do" with an empty summary, so the added steps can run; a real run's built-in step is
+   * the hub's or the scans', and ended before the engine took the run.
+   */
+  async function builtinStep(context: PassContext, node: WorkflowNode) {
+    const finishedAt = new Date(now());
+
+    if (!context.preview) {
+      await store.updateStep(
+        context.run.id,
+        node.key,
+        { status: "failed", error: "The built-in step runs in Comp AI, not here.", finishedAt },
+        ["pending", "waiting"],
+      );
+
+      return;
+    }
+
+    await store.updateStep(
+      context.run.id,
+      node.key,
+      {
+        status: "succeeded",
+        output: { summary: { batch: 1, written: {}, emitted: 0 } },
+        wouldDo: [
+          {
+            tool: node.builtin?.action ?? "builtin",
+            input: {},
+            summary: BUILTIN_PREVIEW_SUMMARY,
+          },
+        ],
+        startedAt: finishedAt,
+        finishedAt,
+      },
+      ["pending", "waiting"],
+    );
   }
 
   /** The step token for one execution (spec 5.2). */
@@ -2217,127 +2241,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Presets (spec 5.4) and the cut-over (spec 10).
-
-  async function materializeIn(workspaceId: string, preset: WorkflowPreset) {
-    if (await store.presetWorkflow(workspaceId, preset.key)) return false;
-
-    const created = await store.materialize(
-      materializePlan(preset, workspaceId, { newId: newPresetId, now: new Date(now()) }),
-    );
-
-    if (created) await catchUpResearch(workspaceId, preset.key);
-
-    return created;
-  }
-
-  /**
-   * A research workflow was just made in a workspace that already has records: the ones still
-   * `pending` (they waited for the workflow) are researched now.
-   */
-  async function catchUpResearch(workspaceId: string, presetKey: string) {
-    const kind =
-      presetKey === "research-company"
-        ? "company"
-        : presetKey === "research-contact"
-          ? "contact"
-          : null;
-
-    if (!kind) return;
-
-    const targets = researchTargets();
-
-    for (const record of await store.unresearchedRecords(workspaceId, kind, CATCH_UP_LIMIT)) {
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- one record after another.
-        await startResearch(record, `provision:${record.id}`, true, targets);
-      } catch (cause) {
-        deps.log(`workflows: research for ${kind} ${record.id} failed to start`, cause);
-      }
-    }
-  }
-
-  async function updateTo(workflow: WorkflowRow, preset: WorkflowPreset) {
-    const current = {
-      id: workflow.id,
-      workspaceId: workflow.workspaceId,
-      presetKey: workflow.presetKey,
-      presetVersion: workflow.presetVersion,
-      customizedAt: workflow.customizedAt,
-      status: workflow.status,
-    };
-
-    if (!shouldUpdate(current, preset)) return false;
-
-    const plan = updatePlan(
-      current,
-      preset,
-      await store.latestRevision(workflow.id),
-      await store.triggers(workflow.id),
-      { newId: newPresetId, now: new Date(now()) },
-    );
-
-    return plan ? store.applyPresetUpdate(workflow.id, workflow.presetVersion, plan) : false;
-  }
-
-  /** Every preset in one workspace (on `workspace.created`); its retired presets are archived. */
-  async function provisionWorkspace(workspaceId: string) {
-    let created = 0;
-
-    for (const preset of presets) {
-      // oxlint-disable-next-line no-await-in-loop -- one preset after another.
-      if (await materializeIn(workspaceId, preset)) created += 1;
-    }
-
-    if (retiredKeys.length > 0) await store.archivePresetWorkflows(retiredKeys, workspaceId);
-
-    return created;
-  }
-
-  /**
-   * At startup, once per preset version: materialize where missing, update unchanged copies.
-   * Once per retired list, the retired presets' workflows are archived in every workspace (ADR
-   * 0054): no core check ships as a preset.
-   */
-  async function provisionAll() {
-    const summary = { created: 0, updated: 0, archived: 0 };
-
-    if (retiredKeys.length > 0 && !(await kv.get(retiredMark(retiredKeys)))) {
-      summary.archived = await store.archivePresetWorkflows(retiredKeys, null);
-      await kv.set(retiredMark(retiredKeys), "1", PROVISION_MARK_SECONDS);
-    }
-
-    for (const preset of presets) {
-      // oxlint-disable-next-line no-await-in-loop -- one preset after another.
-      if (await kv.get(presetMark(preset))) continue;
-
-      let failed = false;
-
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      for (const workspaceId of await store.workspaces()) {
-        // oxlint-disable-next-line no-await-in-loop -- as above.
-        if (await materializeIn(workspaceId, preset)) summary.created += 1;
-      }
-
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      for (const workflow of await store.outdatedPresetWorkflows(preset.key, preset.version)) {
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- as above.
-          if (await updateTo(workflow, preset)) summary.updated += 1;
-        } catch (cause) {
-          // One workflow's update must not stop the other presets or the cut-over.
-          failed = true;
-          deps.log(`workflows: preset update of ${workflow.id} failed`, cause);
-        }
-      }
-
-      // A failed update tries again at the next start.
-      // oxlint-disable-next-line no-await-in-loop -- as above.
-      if (!failed) await kv.set(presetMark(preset), "1", PROVISION_MARK_SECONDS);
-    }
-
-    return summary;
-  }
+  // The cut-over (spec 10). Provisioning is the hub's (`workflow-provision.ts`, ADR 0057).
 
   /**
    * Once: companies and contacts still `pending` or `running` from the old research queue get a
@@ -2385,8 +2289,6 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
     advance,
     settle,
     reap,
-    provisionWorkspace,
-    provisionAll,
     cutOver,
     /** For the step gateway: whether a step's grants may write. */
     canWrite: (node: WorkflowNode) => grantsCanWrite(node.tools, deps.readOnlyTool),

@@ -1,7 +1,12 @@
-import { decodeDefinition, type WorkflowDefinition } from "@comp/workflows/definition";
+import {
+  builtinStepOf,
+  decodeDefinition,
+  type WorkflowDefinition,
+} from "@comp/workflows/definition";
 import { EVENT_SUBJECTS, isEventType, matchTriggers } from "@comp/workflows/events";
 import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
+import type { CheckTarget } from "./hub/hub-store.ts";
 import type { EventRow, ListeningTrigger, NewRun, VersionRow } from "./workflow-store.ts";
 
 /**
@@ -61,7 +66,11 @@ function triggerEventOf(config: JsonValue): { readonly event?: string } {
   return Option.getOrElse(decodeTriggerEvent(config), () => ({}));
 }
 
-/** The runs an event starts: matching triggers on active, published, unsuspended workflows. */
+/**
+ * The runs an event starts: matching triggers on active, published, unsuspended workflows. A
+ * check's workflow (a definition with a built-in step) is never started here: the hub makes one
+ * run per delivery (`planCheckRun`, ADR 0057).
+ */
 export function planEvent(
   event: EventRow,
   listening: readonly ListeningTrigger[],
@@ -96,7 +105,7 @@ export function planEvent(
 
     const definition = decodeVersion(version);
 
-    if (!definition) return [];
+    if (!definition || builtinStepOf(definition)) return [];
 
     const subject = subjectOf(event.type, event.subjectId);
 
@@ -124,4 +133,55 @@ export function planEvent(
       },
     ];
   });
+}
+
+/**
+ * The run of one delivery (ADR 0057, spec 10.2): a run of the workspace's check workflow, with
+ * the check's trigger row for the event type, driven by the hub until its built-in step ends.
+ * Null when the check is archived, has no readable active version, or its version does not
+ * listen to the event (an older preset version): the delivery still runs, without a run. A
+ * paused or suspended check still gets its run: pause holds the delivery, and suspension only
+ * skips the added steps.
+ */
+export function planCheckRun(event: EventRow, check: CheckTarget, newId: PlanId): NewRun | null {
+  const { workflow, version } = check;
+
+  if (workflow.status === "archived" || !version || version.id !== workflow.activeVersionId)
+    return null;
+
+  const definition = decodeVersion(version);
+
+  if (!definition || !builtinStepOf(definition)) return null;
+
+  const trigger = check.triggers.find(
+    (row) =>
+      row.type === "event" &&
+      row.enabled &&
+      row.workflowId === workflow.id &&
+      triggerEventOf(row.config).event === event.type,
+  );
+
+  if (!trigger) return null;
+
+  const subject = subjectOf(event.type, event.subjectId);
+
+  return {
+    id: newId("workflow_run"),
+    workspaceId: event.workspaceId,
+    workflowId: workflow.id,
+    versionId: version.id,
+    triggerType: "event",
+    eventId: event.id,
+    triggerId: trigger.id,
+    scheduledSlot: null,
+    requestKey: null,
+    dedupeKey: null,
+    input: eventPayload(event),
+    subjectKind: subject?.kind ?? null,
+    subjectId: subject?.id ?? null,
+    startedBy: null,
+    actsAs: version.publishedBy ?? event.actorUserId,
+    driver: "hub",
+    steps: stepRows(definition, newId),
+  };
 }

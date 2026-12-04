@@ -64,7 +64,7 @@ export const peopleDirectory: Listener = {
     step("people-directory", async () => {
       for (const userId of unique(events.map((event) => event.subjectId))) {
         // oxlint-disable-next-line no-await-in-loop -- one member after another.
-        await personForMember(ctx.tx, ctx, userId);
+        if (await personForMember(ctx.tx, ctx, userId)) ctx.tally("people");
       }
     }),
   reconcile: (workspaceId, ctx) =>

@@ -4,7 +4,13 @@
 // list all read these types.
 
 /** What a step does, as the agent labels it (spec 4.1). The label only; every kind is code or an agent session. */
-export const STEP_KINDS = ["read", "process", "write", "notify", "agent", "wait"] as const;
+export const AUTHORED_STEP_KINDS = ["read", "process", "write", "notify", "agent", "wait"] as const;
+
+/**
+ * Every kind a step can have: the agent's kinds, and `builtin`, the locked first step of a system
+ * check that Comp AI runs itself (ADR 0057). Nobody writes a built-in step.
+ */
+export const STEP_KINDS = [...AUTHORED_STEP_KINDS, "builtin"] as const;
 
 export type StepKind = (typeof STEP_KINDS)[number];
 
@@ -87,6 +93,19 @@ export type WorkflowStepView = {
   hasCode: boolean;
   /** Set while the agent writes the step. */
   writing?: StepWriting;
+  /**
+   * Set for a built-in step (kind `builtin`, ADR 0057): what the check does and when it starts.
+   * Nobody can edit, move or delete it.
+   */
+  builtin?: BuiltinStepView;
+};
+
+/** A built-in step's lines, already in words. */
+export type BuiltinStepView = {
+  /** What the check does: "Keeps each control's evidence current from its signals." */
+  description: string;
+  /** When it starts: "Starts on 35 events", or "On each connection's scan interval". */
+  starts: string;
 };
 
 /** One way the workflow starts, in words. */

@@ -30,6 +30,7 @@ import {
 } from "../../lib/synced-workflows.ts";
 import { SUSPENDED_WORDS, type WorkflowStatus } from "../../lib/workflow-runs.ts";
 import {
+  canResetCheck,
   type EditorWorkflow,
   manualFields,
   PUBLISH_LABELS,
@@ -71,6 +72,10 @@ export interface EditorHeaderProps {
   readonly onVersions: () => void;
   /** Archive asks first; the editor owns the dialog. */
   readonly onArchive: () => void;
+  /** Pausing a check warns first that its work stops (spec 10.3); the editor owns the dialog. */
+  readonly onPauseCheck: () => void;
+  /** Reset a changed check to its preset: the added steps go (spec 10.5). */
+  readonly onReset: () => void;
 }
 
 /**
@@ -148,6 +153,8 @@ export function EditorHeader({
   onPublish,
   onVersions,
   onArchive,
+  onPauseCheck,
+  onReset,
 }: EditorHeaderProps) {
   const target = { userId, workspaceId, id: workflow.id };
 
@@ -170,6 +177,11 @@ export function EditorHeader({
 
   const setStatus = useMutation({
     ...setWorkflowStatusMutation,
+    onSuccess: (_, { action }) => {
+      // A resumed check runs what waited while it was paused, then rebuilds (spec 10.3).
+      if (action === "resume" && workflow.check !== null)
+        toast.success("Resumed. It catches up on what happened while it was paused.");
+    },
     onError: (error) => toast.error(error.message),
   });
 
@@ -181,7 +193,8 @@ export function EditorHeader({
     ? null
     : "Only owners and admins can change a system workflow.";
 
-  const actions = workflow.canEdit ? statusActions(status.key) : [];
+  const actions = workflow.canEdit ? statusActions(status.key, workflow.check !== null) : [];
+  const resettable = canResetCheck(workflow);
 
   return (
     <WorkspacePageHeader>
@@ -278,7 +291,7 @@ export function EditorHeader({
           </TooltipTrigger>
           <TooltipContent>Versions</TooltipContent>
         </Tooltip>
-        {actions.length > 0 && (
+        {(actions.length > 0 || resettable) && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="ghost" size="icon-sm" aria-label="Workflow options" />}
@@ -292,6 +305,10 @@ export function EditorHeader({
                     {actions.length > 1 && <DropdownMenuSeparator />}
                     <DropdownMenuItem onClick={onArchive}>{ACTION_WORDS.archive}</DropdownMenuItem>
                   </Fragment>
+                ) : action === "pause" && workflow.check !== null ? (
+                  <DropdownMenuItem key={action} onClick={onPauseCheck}>
+                    Pause…
+                  </DropdownMenuItem>
                 ) : (
                   <DropdownMenuItem
                     key={action}
@@ -301,6 +318,12 @@ export function EditorHeader({
                     {ACTION_WORDS[action]}
                   </DropdownMenuItem>
                 ),
+              )}
+              {resettable && (
+                <>
+                  {actions.length > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onClick={onReset}>Reset to default…</DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

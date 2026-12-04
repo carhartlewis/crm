@@ -31,6 +31,29 @@ export class ListenerError extends Schema.TaggedError<ListenerError>()("Listener
   message: Schema.String,
 }) {}
 
+/**
+ * What a check's built-in step counts, per kind of row it changed (ADR 0057). `@comp/workflows/checks`
+ * re-exports them with the run summary.
+ */
+export const TALLY_KEYS = [
+  "people",
+  "links",
+  "signals",
+  "proofs_added",
+  "proofs_revoked",
+  "control_states",
+  "tasks_opened",
+  "tasks_closed",
+  "risks",
+  "claims",
+  "scores",
+  "documents",
+  "drifts",
+  "sessions",
+] as const;
+
+export type TallyKey = (typeof TALLY_KEYS)[number];
+
 /** What `prepare` gets: no transaction, since it may call Jev, the agent or storage. */
 export interface PrepareCtx {
   readonly workspaceId: string;
@@ -49,6 +72,11 @@ export interface ApplyCtx<Tx, Writers> {
   readonly emit: (event: HubEventInput) => Promise<void>;
   /** signals, evidence, controlState, tasks, risks, trust and score. */
   readonly writers: Writers;
+  /**
+   * Counts rows the delivery changed, for its run's summary (ADR 0057). The writers count
+   * their own rows; a listener counts the rows it writes itself.
+   */
+  readonly tally: (key: TallyKey, n?: number) => void;
 }
 
 export interface HubListener<Tx, Writers, P = void> {

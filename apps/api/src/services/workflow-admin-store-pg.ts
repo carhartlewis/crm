@@ -3,6 +3,7 @@ import type { JsonValue } from "@comp/workflows/json";
 import type { SuspendedReason, WorkflowStatusValue } from "@comp/workflows/model";
 import type { StoredTrigger } from "@comp/workflows/presets";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
+import { strongestRole } from "./compliance/context.ts";
 import type {
   AdminItem,
   AdminRun,
@@ -262,8 +263,8 @@ export function pgWorkflowAdminStore(
         pool,
         'SELECT role FROM "member" WHERE "organizationId" = $1 AND "userId" = $2 LIMIT 1',
         [workspaceId, userId],
-        (row: { role: string }): MemberRole =>
-          row.role === "owner" || row.role === "admin" ? row.role : "member",
+        // A comma-separated list, as the compliance API reads it: the strongest role counts.
+        (row: { role: string }): MemberRole => strongestRole(row.role),
       ),
 
     users: async (ids) => {
@@ -351,7 +352,19 @@ export function pgWorkflowAdminStore(
           values,
         );
 
-        return (updated.rowCount ?? 0) > 0;
+        const changed = (updated.rowCount ?? 0) > 0;
+
+        if (changed && patch.deliveries)
+          await client.query(
+            patch.deliveries.hold
+              ? `UPDATE hub_delivery SET status = 'paused'
+                  WHERE workspace_id = $1 AND listener = $2 AND status = 'pending'`
+              : `UPDATE hub_delivery SET status = 'pending', next_attempt_at = now()
+                  WHERE workspace_id = $1 AND listener = $2 AND status = 'paused'`,
+            [workspaceId, patch.deliveries.listener],
+          );
+
+        return changed;
       });
 
       return { changed: result, txid };

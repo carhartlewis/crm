@@ -4,12 +4,13 @@ import { createMemoryKv } from "@comp/core/kv";
 import { RedisClient } from "bun";
 import { Pool } from "pg";
 import { type EngineIdKind, makeWorkflowEngine } from "./workflow-engine.ts";
-import { createWorkflowQueue } from "./workflow-bullmq.ts";
+import { createHubQueue } from "./hub/hub-bullmq.ts";
+import { makeProvisioning } from "./workflow-provision.ts";
 import { createRedisSlots } from "./workflow-slots.ts";
 import type { StepReply } from "./workflow-step-client.ts";
 import { pgWorkflowStore } from "./workflow-store-pg.ts";
 import type { JsonObject } from "@comp/workflows/json";
-import { RETIRED_PRESETS, presetByKey, updatePlan } from "@comp/workflows/presets";
+import { RETIRED_PRESETS, retiredPresetByKey, updatePlan } from "@comp/workflows/presets";
 import { createDb } from "@comp/core/db";
 import { makeHub } from "./hub/hub-core.ts";
 import { pgHubStore } from "./hub/hub-store-pg.ts";
@@ -76,7 +77,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
   const queued: { runId: string; at: number | undefined }[] = [];
 
   test("workspace creation queues one provisioning job across repeated requests", async () => {
-    const { queue, jobs } = createWorkflowQueue(REDIS_URL, `comp-test-${workspaceId}`);
+    const { queue, jobs } = createHubQueue(REDIS_URL, `comp-test-${workspaceId}`);
 
     try {
       await jobs.provision(workspaceId);
@@ -143,7 +144,16 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
     log: () => {},
     sleep: async () => {},
     retryWaitsMs: [1, 1],
-    // The retired presets stand in as presets, so provisioning has some to make.
+  });
+
+  // Provisioning is the hub's (ADR 0057); the retired presets stand in as presets, so it has
+  // some to make.
+  const provisioning = makeProvisioning({
+    store,
+    kv: createMemoryKv(),
+    newId: (kind) => createId(ID_PREFIXES[kind]),
+    now: Date.now,
+    log: () => {},
     presets: RETIRED_PRESETS,
     retired: [],
   });
@@ -200,8 +210,8 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       workspaceId,
     ]);
 
-    expect(await engine.provisionWorkspace(workspaceId)).toBe(RETIRED_PRESETS.length);
-    expect(await engine.provisionWorkspace(workspaceId)).toBe(0);
+    expect(await provisioning.provisionWorkspace(workspaceId)).toBe(RETIRED_PRESETS.length);
+    expect(await provisioning.provisionWorkspace(workspaceId)).toBe(0);
 
     await store.recordEvents([
       { workspaceId, type: "company.created", subjectId: companyId, actorUserId: userId },
@@ -512,7 +522,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
   });
 
   test("provisioning and preset updates write the synced draft columns (ADR 0042)", async () => {
-    const preset = presetByKey("research-contact");
+    const preset = retiredPresetByKey("research-contact");
     const workflow = await store.presetWorkflow(workspaceId, "research-contact");
 
     if (!preset || !workflow) throw new Error("preset missing");
@@ -631,7 +641,7 @@ describe.skipIf(!infra)("the engine on Postgres and Redis", () => {
       [research.id, [first, second]],
     );
 
-    const nodes = presetByKey("research-company")?.definition.nodes.length ?? 0;
+    const nodes = retiredPresetByKey("research-company")?.definition.nodes.length ?? 0;
 
     expect(runs.rows.map((row) => [row.subject_id, row.steps])).toEqual(
       [first, second].toSorted().map((id) => [id, nodes]),

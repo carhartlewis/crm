@@ -118,15 +118,17 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Workflow**: A workspace's graph of steps, with triggers and versions (table `workflow`, ADR 0038). It has a draft and at most one active version. Shown on the Workflows page.
 
-**System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. Research (`research-company`, `research-contact`, `research-deal`) and Fill the rest (`fill-field`) are system workflows.
+**System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. The core checks are system workflows (ADR 0057); research and Fill the rest were, and are retired.
 
-**Preset**: A system workflow's definition in code (`packages/workflows/src/presets`): key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change.
+**Preset**: A system workflow's definition in code: key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change. The check presets (`check:<id>`) are built in `apps/api/src/services/hub/check-presets.ts`; their version is the listener's version plus the check's revision.
 
 **Trigger**: What starts a run: an event from the catalog, a schedule, or a member who presses Run (a manual run, with an optional manual input). Triggers are part of each version's definition.
 
 **Step**: A node of a workflow. A **code step** is TypeScript that runs in an eve sandbox of the `workflows` agent. An **agent step** is a `comp` agent session with a skill, a task and typed return fields. An **`each` step** runs once per batch of a list.
 
-**Run**: One execution of a workflow version: a `workflow_run` row, one `workflow_step_run` row per step, and one `workflow_step_item` row per batch of an `each` step.
+**Run**: One execution of a workflow version: a `workflow_run` row, one `workflow_step_run` row per step, and one `workflow_step_item` row per batch of an `each` step. Its driver (`workflow_run.driver`) says who moves it: `engine`, `hub` (a delivery of a check) or `scans` (a scan); the engine moves only its own.
+
+**Check summary**: The built-in step's output on a check's run: the batch size, the rows written by kind and the events emitted (`CheckSummary`), counted through `ctx.tally`. A scan's run has a `ScanSummary`.
 
 **Preview run**: A run of the draft, saved as a version with source `preview` that is never active. Reads are real; every write is recorded as "would do" and not made.
 
@@ -192,9 +194,13 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Hub**: The event bus and its listeners (`Hub` service, `hub` queue).
 
-**Listener**: Code that the hub runs for given events, as a direct BullMQ job (ADR 0054).
+**Listener**: Code that the hub runs for given events, as a direct BullMQ job (ADR 0054). Each listener is the built-in step of one system check.
 
-**Delivery**: One event for one listener (table `hub_delivery`): pending, running, done or failed.
+**System check**: A system workflow (`check:<id>`) whose first step is a locked built-in step that the API runs: a hub listener, or vendor scans (ADR 0057). Each delivery or scan is one of its runs. Owners and admins can pause it and add steps after it.
+
+**Built-in step**: A step of kind `builtin` (`hub:<listener>` or `scans:scan`) that the hub or the scans queue runs, never eve. Nobody can edit, move or delete it.
+
+**Delivery**: One event for one listener (table `hub_delivery`): pending, running, done, failed, or paused while its check is paused. Each is one run of the workspace's check (`run_id`).
 
 **Clock**: The hub job that turns times that pass (fix-by dates, expiries) into events.
 

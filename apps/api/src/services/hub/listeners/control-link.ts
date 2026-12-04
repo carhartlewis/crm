@@ -6,7 +6,7 @@ import type { JevClient, JevQuestions } from "@comp/memory/jev";
 import { Effect, Option, Schema } from "effect";
 import type { DbTx } from "../../txid.ts";
 import { linkSourceReaders, sourcesOfEvent } from "../../vendor-findings-sources.ts";
-import { ListenerError, type Listener, type ListenerCtx } from "../listener.ts";
+import { ListenerError, type Listener, type ListenerCtx, type ListenerSpec } from "../listener.ts";
 import { type LinkPick, writeJevLinks } from "../writers/links.ts";
 import { step } from "./run.ts";
 
@@ -272,6 +272,13 @@ async function linkInput(
   }
 }
 
+/** Its id, version and events, without deps: the check presets read them (ADR 0057). */
+export const CONTROL_LINK_SPEC = {
+  id: "control-link",
+  version: 1,
+  events: LINK_ON_EVENTS,
+} as const satisfies ListenerSpec;
+
 export function makeControlLink(deps: ControlLinkDeps): Listener<readonly SourceToLink[]> {
   const log = deps.log ?? (() => undefined);
 
@@ -390,9 +397,7 @@ export function makeControlLink(deps: ControlLinkDeps): Listener<readonly Source
   }
 
   return {
-    id: "control-link",
-    version: 1,
-    events: LINK_ON_EVENTS,
+    ...CONTROL_LINK_SPEC,
     emits: ["control_signal.changed"],
     prepare: (events, ctx) =>
       Effect.tryPromise({
@@ -421,7 +426,7 @@ async function applyLinks(ctx: ListenerCtx, source: SourceToLink) {
 
   const { fallback, fallbackEvidenceCode } = links;
 
-  await writeJevLinks(
+  const linked = await writeJevLinks(
     ctx.tx,
     ctx,
     source.kind,
@@ -429,6 +434,9 @@ async function applyLinks(ctx: ListenerCtx, source: SourceToLink) {
     source.picks,
     fallback ? { scfControlId: fallback, evidenceCode: fallbackEvidenceCode } : null,
   );
+
+  // The run's summary counts sources whose links changed (ADR 0057).
+  if (linked) ctx.tally("links");
 
   // The source's signals follow its links.
   await ctx.writers.signals.refresh(ctx, source.kind, source.sourceId);

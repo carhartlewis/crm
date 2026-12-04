@@ -626,7 +626,8 @@ comp-neo's writing flow, in monochrome:
 ### 8.8 The list
 
 - `PageShell` `standard` and `DataTable` with `useListTable`. Columns: name (with a **System** `Badge variant="outline"`), triggers in words ("When a company is created"), status, last run, next run, and failures in the last 7 days. Status and last run cells use the 8.1 mark and word in `text-muted-foreground`, never a tone dot.
-- Row actions through `RecordRowMenu`; bulk Pause, Resume and Archive; `?archived=1` in nuqs. List keys work as on every list. Empty: `EmptyState`.
+- Row actions through `RecordRowMenu`; bulk Pause, Resume and Archive. List keys work as on every list.
+- The system checks are always listed (ADR 0057). Archived workflows leave the list: there is no archived toggle (`?archived=1` is gone), and an archived workflow opens only from a link, such as a record's runs. There is no blank state; a loaded list with no rows is a workspace whose checks are still being made, and says so with a busy empty state.
 - **New workflow** (⌥⇧W) opens the new workflow composer (8.2).
 
 ### 8.9 Live data

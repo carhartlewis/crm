@@ -1,5 +1,6 @@
 import type { NodeRunState } from "@comp/ui/patterns/workflow/types";
 import {
+  checkOf,
   failuresByWorkflow,
   lastRun,
   liveRun,
@@ -24,6 +25,9 @@ export interface WorkflowListRow {
   readonly description: string;
   /** A system workflow (a preset): it shows a System badge. */
   readonly system: boolean;
+  /** A system check (ADR 0057): it pauses and resumes, never archives or runs by hand. */
+  readonly check: boolean;
+  readonly presetKey: string | null;
   readonly status: WorkflowStatus;
   readonly archived: boolean;
   /** How it starts, in words: "When a company is created". */
@@ -63,16 +67,21 @@ export function workflowListRows(input: {
   return input.workflows.map((workflow) => {
     const rows = triggersOf.get(workflow.id) ?? [];
     const last = lastRun(input.runs, workflow.id);
+    const check = checkOf(workflow);
 
     return {
       id: workflow.id,
       name: workflow.name,
       description: workflow.description,
       system: workflow.owner_kind === "system",
+      check: check !== null,
+      presetKey: workflow.preset_key,
       status: workflowStatus(workflow),
       archived: workflow.status === "archived",
-      // Trigger rows exist only for a published version; a draft has none yet.
-      triggers: workflow.active_version_id === null ? [NOT_PUBLISHED] : triggerWords(rows),
+      // Trigger rows exist only for a published version; a draft has none yet. A check's up to 35
+      // events read as one line.
+      triggers:
+        workflow.active_version_id === null ? [NOT_PUBLISHED] : triggerWords(rows, { check }),
       lastRun: last ? { state: runState(last), at: last.created_at } : null,
       nextRunAt: nextRun(workflow, rows),
       failures: failures.get(workflow.id) ?? 0,
@@ -83,31 +92,92 @@ export function workflowListRows(input: {
   });
 }
 
-/** The list shows archived workflows only with `?archived=1`; otherwise it hides them. */
-export function shownRows(rows: readonly WorkflowListRow[], archived: boolean) {
-  return rows.filter((row) => row.archived === archived);
+/**
+ * The rows the list shows: every workflow that is not archived. Archived ones leave the list; a
+ * link to one (a record's runs) still opens it.
+ */
+export function listedRows(rows: readonly WorkflowListRow[]) {
+  return rows.filter((row) => !row.archived);
 }
+
+/** Whether the viewer may change this row: anyone a workspace workflow, managers a system one. */
+const changeable = (row: Pick<WorkflowListRow, "system">, manager: boolean) =>
+  !row.system || manager;
 
 /** The order of the Status column: what needs attention first. */
 const STATUS_ORDER = { suspended: 0, active: 1, paused: 2, draft: 3, archived: 4 } as const;
 
 export const statusRank = (row: WorkflowListRow) => STATUS_ORDER[row.status.key];
 
-/** What the bulk menu offers for the selected rows: each action that would change one of them. */
-export function bulkActions(rows: readonly WorkflowListRow[]) {
+/**
+ * What the bulk menu offers for the selected rows: each action that would change one of them that
+ * the viewer may change. A check is never archived.
+ */
+export function bulkActions(rows: readonly WorkflowListRow[], manager: boolean) {
+  const actions = rows.map(rowAction(manager));
+
   return {
-    pause: rows.some((row) => row.status.key === "active"),
-    resume: rows.some((row) => row.status.key === "paused" || row.status.key === "suspended"),
-    archive: rows.some((row) => !row.archived),
+    pause: actions.some((can) => can.pause),
+    resume: actions.some((can) => can.resume),
+    archive: actions.some((can) => can.archive),
   };
 }
 
-/** What one row's `…` menu offers, by its status. */
-export function rowActions(row: Pick<WorkflowListRow, "status" | "archived">) {
+/** What one row's `…` menu offers, by its status, whether it is a check, and the viewer's role. */
+export function rowActions(
+  row: Pick<WorkflowListRow, "status" | "archived" | "system" | "check">,
+  manager: boolean,
+) {
+  if (!changeable(row, manager)) return { pause: false, resume: false, archive: false };
+
   return {
     pause: row.status.key === "active",
     resume: row.status.key === "paused" || row.status.key === "suspended",
-    archive: !row.archived,
+    archive: !row.archived && !row.check,
+  };
+}
+
+const rowAction =
+  (manager: boolean) => (row: Pick<WorkflowListRow, "status" | "archived" | "system" | "check">) =>
+    rowActions(row, manager);
+
+/** The ids of the selected rows an action applies to: never a check to archive. */
+export function actionIds(
+  rows: readonly WorkflowListRow[],
+  action: "pause" | "resume" | "archive",
+  manager: boolean,
+): string[] {
+  return rows.flatMap((row) => (rowActions(row, manager)[action] ? [row.id] : []));
+}
+
+/**
+ * The warning before pausing (spec 10.3), when a check the viewer may pause is among the rows:
+ * its evidence, tasks or claims stop until resume. `warningOf` gives a check's `pauseWarning` by
+ * its preset key. Null when no check would pause, so the pause runs at once.
+ */
+export function pauseConfirm(
+  rows: readonly Pick<
+    WorkflowListRow,
+    "name" | "check" | "presetKey" | "status" | "archived" | "system"
+  >[],
+  manager: boolean,
+  warningOf: (presetKey: string | null) => string | null,
+): { readonly title: string; readonly warnings: readonly string[] } | null {
+  const checks = rows.filter((row) => row.check && rowActions(row, manager).pause);
+
+  if (checks.length === 0) return null;
+
+  const only = checks.length === 1 ? checks[0] : undefined;
+
+  const warnings = checks.map((row) => {
+    const warning = warningOf(row.presetKey) ?? "It stops for this workspace until you resume it.";
+
+    return only ? warning : `${row.name}: ${warning}`;
+  });
+
+  return {
+    title: only ? `Pause ${only.name}?` : `Pause ${checks.length} system checks?`,
+    warnings,
   };
 }
 

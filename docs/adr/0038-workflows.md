@@ -2,7 +2,11 @@
 
 **Status:** accepted (2026-11). Supersedes in part [0025](0025-records-fill-themselves.md),
 [0030](0030-research-queue.md) and [0031](0031-research-slots-per-kind.md): research and "Fill the
-rest" are now system workflows on the `workflows` queue. Spec: `.scratch/workflows/spec.md`.
+rest" are now system workflows on the `workflows` queue. Superseded in part by
+[0054](0054-compliance-hub.md) (dispatch leaves the engine) and
+[0057](0057-core-checks-are-system-workflows.md): check presets are built in `apps/api`,
+provisioning runs in the hub, and a check's runs are driven by the API. Spec:
+`.scratch/workflows/spec.md`.
 
 ## Context
 

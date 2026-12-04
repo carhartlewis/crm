@@ -23,6 +23,9 @@ import { pgConnectionStore } from "./connections/store-pg.ts";
 import { fakeSts, type FakeRole, memoryConnections } from "./connections/testing.ts";
 import { createFixtureRunner, FIXTURE_ACCOUNT, fixtureOutput } from "./scans/fixture-runner.ts";
 import { makeScans } from "./scans/scan-core.ts";
+import { SYSTEM_PRESETS } from "./system-presets.ts";
+import { makeProvisioning } from "./workflow-provision.ts";
+import { pgWorkflowStore } from "./workflow-store-pg.ts";
 import { pgScanStore } from "./scans/scan-store-pg.ts";
 import { makeVendorDocuments } from "./vendor-documents.ts";
 import { makeVendorFindings } from "./vendor-findings.ts";
@@ -457,6 +460,20 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     }
 
     await seedWorkspace(pool, workspaceId, [owner, member]);
+
+    // Every core check is a system workflow in the workspace (ADR 0057): each delivery and each
+    // scan below is also a run of one.
+    expect(
+      await makeProvisioning({
+        store: pgWorkflowStore(pool, () => createId(ID_PREFIXES.workflow_event)),
+        kv,
+        newId: (kind) => createId(ID_PREFIXES[kind]),
+        now: nowMs,
+        log: (message) => logs.push(message),
+        retired: [],
+      }).provisionWorkspace(workspaceId),
+    ).toBe(SYSTEM_PRESETS.length);
+
     await ok(compliance.adopt(asOwner, { key: "soc2" }));
     await ok(
       vendors.create(asOwner, {
@@ -601,7 +618,53 @@ describe.skipIf(!infra)("vendor findings on Postgres", () => {
     expect(await events("vendor_finding.found")).toHaveLength(3);
     expect(await events("vendor_scan.completed")).toHaveLength(1);
 
+    // The scan is one run of the scan check, with its summary (ADR 0057).
+    const [scanRun] = await rows<{
+      id: string;
+      status: string;
+      trigger_type: string;
+      driver: string;
+    }>(
+      `SELECT r.id, r.status, r.trigger_type, r.driver FROM workflow_run r
+         JOIN workflow w ON w.id = r.workflow_id
+        WHERE r.workspace_id = $1 AND w.preset_key = 'check:vendor-scans' AND r.request_key = $2`,
+      [`scan:${scanJobs[0]}`],
+    );
+
+    expect(scanRun).toMatchObject({ status: "succeeded", trigger_type: "manual", driver: "scans" });
+
+    const [scanStep] = await rows<{ status: string; output: unknown }>(
+      "SELECT status, output FROM workflow_step_run WHERE workspace_id = $1 AND run_id = $2",
+      [scanRun?.id],
+    );
+
+    expect(scanStep).toEqual({
+      status: "succeeded",
+      output: {
+        summary: {
+          scanId: scanJobs[0],
+          vendorId,
+          connectionId,
+          coverage: "full",
+          found: 3,
+          reopened: 0,
+          fixed: 0,
+        },
+      },
+    });
+
     await drain();
+
+    // Every delivery of the workspace is a succeeded run of its check, once.
+    const [checkRuns] = await rows<{ deliveries: number; runs: number; open: number }>(
+      `SELECT count(*)::int AS deliveries, count(DISTINCT d.run_id)::int AS runs,
+              count(*) FILTER (WHERE r.status <> 'succeeded')::int AS open
+         FROM hub_delivery d LEFT JOIN workflow_run r ON r.id = d.run_id
+        WHERE d.workspace_id = $1`,
+    );
+
+    expect(checkRuns?.deliveries).toBeGreaterThan(0);
+    expect(checkRuns).toMatchObject({ runs: checkRuns?.deliveries, open: 0 });
 
     const rowsByResource = await rows<{ id: string; resource_id: string; suppressed: boolean }>(
       "SELECT id, resource_id, suppressed FROM vendor_finding WHERE workspace_id = $1 ORDER BY resource_id",

@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { EVENT_TYPES, isEventType, MAX_EVENT_DEPTH } from "@comp/core/events";
 import { LISTENER_ID } from "@comp/core/events/listener";
 import { longestChain } from "../loop.ts";
-import { hubListeners } from "./index.ts";
+import { hubListeners, LISTENER_SPECS } from "./index.ts";
+
+/** Entries by id, so two registries compare whatever their order. */
+function sorted<T extends { readonly id: string }>(entries: readonly T[]) {
+  return entries.toSorted((a, b) => a.id.localeCompare(b.id));
+}
 
 // The listeners the hub runs. The walk reads only ids, events and emits, so nothing below is
 // reached.
@@ -43,6 +48,12 @@ describe("the listener registry (spec 8.3)", () => {
       "trust-claims",
       "vendor-reports",
     ]);
+  });
+
+  test("LISTENER_SPECS holds every listener's id, version and events (ADR 0057)", () => {
+    expect(
+      sorted(LISTENER_SPECS).map(({ id, version, events }) => ({ id, version, events })),
+    ).toEqual(sorted(LISTENERS).map(({ id, version, events }) => ({ id, version, events })));
   });
 
   test("ids are unique and kebab case", () => {

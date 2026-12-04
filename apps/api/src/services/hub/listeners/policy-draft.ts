@@ -12,7 +12,7 @@ import type { JsonObject } from "@comp/workflows/json";
 import { Effect } from "effect";
 import type { AgentCaller } from "../../chat-agent.ts";
 import type { AgentSessions } from "../../workflow-sessions.ts";
-import { ListenerError, type Listener } from "../listener.ts";
+import { ListenerError, type Listener, type ListenerSpec } from "../listener.ts";
 import { observedTools, storedDrift } from "./policy-drift.ts";
 
 /**
@@ -196,11 +196,16 @@ async function prepareOne(
   return { kind: "started", policyId, sessionId };
 }
 
+/** Its id, version and events, without deps: the check presets read them (ADR 0057). */
+export const POLICY_DRAFT_SPEC = {
+  id: "policy-draft",
+  version: 1,
+  events: ["policy.drift_detected"],
+} as const satisfies ListenerSpec;
+
 export function makePolicyDraft(deps: PolicyDraftDeps): Listener<readonly PreparedDraft[]> {
   return {
-    id: "policy-draft",
-    version: 1,
-    events: ["policy.drift_detected"],
+    ...POLICY_DRAFT_SPEC,
     emits: [],
     prepare: (events, ctx) => {
       const { sessions } = deps;
@@ -229,7 +234,11 @@ export function makePolicyDraft(deps: PolicyDraftDeps): Listener<readonly Prepar
           }),
       });
     },
-    // The session writes the draft through the API; nothing is written here.
-    apply: () => Effect.void,
+    // The session writes the draft through the API; nothing is written here. The run's summary
+    // counts the sessions started (ADR 0057).
+    apply: (_events, prepared, ctx) =>
+      Effect.sync(() =>
+        ctx.tally("sessions", prepared.filter((draft) => draft.kind === "started").length),
+      ),
   };
 }

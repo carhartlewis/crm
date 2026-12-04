@@ -9,12 +9,14 @@ import {
   WorkflowProblems,
 } from "@comp/core/api";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { BUILTIN_STEP_KEY, type CheckId, checkIdOf, HUB_CHECK_IDS } from "@comp/workflows/checks";
 import type { Problem, WorkflowDefinition } from "@comp/workflows/definition";
 import type { JsonObject, JsonValue } from "@comp/workflows/json";
 import { MAX_DRAFT_CHECKPOINTS } from "@comp/workflows/model";
 import {
+  LOCKED_MESSAGE,
+  lockedProblems,
   matchPresetTriggers,
-  presetByKey,
   updatePlan,
   type WorkflowPreset,
 } from "@comp/workflows/presets";
@@ -22,8 +24,11 @@ import { whatChangedProblem } from "@comp/workflows/rules";
 import { Context, Duration, Effect, Layer, Option, Redacted, Result } from "effect";
 import { AppConfig } from "../config.ts";
 import { proxiedSession } from "./Chats.ts";
+import { Hub, type HubService } from "./hub/Hub.ts";
 import { Postgres } from "./Postgres.ts";
+import { presetByKey } from "./system-presets.ts";
 import { WorkflowEngine, type WorkflowEngineService } from "./WorkflowEngine.ts";
+import { NOT_RUNNABLE_MESSAGE } from "./workflow-engine.ts";
 import type {
   AdminItem,
   AdminRun,
@@ -67,6 +72,11 @@ export { type CreateDraftInput, createWorkflowDraft } from "./workflow-create.ts
  * Who may do what (spec 5.4): every member reads every workflow of the workspace, sees its runs
  * and starts manual runs. Any member changes a workspace workflow; only owners and admins change
  * a system workflow (edit, rename, publish, preview, pause, resume, archive, Reset to default).
+ *
+ * A system check (ADR 0057, spec 10.5) is a system workflow whose built-in step the API runs.
+ * Owners and admins add steps after it, preview, publish, pause, resume and reset it. Nobody
+ * edits, moves or deletes the built-in step, changes its triggers or manual input, renames it,
+ * starts it by hand or archives it: `lockedProblems` refuses those changes with `locked`.
  */
 
 export type WorkflowFailure =
@@ -131,6 +141,8 @@ export interface WorkflowsDeps {
   readonly now: () => Date;
   /** Waits between reads of a run the agent waits for. */
   readonly sleep: (ms: number) => Effect.Effect<void>;
+  /** After a check's resume commits: its held deliveries run and it reconciles (ADR 0057). */
+  readonly checks: Pick<HubService, "resumed">;
 }
 
 const FINISHED = new Set(["succeeded", "failed", "canceled"]);
@@ -149,6 +161,63 @@ const forbiddenSystem = () =>
   });
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
+
+/** A change to a check's locked parts (ADR 0057): `problems` carry `locked`. */
+const lockedFailure = (problems: readonly Problem[]) =>
+  new WorkflowProblems({
+    message: LOCKED_MESSAGE,
+    problems: problems.map(({ path, message }) => ({ path, message })),
+    locked: true,
+  });
+
+/** What a check refuses outright (ADR 0057). */
+const checkRefusal = (path: string, message: string) =>
+  lockedFailure([{ path, message: `${LOCKED_MESSAGE} ${message}` }]);
+
+/** The check a workflow is, or null. */
+const checkOf = (workflow: Pick<AdminWorkflow, "ownerKind" | "presetKey">): CheckId | null =>
+  workflow.ownerKind === "system" ? checkIdOf(workflow.presetKey) : null;
+
+/** The preset whose locked parts a draft must keep: a check's, or none (no built-in step). */
+const lockedPresetOf = (workflow: Pick<AdminWorkflow, "ownerKind" | "presetKey">) =>
+  checkOf(workflow) && workflow.presetKey ? presetByKey(workflow.presetKey) : null;
+
+/**
+ * The operations that touch a check's locked parts by name: its built-in step, its triggers, its
+ * manual input and its name. Refused before they apply, so the refusal says `locked` whatever
+ * else the result would break.
+ */
+function lockedOps(ops: readonly DraftOp[]): Problem[] {
+  return ops.flatMap((op, index): Problem[] => {
+    const at = `ops[${index}]`;
+
+    switch (op.op) {
+      case "update_step":
+      case "edit_step_code":
+      case "replace_in_step_code":
+      case "remove_step":
+        return op.key === BUILTIN_STEP_KEY
+          ? [{ path: at, message: `${LOCKED_MESSAGE} Its built-in step cannot be changed.` }]
+          : [];
+      case "set_triggers":
+        return [{ path: at, message: `${LOCKED_MESSAGE} Its triggers are the check's events.` }];
+      case "set_manual":
+        return [{ path: at, message: `${LOCKED_MESSAGE} A check cannot be started by hand.` }];
+      case "rename":
+        return [
+          {
+            path: at,
+            message: `${LOCKED_MESSAGE} A system check keeps its name and description.`,
+          },
+        ];
+      default:
+        return [];
+    }
+  });
+}
+
+/** A check's listener, whose deliveries pause and resume with it; null for the scan check. */
+const listenerOf = (check: CheckId) => HUB_CHECK_IDS.find((id) => id === check) ?? null;
 
 /** A step's output for the agent: whole when small, else its first 8 KB as text. */
 export function agentOutput(output: JsonValue | null): JsonValue | null {
@@ -203,6 +272,8 @@ function refusedRun(reason: string, message: string): WorkflowFailure {
   if (reason === "not_found") return notFound();
 
   if (reason === "unavailable") return new AgentUnavailable({ message });
+
+  if (reason === "not_runnable") return new Invalid({ message: NOT_RUNNABLE_MESSAGE });
 
   return new Invalid({
     message: reason === "not_published" ? "Publish the workflow before you run it." : message,
@@ -343,6 +414,15 @@ export function makeWorkflows(deps: WorkflowsDeps) {
     Effect.gen(function* () {
       const { workflow, workspaceId } = yield* editable(actor, id);
       const target = action === "pause" ? "paused" : action === "resume" ? "active" : "archived";
+      const check = checkOf(workflow);
+
+      if (check && action === "archive")
+        return yield* checkRefusal(
+          "status",
+          "A system check cannot be archived. Pause it instead.",
+        );
+
+      const listener = check ? listenerOf(check) : null;
 
       if (action !== "archive" && workflow.activeVersionId === null)
         return yield* new Invalid({ message: "Publish the workflow first." });
@@ -363,10 +443,19 @@ export function makeWorkflows(deps: WorkflowsDeps) {
         store.updateWorkflow(
           workspaceId,
           id,
-          { status: target, clearSuspension: action === "resume" },
+          {
+            status: target,
+            clearSuspension: action === "resume",
+            // A check's deliveries wait while it is paused (ADR 0057).
+            deliveries:
+              listener && action !== "archive" ? { listener, hold: action === "pause" } : null,
+          },
           from,
         ),
       );
+
+      if (written.changed && check && action === "resume")
+        yield* Effect.promise(() => deps.checks.resumed(workspaceId, check));
 
       if (!written.changed)
         return yield* new Invalid({
@@ -424,7 +513,11 @@ export function makeWorkflows(deps: WorkflowsDeps) {
       patch: { readonly name?: string | undefined; readonly description?: string | undefined },
     ) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* editable(actor, id);
+        const { workspaceId, workflow } = yield* editable(actor, id);
+
+        if (checkOf(workflow) && (patch.name !== undefined || patch.description !== undefined))
+          return yield* checkRefusal("name", "A system check keeps its name and description.");
+
         const name = patch.name?.trim();
         const description = patch.description?.trim();
 
@@ -449,10 +542,14 @@ export function makeWorkflows(deps: WorkflowsDeps) {
         if (workflow.status === "archived")
           return yield* new Invalid({ message: "Restore the workflow before you change it." });
 
+        const touched = checkOf(workflow) ? lockedOps(ops) : [];
+
+        if (touched.length > 0) return yield* lockedFailure(touched);
+
         let problems: readonly Problem[] = [];
 
         const written = yield* call("draft", () =>
-          store.editDraft<readonly Problem[]>(
+          store.editDraft<{ readonly problems: readonly Problem[]; readonly locked: boolean }>(
             workspaceId,
             id,
             { id: deps.newId("workflow_draft_checkpoint"), createdBy: actor.userId },
@@ -460,7 +557,22 @@ export function makeWorkflows(deps: WorkflowsDeps) {
             (locked) => {
               const edit = applyDraftOps(draftOf(locked.draftDefinition), ops);
 
-              if (!edit.ok) return { ok: false, error: edit.problems };
+              if (!edit.ok) return { ok: false, error: { problems: edit.problems, locked: false } };
+
+              const lockedParts = [
+                ...lockedProblems(edit.definition, lockedPresetOf(locked)),
+                ...(edit.rename && checkOf(locked)
+                  ? [
+                      {
+                        path: "name",
+                        message: `${LOCKED_MESSAGE} A system check keeps its name and description.`,
+                      },
+                    ]
+                  : []),
+              ];
+
+              if (lockedParts.length > 0)
+                return { ok: false, error: { problems: lockedParts, locked: true } };
 
               problems = draftProblems(edit.definition);
 
@@ -477,10 +589,12 @@ export function makeWorkflows(deps: WorkflowsDeps) {
         if (!written) return yield* notFound();
 
         if (!written.ok)
-          return yield* new WorkflowProblems({
-            message: "The draft was not changed.",
-            problems: written.error.map(({ path, message }) => ({ path, message })),
-          });
+          return yield* written.error.locked
+            ? lockedFailure(written.error.problems)
+            : new WorkflowProblems({
+                message: "The draft was not changed.",
+                problems: written.error.problems.map(({ path, message }) => ({ path, message })),
+              });
 
         return { txid: written.txid, problems };
       }),
@@ -551,6 +665,10 @@ export function makeWorkflows(deps: WorkflowsDeps) {
               };
 
             const draft = draftOf(locked.draftDefinition);
+            const lockedParts = lockedProblems(draft, lockedPresetOf(locked));
+
+            if (lockedParts.length > 0) return { ok: false, error: lockedFailure(lockedParts) };
+
             const grants = checkGrants(draft, grantable);
             const problems = [...draftProblems(draft), ...grants.problems];
 
@@ -636,11 +754,15 @@ export function makeWorkflows(deps: WorkflowsDeps) {
 
     restoreVersion: (actor: WorkflowActor, id: string, versionId: string) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* editable(actor, id);
+        const { workspaceId, workflow } = yield* editable(actor, id);
         const version = yield* call("restore", () => store.version(id, versionId));
 
         if (!version || version.source === "preview")
           return yield* new NotFound({ message: "Version not found" });
+
+        const lockedParts = lockedProblems(draftOf(version.definition), lockedPresetOf(workflow));
+
+        if (lockedParts.length > 0) return yield* lockedFailure(lockedParts);
 
         const written = yield* call("restore", () =>
           store.editDraft<never>(
@@ -812,6 +934,8 @@ export function makeWorkflows(deps: WorkflowsDeps) {
     ) =>
       Effect.gen(function* () {
         const { workflow, workspaceId } = yield* access(actor, id);
+
+        if (checkOf(workflow)) return yield* new Invalid({ message: NOT_RUNNABLE_MESSAGE });
 
         if (workflow.status === "archived")
           return yield* new Invalid({ message: "Restore the workflow before you run it." });
@@ -1070,6 +1194,7 @@ export class Workflows extends Context.Service<Workflows, WorkflowsService>()(
       const config = yield* AppConfig;
       const pool = yield* Postgres;
       const engine = yield* WorkflowEngine;
+      const hub = yield* Hub;
 
       // Once, off the start path: rows from before the synced draft columns (ADR 0042).
       yield* Effect.promise(() => backfillDraftColumns(pool)).pipe(
@@ -1098,7 +1223,8 @@ export class Workflows extends Context.Service<Workflows, WorkflowsService>()(
         newId: (kind) => createId(ID_PREFIXES[kind]),
         now: () => new Date(),
         sleep: (ms) => Effect.sleep(Duration.millis(ms)),
+        checks: hub,
       });
     }),
-  ).pipe(Layer.provide([Postgres.layer, WorkflowEngine.layer]));
+  ).pipe(Layer.provide([Postgres.layer, WorkflowEngine.layer, Hub.layer]));
 }

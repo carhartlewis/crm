@@ -10,6 +10,8 @@ export interface ScanStarter {
   readonly enqueue: (
     connectionId: string,
     trigger: ScanTrigger,
+    /** The member who pressed Scan now; the scan's run records them (ADR 0057). */
+    startedBy?: string | null,
   ) => Promise<{ readonly scanId: string; readonly active: boolean; readonly txid: number }>;
 }
 

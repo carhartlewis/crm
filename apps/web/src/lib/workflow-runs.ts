@@ -14,7 +14,16 @@ import {
   type WorkflowStepView,
   type WorkflowView,
 } from "@comp/ui/patterns/workflow/types";
+import {
+  type CheckId,
+  checkIdOf,
+  checkStartText,
+  SCAN_CHECK_ID,
+  TALLY_KEYS,
+  type TallyKey,
+} from "@comp/workflows/checks";
 import { EVENT_LABELS, isEventType } from "@comp/workflows/events";
+import type { JsonValue } from "@comp/workflows/json";
 import { Option, Schema } from "effect";
 import type {
   WorkflowRunRow,
@@ -117,7 +126,7 @@ export function triggerSentence(trigger: TriggerInput): string {
  */
 export function triggerWords(
   triggers: readonly TriggerSource[],
-  options: { readonly manual?: boolean } = {},
+  options: { readonly manual?: boolean; readonly check?: CheckId | null } = {},
 ): string[] {
   const words = triggers.flatMap((source) => {
     const trigger = readTrigger(source);
@@ -125,7 +134,60 @@ export function triggerWords(
     return trigger?.enabled ? [triggerSentence(trigger)] : [];
   });
 
+  // A check never runs by hand, and its up to 35 events read as one line (ADR 0057).
+  if (options.check) return [checkStartText(options.check, words.length)];
+
   return options.manual === true || words.length === 0 ? [...words, MANUAL_SENTENCE] : words;
+}
+
+// ---------------------------------------------------------------------------------------------
+// System checks (ADR 0057, spec 10)
+
+/**
+ * The check a workflow is: a system workflow made from a `check:` preset. Null for any other
+ * workflow, a workspace's own one included.
+ */
+export function checkOf(workflow: {
+  readonly owner_kind?: string;
+  readonly system?: boolean;
+  readonly preset_key?: string | null;
+  readonly presetKey?: string | null;
+}): CheckId | null {
+  const system = workflow.system ?? workflow.owner_kind === "system";
+
+  return system ? checkIdOf(workflow.preset_key ?? workflow.presetKey) : null;
+}
+
+/** Whether a workflow is a system check. */
+export const isCheckWorkflow = (workflow: Parameters<typeof checkOf>[0]) =>
+  checkOf(workflow) !== null;
+
+/** The kind of a check's locked first step. */
+export const BUILTIN_KIND = "builtin";
+
+/** A graph's built-in step, the check's locked first step, when it has one. */
+export function builtinNode<N extends { readonly kind: string }>(
+  nodes: readonly N[],
+): N | undefined {
+  return nodes.find((node) => node.kind === BUILTIN_KIND);
+}
+
+/**
+ * The trigger capsule of a check (spec 10.5): one line, "Starts on 35 events", or the scan
+ * interval for the scan check, which has no triggers. Never the manual line.
+ */
+export function checkTriggerViews(
+  check: CheckId,
+  triggers: readonly TriggerSource[],
+): TriggerView[] {
+  const events = triggers.filter((source) => readTrigger(source)?.enabled === true).length;
+
+  return [
+    {
+      kind: check === SCAN_CHECK_ID ? "schedule" : "event",
+      sentence: checkStartText(check, events),
+    },
+  ];
 }
 
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -397,6 +459,10 @@ export interface WorkflowViewOptions {
   >[];
   readonly now?: number;
   readonly timeZone?: string;
+  /** The workflow's description: what a check's built-in step does. */
+  readonly description?: string;
+  /** The check this workflow is (`checkOf`): its triggers read as one start line. */
+  readonly check?: CheckId | null;
 }
 
 type GraphNode = WorkflowGraph["nodes"][number];
@@ -422,7 +488,22 @@ function grantsOf(node: GraphNode, options: WorkflowViewOptions): StepGrant[] {
   });
 }
 
-function stepView(node: GraphNode, options: WorkflowViewOptions): WorkflowStepView {
+function stepView(node: GraphNode, options: WorkflowViewOptions, starts: string): WorkflowStepView {
+  if (node.kind === BUILTIN_KIND)
+    return {
+      key: node.key,
+      name: node.name,
+      label: node.label,
+      kind: "builtin",
+      each: null,
+      inputs: [],
+      outputs: node.outputs,
+      grants: [],
+      agent: null,
+      hasCode: false,
+      builtin: { description: options.description || node.label, starts },
+    };
+
   return {
     key: node.key,
     name: node.name,
@@ -448,10 +529,16 @@ export function workflowView(
   graph: WorkflowGraph,
   options: WorkflowViewOptions = {},
 ): WorkflowView {
+  const triggers = options.check
+    ? checkTriggerViews(options.check, graph.triggers)
+    : triggerViews(graph, options.triggerRows, options.now, options.timeZone);
+
+  const starts = triggers[0]?.sentence ?? "";
+
   return {
-    nodes: graph.nodes.map((node) => stepView(node, options)),
+    nodes: graph.nodes.map((node) => stepView(node, options, starts)),
     edges: graph.edges.map((edge) => ({ from: edge.from, to: edge.to })),
-    triggers: triggerViews(graph, options.triggerRows, options.now, options.timeZone),
+    triggers,
   };
 }
 
@@ -489,6 +576,98 @@ export function wouldDoLines(source: WouldDoSource): string[] | undefined {
 const json = (value: WorkflowRunStepRow["output"] | undefined) =>
   value === null || value === undefined ? undefined : JSON.stringify(value, null, 2);
 
+/** What a check's run wrote, by tally key (`CheckSummary.written`, spec 10.2): one and many. */
+const TALLY_WORDS: Readonly<Record<TallyKey, readonly [string, string]>> = {
+  people: ["person", "people"],
+  links: ["control link", "control links"],
+  signals: ["signal", "signals"],
+  proofs_added: ["proof added", "proofs added"],
+  proofs_revoked: ["proof revoked", "proofs revoked"],
+  control_states: ["control state", "control states"],
+  tasks_opened: ["task opened", "tasks opened"],
+  tasks_closed: ["task closed", "tasks closed"],
+  risks: ["risk", "risks"],
+  claims: ["trust claim", "trust claims"],
+  scores: ["score", "scores"],
+  documents: ["document", "documents"],
+  drifts: ["drift", "drifts"],
+  sessions: ["session", "sessions"],
+};
+
+const counted = (count: number, [one, many]: readonly [string, string]) =>
+  `${count} ${count === 1 ? one : many}`;
+
+const Count = Schema.Number.check(Schema.isFinite());
+
+/** A hub check's summary: `{ batch, written, emitted }`. */
+const CheckSummaryOutput = Schema.Struct({
+  batch: Count,
+  written: Schema.Record(Schema.String, Count),
+  emitted: Count,
+});
+
+const isTallyKey = (key: string): key is TallyKey => TALLY_KEYS.some((each) => each === key);
+
+/** A scan's summary: `{ scanId, vendorId, connectionId, coverage, found, reopened, fixed }`. */
+const ScanSummaryOutput = Schema.Struct({
+  scanId: Schema.String,
+  found: Count,
+  reopened: Count,
+  fixed: Count,
+});
+
+const decodeCheckSummary = Schema.decodeUnknownOption(CheckSummaryOutput);
+
+const decodeScanSummary = Schema.decodeUnknownOption(ScanSummaryOutput);
+
+/**
+ * A built-in step's output in words (spec 10.2): what the check wrote, the events it emitted, and
+ * the batch it was applied with; or what a scan found. Undefined for anything else, which then
+ * shows as JSON.
+ */
+export function checkSummaryText(output: JsonValue | null | undefined): string | undefined {
+  const check = Option.getOrUndefined(decodeCheckSummary(output));
+
+  if (check) {
+    // In the order of `TALLY_KEYS`; a key this build does not know yet reads as its words.
+    const known = TALLY_KEYS.flatMap((key) => {
+      const count = check.written[key] ?? 0;
+
+      return count > 0 ? [counted(count, TALLY_WORDS[key])] : [];
+    });
+
+    const unknown = Object.entries(check.written).flatMap(([key, count]) => {
+      const words = key.replace(/_/g, " ");
+
+      return !isTallyKey(key) && count > 0 ? [counted(count, [words, words])] : [];
+    });
+
+    const written = [...known, ...unknown];
+
+    const lines = [
+      written.length > 0 ? `Wrote: ${written.join(", ")}.` : "Nothing to change.",
+      check.emitted > 0 ? `Emitted ${counted(check.emitted, ["event", "events"])}.` : null,
+      check.batch > 1
+        ? `Applied with ${counted(check.batch - 1, ["other event", "other events"])}.`
+        : null,
+    ];
+
+    return lines.filter((line) => line !== null).join("\n");
+  }
+
+  const scan = Option.getOrUndefined(decodeScanSummary(output));
+
+  if (!scan) return undefined;
+
+  return [
+    `Found ${counted(scan.found, ["finding", "findings"])}.`,
+    scan.reopened > 0 ? `Reopened ${scan.reopened}.` : null,
+    scan.fixed > 0 ? `Fixed ${scan.fixed}.` : null,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+}
+
 /**
  * A step row from the workspace-wide shape, or from the run's own shape
  * (`workflowRunStepsCollection`), which adds the output and the log.
@@ -502,8 +681,10 @@ export interface RunViewInput {
   readonly steps: readonly RunStepSource[];
   /** This run's synced batches. */
   readonly items?: readonly WorkflowStepItemRow[];
-  /** The graph the run follows, for which steps are agent or `each` steps. */
-  readonly nodes: readonly Pick<GraphNode, "key" | "agent" | "each">[];
+  /** The graph the run follows, for which steps are agent, `each` or built-in steps. */
+  readonly nodes: readonly (Pick<GraphNode, "key" | "agent" | "each"> & {
+    readonly kind?: string;
+  })[];
   /** Every synced run of the workspace, for the queue position. */
   readonly runs?: readonly WorkflowRunRow[];
 }
@@ -529,7 +710,9 @@ export function runView(input: RunViewInput): RunView {
     const stepItems = items.filter((item) => item.node_key === key);
     const error = row?.error ?? undefined;
     const wouldDo = wouldDoLines(row?.would_do);
-    const output = json(row?.output);
+    // A built-in step's summary reads as words; anything else shows as JSON.
+    const summary = node?.kind === BUILTIN_KIND ? checkSummaryText(row?.output) : undefined;
+    const output = summary ?? json(row?.output);
     const resumesAt = row?.resume_at ?? null;
 
     const view: StepRunView = {

@@ -1163,6 +1163,11 @@ export class WorkflowProblems extends Schema.TaggedError<WorkflowProblems>()(
     message: Schema.String,
     /** What must be fixed first, each with where it is (`nodes[2].code`). */
     problems: Schema.Array(Schema.Struct({ path: Schema.String, message: Schema.String })),
+    /**
+     * True when the change touched a system check's locked parts (ADR 0057): its built-in step,
+     * that step's edges, its triggers, its manual input or its name. No retry changes that.
+     */
+    locked: Schema.optionalKey(Schema.Boolean),
   },
   { httpApiStatus: 400 },
 ) {}
@@ -1176,7 +1181,7 @@ export const WorkflowGraphNode = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
   label: Schema.String,
-  /** `read`, `process`, `write`, `notify`, `agent` or `wait`. */
+  /** `read`, `process`, `write`, `notify`, `agent`, `wait`, or `builtin` for a check's own step. */
   kind: Schema.String,
   inputs: Schema.Array(WorkflowPort),
   outputs: Schema.Array(WorkflowPort),
@@ -1208,6 +1213,8 @@ export const WorkflowGraphNode = Schema.Struct({
     }),
   ),
   hasCode: Schema.Boolean,
+  /** A check's built-in step (ADR 0057): what the API runs. Locked; shown with "Built in". */
+  builtin: Schema.optionalKey(Schema.Struct({ action: Schema.String })),
 });
 
 /** A definition without step code: steps, edges, triggers and the manual input. */

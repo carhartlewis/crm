@@ -1,6 +1,14 @@
 import chatIcon from "@carbon/icons/es/chat/16.js";
+import locked from "@carbon/icons/es/locked/16.js";
 import { carbonIcon } from "@comp/ui/components/icon";
 import { Button } from "@comp/ui/components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@comp/ui/components/empty";
 import { Sheet, SheetContent, SheetTitle } from "@comp/ui/components/sheet";
 import { Skeleton } from "@comp/ui/components/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@comp/ui/components/tabs";
@@ -40,6 +48,7 @@ import { EditorHeader } from "./editor-header.tsx";
 import { browserWidthStore, layoutParts, useEditorLayout } from "./editor-layout.ts";
 import { EditorLogs } from "./editor-logs.tsx";
 import {
+  chatMode,
   type EditorWorkflow,
   editorWorkflow,
   presetBanner,
@@ -55,6 +64,7 @@ import {
   EditorCompare,
   EditorPublish,
   EditorVersions,
+  PauseCheckConfirm,
   ResetConfirm,
 } from "./editor-sheets.tsx";
 import { PANES, paneStore, usePaneCollapsed, usePaneSize } from "./pane-resize.ts";
@@ -62,6 +72,7 @@ import { PanelBoundary } from "./panel-boundary.tsx";
 import { WorkflowChat } from "./workflow-chat.tsx";
 
 const ChatIcon = carbonIcon(chatIcon);
+const LockedIcon = carbonIcon(locked);
 
 export interface WorkflowEditorProps {
   readonly workflowId: string;
@@ -69,7 +80,7 @@ export interface WorkflowEditorProps {
   readonly workspaceId: string;
 }
 
-type EditorDialog = "publish" | "archive" | "reset";
+type EditorDialog = "publish" | "archive" | "reset" | "pause";
 
 /** A zoom tool's hotkey for its tooltip, as `HotkeyTooltip` shows one. */
 const zoomHotkey = (shortcut: Shortcut) => ({
@@ -96,6 +107,28 @@ function DetailFallback() {
       <Skeleton className="h-8 w-40" />
       <Skeleton className="h-24 w-full" />
     </div>
+  );
+}
+
+/**
+ * The chat pane for a member who cannot change this workflow (spec 10.5): owners and admins change
+ * system workflows. The canvas, runs and logs stay open to read.
+ */
+function ReadOnlyNote({ check }: { check: boolean }) {
+  return (
+    <Empty className="flex-1 select-none">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <LockedIcon />
+        </EmptyMedia>
+        <EmptyTitle>{check ? "A system check" : "A system workflow"}</EmptyTitle>
+        <EmptyDescription>
+          {check
+            ? "Comp AI runs this check for the workspace. Owners and admins can pause it or add steps after it. Its runs show in the logs."
+            : "Owners and admins can change it. Its runs show in the logs."}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 
@@ -242,6 +275,8 @@ function EditorBody({
     triggerRows,
     now: openedAt,
     timeZone,
+    description: workflow.description,
+    check: workflow.check,
   });
 
   const view = useWritingView(workflowId, savedView);
@@ -315,6 +350,7 @@ function EditorBody({
 
   const banner = presetBanner(workflow);
   const canReset = workflow.system && workflow.canEdit;
+  const mode = chatMode(workflow);
 
   const select = (id: string | null) => void setParams({ step: id });
 
@@ -361,6 +397,8 @@ function EditorBody({
         }}
         onVersions={() => void setParams({ versions: "1" })}
         onArchive={() => setDialog("archive")}
+        onPauseCheck={() => setDialog("pause")}
+        onReset={() => setDialog("reset")}
       />
       <div className="-mx-(--page-pad) -mb-6 flex min-h-0 flex-1 flex-col md:-mb-10">
         {banner && (
@@ -435,12 +473,17 @@ function EditorBody({
                     : "flex min-h-0 flex-1 flex-col"
                 }
               >
-                <WorkflowChat
-                  workflowId={workflowId}
-                  userId={userId}
-                  workspaceId={workspaceId}
-                  history={chat.data}
-                />
+                {mode === "read-only" ? (
+                  <ReadOnlyNote check={workflow.check !== null} />
+                ) : (
+                  <WorkflowChat
+                    workflowId={workflowId}
+                    userId={userId}
+                    workspaceId={workspaceId}
+                    history={chat.data}
+                    check={mode === "add-after-check"}
+                  />
+                )}
               </div>
             </section>
             {parts.split && <PaneHandle pane="chat" label="Resize the chat" />}
@@ -555,9 +598,19 @@ function EditorBody({
         open={dialog === "archive"}
         onOpenChange={(open) => setDialog(open ? "archive" : null)}
       />
+      {workflow.check !== null && workflow.canEdit && (
+        <PauseCheckConfirm
+          target={target}
+          name={workflow.name}
+          presetKey={workflow.presetKey}
+          open={dialog === "pause"}
+          onOpenChange={(open) => setDialog(open ? "pause" : null)}
+        />
+      )}
       {canReset && (
         <ResetConfirm
           target={target}
+          check={workflow.check !== null}
           open={dialog === "reset"}
           onOpenChange={(open) => setDialog(open ? "reset" : null)}
           onDone={() => void setParams({ compare: null })}

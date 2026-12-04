@@ -4,8 +4,8 @@ import { AppConfig } from "../config.ts";
 import { createWorkflowQueue, type WorkflowQueueJobs } from "./workflow-bullmq.ts";
 
 /**
- * The `workflows` queue as an Effect service (ADR 0054, spec 8.1): a run's next pass and a
- * workspace's provisioning. The hub adds a `run` job for each run its dispatch plans while the
+ * The `workflows` queue as an Effect service (ADR 0054, spec 8.1): a run's next pass.
+ * Provisioning is on the hub's queue (ADR 0057). The hub adds a `run` job for each run its dispatch plans while the
  * engine is on; `WorkflowEngine` runs the worker. Producers need no worker.
  */
 export interface WorkflowQueueService extends WorkflowQueueJobs {
@@ -25,7 +25,7 @@ export class WorkflowQueue extends Context.Service<WorkflowQueue, WorkflowQueueS
         ({ queue: open }) => Effect.promise(() => open.close()),
       );
 
-      return WorkflowQueue.of({ queue, run: jobs.run, provision: jobs.provision });
+      return WorkflowQueue.of({ queue, run: jobs.run });
     }),
   );
 }

@@ -3,7 +3,7 @@ import { frameworkByKey, type SupportedFramework } from "@comp/compliance/framew
 import { personEmail } from "../People.ts";
 import { integrationOfDomain, vendorDomain } from "../Vendors.ts";
 import { adoptedProfiles, evidenceRows, requirementRows } from "./adoption.ts";
-import { Refusal } from "./context.ts";
+import { Refusal, strongestRole } from "./context.ts";
 import { complianceFileType, decodeComplianceFile, fileKey } from "./files.ts";
 
 function known(key: string): SupportedFramework {
@@ -209,4 +209,11 @@ describe("record rules", () => {
       "Email: Enter a valid email.",
     );
   });
+});
+
+test("a combined role counts as its strongest", () => {
+  expect(strongestRole("member,admin")).toBe("admin");
+  expect(strongestRole("admin, owner")).toBe("owner");
+  expect(strongestRole("member")).toBe("member");
+  expect(strongestRole("auditor")).toBe("member");
 });

@@ -139,6 +139,7 @@ interface RunDbRow extends QueryResultRow {
   readonly error: string | null;
   readonly started_by: string | null;
   readonly acts_as: string | null;
+  readonly driver: string;
   readonly created_at: Date;
   readonly started_at: Date | null;
   readonly finished_at: Date | null;
@@ -240,6 +241,7 @@ const runOf = (row: RunDbRow): RunRow => ({
   error: row.error,
   startedBy: row.started_by,
   actsAs: row.acts_as,
+  driver: row.driver === "hub" || row.driver === "scans" ? row.driver : "engine",
   createdAt: row.created_at,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
@@ -407,16 +409,16 @@ export async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<Ru
     `WITH run AS (
        INSERT INTO workflow_run (id, workspace_id, workflow_id, version_id, trigger_type, event_id,
               trigger_id, scheduled_slot, request_key, dedupe_key, input, subject_kind, subject_id,
-              started_by, acts_as)
+              started_by, acts_as, driver)
        SELECT r.id, r.workspace_id, r.workflow_id, r.version_id, r.trigger_type, r.event_id,
               r.trigger_id, r.scheduled_slot, r.request_key, r.dedupe_key, r.input::jsonb,
-              r.subject_kind, r.subject_id, r.started_by, r.acts_as
+              r.subject_kind, r.subject_id, r.started_by, r.acts_as, r.driver
          FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
                      $7::text[], $8::timestamptz[], $9::text[], $10::text[], $11::text[],
-                     $12::text[], $13::text[], $14::text[], $15::text[])
+                     $12::text[], $13::text[], $14::text[], $15::text[], $20::text[])
               WITH ORDINALITY AS r(id, workspace_id, workflow_id, version_id, trigger_type,
                 event_id, trigger_id, scheduled_slot, request_key, dedupe_key, input, subject_kind,
-                subject_id, started_by, acts_as, position)
+                subject_id, started_by, acts_as, driver, position)
         ORDER BY r.position
        ON CONFLICT DO NOTHING
        RETURNING *
@@ -449,6 +451,7 @@ export async function insertRunRows(db: Db, runs: readonly NewRun[]): Promise<Ru
       steps.map((step) => step.runId),
       steps.map((step) => step.nodeKey),
       steps.map((step) => step.nodeName),
+      column((run) => run.driver ?? "engine"),
     ],
     runOf,
   );
@@ -518,6 +521,10 @@ export function listeningFrom(
 
 const INSERT_VERSION = `INSERT INTO workflow_version (id, workspace_id, workflow_id, revision, definition, source, published_by, note)
   VALUES ($1, $2, $3, $4, $5::jsonb, $6, NULL, $7)`;
+
+/** A preset version that keeps a publisher: a check's locked merge (ADR 0057). */
+const INSERT_VERSION_BY = `INSERT INTO workflow_version (id, workspace_id, workflow_id, revision, definition, source, published_by, note)
+  VALUES ($1, $2, $3, $4, $5::jsonb, $6, $8, $7)`;
 
 const INSERT_TRIGGER = `INSERT INTO workflow_trigger (id, workspace_id, workflow_id, type, config, enabled, next_run_at)
   VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)`;
@@ -676,6 +683,7 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
          UPDATE workflow_run AS run SET status = 'running'
            FROM before
           WHERE run.id = before.id AND before.status IN ('queued', 'waiting')
+            AND before.driver = 'engine'
          RETURNING before.*`,
         [runId],
         runOf,
@@ -792,8 +800,9 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       transaction(pool, async (client) => {
         const ended = await changed(
           client,
+          // A run the hub or the scans drive ends with its delivery or scan (ADR 0057).
           `UPDATE workflow_run SET status = 'canceled', finished_at = $2
-            WHERE id = $1 AND status IN ${LIVE}`,
+            WHERE id = $1 AND status IN ${LIVE} AND driver = 'engine'`,
           [runId, finishedAt],
         );
 
@@ -895,14 +904,18 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       many(
         pool,
         `SELECT run_id, workspace_id, node_key, NULL::int AS item_index, eve_session_id
-           FROM workflow_step_run
+           FROM workflow_step_run step
           WHERE lease_until IS NOT NULL AND status IN ('running', 'waiting') AND lease_until < $1
             AND eve_session_id IS NOT NULL
+            AND EXISTS (SELECT 1 FROM workflow_run run
+                         WHERE run.id = step.run_id AND run.driver = 'engine')
          UNION ALL
          SELECT run_id, workspace_id, node_key, "index" AS item_index, eve_session_id
-           FROM workflow_step_item
+           FROM workflow_step_item item
           WHERE lease_until IS NOT NULL AND status IN ('running', 'waiting') AND lease_until < $1
             AND eve_session_id IS NOT NULL
+            AND EXISTS (SELECT 1 FROM workflow_run run
+                         WHERE run.id = item.run_id AND run.driver = 'engine')
          LIMIT 500`,
         [at],
         (row: {
@@ -924,7 +937,8 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       many(
         pool,
         `SELECT * FROM workflow_run
-          WHERE status IN ${LIVE} AND status = ANY($1::text[]) AND created_at < $2
+          WHERE status IN ${LIVE} AND driver = 'engine' AND status = ANY($1::text[])
+            AND created_at < $2
           ORDER BY created_at LIMIT $3`,
         [[...statuses], before, limit],
         runOf,
@@ -933,11 +947,15 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
     stalledSteps: (before) =>
       many(
         pool,
-        `SELECT run_id, node_key, NULL::int AS item_index FROM workflow_step_run
+        `SELECT run_id, node_key, NULL::int AS item_index FROM workflow_step_run step
           WHERE status = 'running' AND eve_session_id IS NULL AND started_at < $1
+            AND EXISTS (SELECT 1 FROM workflow_run run
+                         WHERE run.id = step.run_id AND run.driver = 'engine')
          UNION ALL
-         SELECT run_id, node_key, "index" AS item_index FROM workflow_step_item
+         SELECT run_id, node_key, "index" AS item_index FROM workflow_step_item item
           WHERE status = 'running' AND eve_session_id IS NULL AND started_at < $1
+            AND EXISTS (SELECT 1 FROM workflow_run run
+                         WHERE run.id = item.run_id AND run.driver = 'engine')
          LIMIT 500`,
         [before],
         (row: { run_id: string; node_key: string; item_index: number | null }) => ({
@@ -951,7 +969,7 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
       many(
         pool,
         `SELECT run.id FROM workflow_run run
-          WHERE run.status = 'waiting' AND run.created_at < $2
+          WHERE run.status = 'waiting' AND run.driver = 'engine' AND run.created_at < $2
             AND NOT EXISTS (
               SELECT 1 FROM workflow_step_run step
                WHERE step.run_id = run.id AND step.status = 'waiting'
@@ -968,6 +986,17 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
 
     workspaces: () =>
       many(pool, "SELECT id FROM workspace ORDER BY id", [], (row: { id: string }) => row.id),
+
+    workspacesWithout: (presetKey) =>
+      many(
+        pool,
+        `SELECT s.id FROM workspace s
+          WHERE NOT EXISTS (
+            SELECT 1 FROM workflow w WHERE w.workspace_id = s.id AND w.preset_key = $1)
+          ORDER BY s.id`,
+        [presetKey],
+        (row: { id: string }) => row.id,
+      ),
 
     archivePresetWorkflows: async (presetKeys, workspaceId) =>
       (
@@ -1071,20 +1100,26 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
         }),
       ),
 
-    applyPresetUpdate: (workflowId, fromVersion, plan) =>
+    applyPresetUpdate: (workflowId, fromVersion, plan, options) =>
       transaction(pool, async (client) => {
-        // `unchanged`: the draft has no unpublished edits (it is the active version).
+        // `unchanged`: the draft has no unpublished edits (it is the active version). A check's
+        // locked merge also moves a customized copy (ADR 0057).
         const locked = await one(
           client,
-          `SELECT w.draft_definition IS NOT DISTINCT FROM
-                  (SELECT v.definition FROM workflow_version v WHERE v.id = w.active_version_id)
-                  AS unchanged
-             FROM workflow w
-            WHERE w.id = $1 AND w.customized_at IS NULL AND w.status <> 'archived'
+          `SELECT w.draft_definition IS NOT DISTINCT FROM v.definition AS unchanged,
+                  w.draft_definition, v.definition AS active_definition,
+                  v.published_by AS active_published_by
+             FROM workflow w LEFT JOIN workflow_version v ON v.id = w.active_version_id
+            WHERE w.id = $1 AND ($3 OR w.customized_at IS NULL) AND w.status <> 'archived'
               AND w.preset_version IS NOT DISTINCT FROM $2
-            FOR UPDATE`,
-          [workflowId, fromVersion],
-          (row: { unchanged: boolean }) => row,
+            FOR UPDATE OF w`,
+          [workflowId, fromVersion, options !== undefined],
+          (row: {
+            unchanged: boolean;
+            draft_definition: JsonValue | null;
+            active_definition: JsonValue | null;
+            active_published_by: string | null;
+          }) => row,
         );
 
         if (!locked) return false;
@@ -1100,9 +1135,11 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
             (row: { revision: number }) => Number(row.revision),
           )) ?? version.revision;
 
-        const versionDefinition = definitionJson(version.definition);
+        const versionDefinition = definitionJson(
+          options ? options.merge(locked.active_definition) : version.definition,
+        );
 
-        await client.query(INSERT_VERSION, [
+        await client.query(INSERT_VERSION_BY, [
           version.id,
           version.workspaceId,
           version.workflowId,
@@ -1110,6 +1147,7 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
           jsonText(versionDefinition),
           version.source,
           version.note,
+          options ? locked.active_published_by : null,
         ]);
 
         const values: Param[] = [
@@ -1118,16 +1156,27 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
           workflowPatch.concurrency,
         ];
 
-        // A draft with unpublished edits (it differs from the active version) is kept.
+        // A draft with unpublished edits (it differs from the active version) is kept; a
+        // check's draft takes the locked parts and keeps its edits.
         const active = setActive(
           values,
           workflowPatch.activeVersionId,
           versionDefinition,
-          locked.unchanged ? definitionJson(workflowPatch.draftDefinition) : undefined,
+          options
+            ? definitionJson(options.merge(locked.draft_definition))
+            : locked.unchanged
+              ? definitionJson(workflowPatch.draftDefinition)
+              : undefined,
         );
 
+        // A check's name and description follow the preset (nobody can rename one).
+        const renamed = options
+          ? `, name = $${values.push(options.name)}, description = $${values.push(options.description)}`
+          : "";
+
         await client.query(
-          `UPDATE workflow SET ${active}, preset_version = $2, concurrency = $3, updated_at = now()
+          `UPDATE workflow SET ${active}, preset_version = $2, concurrency = $3${renamed},
+                  updated_at = now()
             WHERE id = $1`,
           values,
         );

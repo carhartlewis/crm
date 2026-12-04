@@ -3,7 +3,7 @@ import { createDb } from "@comp/core/db";
 import { DEDUPE_KEYS, type HubEvent } from "@comp/core/events";
 import type { HubListener } from "@comp/core/events/listener";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { materializePlan, presetByKey } from "@comp/workflows/presets";
+import { materializePlan, retiredPresetByKey } from "@comp/workflows/presets";
 import { RedisClient } from "bun";
 import { Effect } from "effect";
 import { Pool } from "pg";
@@ -209,7 +209,7 @@ describe.skipIf(!infra)("the hub on Postgres and Redis", () => {
       [workspaceId],
     );
 
-    const preset = presetByKey("research-company");
+    const preset = retiredPresetByKey("research-company");
 
     if (!preset) throw new Error("preset");
 
@@ -311,9 +311,9 @@ describe.skipIf(!infra)("the hub on Postgres and Redis", () => {
       await store.completeDeliveries(
         claim.rows.map((row) => row.id),
         claim.lease,
-        async () => {},
+        async () => null,
       ),
-    ).toBe("lost");
+    ).toEqual({ kind: "lost" });
 
     offset = 0;
 
@@ -466,6 +466,7 @@ describe.skipIf(!infra)("the hub on Postgres and Redis", () => {
       queue,
       4,
       {
+        provision: async () => {},
         dispatch: async () => void (await live.dispatch()),
         deliver: async (key) => void (await live.deliver(key)),
         repair: async () => void (await live.repair()),

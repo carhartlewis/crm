@@ -5,7 +5,9 @@ workflow engine, the event catalog gets payloads, dedupe keys and a depth, and t
 preset list becomes empty. Builds on
 [0012](0012-electric-sync-behind-the-api.md), [0016](0016-prefixed-record-ids.md),
 [0037](0037-synced-memory-graph.md) and [0042](0042-workflow-editor-reads-synced-drafts-and-runs.md).
-The product decision is [0053](0053-comp-ai-compliance-platform.md). Spec:
+The product decision is [0053](0053-comp-ai-compliance-platform.md). **Superseded in part by
+[0057](0057-core-checks-are-system-workflows.md):** core checks are system workflows;
+`SYSTEM_PRESETS` holds the 13 checks; provisioning runs in the hub. Spec:
 `.scratch/compliance-hub/spec.md`.
 
 ## Context
@@ -64,8 +66,12 @@ direct job, as in comp-neo.
   and on-demand vendor scans, vendor report reads, policy drift detection, people checks, evidence
   and the clock. Each one runs as a direct BullMQ job in `apps/api`, never as a system workflow.
   Only the policy drift draft needs the agent. Every other core check runs when the agent is off.
+  (Superseded in part by [0057](0057-core-checks-are-system-workflows.md): each delivery is also
+  a run of the check's system workflow.)
 - **The system preset list is empty.** `SYSTEM_PRESETS = []`, as in comp-neo. The CRM research,
   fill and contact sync presets retire (0053). The preset mechanism stays for a later need.
+  (Superseded by [0057](0057-core-checks-are-system-workflows.md): `SYSTEM_PRESETS` holds the 13
+  checks.)
 - **Hub listeners are code in a registry.** A listener is TypeScript in a static registry
   (`apps/api/src/services/hub/listeners`), not a workflow and not a trigger row. Its `apply` step
   and the "done" marks of its deliveries commit in one transaction. Work that calls Jev, the agent

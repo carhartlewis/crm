@@ -207,6 +207,7 @@ const app = HttpRouter.toWebHandler(
       Layer.succeed(
         Workflows,
         makeWorkflows({
+          checks: { resumed: async () => {} },
           store: workflowsMemory.store,
           engine: {
             startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
@@ -228,7 +229,6 @@ const app = HttpRouter.toWebHandler(
         },
         cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
         wake: () => Effect.void,
-        provisionWorkspace: () => Effect.void,
         settle: async () => ({ ok: false, status: 404, message: "Run not found" }),
         runLive: async () => false,
       }),
