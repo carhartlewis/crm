@@ -316,7 +316,15 @@ export const removeConnectorMutation = mutationOptions({
  */
 export const connectMutation = mutationOptions({
   mutationKey: [...connectionKeys.all, "connect"],
-  mutationFn: async ({ integration, access }: { integration: string; access: Access }) => {
+  mutationFn: async ({
+    integration,
+    access,
+    beforeRedirect,
+  }: {
+    integration: string;
+    access: Access;
+    beforeRedirect?: () => void;
+  }) => {
     const started = await request<ConnectionStart>("/api/connections", {
       method: "POST",
       body: JSON.stringify({ integration, access }),
@@ -324,6 +332,7 @@ export const connectMutation = mutationOptions({
 
     if (started.kind !== "redirect") throw new Error("Connect this app from its vendor's page.");
 
+    beforeRedirect?.();
     window.location.assign(started.url);
   },
 });

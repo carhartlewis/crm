@@ -1,11 +1,15 @@
 "use client";
 
 import arrowUp16 from "@carbon/icons/es/arrow--up/16.js";
+import document16 from "@carbon/icons/es/document/16.js";
+import pdf16 from "@carbon/icons/es/document--pdf/16.js";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../dialog";
 import close16 from "@carbon/icons/es/close/16.js";
 import stopFilled16 from "@carbon/icons/es/stop--filled/16.js";
 import { cn } from "../../lib/utils";
 import {
   Children,
+  Fragment,
   type ComponentProps,
   type FormEvent,
   type HTMLAttributes,
@@ -25,6 +29,8 @@ import { Spinner } from "@comp/ui/components/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 
 const ArrowUpIcon = carbonIcon(arrowUp16);
+const DocumentIcon = carbonIcon(document16);
+const PdfIcon = carbonIcon(pdf16);
 const CloseIcon = carbonIcon(close16);
 const StopIcon = carbonIcon(stopFilled16);
 
@@ -141,6 +147,7 @@ function PromptInputHeader({ className, ...props }: PromptInputHeaderProps) {
 export interface PromptInputAttachment {
   readonly id: string;
   readonly name: string;
+  readonly bytes: number;
   /** An image's preview; a document shows its name and type instead. */
   readonly src?: string | undefined;
 }
@@ -157,34 +164,66 @@ function PromptInputAttachments({ attachments, onRemove }: PromptInputAttachment
   if (attachments.length === 0) return null;
 
   return (
-    <PromptInputHeader className="gap-2 pt-3 select-none">
-      {attachments.map((attachment) => (
-        <div
-          key={attachment.id}
-          data-slot="prompt-input-attachment"
-          title={attachment.name}
-          className="group/attachment relative flex h-14 shrink-0 overflow-hidden rounded-md border bg-muted"
-        >
-          {attachment.src ? (
-            <img src={attachment.src} alt={attachment.name} className="size-14 object-cover" />
-          ) : (
-            <span className="flex w-40 min-w-0 flex-col justify-center gap-0.5 px-3">
-              <span className="truncate text-xs font-medium text-foreground">
-                {attachment.name}
-              </span>
-              <span className="text-xs text-muted-foreground">{extensionOf(attachment.name)}</span>
-            </span>
-          )}
-          <button
-            type="button"
-            aria-label={`Remove ${attachment.name}`}
-            className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 transition group-hover/attachment:opacity-100 focus-visible:opacity-100"
-            onClick={() => onRemove(attachment.id)}
+    <PromptInputHeader className="max-h-44 items-start justify-start gap-2 overflow-y-auto px-3 pt-3 select-none">
+      {attachments.map((attachment) => {
+        const ext = extensionOf(attachment.name);
+        const Icon = ext === "PDF" ? PdfIcon : DocumentIcon;
+
+        const size =
+          attachment.bytes < 1024
+            ? `${attachment.bytes} B`
+            : attachment.bytes < 1024 * 1024
+              ? `${Math.ceil(attachment.bytes / 1024)} KB`
+              : `${(attachment.bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+        return (
+          <div
+            key={attachment.id}
+            data-slot="prompt-input-attachment"
+            title={attachment.name}
+            className="group/attachment relative inline-flex max-w-full items-center gap-2 rounded-lg border bg-background"
           >
-            <CloseIcon className="size-3" />
-          </button>
-        </div>
-      ))}
+            {attachment.src ? (
+              <Dialog>
+                <DialogTrigger
+                  aria-label={`Preview ${attachment.name}`}
+                  className="overflow-hidden rounded-lg"
+                >
+                  <img
+                    src={attachment.src}
+                    alt={attachment.name}
+                    className="size-16 object-cover"
+                  />
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-3xl">
+                  <DialogTitle className="truncate pr-8">{attachment.name}</DialogTitle>
+                  <img
+                    src={attachment.src}
+                    alt={attachment.name}
+                    className="max-h-[70dvh] w-full object-contain"
+                  />
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <span className="inline-flex min-w-0 items-center gap-2 py-2 pr-7 pl-2.5">
+                <Icon className="text-muted-foreground" />
+                <span className="min-w-0 truncate text-sm font-medium text-foreground">
+                  {attachment.name}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">{size}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label={`Remove ${attachment.name}`}
+              className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-background/90 text-muted-foreground hover:text-foreground focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/attachment:opacity-100"
+              onClick={() => onRemove(attachment.id)}
+            >
+              <CloseIcon className="size-3" />
+            </button>
+          </div>
+        );
+      })}
     </PromptInputHeader>
   );
 }
@@ -202,7 +241,10 @@ export interface PromptInputCommandsProps {
   readonly onActive: (index: number) => void;
 }
 
+const scrollWithinMenu = { block: "nearest", container: "nearest" } as const;
+
 interface PromptInputMenuProps<Item> {
+  readonly groupLabel?: (item: Item) => string;
   readonly label: string;
   readonly slot: string;
   readonly items: readonly Item[];
@@ -223,6 +265,7 @@ function PromptInputMenu<Item>({
   items,
   itemKey,
   renderItem,
+  groupLabel,
   active,
   onPick,
   onActive,
@@ -237,19 +280,30 @@ function PromptInputMenu<Item>({
         className="flex max-h-64 w-full flex-col overflow-y-auto"
       >
         {items.map((item, index) => (
-          <button
-            key={itemKey(item)}
-            type="button"
-            tabIndex={-1}
-            aria-current={index === active || undefined}
-            data-active={index === active || undefined}
-            className="flex min-w-0 items-baseline gap-3 rounded-md px-3 py-1.5 text-left text-sm data-active:bg-muted"
-            onMouseDown={(event) => event.preventDefault()}
-            onMouseMove={() => onActive(index)}
-            onClick={() => onPick(index)}
-          >
-            {renderItem(item)}
-          </button>
+          <Fragment key={itemKey(item)}>
+            {groupLabel &&
+              groupLabel(item) &&
+              (index === 0 || groupLabel(item) !== groupLabel(items[index - 1]!)) && (
+                <span className="px-3 pb-1 pt-2 text-xs text-muted-foreground">
+                  {groupLabel(item)}
+                </span>
+              )}
+            <button
+              ref={(node) => {
+                if (node && index === active) node.scrollIntoView(scrollWithinMenu);
+              }}
+              type="button"
+              tabIndex={-1}
+              aria-current={index === active || undefined}
+              data-active={index === active || undefined}
+              className="flex min-w-0 items-baseline gap-3 rounded-md px-3 py-1.5 text-left text-sm data-active:bg-muted"
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseMove={() => onActive(index)}
+              onClick={() => onPick(index)}
+            >
+              {renderItem(item)}
+            </button>
+          </Fragment>
         ))}
       </div>
     </PromptInputHeader>

@@ -97,10 +97,23 @@ const topics = new Set(
   ),
 );
 
+const topicAliases = new Map([
+  ["supplier", "vendor"],
+  ["proof", "evidence"],
+  ["procedure", "policy"],
+  ["summarise", "summarize"],
+  ["summary", "summarize"],
+  ["recap", "summarize"],
+  ["todo", "task"],
+  ["hazard", "risk"],
+]);
+
 function topicWords(text: string) {
-  return (text.toLowerCase().match(/[a-z]+/g) ?? []).map((word) =>
-    word.replace(/ies$/, "y").replace(/s$/, ""),
-  );
+  return (text.toLowerCase().match(/[a-z]+/g) ?? []).map((word) => {
+    const singular = word.replace(/ies$/, "y").replace(/s$/, "");
+
+    return topicAliases.get(singular) ?? singular;
+  });
 }
 
 export function localComposerPrompts(
@@ -111,18 +124,30 @@ export function localComposerPrompts(
   const prefix = draft.trim().toLowerCase();
 
   if (prefix.length < 2) return [];
+  const words = topicWords(prefix);
+  const requested = new Set(words.filter((word) => topics.has(word) || word === "summarize"));
+  // Complete the word at the caret only. "ven" can become "vendor", but "event" cannot.
+  const fragment = /[a-z]{3,}$/i.exec(draft)?.[0].toLowerCase();
 
-  const words = new Set(topicWords(prefix).filter((word) => topics.has(word)));
+  return prompts
+    .flatMap((prompt) => {
+      const label = prompt.toLowerCase();
 
-  return prompts.filter((prompt) => {
-    const label = prompt.toLowerCase();
+      if (label === prefix) return [];
+      const candidates = topicWords(label);
+      const hits = candidates.filter((word) => requested.has(word)).length;
 
-    if (label === prefix) return false;
+      const partial =
+        fragment && candidates.some((word) => topics.has(word) && word.startsWith(fragment));
 
-    return (
-      frameworkMentioned ||
-      label.startsWith(prefix) ||
-      topicWords(label).some((word) => words.has(word))
-    );
-  });
+      const score =
+        Number(label.startsWith(prefix)) * 100 +
+        hits * 4 +
+        Number(Boolean(partial)) * 2 +
+        Number(frameworkMentioned);
+
+      return score > 0 ? [{ prompt, score }] : [];
+    })
+    .toSorted((a, b) => b.score - a.score)
+    .map((match) => match.prompt);
 }

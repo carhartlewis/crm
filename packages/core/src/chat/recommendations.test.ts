@@ -27,3 +27,14 @@ test("topic matches are available while Jev is pending and ignore incidental sub
   expect(localComposerPrompts(presets, "can you", false)).toEqual([]);
   expect(localComposerPrompts(presets, "risky business", false)).toEqual([]);
 });
+
+test("common paraphrases and an unfinished topic match locally", () => {
+  const prompts = composerPrompts();
+  expect(localComposerPrompts(prompts, "which suppliers", false)[0]).toBe(
+    "Review vendors that need attention",
+  );
+  expect(localComposerPrompts(prompts, "show missing evid", false)[0]).toBe(
+    "Find controls with missing evidence",
+  );
+  expect(localComposerPrompts(prompts, "event", false)).toEqual([]);
+});

@@ -12,9 +12,19 @@ import { Text } from "@tiptap/extension-text";
 import { HardBreak } from "@tiptap/extension-hard-break";
 import { UndoRedo } from "@tiptap/extensions";
 import { useQuery } from "@tanstack/react-query";
+import type { Editor, JSONContent } from "@tiptap/core";
+import { flushSync } from "react-dom";
+import { InlineConnection, parseRichDraft } from "./inline-connection.ts";
+import { parseMention } from "../../lib/composer-connections.ts";
 import { recommendations } from "../../lib/chat-api.ts";
 
-import attachment from "@carbon/icons/es/attachment/16.js";
+import {
+  ComposerMenuRow,
+  CONNECTIONS_ACTION,
+  type ComposerApp,
+  UPLOAD_ACTION,
+} from "./composer-menu-row.tsx";
+import arrowLeft from "@carbon/icons/es/arrow--left/16.js";
 import add from "@carbon/icons/es/add/16.js";
 import {
   type ChatStatus,
@@ -93,6 +103,27 @@ function draftDocument(value: string) {
   };
 }
 
+function insertMention(
+  editor: Editor,
+  app: Pick<ComposerApp, "id" | "name" | "key" | "logo">,
+  from: number,
+  to: number,
+) {
+  const before = editor.state.doc.textBetween(Math.max(0, from - 1), from);
+
+  const nodes: JSONContent[] = [
+    {
+      type: InlineConnection.name,
+      attrs: { id: app.id, name: app.name, key: app.key ?? "", logo: app.logo ?? null },
+    },
+    { type: "text", text: " " },
+  ];
+
+  if (before.trim()) nodes.unshift({ type: "text", text: " " });
+  editor.commands.insertContentAt({ from, to }, nodes);
+  editor.view.focus();
+}
+
 function readDraft(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
@@ -112,16 +143,15 @@ function saveDraft(key: string, value: string) {
 
 const CloseIcon = carbonIcon(close);
 
-const AttachmentIcon = carbonIcon(attachment);
-
+const BackIcon = carbonIcon(arrowLeft);
 const AddIcon = carbonIcon(add);
 
-const NO_CONNECTIONS: readonly string[] = [];
+const NO_CONNECTIONS: readonly ComposerApp[] = [];
 
 const NO_COMMANDS: readonly SlashCommand[] = [];
 
 export interface ComposerProps {
-  readonly connections?: readonly string[];
+  readonly connections?: readonly ComposerApp[];
   readonly context?: ComposerContext | undefined;
   readonly showUpload?: boolean;
   readonly frameworks?: readonly ComposerFramework[] | undefined;
@@ -176,10 +206,20 @@ function ComposerEditor({
   const hasText = !!value.trim();
   const [intent, setIntent] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const searchField = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [palette, setPalette] = useState(false);
+  const [browseApps, setBrowseApps] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(true);
+  const quietDraft = useRef(Boolean(initialValue));
+
+  const dismissDraft = () => {
+    quietDraft.current = true;
+    setDismissed(true);
+    clearTimeout(timer.current);
+  };
+
   const [atEnd, setAtEnd] = useState(true);
 
   const framework =
@@ -195,36 +235,82 @@ function ComposerEditor({
 
   const prefix = value.trim().toLowerCase();
 
-  const suggest =
+  const showPresets =
     focused &&
     atEnd &&
     !working &&
     !disabled &&
     !dismissed &&
     !palette &&
-    prefix.length >= 2 &&
     value.length <= 256 &&
     !/[\r\n]/.test(value) &&
     !/^[:/]/.test(prefix);
 
+  const suggest = showPresets && prefix.length > 0;
+
+  const presets = initial.data?.length ? initial.data : composerPrompts(subject);
+  const completions = suggest ? localComposerPrompts(presets, value, !!framework) : [];
+  const needsRanking = suggest && !completions.length && !!intent && intent === value.trim();
+
   const ranked = useQuery({
     ...recommendations(draftKey, chatId ?? null, intent, subject),
-    enabled: suggest && !!intent && intent === value.trim(),
+    enabled: needsRanking,
   });
 
-  const presets = initial.data ?? composerPrompts(subject);
-  const completions = suggest ? localComposerPrompts(presets, value, !!framework) : [];
-
-  const semantic = intent === value.trim() ? ranked.data?.[0] : undefined;
+  const semantic = needsRanking ? ranked.data?.[0] : undefined;
 
   const prompts = suggest
     ? [
         ...new Set([
           ...(semantic && semantic.toLowerCase() !== prefix ? [semantic] : []),
           ...completions,
+          ...(!semantic && completions.length === 0 && prefix.length <= 3
+            ? presets.filter((prompt) => prompt.toLowerCase() !== prefix).slice(0, 2)
+            : []),
         ]),
       ].slice(0, 3)
     : [];
+
+  const apps = new Map(connections.map((app) => [app.id, app]));
+
+  const pickApp = (app: ComposerApp) => {
+    if (!editor) return;
+
+    if (app.key) insertMention(editor, app, editor.state.selection.from, editor.state.selection.to);
+    else app.open?.(editor.state.selection.from);
+    dismissDraft();
+  };
+
+  const connectedPresets = connections.slice(0, 4);
+
+  const options = showPresets
+    ? [
+        ...prompts,
+        ...(showUpload ? [UPLOAD_ACTION] : []),
+        ...(connections.length ? [CONNECTIONS_ACTION] : []),
+        ...connectedPresets.map((app) => app.id),
+      ]
+    : [];
+
+  const previousMenu = useRef({ palette: false, search: "", row: 0 });
+
+  const openApps = () => {
+    previousMenu.current = { palette, search, row: active };
+    setSearch("");
+    setRowIndex(0);
+    selectPrompt(undefined);
+    setBrowseApps(true);
+    setPalette(true);
+  };
+
+  const pickSuggestion = (option: string | undefined) => {
+    const app = option ? apps.get(option) : undefined;
+
+    if (app) pickApp(app);
+    else if (option === CONNECTIONS_ACTION) openApps();
+    else if (option === UPLOAD_ACTION) picker.current?.click();
+    else if (option) setText(option);
+  };
 
   const [files, setFiles] = useState<readonly Attachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -235,11 +321,11 @@ function ComposerEditor({
   const [selectedPrompt, selectPrompt] = useState<string>();
 
   const active =
-    selectedPrompt && prompts.includes(selectedPrompt) ? prompts.indexOf(selectedPrompt) : rowIndex;
+    selectedPrompt && options.includes(selectedPrompt) ? options.indexOf(selectedPrompt) : rowIndex;
 
   const setActive = (index: number) => {
     setRowIndex(index);
-    selectPrompt(palette ? undefined : prompts[index]);
+    selectPrompt(palette ? undefined : options[index]);
   };
 
   const matches = palette
@@ -253,24 +339,55 @@ function ComposerEditor({
   const [catalog, setCatalog] = useState(loadedEmoji);
   const emoji = emojiAt && catalog ? matchEmoji(emojiAt.query, catalog) : [];
 
+  const needle = search.trim().toLowerCase();
+
+  const matchingApps = palette
+    ? connections.filter((app) =>
+        [app.name, app.description, app.key].some((field) => field?.toLowerCase().includes(needle)),
+      )
+    : [];
+
+  const listedApps = browseApps || needle ? matchingApps : matchingApps.slice(0, 4);
+
   const actions = palette
     ? [
-        ...(showUpload && "upload a file".includes(search.toLowerCase()) ? ["Upload a file"] : []),
-        ...presets.filter((prompt) => prompt.toLowerCase().includes(search.toLowerCase())),
-        ...matches.map((command) => command.name),
-        ...connections
-          .filter((key) => key.includes(search.toLowerCase()))
-          .map((key) => `Use ${key}`),
+        ...(!browseApps && showUpload && UPLOAD_ACTION.toLowerCase().includes(needle)
+          ? [UPLOAD_ACTION]
+          : []),
+        ...(!browseApps && connections.length && CONNECTIONS_ACTION.toLowerCase().includes(needle)
+          ? [CONNECTIONS_ACTION]
+          : []),
+        ...listedApps.map((app) => app.id),
+        ...(!browseApps ? presets.filter((prompt) => prompt.toLowerCase().includes(needle)) : []),
+        ...(!browseApps ? matches.map((command) => command.name) : []),
       ]
     : [];
 
-  const rows = palette ? actions.length : emoji.length || matches.length || prompts.length;
+  const rows = palette ? actions.length : emoji.length || matches.length || options.length;
   const menuOpen = rows > 0;
-  const [editorContent] = useState(() => draftDocument(initialValue));
+
+  const [editorContent] = useState(() => {
+    try {
+      const stored = parseRichDraft(JSON.parse(readDraft(draftKey + ":document") || "null"));
+
+      if (stored.text === initialValue)
+        return {
+          type: "doc",
+          content: stored.doc.content.map((p) => ({
+            type: p.type,
+            content: [...(p.content ?? [])],
+          })),
+        };
+    } catch {
+      /* Use the plain draft if its rich copy is unavailable. */
+    }
+
+    return draftDocument(initialValue);
+  });
 
   const editor = useEditor(
     {
-      extensions: [Document, Paragraph, Text, HardBreak, UndoRedo],
+      extensions: [Document, Paragraph, Text, HardBreak, UndoRedo, InlineConnection],
       content: editorContent,
       shouldRerenderOnTransaction: false,
       editorProps: {
@@ -284,6 +401,26 @@ function ComposerEditor({
         handleDrop: (_view, event) => !!event.dataTransfer?.files.length,
       },
       onCreate: ({ editor: instance }) => {
+        const pending = readDraft(draftKey + ":new-mention");
+
+        if (pending) {
+          try {
+            const app = parseMention(JSON.parse(pending));
+
+            const position = Math.max(
+              1,
+              Math.min(app.position, instance.state.doc.content.size - 1),
+            );
+
+            insertMention(instance, app, position, position);
+            dismissDraft();
+          } catch {
+            // An expired or malformed return must leave the existing draft usable.
+          } finally {
+            saveDraft(draftKey + ":new-mention", "");
+          }
+        }
+
         if (
           focusOnMount &&
           document.hasFocus() &&
@@ -302,10 +439,19 @@ function ComposerEditor({
         const text = instance.getText({ blockSeparator: "\n" });
         setValue(text);
         saveDraft(draftKey, text);
+        saveDraft(
+          draftKey + ":document",
+          instance.state.doc.textContent !== text && !instance.isEmpty
+            ? JSON.stringify({ text, doc: instance.getJSON() })
+            : "",
+        );
         setQuery(slashQuery(text));
         setRowIndex(0);
         selectPrompt(undefined);
-        setDismissed(false);
+
+        if (instance.isEmpty) quietDraft.current = false;
+        setFocused(instance.isFocused);
+        setDismissed(quietDraft.current || instance.isEmpty);
 
         if (text.includes(":") && !catalog) void loadEmoji().then(setCatalog, () => {});
         const sel = instance.state.selection;
@@ -314,13 +460,14 @@ function ComposerEditor({
 
         if (
           !working &&
+          !quietDraft.current &&
           !palette &&
           text.trim().length >= 4 &&
           text.length <= 256 &&
           !/[\r\n]/.test(text) &&
           !/^[:/]/.test(text.trim())
         )
-          timer.current = setTimeout(() => setIntent(text.trim()), 150);
+          timer.current = setTimeout(() => setIntent(text.trim()), 90);
 
         if (text) onTypingStart?.();
       },
@@ -336,7 +483,7 @@ function ComposerEditor({
   const setText = (text: string) => {
     editor?.commands.setContent(draftDocument(text));
     editor?.commands.focus("end");
-    setDismissed(true);
+    dismissDraft();
   };
 
   useImperativeHandle(fieldRef, () => setText);
@@ -373,7 +520,10 @@ function ComposerEditor({
 
     if (refused.length > 0) toast.error(refused.join(". "));
 
-    if (accepted.length > 0) setFiles((held) => [...held, ...accepted.map(toAttachment)]);
+    if (accepted.length > 0) {
+      dismissDraft();
+      setFiles((held) => [...held, ...accepted.map(toAttachment)]);
+    }
   };
 
   // A pasted screenshot is attached; pasted text goes in the box as usual.
@@ -386,7 +536,10 @@ function ComposerEditor({
 
     event.preventDefault();
 
-    if (text) editor?.commands.insertContent(inlineText(text));
+    if (text) {
+      dismissDraft();
+      editor?.commands.insertContent(inlineText(text));
+    }
 
     if (pasted.length) attach(pasted);
   };
@@ -401,15 +554,34 @@ function ComposerEditor({
   };
 
   const pickAction = (action: string | undefined) => {
-    setPalette(false);
-    editor?.commands.focus();
+    if (action === CONNECTIONS_ACTION) return openApps();
+    const app = action ? apps.get(action) : undefined;
+    flushSync(() => setPalette(false));
+    editor?.view.focus();
 
-    if (action === "Upload a file") picker.current?.click();
+    if (action === UPLOAD_ACTION) picker.current?.click();
     else if (action && presets.includes(action))
       setText(value.trim() ? `${value}\n${action}` : action);
-    else if (action?.startsWith("Use ") && connections.includes(action.slice(4)))
-      setText(value ? `${value} (using ${action.slice(4)})` : `${action} to `);
+    else if (app) pickApp(app);
     else pick(commands.find((cmd) => cmd.name === action));
+  };
+
+  const closeMenu = () => {
+    const previous = previousMenu.current;
+    const restoreSearch = browseApps && previous.palette;
+    flushSync(() => {
+      setPalette(restoreSearch);
+      setSearch(browseApps ? previous.search : "");
+      setRowIndex(browseApps ? previous.row : 0);
+      selectPrompt(undefined);
+
+      if (browseApps) setDismissed(false);
+      else dismissDraft();
+      setBrowseApps(false);
+    });
+
+    if (restoreSearch) searchField.current?.focus();
+    else editor?.view.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -419,8 +591,8 @@ function ComposerEditor({
 
     if (palette && event.key === "Escape") {
       event.preventDefault();
-      setPalette(false);
-      editor?.commands.focus();
+
+      closeMenu();
 
       return;
     }
@@ -438,14 +610,20 @@ function ComposerEditor({
       if (
         !event.shiftKey &&
         ((event.key === "Enter" && (palette || emoji.length || matches.length || selectedPrompt)) ||
-          (event.key === "Tab" && (prefix || palette || selectedPrompt)))
+          (event.key === "Tab" &&
+            (completions.length ||
+              semantic ||
+              palette ||
+              selectedPrompt ||
+              emoji.length ||
+              matches.length)))
       ) {
         event.preventDefault();
 
         const index = Math.min(active, rows - 1);
 
         if (palette) pickAction(actions[index]);
-        else if (!emoji.length && !matches.length && prompts[index]) setText(prompts[index]);
+        else if (!emoji.length && !matches.length) pickSuggestion(options[index]);
         else if (emoji.length > 0) pickEmoji(emoji[index]);
         else pick(matches[index]);
 
@@ -455,7 +633,7 @@ function ComposerEditor({
       if (event.key === "Escape") {
         event.preventDefault();
         setQuery(null);
-        setDismissed(true);
+        dismissDraft();
         setPalette(false);
         setEmojiAt(null);
 
@@ -481,18 +659,30 @@ function ComposerEditor({
   return (
     <PromptInput
       menu={
-        palette || (!emoji.length && !matches.length && prompts.length > 0) ? (
+        palette || (!emoji.length && !matches.length && options.length > 0) ? (
           <PromptInputMenu
             label={palette ? "Add to message" : "Suggested prompts"}
             slot={palette ? "composer-actions" : "composer-options"}
-            items={palette ? actions : prompts}
+            items={palette ? actions : options}
             itemKey={(p) => p}
-            renderItem={(p) => p}
+            groupLabel={(item) => {
+              const app = apps.get(item);
+
+              if (app) return app.key ? "Connected apps" : "Discover connections";
+
+              if (palette ? presets.includes(item) : prompts.includes(item))
+                return "Suggested prompts";
+
+              if (palette && matches.some((command) => command.name === item)) return "Commands";
+
+              return "";
+            }}
+            renderItem={(item) => <ComposerMenuRow item={item} app={apps.get(item)} />}
             active={active}
             onActive={setActive}
             onPick={(i) => {
               if (palette) pickAction(actions[i]);
-              else if (prompts[i]) setText(prompts[i]);
+              else pickSuggestion(options[i]);
             }}
           />
         ) : emoji.length > 0 ? (
@@ -517,6 +707,22 @@ function ComposerEditor({
 
         if (!message && files.length === 0) return;
 
+        const outgoing =
+          editor
+            ?.getText({
+              blockSeparator: "\n",
+              textSerializers: {
+                connectionMention: ({ node }) => {
+                  const ref = apps.get(node.attrs.id)?.key ?? node.attrs.key;
+
+                  return ref && ref.toLowerCase() !== node.attrs.name.toLowerCase()
+                    ? `@${node.attrs.name} (${ref})`
+                    : `@${node.attrs.name}`;
+                },
+              },
+            })
+            .trim() ?? message;
+
         editor?.commands.clearContent();
         setPalette(false);
         setQuery(null);
@@ -531,7 +737,8 @@ function ComposerEditor({
         }
 
         setFiles([]);
-        onSend(withArtifact(message, artifact?.attached ?? artifact?.active ?? null), files);
+
+        onSend(withArtifact(outgoing, artifact?.attached ?? artifact?.active ?? null), files);
         artifact?.clear();
       }}
       onDragOver={(event) => {
@@ -544,6 +751,7 @@ function ComposerEditor({
           id: file.id,
           name: file.filename,
           src: file.previewUrl,
+          bytes: file.file.size,
         }))}
         onRemove={(id) => {
           releasePreviews(files.filter((file) => file.id === id));
@@ -584,9 +792,12 @@ function ComposerEditor({
           {palette && (
             <input
               aria-label="Search composer actions"
-              placeholder="Type to search…"
+              placeholder={browseApps ? "Search connections…" : "Type to search…"}
               className="composer-search"
-              ref={focusSearch}
+              ref={(input) => {
+                searchField.current = input;
+                focusSearch(input);
+              }}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -594,7 +805,16 @@ function ComposerEditor({
               }}
             />
           )}
-          <div hidden={palette}>
+          <div
+            hidden={palette}
+            onPointerDown={() => {
+              if (!quietDraft.current || !value) {
+                setFocused(true);
+                setAtEnd(editor?.state.selection.to === (editor?.state.doc.content.size ?? 0) - 1);
+                setDismissed(false);
+              }
+            }}
+          >
             {!value && (
               <span aria-hidden="true" className="composer-hint">
                 {working ? "Add to this, or ask something else" : placeholder}
@@ -614,29 +834,19 @@ function ComposerEditor({
       </PromptInputBody>
       <PromptInputFooter>
         <PromptInputTools>
-          {showUpload && (
-            <PromptInputButton
-              tooltip="Upload a file"
-              aria-label="Upload a file"
-              disabled={disabled}
-              onClick={() => picker.current?.click()}
-            >
-              <AttachmentIcon /> Upload a file
-            </PromptInputButton>
-          )}
           <PromptInputButton
-            tooltip="Add to message"
-            aria-label="Add to message"
+            tooltip={palette ? (browseApps ? "Back" : "Close menu") : "Add to message"}
+            aria-label={palette ? (browseApps ? "Back" : "Close menu") : "Add to message"}
             disabled={disabled}
             onClick={() => {
+              if (palette) return closeMenu();
               setSearch("");
-              setPalette(!palette);
+              setBrowseApps(false);
+              setPalette(true);
               setActive(0);
-
-              if (palette) editor?.commands.focus();
             }}
           >
-            {palette ? <CloseIcon /> : <AddIcon />}
+            {palette ? browseApps ? <BackIcon /> : <CloseIcon /> : <AddIcon />}
           </PromptInputButton>
           <input
             ref={picker}

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /** What an app's sign-in returned with. Set only by the API's OAuth callback redirect. */
 export interface ConnectionsSearch {
@@ -47,8 +47,24 @@ export const Route = createFileRoute("/_authed/_workspace/settings/connections")
    * waits for their first snapshot, so the page renders with data (it opens an empty list on
    * Discover). Dynamic imports keep TanStack DB and Electric out of cold entry.
    */
-  loader: async ({ context: { queryClient, session } }) => {
+  loader: async ({ context: { queryClient, session }, location, preload }) => {
     const workspaceId = session.session.activeOrganizationId ?? "";
+
+    const result = new URLSearchParams(location.searchStr);
+
+    if (!preload && (result.has("connected") || result.has("error"))) {
+      const { finishComposerConnect } = await import("../../../../lib/composer-connections.ts");
+      const href = finishComposerConnect(session.user.id, workspaceId, result);
+
+      if (href) {
+        const { toast } = await import("sonner");
+
+        if (result.has("connected")) toast.success("Connection added to your draft.");
+        else toast.error("The connection was not completed.");
+        throw redirect({ href, replace: true });
+      }
+    }
+
     const connections = await import("../../../../lib/connections.ts");
 
     // Logos may need a first fetch from context.dev: start it, but don't wait for it.

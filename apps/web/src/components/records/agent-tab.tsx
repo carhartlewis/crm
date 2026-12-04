@@ -188,7 +188,7 @@ export function RecordAgentTab(target: RecordAgentTabProps) {
             <p className="font-medium text-base text-balance">{copy.title}</p>
             <p className="text-muted-foreground text-pretty">{copy.description}</p>
           </div>
-          <div className="px-4 pb-4">
+          <div className="mx-auto w-full max-w-3xl px-4 pb-4">
             <ConnectedComposer
               workspaceId={workspaceId}
               userId={userId}
