@@ -11,6 +11,7 @@
     "routes:watch": "tsr watch"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@carbon/icons": "11.92.0",
     "@comp/compliance": "workspace:*",
     "@comp/core": "workspace:*",
@@ -19,6 +20,7 @@
     "@comp/workflows": "workspace:*",
     "@electric-sql/client": "1.5.28",
     "@foresightjs/react": "1.0.0",
+    "@mdxeditor/editor": "4.3.2",
     "@tanstack/electric-db-collection": "1.0.0-rc.1.5",
     "@tanstack/react-db": "1.0.0-rc.1.5",
     "@tanstack/react-form": "1.33.6",
@@ -42,6 +44,7 @@
     "gemoji": "8.1.0",
     "htmlparser2": "^12.0.0",
     "js.foresight": "4.2.1",
+    "mdast-util-from-markdown": "2.1.0",
     "nuqs": "2.10.3",
     "pdfjs-dist": "^6.5.438",
     "react": "19.3.1",

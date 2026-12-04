@@ -112,7 +112,7 @@ export default function CreatePolicySheet({
         permissionMode: lastPermissionMode(userId, chatsCollection(workspaceId).toArray),
         record: { kind: "policy", id },
       });
-      void openRecord("policy", id, "agent");
+      void openRecord("policy", id);
 
       return;
     }
@@ -165,7 +165,7 @@ function PolicyForm({
       approver_user_id: "",
       review_frequency: "yearly",
       control_ids: NO_CONTROLS,
-      draft: false,
+      draft: true,
     },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     onSubmit: async ({ value }) => {
@@ -194,23 +194,23 @@ function PolicyForm({
     <form.Subscribe selector={(state) => state.isSubmitting}>
       {(submitting) => (
         <CreateForm
-          description="Start from a policy your frameworks ask for, or a blank one. Write its body on the Document tab, or let Comp AI draft it."
+          description="Comp AI drafts the policy for review using workspace memory, tools and the selected template."
           extra={
             <Button
               disabled={submitting}
               onClick={() => {
-                form.setFieldValue("draft", true);
+                form.setFieldValue("draft", false);
                 void form.handleSubmit();
               }}
               type="button"
               variant="outline"
             >
-              Draft it for me
+              Create blank
             </Button>
           }
           onCancel={onCancel}
           onSubmit={() => {
-            form.setFieldValue("draft", false);
+            form.setFieldValue("draft", true);
             void form.handleSubmit();
           }}
           submitLabel="Create policy"

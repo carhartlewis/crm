@@ -134,6 +134,29 @@ export const FACT_LABELS: Readonly<Record<PolicyFact, string>> = {
 /** The tools a workspace is seen to use for each fact: distinct tool keys, sorted. */
 export type ObservedTools = Readonly<Record<PolicyFact, readonly string[]>>;
 
+/** Resolve the placeholders in a starter version before a member reviews it. */
+export function workspacePolicyText(body: string, tools: (fact: PolicyFact) => readonly string[]) {
+  const facts: Partial<Record<PolicyFact, string>> = {};
+  const values = new Map<string, string>();
+
+  for (const fact of POLICY_FACTS) {
+    if (!body.includes(`{{${fact}}}`)) continue;
+    const found = tools(fact);
+    const only = found.length === 1 ? found[0] : undefined;
+
+    if (only) facts[fact] = only;
+    values.set(
+      fact,
+      found.length ? found.map(toolName).join(" and ") : `the approved ${FACT_LABELS[fact]}`,
+    );
+  }
+
+  return {
+    body: body.replace(/\{\{([a-z_]+)\}\}/g, (match, key: string) => values.get(key) ?? match),
+    facts,
+  };
+}
+
 /** What `observedTools` reads, as ids. */
 export interface ObservedSources {
   /** The integrations of active vendors and of their workspace connections. */

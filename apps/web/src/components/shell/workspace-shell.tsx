@@ -15,6 +15,9 @@ import { RecordSheets } from "./record-sheets.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import { TitleBarContext } from "./page-header.tsx";
 
+import { useRecordStack } from "../../lib/records.ts";
+
+const PolicyWorkspace = preloadable(() => import("../policies/policy-workspace.tsx"));
 const CommandPalette = preloadable(() => import("./command-palette.tsx"));
 
 export interface WorkspaceShellProps {
@@ -23,7 +26,17 @@ export interface WorkspaceShellProps {
 }
 
 /** The signed-in frame: sidebar, the page, ⌘K and the global shortcuts. */
-export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
+export function WorkspaceShell(props: WorkspaceShellProps) {
+  return (
+    <NuqsAdapter>
+      <WorkspaceFrame {...props} />
+    </NuqsAdapter>
+  );
+}
+
+function WorkspaceFrame({ userId, workspaceId }: WorkspaceShellProps) {
+  const stack = useRecordStack();
+  const policy = stack.entries.findLast((entry) => entry.kind === "policy");
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   // The workflow editor needs the whole width: its sidebar is the rail (ADR 0035).
@@ -49,41 +62,52 @@ export function WorkspaceShell({ userId, workspaceId }: WorkspaceShellProps) {
   // Tooltips and URL state (nuqs: ?sheet=…, filters) are only used in here; providing them at
   // the root would put their code in the cold-entry bundle.
   return (
-    <NuqsAdapter>
-      <TooltipProvider>
-        <SidebarProvider focus={focus}>
-          <AppSidebar
-            userId={userId}
-            workspaceId={workspaceId}
-            onSearch={openPalette}
-            onSearchIntent={() => void CommandPalette.preload()}
-          />
-          <SidebarInset className="min-w-0">
-            <TitleBarContext
-              value={{
-                onSearch: openPalette,
-                onSearchIntent: () => void CommandPalette.preload(),
-              }}
-            >
+    <TooltipProvider>
+      <SidebarProvider focus={focus || Boolean(policy)}>
+        <AppSidebar
+          userId={userId}
+          workspaceId={workspaceId}
+          onSearch={openPalette}
+          onSearchIntent={() => void CommandPalette.preload()}
+        />
+        <SidebarInset className="min-w-0">
+          <TitleBarContext
+            value={{
+              onSearch: openPalette,
+              onSearchIntent: () => void CommandPalette.preload(),
+            }}
+          >
+            {policy ? (
+              <Suspense fallback={null}>
+                <PolicyWorkspace
+                  key={policy.id}
+                  record={policy}
+                  close={stack.pop}
+                  setTab={stack.setTab}
+                  userId={userId}
+                  workspaceId={workspaceId}
+                />
+              </Suspense>
+            ) : (
               <Outlet />
-            </TitleBarContext>
-          </SidebarInset>
-          <CreateSheets userId={userId} workspaceId={workspaceId} />
-          <RecordSheets userId={userId} workspaceId={workspaceId} />
-          <RecordRuns workspaceId={workspaceId} />
-          <Shortcuts userId={userId} togglePalette={togglePalette} />
-          {paletteOpen && (
-            <Suspense fallback={null}>
-              <CommandPalette
-                open
-                onOpenChange={setPaletteOpen}
-                userId={userId}
-                workspaceId={workspaceId}
-              />
-            </Suspense>
-          )}
-        </SidebarProvider>
-      </TooltipProvider>
-    </NuqsAdapter>
+            )}
+          </TitleBarContext>
+        </SidebarInset>
+        <CreateSheets userId={userId} workspaceId={workspaceId} />
+        <RecordSheets userId={userId} workspaceId={workspaceId} />
+        <RecordRuns workspaceId={workspaceId} />
+        <Shortcuts userId={userId} togglePalette={togglePalette} />
+        {paletteOpen && (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open
+              onOpenChange={setPaletteOpen}
+              userId={userId}
+              workspaceId={workspaceId}
+            />
+          </Suspense>
+        )}
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }

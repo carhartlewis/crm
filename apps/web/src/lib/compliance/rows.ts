@@ -187,6 +187,9 @@ export type PersonCheck = {
 };
 
 export type Policy = {
+  readonly template_key?: string | null;
+  readonly classification?: string;
+  readonly audience?: string;
   readonly id: string;
   readonly workspace_id: string;
   readonly name: string;

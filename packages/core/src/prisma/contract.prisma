@@ -2239,7 +2239,37 @@ model PersonCheck {
 
 // ─── Policies (spec 5.2) ──────────────────────────────────────────────────────────────────────
 
+model PolicyWorkingCopy {
+  policyId String @map("policy_id")
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  base String
+  revision Int
+  body String
+  @@id([policyId, base])
+  @@map("policy_working_copy")
+}
+
+model PolicyComment {
+  id String @id
+  workspaceId String @map("workspace_id")
+  policyId String @map("policy_id")
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  parentId String? @map("parent_id")
+  quote String?
+  body String
+  authorId String @map("author_id")
+  resolved Boolean @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, policyId])
+  @@map("policy_comment")
+}
+
 model Policy {
+  classification String @default("internal")
+  audience String @default("everyone")
+  comments PolicyComment[]
+  workingCopies PolicyWorkingCopy[]
   templateKey String? @map("template_key")
   // `createId(ID_PREFIXES.policy)`.
   id                 String         @id

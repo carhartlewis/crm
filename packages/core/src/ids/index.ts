@@ -58,6 +58,7 @@ export const ID_PREFIXES = {
   person: "psn",
   person_check: "pck",
   policy: "pol",
+  policy_comment: "pcm",
   policy_version: "plv",
   vendor: "vnd",
   vendor_document: "vdc",
@@ -78,6 +79,7 @@ export const ID_PREFIXES = {
 
 /** Tables whose ids are not ours to make, and why. */
 export const ID_EXEMPTIONS = {
+  policy_working_copy: "one working copy per policy and base version",
   mailbox_cursor: "One history checkpoint per mailbox and workspace.",
   user: "managed by better-auth",
   session: "managed by better-auth",

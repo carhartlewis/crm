@@ -1,25 +1,20 @@
-import arrowLeft from "@carbon/icons/es/arrow--left/16.js";
+import { PageBreadcrumb, PageOptions } from "../shell/page-breadcrumb.tsx";
+
 import checkmark from "@carbon/icons/es/checkmark/16.js";
-import overflowMenu from "@carbon/icons/es/overflow-menu--horizontal/16.js";
+
 import pause from "@carbon/icons/es/pause/16.js";
 import play from "@carbon/icons/es/play/16.js";
 import recentlyViewed from "@carbon/icons/es/recently-viewed/16.js";
 import warning from "@carbon/icons/es/warning/16.js";
 import { Badge } from "@comp/ui/components/badge";
-import { Button, buttonVariants } from "@comp/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@comp/ui/components/dropdown-menu";
+import { Button } from "@comp/ui/components/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@comp/ui/components/dropdown-menu";
 import { carbonIcon } from "@comp/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@comp/ui/components/tooltip";
 import { preloadable } from "@comp/ui/lib/preloadable";
-import { PageShellActions, PageShellHeading } from "@comp/ui/patterns/page-shell";
+import { PageShellActions } from "@comp/ui/patterns/page-shell";
 import { useMutation } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+
 import { Fragment, type ReactElement, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { WorkspacePageHeader } from "../shell/page-header.tsx";
@@ -45,9 +40,8 @@ const RunInputDialog = preloadable<RunInputDialogProps>(() =>
   import("./editor-run-input.tsx").then((module) => ({ default: module.RunInputDialog })),
 );
 
-const BackIcon = carbonIcon(arrowLeft);
 const CheckIcon = carbonIcon(checkmark);
-const MenuIcon = carbonIcon(overflowMenu);
+
 const PauseIcon = carbonIcon(pause);
 const PlayIcon = carbonIcon(play);
 const VersionsIcon = carbonIcon(recentlyViewed);
@@ -198,41 +192,18 @@ export function EditorHeader({
 
   return (
     <WorkspacePageHeader>
-      <PageShellHeading>
-        <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2">
-          <Link
-            to="/workflows"
-            aria-label="Back to Workflows"
-            className={buttonVariants({
-              variant: "ghost",
-              size: "icon-sm",
-              className: "group/back app-region-no-drag",
-            })}
-          >
-            <BackIcon className="transition-transform group-hover/back:-translate-x-0.5" />
-          </Link>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
-            <Link
-              to="/workflows"
-              className="app-region-no-drag shrink-0 text-sm text-muted-foreground hover:text-foreground"
-            >
-              Workflows
-            </Link>
-            <span aria-hidden className="shrink-0 text-sm text-muted-foreground">
-              /
-            </span>
-            <h1 className="min-w-0 truncate text-sm font-medium select-text">
-              {workflow.name || "Untitled workflow"}
-            </h1>
-          </nav>
-          <StatusWord status={status} reason={workflow.suspendedReason} />
-          {workflow.system && (
-            <Badge variant="outline" className="shrink-0">
-              System
-            </Badge>
-          )}
-        </div>
-      </PageShellHeading>
+      <PageBreadcrumb
+        to="/workflows"
+        parent="Workflows"
+        title={workflow.name || "Untitled workflow"}
+      >
+        <StatusWord status={status} reason={workflow.suspendedReason} />
+        {workflow.system && (
+          <Badge variant="outline" className="shrink-0">
+            System
+          </Badge>
+        )}
+      </PageBreadcrumb>
       <PageShellActions className="app-region-no-drag flex-nowrap">
         <Why reason={run.isPending ? null : blocked}>
           <Button
@@ -292,41 +263,34 @@ export function EditorHeader({
           <TooltipContent>Versions</TooltipContent>
         </Tooltip>
         {(actions.length > 0 || resettable) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label="Workflow options" />}
-            >
-              <MenuIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {actions.map((action) =>
-                action === "archive" ? (
-                  <Fragment key={action}>
-                    {actions.length > 1 && <DropdownMenuSeparator />}
-                    <DropdownMenuItem onClick={onArchive}>{ACTION_WORDS.archive}</DropdownMenuItem>
-                  </Fragment>
-                ) : action === "pause" && workflow.check !== null ? (
-                  <DropdownMenuItem key={action} onClick={onPauseCheck}>
-                    Pause…
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    key={action}
-                    disabled={setStatus.isPending}
-                    onClick={() => setStatus.mutate({ ...target, action })}
-                  >
-                    {ACTION_WORDS[action]}
-                  </DropdownMenuItem>
-                ),
-              )}
-              {resettable && (
-                <>
-                  {actions.length > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={onReset}>Reset to default…</DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <PageOptions label="Workflow options">
+            {actions.map((action) =>
+              action === "archive" ? (
+                <Fragment key={action}>
+                  {actions.length > 1 && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onClick={onArchive}>{ACTION_WORDS.archive}</DropdownMenuItem>
+                </Fragment>
+              ) : action === "pause" && workflow.check !== null ? (
+                <DropdownMenuItem key={action} onClick={onPauseCheck}>
+                  Pause…
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  key={action}
+                  disabled={setStatus.isPending}
+                  onClick={() => setStatus.mutate({ ...target, action })}
+                >
+                  {ACTION_WORDS[action]}
+                </DropdownMenuItem>
+              ),
+            )}
+            {resettable && (
+              <>
+                {actions.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onClick={onReset}>Reset to default…</DropdownMenuItem>
+              </>
+            )}
+          </PageOptions>
         )}
       </PageShellActions>
     </WorkspacePageHeader>

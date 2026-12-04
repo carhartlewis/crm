@@ -139,6 +139,18 @@ const PoliciesHandlers = HttpApiBuilder.group(
       .handle("update", ({ params, payload }) =>
         as((who) => policies.update(who, params.id, payload)),
       )
+      .handle("workingCopy", ({ params }) =>
+        as((who) => policies.workingCopy(who, params.id, params.base)),
+      )
+      .handle("saveWorkingCopy", ({ params, payload }) =>
+        as((who) => policies.saveWorkingCopy(who, params.id, params.base, payload)),
+      )
+      .handle("comment", ({ params, payload }) =>
+        as((who) => policies.comment(who, params.id, payload)),
+      )
+      .handle("resolveComment", ({ params, payload }) =>
+        as((who) => policies.resolveComment(who, params.id, params.commentId, payload.resolved)),
+      )
       .handle("draftVersion", ({ params, payload }) =>
         as((who) => policies.draftVersion(who, params.id, payload)),
       )

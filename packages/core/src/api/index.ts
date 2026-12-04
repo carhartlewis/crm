@@ -2101,6 +2101,12 @@ export const CreatePolicy = Schema.Struct({
 });
 
 export const UpdatePolicy = Schema.Struct({
+  classification: Schema.optional(
+    Schema.Literals(["public", "internal", "confidential", "restricted"]),
+  ),
+  audience: Schema.optional(
+    Schema.Literals(["everyone", "employees", "employees_and_contractors"]),
+  ),
   name: Schema.optional(Schema.String),
   description: Patchable,
   owner_user_id: Patchable,
@@ -2159,6 +2165,37 @@ export class PoliciesApi extends HttpApiGroup.make("policies")
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
       payload: UpdatePolicy,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.get("workingCopy", "/:id/working-copy/:base", {
+      params: { id: Schema.String, base: Schema.String },
+      success: Schema.Struct({ body: Schema.NullOr(Schema.String), revision: Schema.Int }),
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.put("saveWorkingCopy", "/:id/working-copy/:base", {
+      params: { id: Schema.String, base: Schema.String },
+      payload: Schema.Struct({
+        body: Schema.String.check(Schema.isMaxLength(1_000_000)),
+        revision: Schema.Int,
+      }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.post("comment", "/:id/comments", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({
+        id: Schema.String,
+        body: Schema.String.check(Schema.isMaxLength(10000)),
+        quote: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+        parentId: Schema.optional(Schema.String),
+      }),
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    HttpApiEndpoint.patch("resolveComment", "/:id/comments/:commentId", {
+      params: { id: Schema.String, commentId: Schema.String },
+      payload: Schema.Struct({ resolved: Schema.Boolean }),
       success: TxId,
       error: ComplianceErrors,
     }),
@@ -2399,6 +2436,8 @@ export const PERSON_CHECKS_SYNC_PATH = "/api/shapes/person-checks";
 export const POLICIES_SYNC_PATH = "/api/shapes/policies";
 
 /** Without `body`. */
+export const POLICY_WORKING_COPY_SYNC_PATH = "/api/shapes/policy-working-copy";
+export const POLICY_COMMENTS_SYNC_PATH = "/api/shapes/policy-comments";
 export const POLICY_VERSIONS_SYNC_PATH = "/api/shapes/policy-versions";
 
 /** Which controls each policy proves. */

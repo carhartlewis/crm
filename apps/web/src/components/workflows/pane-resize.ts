@@ -274,3 +274,10 @@ export function usePaneCollapsed(pane: PaneId, store: PaneStore = paneStore): bo
     () => false,
   );
 }
+
+export function useChatPaneWidth() {
+  const width = usePaneSize("chat");
+  const collapsed = usePaneCollapsed("chat");
+
+  return collapsed ? PANES.chat.collapsed : width;
+}

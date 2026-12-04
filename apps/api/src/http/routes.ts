@@ -46,6 +46,7 @@ import {
   WORKFLOWS_SYNC_PATH,
   WORKFLOW_RUNS_SYNC_PATH,
   WORKFLOW_STEP_ITEMS_SYNC_PATH,
+  POLICY_WORKING_COPY_SYNC_PATH,
   WORKFLOW_RUN_ITEMS_SYNC_PATH,
   WORKFLOW_RUN_STEPS_SYNC_PATH,
   WORKFLOW_VERSIONS_SYNC_PATH,
@@ -116,6 +117,7 @@ import {
   memorySourcesSync,
   sidebarSync,
   workspaceSettingsSync,
+  policyWorkingCopySync,
   recordVisitsSync,
   exchangeRatesSync,
   savedViewsSync,
@@ -840,6 +842,10 @@ const synced: ReadonlyArray<
 
       return runId ? workflowRunItemsSync(workspaceId, runId) : null;
     },
+  ],
+  [
+    POLICY_WORKING_COPY_SYNC_PATH,
+    (workspace, _user, query) => policyWorkingCopySync(workspace, query),
   ],
   ...COMPLIANCE_SYNCED.map(
     (entry) => [entry.path, (workspaceId: string) => complianceSync(entry, workspaceId)] as const,

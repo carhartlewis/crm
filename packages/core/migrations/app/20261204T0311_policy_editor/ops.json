@@ -1,0 +1,339 @@
+[
+  {
+    "id": "table.policy_comment",
+    "label": "Create table \"policy_comment\"",
+    "summary": "Creates table \"policy_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "policy_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"policy_comment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"policy_comment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"policy_comment\"",
+        "sql": "CREATE TABLE \"public\".\"policy_comment\" (\n  \"author_id\" text NOT NULL,\n  \"body\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"parent_id\" text,\n  \"policy_id\" text NOT NULL,\n  \"quote\" text,\n  \"resolved\" bool DEFAULT false NOT NULL,\n  \"workspace_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"policy_comment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"policy_comment\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.policy.audience",
+    "label": "Add column \"audience\" to \"policy\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "audience",
+        "table": "policy"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"audience\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "audience"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"audience\" on \"policy\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"audience\"",
+        "sql": "ALTER TABLE \"public\".\"policy\" ADD COLUMN \"audience\" text DEFAULT 'everyone' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"audience\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "audience"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"audience\" on \"policy\""
+        }
+      },
+      {
+        "description": "verify column \"audience\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "audience",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"audience\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "audience",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.policy.classification",
+    "label": "Add column \"classification\" to \"policy\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "classification",
+        "table": "policy"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"classification\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "classification"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"classification\" on \"policy\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"classification\"",
+        "sql": "ALTER TABLE \"public\".\"policy\" ADD COLUMN \"classification\" text DEFAULT 'internal' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"classification\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "classification"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"classification\" on \"policy\""
+        }
+      },
+      {
+        "description": "verify column \"classification\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "classification",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"classification\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "policy",
+          "classification",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.policy_comment.policy_comment_policy_id_idx_7bceb98c",
+    "label": "Create index \"policy_comment_policy_id_idx_7bceb98c\" on \"policy_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "policy_comment_policy_id_idx_7bceb98c",
+        "table": "policy_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"policy_comment_policy_id_idx_7bceb98c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment_policy_id_idx_7bceb98c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"policy_comment_policy_id_idx_7bceb98c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"policy_comment_policy_id_idx_7bceb98c\"",
+        "sql": "CREATE INDEX \"policy_comment_policy_id_idx_7bceb98c\" ON \"public\".\"policy_comment\" (\"policy_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"policy_comment_policy_id_idx_7bceb98c\" exists on \"policy_comment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment_policy_id_idx_7bceb98c\"",
+          "i",
+          "I",
+          "\"public\".\"policy_comment\"",
+          "btree",
+          "[\"policy_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.policy_comment.policy_comment_workspace_id_policy_id_idx_3eae0918",
+    "label": "Create index \"policy_comment_workspace_id_policy_id_idx_3eae0918\" on \"policy_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "policy_comment_workspace_id_policy_id_idx_3eae0918",
+        "table": "policy_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"policy_comment_workspace_id_policy_id_idx_3eae0918\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment_workspace_id_policy_id_idx_3eae0918\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"policy_comment_workspace_id_policy_id_idx_3eae0918\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"policy_comment_workspace_id_policy_id_idx_3eae0918\"",
+        "sql": "CREATE INDEX \"policy_comment_workspace_id_policy_id_idx_3eae0918\" ON \"public\".\"policy_comment\" (\"workspace_id\", \"policy_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"policy_comment_workspace_id_policy_id_idx_3eae0918\" exists on \"policy_comment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment_workspace_id_policy_id_idx_3eae0918\"",
+          "i",
+          "I",
+          "\"public\".\"policy_comment\"",
+          "btree",
+          "[\"workspace_id\",\"policy_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.policy_comment.policy_comment_policy_id_fkey",
+    "label": "Add foreign key \"policy_comment_policy_id_fkey\" on \"policy_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "policy_comment_policy_id_fkey",
+        "table": "policy_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"policy_comment_policy_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "policy_comment_policy_id_fkey",
+          "public",
+          "\"public\".\"policy_comment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"policy_comment_policy_id_fkey\" on \"policy_comment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"policy_comment_policy_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"policy_comment\"\nADD CONSTRAINT \"policy_comment_policy_id_fkey\"\nFOREIGN KEY (\"policy_id\")\nREFERENCES \"public\".\"policy\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"policy_comment_policy_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "policy_comment_policy_id_fkey",
+          "public",
+          "\"public\".\"policy_comment\"",
+          "f",
+          "[\"policy_id\"]",
+          "\"public\".\"policy\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]
