@@ -25,7 +25,7 @@ export const InlineConnection = Node.create({
       "span",
       { class: "composer-mention", contenteditable: "false" },
       ...(logo ? [["img", { src: logo, alt: "", width: 14, height: 14 }]] : []),
-      `@${name}`,
+      String(name),
     ];
   },
 });
