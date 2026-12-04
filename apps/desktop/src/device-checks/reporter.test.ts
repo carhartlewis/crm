@@ -126,4 +126,19 @@ describe("sending a check-in", () => {
 
     expect(outcome).toEqual({ kind: "retry", httpStatus: null, message: "offline" });
   });
+
+  test("a sign-out aborts a check-in on the wire", async () => {
+    const cancel = new AbortController();
+    const api = answering(200, "{}");
+
+    cancel.abort();
+    await sendCheckIn(
+      { fetch: api.fetch, apiUrl: "https://api.example" },
+      "da1_t",
+      body,
+      cancel.signal,
+    );
+
+    expect(api.calls[0]?.init.signal?.aborted).toBe(true);
+  });
 });

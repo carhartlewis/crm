@@ -33,11 +33,22 @@ Two apps means two installs, two update paths and two security reviews.
 - **A 401 enrols again.** The token is dropped and main asks the window for a new code once. If
   the new token is refused too, main waits until the window reports the account again, at most
   once every 10 minutes.
-- **The API is unchanged.** The enrolment and check-in endpoints and `DeviceAgentAuthentication`
-  stay as 0055 describes. Check-ins still send `agent_version`, now the desktop app's version.
+- **The API is unchanged, but for one field.** The enrolment and check-in endpoints and
+  `DeviceAgentAuthentication` stay as 0055 describes. Check-ins still send `agent_version`, now
+  the desktop app's version. Both enrolment answers name the workspace's id
+  (`workspace.id`), because the code is minted for the server session's active workspace, which
+  moves before the window's cached session during a switch: the window hands back only a code for
+  the workspace it asked for, and main keeps a token only for the pair it enrolled.
+- **Main's requests.** Enrolment and check-ins go through Chromium's network stack in their own
+  in-memory session (`device-checks`), so the system proxy applies and the window's cookies are
+  never sent. A sign-out or workspace switch aborts a check-in in flight and sends nothing for a
+  check-in whose checks were still running. On Linux, the `basic_text` backend counts as no
+  keystore.
 - **Download.** People and the person sheet say to install the Comp AI desktop app and sign in,
   with a link to the repository's latest release (`DESKTOP_DOWNLOAD_URL`), which is the desktop
-  app's newest stable build. `release-desktop.yml` ships the checks with the app.
+  app's newest stable build. `release-desktop.yml` ships the checks with the app. The checks start
+  with the first stable release after this change: stable 0.1.0 has none, so a stable is promoted
+  (`release-desktop.yml`, `channel=stable`) once this merges.
 - **Older builds.** The web app checks for `deviceChecks` on the bridge and does nothing without
   it, so a desktop build from before this change still works.
 

@@ -70,7 +70,7 @@ describe("device checks from the desktop window", () => {
       requestCode: async (challenge) => {
         asked.push(challenge);
 
-        return "de1_code";
+        return { code: "de1_code", workspaceId: "ws_acme" };
       },
     });
 
@@ -94,8 +94,24 @@ describe("device checks from the desktop window", () => {
       requestCode: async () => {
         session = signedIn("ws_other");
 
-        return "de1_code";
+        return { code: "de1_code", workspaceId: "ws_other" };
       },
+    });
+
+    fake.ask("challenge-1");
+    await settle();
+
+    expect(fake.enrolled).toEqual([]);
+  });
+
+  test("drops a code the API minted for another workspace than the window's", async () => {
+    const fake = fakeBridge();
+
+    // The server switched workspace before the window's cached session caught up.
+    watchDeviceChecks({
+      bridge: fake.bridge,
+      readSession: () => signedIn("ws_acme"),
+      requestCode: async () => ({ code: "de1_code", workspaceId: "ws_other" }),
     });
 
     fake.ask("challenge-1");
@@ -114,7 +130,7 @@ describe("device checks from the desktop window", () => {
       requestCode: async (challenge) => {
         asked.push(challenge);
 
-        return "de1_code";
+        return { code: "de1_code", workspaceId: "ws_acme" };
       },
     });
 

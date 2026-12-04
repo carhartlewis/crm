@@ -25,22 +25,33 @@ export function deviceAccount(session: SessionLike | null): DeviceChecksAccount 
 const sameAccount = (a: DeviceChecksAccount | null, b: DeviceChecksAccount | null) =>
   a?.userId === b?.userId && a?.workspaceId === b?.workspaceId;
 
-/** Asks the API for a one-time code bound to main's challenge, for the viewer's own person. */
-export const requestEnrolmentCode = (challenge: string) =>
+/** A one-time enrolment code and the workspace the API minted it for. */
+export interface EnrolmentCode {
+  readonly code: string;
+  readonly workspaceId: string;
+}
+
+/**
+ * Asks the API for a one-time code bound to main's challenge, for the viewer's own person. The
+ * API mints it for the server session's active workspace, which it names.
+ */
+export const requestEnrolmentCode = (challenge: string): Promise<EnrolmentCode> =>
   request<typeof DeviceEnrolment.Type>("/api/devices/enrolments", {
     method: "POST",
     body: JSON.stringify({ code_challenge: challenge }),
-  }).then((enrolment) => enrolment.code);
+  }).then((enrolment) => ({ code: enrolment.code, workspaceId: enrolment.workspace.id }));
 
 /**
  * Answers main's code requests while mounted. `readSession` is the session now: a code is handed
- * back only if the window is still signed in as the account it was asked for. A member with no
- * person in the workspace gets no code, and main asks again later.
+ * back only if it is for the workspace it was asked for and the window is still signed in as
+ * that account. During a workspace switch the server's active workspace moves before the cached
+ * session, so the code's own workspace is checked too. A member with no person in the workspace
+ * gets no code, and main asks again later.
  */
 export function watchDeviceChecks(deps: {
   readonly bridge: DeviceChecksBridge;
   readonly readSession: () => SessionLike | null | undefined;
-  readonly requestCode: (challenge: string) => Promise<string>;
+  readonly requestCode: (challenge: string) => Promise<EnrolmentCode>;
 }) {
   return deps.bridge.onCodeRequest((challenge) => {
     const asked = deviceAccount(deps.readSession() ?? null);
@@ -49,9 +60,10 @@ export function watchDeviceChecks(deps: {
 
     void deps
       .requestCode(challenge)
-      .then((code) =>
+      .then((minted) =>
+        minted.workspaceId === asked.workspaceId &&
         sameAccount(asked, deviceAccount(deps.readSession() ?? null))
-          ? deps.bridge.enrol(challenge, code)
+          ? deps.bridge.enrol(challenge, minted.code)
           : undefined,
       )
       .catch(() => undefined);

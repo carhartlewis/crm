@@ -7,7 +7,7 @@ const LaunchIcon = carbonIcon(launch16);
 
 /** What a person does to add a device (ADR 0056): the desktop app checks the computer it runs on. */
 export const DESKTOP_DEVICE_HINT =
-  "Install the Comp AI desktop app and sign in. It checks the computer's encryption, screen lock and firewall.";
+  "Install the Comp AI desktop app and sign in. It checks the computer's security settings, such as disk encryption and the firewall.";
 
 /** A link to the newest desktop app release, as an outline button. */
 export function DesktopDownloadLink() {

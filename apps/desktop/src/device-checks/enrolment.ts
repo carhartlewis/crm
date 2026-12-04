@@ -14,7 +14,12 @@ import type { DeviceInfo, StoredDevice } from "./shared/types.ts";
 export type DeviceFacts = Omit<DeviceInfo, "hardwareUuid"> & { readonly hardwareUuid: string };
 
 export type RedeemOutcome =
-  | { readonly status: "enrolled"; readonly device: StoredDevice }
+  | {
+      readonly status: "enrolled";
+      /** The workspace the API enrolled the device in; main keeps the token only for it. */
+      readonly workspaceId: string;
+      readonly device: StoredDevice;
+    }
   | { readonly status: "failed"; readonly message: string };
 
 const decodeEnrolled = Schema.decodeUnknownOption(DeviceEnrolled);
@@ -67,6 +72,7 @@ export async function redeemEnrolment(
 
     return {
       status: "enrolled",
+      workspaceId: enrolled.workspace.id,
       device: {
         deviceId: enrolled.device_id,
         token: enrolled.token,

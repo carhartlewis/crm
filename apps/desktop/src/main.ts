@@ -978,12 +978,22 @@ ipcMain.handle(DESKTOP_IPC.setUpdateTrack, (event, track: string) => {
 // workspace with the device's own token. Packaged builds only, or dev with COMP_DEVICE_CHECKS=1.
 const devicePlatform = toDevicePlatform(process.platform);
 
+/**
+ * Enrolment and check-ins go through Chromium's network stack, so a managed laptop's system proxy
+ * and PAC apply as they do in the window. They use their own in-memory session (no `persist:`), so
+ * the window's cookies are never sent: the code and the device token are the only credentials.
+ */
+const deviceChecksFetch = (url: string, init: RequestInit) =>
+  session.fromPartition("device-checks").fetch(url, { ...init, credentials: "omit" });
+
 const deviceChecks = deviceChecksEnabled({
   packaged: app.isPackaged,
   flag: process.env["COMP_DEVICE_CHECKS"],
 })
   ? createDeviceChecks({
-      store: createDeviceTokenStore(join(app.getPath("userData"), "device-checks"), safeStorage),
+      store: createDeviceTokenStore(join(app.getPath("userData"), "device-checks"), safeStorage, {
+        platform: process.platform,
+      }),
       appVersion: app.getVersion(),
       deviceFacts: async () => {
         const info = await getDeviceInfo();
@@ -1001,11 +1011,11 @@ const deviceChecks = deviceChecksEnabled({
 
         return true;
       },
-      // Node's fetch: it never sends the window's cookies, and the token is the only credential.
-      redeem: (body) => redeemEnrolment({ fetch, apiUrl: API_URL.origin }, body),
+      redeem: (body) => redeemEnrolment({ fetch: deviceChecksFetch, apiUrl: API_URL.origin }, body),
       runChecks: (expected) => runAllChecks({ platform: devicePlatform, expected }),
       osVersion: () => getCurrentOSVersion(),
-      send: (token, body) => sendCheckIn({ fetch, apiUrl: API_URL.origin }, token, body),
+      send: (token, body, signal) =>
+        sendCheckIn({ fetch: deviceChecksFetch, apiUrl: API_URL.origin }, token, body, signal),
       newRunId: () => crypto.randomUUID(),
       timers: realTimers,
       now: Date.now,

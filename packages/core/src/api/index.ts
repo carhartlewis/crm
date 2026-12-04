@@ -3028,7 +3028,8 @@ export const DeviceEnrolment = Schema.Struct({
   /** `de1_…`; works once, for `DEVICE_ENROLMENT_TTL_SECONDS`. */
   code: Schema.String,
   expires_at: Schema.String,
-  workspace: Schema.Struct({ name: Schema.String }),
+  /** The session's active workspace when the code was minted: the window checks it is its own. */
+  workspace: Schema.Struct({ id: Schema.String, name: Schema.String }),
 });
 
 /**
@@ -3107,7 +3108,8 @@ export const DeviceEnrolled = Schema.Struct({
   device_id: Schema.String,
   /** The checks the API expects on every check-in from this device. */
   expected_checks: Schema.Array(DeviceCheckKind),
-  workspace: Schema.Struct({ name: Schema.String }),
+  /** The workspace the device reports to: the app keeps the token only for that workspace. */
+  workspace: Schema.Struct({ id: Schema.String, name: Schema.String }),
   person: Schema.Struct({ name: Schema.String }),
 });
 

@@ -100,15 +100,35 @@ function memoryKeystore() {
   };
 
   const box: SecretBox = {
-    isEncryptionAvailable: () => true,
-    encryptString: (text) => Buffer.from([...text].toReversed().join("")),
-    decryptString: (bytes) => [...bytes.toString()].toReversed().join(""),
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (text) => Buffer.from([...text].toReversed().join("")),
+    decryptStringAsync: async (bytes) => ({
+      shouldReEncrypt: false,
+      result: [...bytes.toString()].toReversed().join(""),
+    }),
+    getSelectedStorageBackend: () => "gnome_libsecret",
   };
 
-  return createDeviceTokenStore("/data", box, files);
+  return createDeviceTokenStore("/data", box, { files });
 }
 
-function harness(options: { checkIns?: CheckInOutcome[]; redeem?: RedeemOutcome[] } = {}) {
+/** A promise the test resolves by hand, to hold the controller inside an await. */
+function gate<T>() {
+  const { promise, resolve } = Promise.withResolvers<T>();
+
+  return { promise, open: resolve };
+}
+
+function harness(
+  options: {
+    checkIns?: CheckInOutcome[];
+    redeem?: RedeemOutcome[];
+    runChecks?: () => Promise<readonly CheckResult[]>;
+    deviceFacts?: () => Promise<DeviceFacts | null>;
+    redeemGate?: Promise<void>;
+    now?: () => number;
+  } = {},
+) {
   const store = memoryKeystore();
   const clock = manualTimers();
   const challenges: string[] = [];
@@ -122,7 +142,7 @@ function harness(options: { checkIns?: CheckInOutcome[]; redeem?: RedeemOutcome[
   const checks = createDeviceChecks({
     store,
     appVersion: "0.4.0",
-    deviceFacts: async () => facts,
+    deviceFacts: options.deviceFacts ?? (async () => facts),
     requestCode: (challenge) => {
       challenges.push(challenge);
 
@@ -131,10 +151,12 @@ function harness(options: { checkIns?: CheckInOutcome[]; redeem?: RedeemOutcome[
     redeem: async (body) => {
       redeemed.push(body);
       tokens += 1;
+      await options.redeemGate;
 
       return (
         redeems.shift() ?? {
           status: "enrolled",
+          workspaceId: pat.workspaceId,
           device: {
             deviceId: "dev_1",
             token: `da1_token${tokens}`,
@@ -143,7 +165,7 @@ function harness(options: { checkIns?: CheckInOutcome[]; redeem?: RedeemOutcome[
         }
       );
     },
-    runChecks: async () => [fileVaultOn],
+    runChecks: options.runChecks ?? (async () => [fileVaultOn]),
     osVersion: async () => "26.1",
     send: async (token, body) => {
       sent.push({ token, kinds: body.checks.map((check) => check.kind) });
@@ -156,7 +178,7 @@ function harness(options: { checkIns?: CheckInOutcome[]; redeem?: RedeemOutcome[
       return `00000000-0000-4000-8000-${String(runs).padStart(12, "0")}`;
     },
     timers: clock.timers,
-    now: () => 0,
+    now: options.now ?? (() => 0),
     firstCheckDelayMs: 15_000,
     log: () => undefined,
   });
@@ -329,6 +351,108 @@ describe("device checks in the desktop app", () => {
     await subject.checks.setAccount(pat);
 
     expect(subject.challenges).toHaveLength(1);
+  });
+
+  test("a check-in that is running when the member signs out sends nothing", async () => {
+    const checking = gate<readonly CheckResult[]>();
+    const subject = harness({ runChecks: () => checking.promise });
+
+    await subject.store.save(pat, stored);
+    await subject.checks.setAccount(pat);
+    await subject.clock.fire();
+    await subject.checks.setAccount(null);
+    checking.open([fileVaultOn]);
+    await settle();
+
+    expect(subject.sent).toEqual([]);
+    expect(subject.clock.waits()).toEqual([]);
+  });
+
+  test("a check-in that is running when the workspace switches sends nothing for the old pair", async () => {
+    const checking = gate<readonly CheckResult[]>();
+    let first = true;
+
+    const subject = harness({
+      runChecks: () => {
+        if (!first) return Promise.resolve([fileVaultOn]);
+
+        first = false;
+
+        return checking.promise;
+      },
+    });
+
+    await subject.store.save(pat, stored);
+    await subject.checks.setAccount(pat);
+    await subject.clock.fire();
+    await subject.checks.setAccount(patElsewhere);
+    checking.open([fileVaultOn]);
+    await settle();
+
+    expect(subject.sent).toEqual([]);
+  });
+
+  test("a token for another workspace than the pair's is refused and not kept", async () => {
+    const subject = harness({
+      redeem: [
+        {
+          status: "enrolled",
+          workspaceId: patElsewhere.workspaceId,
+          device: { deviceId: "dev_9", token: "da1_wrong", expectedChecks: ["disk_encryption"] },
+        },
+      ],
+    });
+
+    await subject.checks.setAccount(pat);
+
+    expect(await subject.answerNewest()).toBe(false);
+    expect(await subject.store.load(pat)).toBeNull();
+    expect(await subject.store.load(patElsewhere)).toBeNull();
+    expect(subject.clock.waits()).toEqual([]);
+  });
+
+  test("overlapping requests for the same pair ask for one code", async () => {
+    const reading = gate<DeviceFacts | null>();
+    const subject = harness({ deviceFacts: () => reading.promise });
+
+    const first = subject.checks.setAccount(pat);
+    const second = subject.checks.setAccount(pat);
+
+    reading.open(facts);
+    await Promise.all([first, second]);
+
+    expect(subject.challenges).toHaveLength(1);
+  });
+
+  test("a request that finishes while a code is being redeemed asks for no second code", async () => {
+    let time = 0;
+    let reads = 0;
+    const reading = gate<DeviceFacts | null>();
+    const redeeming = gate<void>();
+
+    const subject = harness({
+      now: () => time,
+      deviceFacts: () => {
+        reads += 1;
+
+        return reads === 1 ? Promise.resolve(facts) : reading.promise;
+      },
+      redeemGate: redeeming.promise,
+    });
+
+    await subject.checks.setAccount(pat);
+    time = 11 * 60_000;
+
+    const again = subject.checks.setAccount(pat);
+    const enrolling = subject.answerNewest();
+
+    reading.open(facts);
+    await again;
+    redeeming.open();
+
+    expect(await enrolling).toBe(true);
+    expect(subject.challenges).toHaveLength(1);
+    expect(subject.redeemed).toHaveLength(1);
   });
 
   test("a computer without a hardware id never asks for a code", async () => {

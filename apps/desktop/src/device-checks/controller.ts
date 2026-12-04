@@ -35,7 +35,12 @@ export interface DeviceChecksDeps {
   readonly redeem: (body: typeof EnrolDevice.Type) => Promise<RedeemOutcome>;
   readonly runChecks: (expected: readonly DeviceCheckType[]) => Promise<readonly CheckResult[]>;
   readonly osVersion: () => Promise<string | undefined>;
-  readonly send: (token: string, body: ReturnType<typeof toCheckIn>) => Promise<CheckInOutcome>;
+  /** Sends one check-in; `signal` aborts when the pair ends (sign-out, workspace switch, quit). */
+  readonly send: (
+    token: string,
+    body: ReturnType<typeof toCheckIn>,
+    signal: AbortSignal,
+  ) => Promise<CheckInOutcome>;
   readonly newRunId: () => string;
   readonly timers: Timers;
   /** Epoch milliseconds. */
@@ -56,9 +61,13 @@ interface PendingEnrolment {
 interface Pair {
   readonly account: DeviceAccount;
   ended: boolean;
+  /** Aborted when the pair ends, so a check-in already on the wire stops too. */
+  readonly ending: AbortController;
   device: StoredDevice | null;
   pending: PendingEnrolment | null;
   requestedAt: number | null;
+  /** A code request is being prepared (device facts, PKCE); another waits for it. */
+  requesting: boolean;
   redeeming: boolean;
   /** 401s since the last delivered check-in; only the first asks for a new enrolment at once. */
   refusals: number;
@@ -75,6 +84,7 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
   const end = (ending: Pair) => {
     ending.ended = true;
+    ending.ending.abort();
     ending.pending = null;
     ending.scheduler.stop();
     ending.cancelStart?.();
@@ -92,29 +102,36 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
   /** Asks the window for a code, unless one was asked for recently (`force` skips that wait). */
   const requestEnrolment = async (current: Pair, force: boolean) => {
-    if (current.ended || current.device || current.redeeming) return;
+    if (current.ended || current.device || current.redeeming || current.requesting) return;
 
     const asked = current.requestedAt;
 
     if (!force && asked !== null && deps.now() - asked < ENROLMENT_REQUEST_INTERVAL_MS) return;
 
-    const facts = await deps.deviceFacts();
+    current.requesting = true;
 
-    if (!facts) {
-      deps.log("device checks: this computer's hardware id could not be read");
-      current.requestedAt = deps.now();
+    try {
+      const facts = await deps.deviceFacts();
 
-      return;
+      if (!facts) {
+        deps.log("device checks: this computer's hardware id could not be read");
+        current.requestedAt = deps.now();
+
+        return;
+      }
+
+      const verifier = createVerifier(deps.random);
+      const challenge = await challengeOf(verifier);
+
+      // A code redeemed meanwhile already enrols this pair; a second would rotate its token.
+      if (current.ended || current.device || current.redeeming) return;
+
+      current.pending = { challenge, verifier, facts };
+
+      if (deps.requestCode(challenge)) current.requestedAt = deps.now();
+    } finally {
+      current.requesting = false;
     }
-
-    const verifier = createVerifier(deps.random);
-    const challenge = await challengeOf(verifier);
-
-    if (current.ended || current.device) return;
-
-    current.pending = { challenge, verifier, facts };
-
-    if (deps.requestCode(challenge)) current.requestedAt = deps.now();
   };
 
   const cycle = async (current: Pair, runId: string): Promise<CycleOutcome> => {
@@ -124,15 +141,15 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
     try {
       const results = await deps.runChecks(device.expectedChecks);
+      const osVersion = await deps.osVersion();
 
-      const body = toCheckIn({
-        runId,
-        agentVersion: deps.appVersion,
-        osVersion: await deps.osVersion(),
-        results,
-      });
+      // The checks take seconds: a sign-out or a workspace switch meanwhile sends nothing.
+      if (current.ended) return { next: "stop" };
 
-      const outcome = await deps.send(device.token, body);
+      const body = toCheckIn({ runId, agentVersion: deps.appVersion, osVersion, results });
+
+      // A rotated token that arrives after the pair ended is still kept for that pair.
+      const outcome = await deps.send(device.token, body, current.ending.signal);
 
       switch (outcome.kind) {
         case "delivered": {
@@ -182,9 +199,11 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
     const opened: Pair = {
       account,
       ended: false,
+      ending: new AbortController(),
       device: null,
       pending: null,
       requestedAt: null,
+      requesting: false,
       redeeming: false,
       refusals: 0,
       cancelStart: null,
@@ -262,6 +281,14 @@ export function createDeviceChecks(deps: DeviceChecksDeps) {
 
       if (outcome.status === "failed") {
         deps.log(`device checks: enrolment failed (${outcome.message})`);
+
+        return false;
+      }
+
+      // The API mints the code for the session's active workspace, which can move on before
+      // the window's cached session does: a token for another workspace is never this pair's.
+      if (outcome.workspaceId !== current.account.workspaceId) {
+        deps.log("device checks: the enrolment was for another workspace, so it was not kept");
 
         return false;
       }

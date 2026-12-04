@@ -79,7 +79,10 @@ export async function sendCheckIn(
   deps: { readonly fetch: Fetch; readonly apiUrl: string; readonly timeoutMs?: number },
   token: string,
   body: DeviceCheckIn,
+  /** Aborts the check-in, as a sign-out does. */
+  cancel?: AbortSignal,
 ): Promise<CheckInOutcome> {
+  const timeout = AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS);
   let response: Response;
 
   try {
@@ -87,7 +90,7 @@ export async function sendCheckIn(
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
+      signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
     });
   } catch (error) {
     return { kind: "retry", httpStatus: null, message: thrownMessage(error) };
