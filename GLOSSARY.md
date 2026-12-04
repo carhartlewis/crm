@@ -118,7 +118,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Workflow**: A workspace's graph of steps, with triggers and versions (table `workflow`, ADR 0038). It has a draft and at most one active version. Shown on the Workflows page.
 
-**System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. Research (`research-company`, `research-contact`, `research-deal`) and Fill the rest (`fill-field`) are system workflows.
+**System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. The core checks are system workflows (ADR 0057); research and Fill the rest were, and are retired.
 
 **Preset**: A system workflow's definition in code (`packages/workflows/src/presets`): key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change.
 
@@ -192,7 +192,11 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Hub**: The event bus and its listeners (`Hub` service, `hub` queue).
 
-**Listener**: Code that the hub runs for given events, as a direct BullMQ job (ADR 0054).
+**Listener**: Code that the hub runs for given events, as a direct BullMQ job (ADR 0054). Each listener is the built-in step of one system check.
+
+**System check**: A system workflow (`check:<id>`) whose first step is a locked built-in step that the API runs: a hub listener, or vendor scans (ADR 0057). Each delivery or scan is one of its runs. Owners and admins can pause it and add steps after it.
+
+**Built-in step**: A step of kind `builtin` (`hub:<listener>` or `scans:scan`) that the hub or the scans queue runs, never eve. Nobody can edit, move or delete it.
 
 **Delivery**: One event for one listener (table `hub_delivery`): pending, running, done or failed.
 

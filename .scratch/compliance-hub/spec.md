@@ -12,9 +12,9 @@ The CRM becomes **Comp AI**, a compliance platform. The stack, the chat, the wor
 - **The shell.** The sidebar has seven fixed tabs: Overview, Tasks, People, Policies, Vendors, Risks and Workflows. Overview is the chat page at `/`, with three framework score cards above the composer. The CRM pages leave the app; their data stays.
 - **The catalog.** SCF 2026.3 with STRM 2026.3 is the one control catalog. A framework is an STRM focal document. A workspace copies the controls and requirements of the frameworks it adopts. Each SCF control is one row per workspace, shared by every framework.
 - **Vendors connect.** Every vendor is one kind of record. A vendor whose catalog entry has an integration shows Connect. A connection gives tools to the agent and workflows, and a cloud connection also gets a Prowler scan. Scan findings are signals of their vendor.
-- **The hub.** Every module connects to one event bus through one adapter. A module writes events to the outbox in its own transaction. Every core check runs as a direct BullMQ job, never as a system workflow. They turn module facts into **control signals**, and generic writers turn signals into evidence proofs, owner tasks, control state, risks and trust claims. Because signals name SCF controls, one change updates every framework at once.
+- **The hub.** Every module connects to one event bus through one adapter. A module writes events to the outbox in its own transaction. Every core check is a system workflow whose locked built-in step runs as a direct BullMQ job in the API (ADR 0057). The checks turn module facts into **control signals**, and generic writers turn signals into evidence proofs, owner tasks, control state, risks and trust claims. Because signals name SCF controls, one change updates every framework at once.
 
-Workflows are only for the workflow agent and for custom automations, such as a Slack post or a Jira issue. Workflow triggers read the same event catalog, and steps can use the tools of vendor connections.
+Workflows hold the core checks as system workflows and the custom automations that members write with the workflow agent, such as a Slack post or a Jira issue. Workflow triggers read the same event catalog, and steps can use the tools of vendor connections.
 
 ## 2. Goals and non-goals
 
@@ -66,8 +66,10 @@ Workflows are only for the workflow agent and for custom automations, such as a 
 | Counting proof | A proof that is not revoked and whose `valid_until` is empty or later than now (7.0). |
 | Counting check | A person check with status `passed` or `exempt` whose `valid_until` is empty or later than now (7.0). |
 | Hub | The event bus and its listeners (`Hub` service, `hub` queue). |
-| Listener | Code that the hub runs for given events, as a direct BullMQ job (ADR 0054). |
-| Delivery | One event for one listener (table `hub_delivery`): pending, running, done or failed. |
+| Listener | Code that the hub runs for given events, as a direct BullMQ job (ADR 0054). Each listener is the built-in step of one system workflow, `check:<id>` (ADR 0057). |
+| Delivery | One event for one listener (table `hub_delivery`): pending, running, done, failed or paused. Each delivery is one run of its check's system workflow. |
+| System check | A system workflow (`check:<id>`) whose first step is a locked built-in step that the API runs: a hub listener or vendor scans (section 10). |
+| Built-in step | A step of kind `builtin` (`{ action: "hub:<listener>" }` or `scans:scan`) that the hub or the scans queue runs, never eve. Nobody can edit, move or delete it. |
 | Clock | The hub job that turns times that pass (fix-by dates, expiries) into events. |
 | Reconcile | A listener's full rebuild of its output for one workspace from current rows. Replay and backfill use it. |
 | Hub task | A task that a hub listener opens and closes (`producer` `hub:<listener>`). Members can reassign it but cannot complete it. |
@@ -292,7 +294,7 @@ Every vendor is one kind of record. AWS, Google Workspace, GitHub, Okta and T3 C
 | ⌘K "Find people:" and CRM record sources | Removed |
 | Settings: Workspace Fields, currency, website visits | Removed from the UI |
 | `comp__` tools for companies, contacts, deals, activity, mail, people search, intel and fields | Not listed by the gateway (`compTools` stops registering them) |
-| Presets `research-*`, `fill-field`, `sync-*` | Archived in every workspace; `SYSTEM_PRESETS` becomes `[]`; the definitions move to `RETIRED_PRESETS` |
+| Presets `research-*`, `fill-field`, `sync-*` | Archived in every workspace; the definitions move to `RETIRED_PRESETS`; `SYSTEM_PRESETS` holds only the system checks (10.1, ADR 0057) |
 | `mailbox.sync_due` | `WorkflowEngine.ts` stops emitting it |
 | Tables and API services | Stay, with no route from the web app |
 
@@ -1064,31 +1066,42 @@ API write (RecordTx) ── tx.event({ type, subjectId, payload, dedupeKey }) �
 
 dispatch (one transaction per page of 100, at most 20 pages)
    SELECT … FROM workflow_event WHERE processed_at IS NULL ORDER BY occurred_at FOR UPDATE SKIP LOCKED
-   ├ workflow runs: planEvent (workflow-plan.ts) → insertRunRows, ON CONFLICT (event_id, trigger_id)
-   ├ hub deliveries: one row per listener whose events include the type, ON CONFLICT (event_id, listener)
+   ├ workflow runs: planEvent (workflow-plan.ts) → insertRunRows, ON CONFLICT (event_id, trigger_id);
+   │                it skips definitions with a built-in step (ADR 0057)
+   ├ hub deliveries: one row per listener whose events include the type, ON CONFLICT (event_id, listener);
+   │                 `paused` while the workspace's `check:<listener>` workflow is paused
+   ├ check runs: planCheckRun → one workflow_run (driver `hub`) per delivery, ON CONFLICT (event_id, trigger_id);
+   │             hub_delivery.run_id = that run (none while the workspace has no check workflow yet)
    └ UPDATE workflow_event SET processed_at = now()
    after commit: WorkflowQueue `run` jobs (only when the engine is on);
                  hub `deliver` jobs (dedupe per listener, workspace and subject, delay 1 s)
 
 deliver (listener L, workspace W, subject S)
    claim tx:  pg_advisory_xact_lock(hashtextextended('L:W:S', 0))
+              check:L of W paused → its pending rows become paused; idle
               take pending rows of (L, W, S) oldest first, stop at the first row in backoff,
-              skip when a row of (L, W, S) runs with a live lease; set running, lease 5 min, attempts + 1
+              skip when a row of (L, W, S) runs with a live lease; set running, lease 5 min, attempts + 1;
+              their runs and built-in steps → running
    prepare:   outside a transaction (Jev, agent, storage)
    apply tx:  L.apply(events, prepared, ctx) + UPDATE hub_delivery SET status = 'done'
+              + built-in step succeeded with the CheckSummary; run succeeded, or queued with driver `engine`
+                when the version has added steps (suspended: added steps skipped, run succeeded)
+   after commit: a WorkflowQueue `run` job per handed-off run (engine on)
    on error:  pending with backoff, or failed after 8 attempts; a delayed deliver job at next_attempt_at
-              (agent_off: pending, no attempt counted, 8.7)
+              (agent_off: pending, no attempt counted, 8.7); runs waiting, or failed with the rows
 ```
 
 `dispatch` and its minute scheduler move from the `workflows` queue (`workflow-bullmq.ts`) to the `hub` queue. Today `planEvent` is a closure inside `makeWorkflowEngine`, and that engine exists only with `AGENT_PROXY_SECRET`. The hub dispatches without the secret, so these steps come first:
 
 1. **Plan module.** Move `planEvent` and `stepRows` from `workflow-engine.ts` into a pure module, `apps/api/src/services/workflow-plan.ts`. It takes `newId` as an argument and uses `decodeVersion`, `matchTriggers` and `subjectDedupeKey` as now. Export `insertRunRows` from the workflow store.
 2. **Claim.** `claimEvents` moves from `workflow-store-pg.ts` to `hub/hub-store-pg.ts`. It calls the plan module and `insertRunRows`, and it inserts the deliveries in the same transaction.
-3. **Queue.** A small `WorkflowQueue` service (`apps/api/src/services/WorkflowQueue.ts`) owns the `workflows` queue and its jobs (`run`, `provision`, `wake`). It takes them from `WorkflowEvents`. `Hub` and `WorkflowEngine` both use it, and `WorkflowEngine` reads `jobs` from it, not from `events.jobs`. After its claim commits, the hub adds a `run` job for each new run.
+3. **Queue.** A small `WorkflowQueue` service (`apps/api/src/services/WorkflowQueue.ts`) owns the `workflows` queue and its jobs (`run`, `wake`; `provision` moves to the `hub` queue, ADR 0057). It takes them from `WorkflowEvents`. `Hub` and `WorkflowEngine` both use it, and `WorkflowEngine` reads `jobs` from it, not from `events.jobs`. After its claim commits, the hub adds a `run` job for each new run.
 4. **Engine off.** Without `AGENT_PROXY_SECRET`, dispatch still inserts the run rows, and it adds no `run` job. The runs stay `queued`. When the engine starts, its reaper finds queued runs with no job (`LOST_RUN_MS`) and queues them. It does the same now for a run whose job failed to queue.
 5. **Research mirror.** `mirrorWithoutRun` and `mirrorOneWithoutRun` go with the research presets (0053). Dispatch does nothing else after its claim.
 
 `WorkflowEvents` (`apps/api/src/services/WorkflowEvents.ts`) becomes `Hub` (`apps/api/src/services/hub/Hub.ts`), with the same `record`, `recordNow` and `wake`, and without `jobs` and `queue`. `RecordTx.event` (`record-store.ts`) calls it.
+
+**Runs of system checks** (ADR 0057). Each delivery is one run of the workspace's `check:<listener>` workflow, written in the same transactions as its `hub_delivery` row (section 10 has the status table). `workflow_run.driver` says who moves a run: `hub` until its built-in step ends, then `engine` for the steps an owner added. The engine reads only `driver = 'engine'` runs.
 
 ### 8.2 Event catalog
 
@@ -1244,20 +1257,22 @@ Rules:
 
 ### 8.4 Listeners
 
-| Listener | Events | Subject key | Does |
-|---|---|---|---|
-| `people-directory` | `member.joined` | event subject | Upserts a `person` by email with `user_id` and `source = member`. Emits `person.added` for a new row. |
-| `control-link` | the `links.linkOn` events of every adapter with `links.by = "jev"` (from `ADAPTERS`) | event subject | `prepare`: asks Jev to link the source to SCF controls with the adapter's `linkText` (9.1). `apply`: writes `source_control_link` rows through `LinkWriter`, then calls `SignalWriter.refresh(source)`. |
-| `signals` | every event that an adapter lists, plus `control_link.changed` | event subject | Calls `adapter.sourcesOf(event, tx)`, then `SignalWriter.refresh` for each source. The writer locks the source, upserts the rows and sets `void` on rows that the adapter no longer returns. It emits `control_signal.changed` for each row whose outcome or `source_version` changed. |
-| `evidence` | `control_signal.changed` | event subject | `pass` with proof: `EvidenceWriter.prove` on the items that the signal names (below), origin key `signal:<signalId>:<sourceVersion>`. A new `source_version` revokes the proof of the old one. `fail` or `void`: revokes that signal's proofs. `accepted`: no proof change. It has `reconcile` and `daily: true`. |
-| `control-state` | `evidence_proof.*`, `evidence.due`, `control_signal.changed`, `control_signal.overdue`, `risk.accepted`, `risk_acceptance.expired`, `control.updated`, `framework.adopted`, `framework.archived` | event subject | `ControlStateWriter.recompute(controlIds)` under row locks (8.3): the columns of 7.0. Emits `control.state_changed` when `state` changes. |
-| `tasks` | the events of the core rules, plus the events of every adapter's `tasks` rules (8.4.1) | event subject | `TaskWriter.ensure` or `TaskWriter.close` per rule (8.4.1). |
-| `risks` | `control_signal.changed`, `control_signal.overdue`, `control.state_changed`, `vendor_document.analyzed` | event subject | `RiskWriter`: a high or critical fail past fix-by gets a risk (`source_kind` from the signal, `treatment = undecided`, owner = control owner, controls linked, SCF risk = the control's first `likely` risk by weight). Report exceptions give a vendor risk. |
-| `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields through the AI Gateway (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. |
-| `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived`, `policy.published`, `policy.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4) and with the stored drifts (`policy_drift`). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when an open drift matches again or its policy no longer names the fact. |
-| `policy-draft` | `policy.drift_detected` | event subject | `prepare`: starts the draft session (9.4). It fails with `agent_off` while the agent is off. `apply`: no rows. |
-| `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.updated`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). |
-| `score-history` | `workspace.day_closed`, `framework.adopted` | workspace id | `ScoreWriter`: one `framework_score_day` row per active framework. |
+Each listener is the built-in step of one system workflow, `check:<id>`, named in the last column (section 10). Its triggers are the listener's events.
+
+| Listener | Events | Subject key | Does | System workflow |
+|---|---|---|---|---|
+| `people-directory` | `member.joined` | event subject | Upserts a `person` by email with `user_id` and `source = member`. Emits `person.added` for a new row. | Add members to People |
+| `control-link` | the `links.linkOn` events of every adapter with `links.by = "jev"` (from `ADAPTERS`) | event subject | `prepare`: asks Jev to link the source to SCF controls with the adapter's `linkText` (9.1). `apply`: writes `source_control_link` rows through `LinkWriter`, then calls `SignalWriter.refresh(source)`. | Link findings to controls |
+| `signals` | every event that an adapter lists, plus `control_link.changed` | event subject | Calls `adapter.sourcesOf(event, tx)`, then `SignalWriter.refresh` for each source. The writer locks the source, upserts the rows and sets `void` on rows that the adapter no longer returns. It emits `control_signal.changed` for each row whose outcome or `source_version` changed. | Collect control signals |
+| `evidence` | `control_signal.changed` | event subject | `pass` with proof: `EvidenceWriter.prove` on the items that the signal names (below), origin key `signal:<signalId>:<sourceVersion>`. A new `source_version` revokes the proof of the old one. `fail` or `void`: revokes that signal's proofs. `accepted`: no proof change. It has `reconcile` and `daily: true`. | Keep evidence up to date |
+| `control-state` | `evidence_proof.*`, `evidence.due`, `control_signal.changed`, `control_signal.overdue`, `risk.accepted`, `risk_acceptance.expired`, `control.updated`, `framework.adopted`, `framework.archived` | event subject | `ControlStateWriter.recompute(controlIds)` under row locks (8.3): the columns of 7.0. Emits `control.state_changed` when `state` changes. | Keep control state current |
+| `tasks` | the events of the core rules, plus the events of every adapter's `tasks` rules (8.4.1) | event subject | `TaskWriter.ensure` or `TaskWriter.close` per rule (8.4.1). | Open and close compliance tasks |
+| `risks` | `control_signal.changed`, `control_signal.overdue`, `control.state_changed`, `vendor_document.analyzed` | event subject | `RiskWriter`: a high or critical fail past fix-by gets a risk (`source_kind` from the signal, `treatment = undecided`, owner = control owner, controls linked, SCF risk = the control's first `likely` risk by weight). Report exceptions give a vendor risk. | Raise risks from failing controls |
+| `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields through the AI Gateway (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. | Read vendor security reports |
+| `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived`, `policy.published`, `policy.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4) and with the stored drifts (`policy_drift`). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when an open drift matches again or its policy no longer names the fact. | Spot policy drift |
+| `policy-draft` | `policy.drift_detected` | event subject | `prepare`: starts the draft session (9.4). It fails with `agent_off` while the agent is off. `apply`: no rows. | Draft policy updates for drift |
+| `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.updated`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). | Keep trust center claims current |
+| `score-history` | `workspace.day_closed`, `framework.adopted` | workspace id | `ScoreWriter`: one `framework_score_day` row per active framework. | Record daily framework scores |
 
 **Evidence items of a proof.** The `evidence` listener proves only the items that the signal names:
 
@@ -1302,23 +1317,26 @@ Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisC
 | `deliver` | dispatch after its commit (delay 1 s); `repair`; a retry (delay to `next_attempt_at`) | `deduplication: { id: "deliver:<listener>:<workspace>:<subject>", keepLastIfActive: true }` | 8.1 |
 | `repair` | minute scheduler | scheduler | Adds `deliver` jobs for pending rows that are due and rows whose lease ended. Adds `reconcile` jobs for workspaces whose `hub_listener_state.version` is lower than the listener's, 50 a minute. Prunes (8.7). |
 | `clock` | 5-minute scheduler | scheduler | 8.9 |
-| `reconcile` | `repair`; a daily scheduler at 03:00 UTC for `daily` listeners; the CLI | `jobId: "reconcile.<listener>.<workspace>.<version or day>"` | Runs `listener.reconcile` in one transaction, then sets `hub_listener_state`. |
+| `reconcile` | `repair`; a daily scheduler at 03:00 UTC for `daily` listeners; the CLI; `Hub.resumed` | `jobId: "reconcile.<listener>.<workspace>.<version, day or resume.<epoch ms>>"` | Runs `listener.reconcile` in one transaction, then sets `hub_listener_state`. `repair` and the daily pass skip a paused check. |
+| `provision` | `Hub.provision` (a new workspace, from `Auth.ts`); `provisionAll` at startup | `jobId: "provision.<workspaceId>"` | Makes the system workflows of 10 in one workspace and moves them to newer preset versions (ADR 0057). Moved from the `workflows` queue, so checks exist without the agent. |
 
 `Hub` is an Effect layer in `apps/api/src/services/hub/Hub.ts`. It opens the queue and the worker with `Effect.acquireRelease`, as `Memory.ts` and `WorkflowEngine.ts` do, and it starts whether or not `AGENT_PROXY_SECRET` is set.
 
-**Every core check is a direct job** (ADR 0054). No core check is a system workflow, and `SYSTEM_PRESETS` is `[]` (section 10). Every row below runs in `apps/api` without the agent, except the drift draft:
+**Every core check is a system workflow with a built-in step that runs as a direct job** (ADR 0057). The work runs in `apps/api` without the agent, except the drift draft. Each delivery or scan is also a run of the check's system workflow (section 10). The internal jobs make events, start due work or mend leases, and are not workflows:
 
-| Core check | Job | Queue |
-|---|---|---|
-| Signals, evidence, control state, tasks, risks, trust claims, score history | `deliver` of each listener (8.4) | `hub` |
-| People checks | `deliver` of `signals`, through the `workforce` adapter (9.5) | `hub` |
-| Vendor report reads | `deliver` of `vendor-reports` (9.3) | `hub` |
-| Policy drift detection | `deliver` of `policy-drift` (9.4); the draft in `policy-draft` waits for the agent | `hub` |
-| Times that pass | `clock` (8.9) | `hub` |
-| Rebuilds | `repair`, `reconcile` (8.8) | `hub` |
-| Scheduled and on-demand vendor scans | `scan-tick`, `scan` (9.1.5) | `scans` |
-| Pentests and retests | `pentest-tick`, `run` (9.2) | `pentests` |
-| Memory copies | `memory-copy`, as now | `memory-copy` |
+| Core check | System workflow | Built-in step runs as | Queue |
+|---|---|---|---|
+| Signals, evidence, control state, tasks, risks, trust claims, score history | `check:<listener>` (8.4) | `deliver` of each listener | `hub` |
+| People checks | `check:signals` (the `workforce` adapter, 9.5) and `check:people-directory` | `deliver` | `hub` |
+| Vendor report reads | `check:vendor-reports` (9.3) | `deliver` | `hub` |
+| Policy drift detection | `check:policy-drift`; the draft is `check:policy-draft` and waits for the agent (9.4) | `deliver` | `hub` |
+| Finding links | `check:control-link` (9.1) | `deliver` | `hub` |
+| Scheduled and on-demand vendor scans | `check:vendor-scans`, one run per scan (9.1.5) | `scan` | `scans` |
+| Times that pass | internal | `clock` (8.9) | `hub` |
+| Rebuilds and provisioning | internal | `repair`, `reconcile`, `daily`, `provision` (8.8) | `hub` |
+| Due scans and lost scans | internal | `scan-tick` | `scans` |
+| Pentests and retests | none: a member starts each one; results reach `check:signals` and `check:control-link` as events | `pentest-tick`, `run` (9.2) | `pentests` |
+| Memory copies | none | `memory-copy`, as now | `memory-copy` |
 
 ### 8.6 Idempotency keys
 
@@ -1345,7 +1363,8 @@ Queue `hub`, prefix `comp:bull`, on Bun's `RedisClient` through `createBunRedisC
 - **Agent off.** `agent_off` is the one exception. It does not count as an attempt. The deliveries go back to `pending` with `next_attempt_at = now + 10 min`, without limit, until the agent is on. Prune keeps their events, because they are still pending.
 - **Leases.** A running delivery holds a 5-minute lease. `repair` returns rows with an ended lease to `pending`.
 - **Dead letters.** Failed rows stay 30 days. `bun run hub:redrive --listener <id> [--workspace <id>] [--since <date>]` (in `apps/api/scripts`) sets them to `pending` with `attempts = 0`. A listener that the registry no longer lists has its rows failed with `unknown_listener`.
-- **Prune.** Done rows go after 7 days. Events go 7 days after `processed_at` when no delivery for them is pending or running (`pruneEvents` adds that check).
+- **Pause.** A paused check's deliveries wait as `paused`, never failed, and count no attempt (section 10). Resume sets them `pending`, due now.
+- **Prune.** Done rows go after 7 days, with the succeeded runs of `driver = 'hub'`. Events go 7 days after `processed_at` when no delivery for them is pending, running or paused (`pruneEvents` adds that check).
 - **Logs.** Each failure logs listener, workspace, event id, code and the first 300 characters.
 
 ### 8.8 Replay and backfill
@@ -1791,25 +1810,105 @@ The `vendor_finding` and pentest adapters read the same acceptance through `risk
 
 ## 10. Workflows
 
-Every core check is a direct BullMQ job (ADR 0054, 8.5). Workflows are only for the workflow agent and for custom automations.
+Every core check is a system workflow (ADR 0057, which supersedes the empty preset list of ADR 0054). Its first step is a locked built-in step that the API runs with the hub's guarantees (8.1, 8.7). Owners and admins can add steps after it and pause it. Members also write their own workflows with the workflow agent.
 
-| | Workflow | Core check |
+### 10.1 System checks
+
+| Check id | Preset key | Name | Built-in action | Starts on |
+|---|---|---|---|---|
+| `people-directory` | `check:people-directory` | Add members to People | `hub:people-directory` | the listener's events (8.4) |
+| `control-link` | `check:control-link` | Link findings to controls | `hub:control-link` | the listener's events |
+| `signals` | `check:signals` | Collect control signals | `hub:signals` | the listener's events |
+| `evidence` | `check:evidence` | Keep evidence up to date | `hub:evidence` | the listener's events |
+| `control-state` | `check:control-state` | Keep control state current | `hub:control-state` | the listener's events |
+| `tasks` | `check:tasks` | Open and close compliance tasks | `hub:tasks` | the listener's events |
+| `risks` | `check:risks` | Raise risks from failing controls | `hub:risks` | the listener's events |
+| `vendor-reports` | `check:vendor-reports` | Read vendor security reports | `hub:vendor-reports` | the listener's events |
+| `policy-drift` | `check:policy-drift` | Spot policy drift | `hub:policy-drift` | the listener's events |
+| `policy-draft` | `check:policy-draft` | Draft policy updates for drift | `hub:policy-draft` | the listener's events |
+| `trust-claims` | `check:trust-claims` | Keep trust center claims current | `hub:trust-claims` | the listener's events |
+| `score-history` | `check:score-history` | Record daily framework scores | `hub:score-history` | the listener's events |
+| `vendor-scans` | `check:vendor-scans` | Scan connected vendors | `scans:scan` | each connection's scan interval (`scan-tick`, 9.1.5) |
+
+- **Not workflows.** The clock, `repair`, `reconcile`, `daily`, `dispatch`, `provision`, `scan-tick` and `pentest-tick` only make events, start due work or mend leases. Pentests have no schedule (a member starts each test and retest), so they have no system workflow; their results are events, which show as runs of `check:signals` and `check:control-link`.
+- **Where they live.** `packages/workflows/src/checks.ts` (client-safe) holds `CHECKS: Record<CheckId, { name, description, pauseWarning, revision }>`, `checkPresetKey(id)`, `checkIdOf(presetKey)`, `BUILTIN_STEP_KEY = "check"`, `CheckSummary`, `ScanSummary` and `TallyKey`. `apps/api/src/services/hub/check-presets.ts` builds `CHECK_PRESETS` from `CHECKS` and `LISTENER_SPECS` (`{ id, version, events }` per listener, exported by `hub/listeners/index.ts` without deps). `apps/api/src/services/system-presets.ts` exports `SYSTEM_PRESETS = CHECK_PRESETS` and `presetByKey`. `@comp/workflows/presets` keeps the plan functions and `RETIRED_PRESETS`.
+- **Versions.** A hub check's preset version is `listener.version + CHECKS[id].revision`; the scan check's is its revision. Raise `revision` for a change to the name, description or warning. `check-presets.test.ts` keeps each preset's version and trigger list in a fixture, checks that `CHECKS` has one entry per listener plus `vendor-scans`, and that every action names a registered listener or `scans:scan`.
+- **The definition.** One node and one edge, `trigger → check`:
+
+```ts
+{
+  key: "check", kind: "builtin", name: CHECKS[id].name, label: "Built in",
+  inputs: [], outputs: [{ name: "summary", description: "What the check wrote" }],
+  tools: [], code: null, agent: null, each: null,
+  builtin: { action: "hub:<listener id>" },          // or "scans:scan"
+}
+```
+
+  Triggers: one enabled event trigger per event of the listener (`signals` has 35, `tasks` 31; the schema allows `MAX_CHECK_TRIGGERS = 64`, and `definitionProblems` keeps `MAX_TRIGGERS = 20` for a definition without a built-in step). The scan check has no triggers. `manual` is null. `concurrency` is 5 and limits only the added steps.
+- **Schema rules** (`definitionProblems`): `kind = "builtin"` exactly when `builtin` is set; a built-in step has no code, agent settings, `each`, tools or inputs; at most one per definition; its only incoming edge is from `trigger`, and no other step has an edge from `trigger`. A definition with a built-in step has a start and needs no code in that step. `builtin` is `Schema.optionalKey`, so stored versions decode.
+
+### 10.2 Runs
+
+Each hub delivery is one run, and each scan is one run. Runs are small: no code, input or log is in a shape (ADR 0042), and the summary is in the built-in step's `output`, which only the one-run shape syncs.
+
+- **Columns.** `workflow_run.driver` (`engine`, `hub` or `scans`; default `engine`) says who moves the run. `hub_delivery.run_id` links a delivery to its run. The engine's store reads only `driver = 'engine'` (`claimRun`, `liveRuns`, `idleWaits`, `stalledSteps`, `expiredLeases`); a test checks each query.
+- **Hub runs.** `planCheckRun(event, check, newId)` in `workflow-plan.ts`, called in the dispatch claim (8.1). It uses the check's trigger row for the event type (ON CONFLICT `(event_id, trigger_id)`), `trigger_type = 'event'`, `input = eventPayload(event)`, the event's subject, `acts_as = version.published_by ?? event.actor_user_id`, and one step row per node. `planEvent` skips definitions with a built-in step, and the listening-trigger query leaves out `check:` workflows.
+
+| Hub moment | `hub_delivery` | run (driver `hub`) | built-in step |
+|---|---|---|---|
+| dispatch claim | `pending` (`paused` while paused) | `queued` | `pending` |
+| deliver claim | `running`, attempts + 1 | `running`; `started_at` on the first claim | `running`, `attempt` |
+| apply commits | `done` | no added steps: `succeeded`; added steps: `queued`, driver `engine`, then a `run` job | `succeeded`, `output` = `CheckSummary` |
+| failure with attempts left | `pending`, backoff | `waiting`, `error` = code and message | `waiting`, `resume_at` = next attempt |
+| `agent_off` | `pending`, no attempt | `waiting`, "Waits for the agent" | `waiting` |
+| behind a failed row | `pending` | `queued`, "Waits for an earlier delivery" | `pending` |
+| 8 attempts, `invalid`, `unknown_listener` | `failed` | `failed` | `failed` |
+
+- **Summary.** `CheckSummary = { batch, written, emitted }`. `ApplyCtx` gets `tally(key: TallyKey, n)`, and `hubWriters(tx, tally)` counts each row it changes. `TallyKey`: `people`, `links`, `signals`, `proofs_added`, `proofs_revoked`, `control_states`, `tasks_opened`, `tasks_closed`, `risks`, `claims`, `scores`, `documents`, `drifts`, `sessions`. A batch of n deliveries writes the batch's summary to each of its n runs, with `batch: n`. The run detail says "Applied with n − 1 other events".
+- **Scan runs.** `Scans.start` inserts the run in the transaction that inserts the `vendor_scan` row: driver `scans`, `trigger_type` `schedule` from `scan-tick` or `manual` (with `started_by`) for Scan now and a new connection, `request_key = scan:<scanId>`. The import finishes it with `ScanSummary = { scanId, vendorId, connectionId, coverage, found, reopened, fixed }`. A failed scan fails the run with the scan's error code. Added steps are handed to the engine as for hub runs.
+- **Added steps.** They run in the engine (agent on), take the workflow's slots, and act as the version's publisher (ADR 0038). They read `inputs.summary` and `inputs.event`. With the engine off they wait `queued`, and the reaper queues them when it starts. Hub runs never count toward `consecutive_failures`. While a check is suspended, the hub ends each run after the built-in step, with the added steps `skipped` and `skipped_reason = 'suspended'`.
+- **Previews and manual runs.** A preview stubs the built-in step as "would do" and runs the added steps. A manual run of a check answers `not_runnable`.
+- **Retention.** Succeeded hub runs go with their done deliveries after 7 days (8.7); other runs after 30 days.
+
+### 10.3 Pause and resume
+
+- **Where.** `workflow.status = 'paused'` on the check's workflow. No other flag.
+- **Pause** (owner or admin). In one transaction: the workflow becomes `paused`, and that workspace's `pending` deliveries of the listener become `paused` (index `hub_delivery_paused` on `(workspace_id, listener) WHERE status = 'paused'`). Dispatch inserts `paused` rows while it is paused, and `claimDeliveries` re-checks under the key's lock (8.1). Running rows finish. Reconciles skip it. The UI shows `CHECKS[id].pauseWarning` first, for example "Evidence stops updating for this workspace until you resume."
+- **Resume.** In one transaction: the workflow becomes `active`, and its paused rows become `pending`, due now, attempts unchanged. After the commit, `Hub.resumed(workspaceId, checkId)` queues a `deliver` job per key and a `reconcile` tagged `resume.<epoch ms>`. Paused rows run in order, because `control-link`, `vendor-reports`, `policy-draft` and `score-history` have no full rebuild.
+- **Vendor scans.** Pause stops scheduled scans (`scan-tick` skips that workspace's connections, which stay due) and Scan now answers `paused` ("Vendor scans are paused in Workflows."). Resume needs nothing more.
+
+### 10.4 Provisioning
+
+- The engine's provisioning moves to `apps/api/src/services/workflow-provision.ts` (`makeProvisioning`: `provisionWorkspace`, `provisionAll`), run by the hub: the `provision` job on the `hub` queue (8.5) and `provisionAll` at the hub's start. `Auth.ts` calls `Hub.provision(workspaceId)`. Checks exist with the agent off.
+- A new workspace gets every check. A newer preset version moves an unchanged check, as in ADR 0038. A customized check also moves: `mergeLocked(definition, preset)` takes the preset's built-in step, trigger edge, triggers and `manual: null`, keeps the added steps and their edges, and writes a new version (`source = 'preset'`, `published_by` from the active version) and the same merge on the draft. `customized_at` stays.
+- The retired CRM presets stay archived (`RETIRED_PRESETS`, 4.10).
+
+### 10.5 Permissions
+
+`lockedProblems(definition, preset)` in `@comp/workflows/presets` lists changes to the locked parts: the built-in step, its edge from `trigger`, the triggers and `manual`. `Workflows.ts` refuses them on every draft write and publish, refuses a built-in step in a workflow that is not a check, and checks the roles below. The `workflows` agent's tools answer `locked` or `forbidden` with the same words.
+
+| Action on a check | Member | Owner or admin |
 |---|---|---|
-| Where | definitions in Postgres, made with the workflow agent | `apps/api/src/services/hub/listeners` and the `scans` queue |
-| Runs as | a workflow run with steps in eve | a BullMQ job in the API (`deliver`, `clock`, `scan` and the others of 8.5) |
-| Members can edit | yes | no; members change owners, statuses, acceptances, pauses and scan intervals |
-| Needs the agent | yes | only the drift draft (`policy-draft`); `vendor-reports` uses the AI Gateway |
-| Used for | the workflow agent and custom automations | hub listeners, scans, vendor report reads, policy drift detection, people checks, evidence and the clock |
+| See the workflow, its runs and run details | yes | yes |
+| Add, edit or remove steps after the built-in step; preview; publish | no | yes |
+| Pause (after the warning) and resume | no | yes |
+| Reset to default (removes the added steps) | no | yes |
+| Edit, move or delete the built-in step; change triggers or manual input; rename | no | no |
+| Start a manual run; archive | no | no |
 
-- **No system presets.** `SYSTEM_PRESETS` is `[]`, as in comp-neo. The research, fill and contact sync presets retire: their definitions move to `RETIRED_PRESETS`, and `provision` archives them in every workspace (section 4.10). No core check ever ships as a preset. This is comp-neo's lesson: presets drift, and a customized copy stops proving evidence.
-- **Custom automations.** Workflow triggers subscribe to the customer events in 8.2. Examples:
+The editor shows the built-in step with a lock and "Built in", monochrome (ADR 0038 editor rules), and its start line ("Starts on 35 events", or "On each connection's scan interval").
+
+### 10.6 Custom automations
+
+- **Triggers.** Workflow triggers subscribe to the customer events in 8.2. Examples:
   - "When a task is created with priority urgent, post it in #security."
   - "When a control starts to fail, open a Jira issue."
   - "When a vendor report expires, send the vendor owner a message."
   - "When a person becomes `leaving`, post their Google Workspace admin roles in #it."
+- **Added steps on a check.** The same steps can follow a check's built-in step, for example a Slack post after `check:vendor-scans` that names the critical findings in `inputs.summary`.
 - **Apps.** Steps reach apps only through the tools of workspace vendor connections, with an app grant on a `cnx_` id (9.1.4). Personal connections are not grantable. Slack becomes a `workspace` `oauth` catalog entry in phase 2. Phase 3 adds Jira and Linear entries.
 - **Step SDK.** `comp.tools` gets the new `comp__*` tools (section 11), and `comp.apps` reaches the granted connections, with the same grants and preview stubs (ADR 0038).
-- **Emits.** `EMITTABLE_EVENTS` gets no compliance event. Steps cannot fake signals, proofs or tasks; they call tools, which write through the services.
+- **Emits.** `EMITTABLE_EVENTS` gets no compliance event. Steps cannot fake signals, proofs or tasks; they call tools, which write through the services. Compliance logic never ships as step code: it stays in the built-in steps.
 
 ## 11. API and agent tools
 
@@ -1907,7 +2006,7 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 
 - **Step 1: the internal rename** (4.1). Rename every row of the map, then run the steps of 4.1: the data migration, the database name, the Redis and bucket scripts, and the external values. Ship the API, the agent, the web app and the runner in one deploy. The rest of phase 1 starts after this step.
 - The user-visible names (4.1), the sidebar (4.2), Overview (4.3), and the removal list (4.10).
-- `SYSTEM_PRESETS = []`. The research, fill and contact sync presets move to `RETIRED_PRESETS`, and `provision` archives them (section 10).
+- `SYSTEM_PRESETS = []`. The research, fill and contact sync presets move to `RETIRED_PRESETS`, and `provision` archives them (section 10). ADR 0057 later fills `SYSTEM_PRESETS` with the system checks (10.1).
 - `@comp/compliance` (frameworks, score, adapters, policy facts) and `@comp/core/events`.
 - The tables of 5.1 to 5.3 (not the module tables), the prefixes, the shapes and the collections.
 - Adoption, Settings → Frameworks, framework and control sheets, member proofs.
