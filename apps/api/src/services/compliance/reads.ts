@@ -1,8 +1,10 @@
 import { storedPolicyFacts } from "@comp/compliance/policy-facts";
 import { controlCredit, requirementScore } from "@comp/compliance/score";
+import { isTaskKindRef, itemsOfValue, type TaskItem } from "@comp/compliance/tasks";
 import {
   CONTROL_EVIDENCE_STATUSES,
   CONTROL_STATUSES,
+  isHubProducer,
   isOneOf,
   POLICY_FACTS,
   RELATIONSHIPS,
@@ -19,6 +21,69 @@ import { type ComplianceDeps, complianceRead, notFound } from "./context.ts";
  */
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
+
+type TaskRow = {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly status: string;
+  readonly priority: string;
+  readonly assigneeUserId: string | null;
+  readonly dueAt: Date | null;
+  readonly producer: string;
+  readonly closesWhen: string | null;
+  readonly controlId: string | null;
+  readonly personId: string | null;
+  readonly policyId: string | null;
+  readonly vendorId: string | null;
+  readonly riskId: string | null;
+  readonly evidenceId: string | null;
+  readonly items: unknown;
+};
+
+const isOpenTask = (row: { readonly status: string }) =>
+  row.status === "open" || row.status === "in_progress";
+
+/** A task as `list_tasks` returns it; `items` are a hub task's open records, by due date. */
+interface TaskOut {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly status: string;
+  readonly priority: string;
+  readonly assignee_user_id: string | null;
+  readonly due_at: string | null;
+  readonly producer: string;
+  readonly closes_when: string | null;
+  readonly control_id: string | null;
+  readonly person_id: string | null;
+  readonly policy_id: string | null;
+  readonly vendor_id: string | null;
+  readonly risk_id: string | null;
+  readonly evidence_id: string | null;
+  readonly items: readonly TaskItem[];
+}
+
+function taskOut(row: TaskRow): TaskOut {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    priority: row.priority,
+    assignee_user_id: row.assigneeUserId,
+    due_at: iso(row.dueAt),
+    producer: row.producer,
+    closes_when: row.closesWhen,
+    control_id: row.controlId,
+    person_id: row.personId,
+    policy_id: row.policyId,
+    vendor_id: row.vendorId,
+    risk_id: row.riskId,
+    evidence_id: row.evidenceId,
+    items: itemsOfValue(row.items),
+  };
+}
 
 export interface ControlFilter {
   readonly framework?: string | undefined;
@@ -308,16 +373,15 @@ export function makeComplianceReads(deps: ComplianceDeps) {
 
         const shows = new Map(requests.map((request) => [request.id, request.description]));
 
-        return {
-          count: items.length,
-          // `<id> <code> <name> · <frequency> · <status> · <controls>[ — <what it must show>]`
-          items: items.map((item) => {
-            const line = `${item.id} ${item.code} ${item.name} · ${item.frequency} · ${item.status} · ${(controlsOf.get(item.id) ?? []).toSorted().join(" ")}`;
-            const description = shows.get(item.code);
-
-            return description ? `${line} — ${description}` : line;
-          }),
-        };
+        return items.map((item) => ({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          frequency: item.frequency,
+          status: item.status,
+          controls: (controlsOf.get(item.id) ?? []).toSorted(),
+          shows: shows.get(item.code) ?? null,
+        }));
       }),
 
     control: (actor: Actor, id: string) =>
@@ -477,32 +541,22 @@ export function makeComplianceReads(deps: ComplianceDeps) {
           .orderBy((row) => row.createdAt.desc())
           .all();
 
+        // A hub task is one per kind of work with its open records as `items` (ADR 0059); the
+        // per-record tasks from before it are left out.
         return {
           tasks: rows
+            .filter((row) => !isHubProducer(row.producer) || isTaskKindRef(row.subjectRef))
             .filter(
               (row) =>
-                (filter.status
-                  ? row.status === filter.status
-                  : row.status === "open" || row.status === "in_progress") &&
-                (!filter.assignee || row.assigneeUserId === filter.assignee),
+                (filter.status ? row.status === filter.status : isOpenTask(row)) &&
+                (!filter.assignee ||
+                  row.assigneeUserId === filter.assignee ||
+                  itemsOfValue(row.items).some(
+                    (item) => item.assignee_user_id === filter.assignee,
+                  )),
             )
             .slice(0, filter.limit ?? 100)
-            .map((row) => ({
-              id: row.id,
-              title: row.title,
-              status: row.status,
-              priority: row.priority,
-              assignee_user_id: row.assigneeUserId,
-              due_at: iso(row.dueAt),
-              producer: row.producer,
-              closes_when: row.closesWhen,
-              control_id: row.controlId,
-              person_id: row.personId,
-              policy_id: row.policyId,
-              vendor_id: row.vendorId,
-              risk_id: row.riskId,
-              evidence_id: row.evidenceId,
-            })),
+            .map(taskOut),
         };
       }),
 

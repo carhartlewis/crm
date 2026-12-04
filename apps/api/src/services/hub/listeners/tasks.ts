@@ -36,6 +36,7 @@ import {
 } from "../../vendor-findings-tasks.ts";
 import { DUE_SOON_DAYS } from "../clock.ts";
 import { advisoryLock, sharedAdvisoryLock } from "../writers/columns.ts";
+import { openItems, retireOldTasks } from "../writers/tasks.ts";
 import type { Listener, ListenerCtx } from "../listener.ts";
 import { policyDriftReconcileOps, policyDriftTaskOps } from "./policy-drift-tasks.ts";
 import { step, unique } from "./run.ts";
@@ -622,19 +623,19 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
     ops.push(...(await evidenceDueOps(ctx, item.id, "reconcile")));
   }
 
-  const open = await tx.orm.public.Task.where({ workspaceId })
-    .where((row) => row.producer.like("hub:%"))
-    .where((row) => row.status.in(["open", "in_progress"]))
-    .select("subjectRef", "evidenceId")
-    .all();
+  // The open items of the kind tasks (ADR 0059): what each rule opened and has not closed.
+  const open = (await openItems(tx, workspaceId)).map((item) => ({
+    subjectRef: item.ref,
+    evidenceId: item.evidence_id,
+  }));
 
   for (const task of open) {
     if (
-      task.subjectRef?.startsWith("evidence:") &&
+      task.subjectRef.startsWith("evidence:") &&
       task.evidenceId &&
       !planned.has(task.evidenceId)
     ) {
-      // oxlint-disable-next-line no-await-in-loop -- reads, one task after another.
+      // oxlint-disable-next-line no-await-in-loop -- reads, one item after another.
       ops.push(...(await evidenceDueOps(ctx, task.evidenceId, "proof")));
     }
   }
@@ -671,7 +672,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
   const reconnects = new Set(lost.map((connection) => connection.id));
 
   for (const task of open) {
-    const connectionId = task.subjectRef?.startsWith("connection:")
+    const connectionId = task.subjectRef.startsWith("connection:")
       ? task.subjectRef.slice("connection:".length)
       : null;
 
@@ -691,7 +692,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
   const asked = new Set(requirements.map((requirement) => requirement.id));
 
   for (const task of open) {
-    const requirementId = task.subjectRef?.startsWith("vendor_requirement:")
+    const requirementId = task.subjectRef.startsWith("vendor_requirement:")
       ? task.subjectRef.slice("vendor_requirement:".length)
       : null;
 
@@ -716,7 +717,7 @@ async function reconcileOps(ctx: ListenerCtx): Promise<readonly TaskOp[]> {
   const signins = new Set(lostSignins.map((signin) => signin.id));
 
   for (const task of open) {
-    const signinId = task.subjectRef?.startsWith("browser_signin:")
+    const signinId = task.subjectRef.startsWith("browser_signin:")
       ? task.subjectRef.slice("browser_signin:".length)
       : null;
 
@@ -760,22 +761,32 @@ async function signinLostOps(
 
 export const tasks: Listener = {
   id: "tasks",
-  version: 6,
+  // 7: one task per kind of work, its records as items (ADR 0059).
+  version: 7,
   events: TASK_EVENTS,
-  emits: ["task.created", "task.completed"],
+  emits: ["task.created", "task.completed", "task.items_changed"],
   daily: true,
   apply: (events, _prepared, ctx) =>
     step("tasks", async () => {
       await sharedAdvisoryLock(ctx.tx, workspaceLock(ctx.workspaceId));
 
+      // Every event is planned first, under its subjects' locks, and the operations are written
+      // once after: the writer then locks kind rows (ADR 0059) after every subject lock, so two
+      // deliveries never wait on each other's kind row and subject in turn.
+      const ops: TaskOp[] = [];
+
       for (const event of events) {
         // oxlint-disable-next-line no-await-in-loop -- one event after another, in order.
-        await ctx.writers.tasks.apply(ctx, await opsOf(ctx, event));
+        ops.push(...(await opsOf(ctx, event)));
       }
+
+      await ctx.writers.tasks.apply(ctx, ops);
     }),
   reconcile: (_workspaceId, ctx) =>
     step("tasks", async () => {
       await advisoryLock(ctx.tx, workspaceLock(ctx.workspaceId));
+      // The per-record tasks from before ADR 0059 give way to their kind tasks' items.
+      await retireOldTasks(ctx.tx, ctx);
       await ctx.writers.tasks.apply(ctx, await reconcileOps(ctx));
     }),
 };

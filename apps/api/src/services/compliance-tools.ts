@@ -51,6 +51,23 @@ export interface ComplianceToolDeps {
   readonly risks: RisksService;
 }
 
+/** An evidence row as `ComplianceReads.evidence` gives it. */
+type EvidenceRow = Effect.Success<ReturnType<ComplianceReads["evidence"]>>[number];
+
+/** What the agent does with the list; a tool answer is read when the choice is made. */
+const EVIDENCE_HOW =
+  "Attach every capture to every item here it supports, even in part: auditors accept screenshots, one system's share of a wider inventory counts, and a user list also supports access reviews and provisioning items. Then look for more: open the pages, filters and exports that would prove the items still without proof, and capture those too.";
+
+const evidenceLine = (row: EvidenceRow) =>
+  `${row.id} ${row.code} ${row.name} · ${row.frequency} · ${row.status} · ${row.controls.join(" ")}${row.shows ? ` — ${row.shows}` : ""}`;
+
+/** `list_evidence`'s answer: every row as one line, and what to do with them. */
+export const evidenceAnswer = (rows: readonly EvidenceRow[]) => ({
+  count: rows.length,
+  how: EVIDENCE_HOW,
+  items: rows.map(evidenceLine),
+});
+
 const Id = (description: string) => Schema.String.annotate({ description });
 
 const Optional = (description: string) =>
@@ -137,7 +154,7 @@ export function complianceTools(
       {
         name: "list_evidence",
         description:
-          "The evidence items the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls> — <what it must show>`. Pass the SCF domains the page or file touches (a users page: IAC and HRS) to get only theirs, with what each must show. Read every line before attaching, and attach to every item it proves.",
+          "The evidence items the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls> — <what it must show>`. Pass the SCF domains the request touches (users: IAC and HRS) to get only theirs, with what each must show.",
         readOnly: true,
         input: Schema.Struct({
           domains: Schema.optional(
@@ -148,7 +165,7 @@ export function complianceTools(
           ),
         }),
       },
-      (input) => run(deps.reads.evidence(actor, input.domains)),
+      (input) => run(deps.reads.evidence(actor, input.domains).pipe(Effect.map(evidenceAnswer))),
     ),
     tool(
       {
@@ -174,7 +191,7 @@ export function complianceTools(
       {
         name: "list_tasks",
         description:
-          "The workspace's tasks, open and in progress unless a status is given. Tasks with a producer starting hub: close by themselves when their source is resolved.",
+          "The workspace's tasks, open and in progress unless a status is given. Tasks with a producer starting hub: close by themselves when their source is resolved. A hub task is one per kind of work, such as Publish and approve policies; its `items` are the open records it covers, each with its own title, assignee, due date and links.",
         readOnly: true,
         input: Schema.Struct({
           status: Schema.optional(Schema.Literals(TASK_STATUSES)),

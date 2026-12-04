@@ -10,17 +10,34 @@ import { EmptyCellDash } from "@comp/ui/patterns/empty-cell";
 import { FormattedDate } from "@comp/ui/patterns/formatted-date";
 import { formatCount, formatDay, formatPercent, UI_COPY } from "@comp/ui/patterns/ui-copy";
 
-export function TitleCell({ children, leading }: { children: string; leading?: ReactNode }) {
+export function TitleCell({
+  children,
+  leading,
+  count,
+}: {
+  children: string;
+  leading?: ReactNode;
+  /** A number after the title, such as the open items of a grouped task. */
+  count?: number | undefined;
+}) {
   if (!children.trim()) return <EmptyCellDash />;
 
-  if (!leading) {
-    return <span className="block min-w-0 truncate font-medium">{children}</span>;
-  }
+  const title =
+    count === undefined ? (
+      <span className="block min-w-0 truncate font-medium">{children}</span>
+    ) : (
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 truncate font-medium">{children}</span>
+        <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
+      </span>
+    );
+
+  if (!leading) return title;
 
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span className="flex shrink-0">{leading}</span>
-      <span className="block min-w-0 truncate font-medium">{children}</span>
+      {title}
     </span>
   );
 }

@@ -10,6 +10,7 @@ import { makeControls } from "../Controls.ts";
 import { makeEvidence } from "../Evidence.ts";
 import { LEASE_MS, makeHub } from "../hub/hub-core.ts";
 import { pgHubStore } from "../hub/hub-store-pg.ts";
+import { OPEN_TASK_ITEMS } from "../hub/task-items-sql.ts";
 import type { DeliveryKey } from "../hub/hub-store.ts";
 import { LISTENERS } from "../hub/listeners/index.ts";
 import { hubWriters } from "../hub/writers/index.ts";
@@ -199,12 +200,29 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
       )
     )[0];
 
+  // The open records of the hub's tasks (ADR 0059): a closed record has no row.
   const hubTasks = async (prefix: string) =>
     rows<{ id: string; status: string; assignee_user_id: string | null; title: string }>(
-      `SELECT id, status, assignee_user_id, title FROM task
-        WHERE workspace_id = $1 AND starts_with(subject_ref, $2) ORDER BY created_at`,
+      `SELECT id, status, assignee_user_id, title FROM ${OPEN_TASK_ITEMS} task
+        WHERE workspace_id = $1 AND starts_with(subject_ref, $2) ORDER BY created_at, subject_ref`,
       [prefix],
     );
+
+  /** The hub task of a kind, open or closed. */
+  const kindTask = async (key: string) =>
+    (
+      await rows<{
+        id: string;
+        status: string;
+        title: string;
+        assignee_user_id: string | null;
+        items: readonly { ref: string; assignee_user_id: string | null }[];
+      }>(
+        `SELECT id, status, title, assignee_user_id, items FROM task
+          WHERE workspace_id = $1 AND subject_ref = $2`,
+        [`kind:${key}`],
+      )
+    )[0];
 
   const proofs = async (code: string) =>
     rows<{ origin_kind: string; revoked_at: Date | null; origin_key: string }>(
@@ -438,9 +456,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     await drain();
 
     expect(await signal("workforce", "HRS-05")).toMatchObject({ outcome: "pass" });
-    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([
-      expect.objectContaining({ status: "done" }),
-    ]);
+    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([]);
 
     const proved = await proofs("E-HRS-17");
 
@@ -467,9 +483,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(await hubTasks(`person_check:${personId}:departure`)).toEqual([
       expect.objectContaining({ status: "open", assignee_user_id: owner.userId }),
     ]);
-    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([
-      expect.objectContaining({ status: "done" }),
-    ]);
+    expect(await hubTasks(`person_check:${personId}:background_check`)).toEqual([]);
 
     await ok(
       people.recordCheck(asMember, personId, {
@@ -480,9 +494,82 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     );
     await drain();
 
-    expect(await hubTasks(`person_check:${personId}:departure`)).toEqual([
-      expect.objectContaining({ status: "done" }),
-    ]);
+    expect(await hubTasks(`person_check:${personId}:departure`)).toEqual([]);
+  });
+
+  test("one task per kind of work: records come and go as items, and the last one closes it", async () => {
+    const ids = [createId(ID_PREFIXES.person), createId(ID_PREFIXES.person)];
+
+    for (const [index, id] of ids.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- one person after another.
+      await ok(
+        people.create(asMember, {
+          id,
+          name: `Kind ${index}`,
+          email: `kind-${index}-${run}@x.example`,
+        }),
+      );
+    }
+
+    await drain();
+
+    const task = await kindTask("person_check:background_check");
+
+    expect(task).toMatchObject({ status: "open", title: "Run background checks" });
+    expect(task?.items.map((item) => item.ref)).toEqual(
+      expect.arrayContaining(ids.map((id) => `person_check:${id}:background_check`)),
+    );
+    // No task per record (ADR 0059).
+    expect(
+      await rows(
+        "SELECT id FROM task WHERE workspace_id = $1 AND starts_with(subject_ref, 'person_check:') AND status = 'open'",
+      ),
+    ).toEqual([]);
+    // It opened earlier in this suite too, and every reopen records one `task.created`.
+    expect((await events("task.created")).some((event) => event.subject_id === task?.id)).toBe(
+      true,
+    );
+
+    // Its due date comes from its records; reassigning it reassigns its records.
+    expect(
+      await fails(tasks.update(asOwner, task?.id ?? "", { due_at: new Date().toISOString() })),
+    ).toMatchObject({ _tag: "Forbidden" });
+
+    await ok(tasks.update(asOwner, task?.id ?? "", { assignee_user_id: member.userId }));
+
+    expect(
+      new Set(
+        (await kindTask("person_check:background_check"))?.items.map(
+          (item) => item.assignee_user_id,
+        ),
+      ),
+    ).toEqual(new Set([member.userId]));
+
+    // Every open background check of the workspace, these two and any member's, closes it.
+    const open = await hubTasks("person_check:");
+
+    for (const ref of (await kindTask("person_check:background_check"))?.items ?? []) {
+      // oxlint-disable-next-line no-await-in-loop -- one person after another.
+      await ok(
+        people.recordCheck(asMember, ref.ref.split(":")[1] ?? "", {
+          id: createId(ID_PREFIXES.person_check),
+          kind: "background_check",
+          status: "passed",
+        }),
+      );
+    }
+
+    await drain();
+
+    expect(open.length).toBeGreaterThan(0);
+    expect(await kindTask("person_check:background_check")).toMatchObject({
+      id: task?.id,
+      status: "done",
+      items: [],
+    });
+    expect((await events("task.completed")).some((event) => event.subject_id === task?.id)).toBe(
+      true,
+    );
   });
 
   test("a hub task refuses completion; a member task completes", async () => {
@@ -581,9 +668,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     );
     await drain();
 
-    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([
-      expect.objectContaining({ status: "done" }),
-    ]);
+    expect(await hubTasks(`risk_acceptance:${riskId}`)).toEqual([]);
 
     offset = 0;
   });
@@ -817,9 +902,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     await drain();
 
     expect(await signal("vendor", "TPM-15")).toMatchObject({ outcome: "pass" });
-    expect(await hubTasks(`signal:vendor:${vendorId}`)).toEqual([
-      expect.objectContaining({ status: "done" }),
-    ]);
+    expect(await hubTasks(`signal:vendor:${vendorId}`)).toEqual([]);
 
     const vendor = await rows<{ domain: string }>(
       "SELECT domain FROM vendor WHERE workspace_id = $1 AND id = $2",

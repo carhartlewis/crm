@@ -17,6 +17,7 @@ import { pgHubStore } from "./hub-store-pg.ts";
 import type { HubRecordInput } from "./hub-store.ts";
 import { makeHub } from "./hub-core.ts";
 import { hubListeners } from "./listeners/index.ts";
+import { gatewayTaskWordsWriter } from "./listeners/task-words.ts";
 import { gatewayReportReader } from "./listeners/vendor-reports.ts";
 import { hubWriters } from "./writers/index.ts";
 
@@ -52,6 +53,11 @@ export interface HubService {
 const log = (message: string, cause?: unknown) =>
   void Effect.runFork(Effect.logWarning(message, cause));
 
+/** The model that names hub tasks through the AI Gateway (ADR 0059). */
+const TaskWordsModel = Config.String("TASK_WORDS_MODEL").pipe(
+  Config.withDefault("anthropic/claude-haiku-5.5"),
+);
+
 /** The model that reads vendor reports through the AI Gateway (spec 9.3). */
 const ReportModel = Config.String("REPORT_MODEL").pipe(
   Config.withDefault("anthropic/claude-haiku-5.5"),
@@ -67,6 +73,7 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
       const workflows = yield* WorkflowQueue;
       const kv = yield* Kv;
       const reportModel = yield* ReportModel;
+      const taskWordsModel = yield* TaskWordsModel;
       const redisUrl = Redacted.value(config.redisUrl);
 
       // Jev links findings and customer requirements, and the gateway reads reports. Without
@@ -88,6 +95,14 @@ export class Hub extends Context.Service<Hub, HubService>()("@comp/api/services/
             onNone: () => null,
           }),
           cache: kv,
+        },
+        // Without the gateway key hub tasks keep the fixed words of their kind.
+        taskWords: {
+          db,
+          writer: Option.match(gateway, {
+            onSome: (apiKey) => gatewayTaskWordsWriter({ apiKey, model: taskWordsModel }),
+            onNone: () => null,
+          }),
         },
         // Without the agent secret drift drafts wait with `agent_off`, and start once it is set.
         policyDraft: {

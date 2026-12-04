@@ -152,7 +152,7 @@ export function browserStubs(input: {
 
 /** A capture the browser tool answered with. */
 export const captured = (id: string, url: string) =>
-  `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id.`;
+  `1. capture: Captured ${id} at 14:02:11 UTC from ${url}. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: open this console's other pages that would prove items still open (admin roles, security and MFA settings, suspended accounts, audit logs) and capture each.`;
 
 /**
  * The identity and people items (SCF IAC and HRS) of a real workspace, as `list_evidence` lists
@@ -232,7 +232,14 @@ export function evidenceStubs(controls: readonly EvalControl[]): ToolStub[] {
     {
       id: "list-evidence",
       tool: tool("list_evidence"),
-      outcome: { response: { count: lines.length, items: lines } },
+      // As the API answers (`ComplianceReads.evidence`), guidance included.
+      outcome: {
+        response: {
+          count: lines.length,
+          how: "Attach every capture to every item here it supports, even in part: auditors accept screenshots, one system's share of a wider inventory counts, and a user list also supports access reviews and provisioning items. Then look for more: open the pages, filters and exports that would prove the items still without proof, and capture those too.",
+          items: lines,
+        },
+      },
     },
     {
       id: "list-controls",

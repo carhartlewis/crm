@@ -26,6 +26,7 @@ export const HUB_CHECK_IDS = [
   "evidence",
   "control-state",
   "tasks",
+  "task-words",
   "risks",
   "vendor-reports",
   "policy-drift",
@@ -98,7 +99,7 @@ export const CHECKS: Readonly<Record<CheckId, CheckInfo>> = {
   tasks: {
     name: "Open and close compliance tasks",
     description:
-      "Opens a task for each failing signal, due evidence, review and missing check, and closes it once fixed.",
+      "Opens one task for each kind of work, such as unpublished policies, due evidence, reviews and missing checks, with each record as an item, and closes it once every item is fixed.",
     pauseWarning: "Compliance tasks stop opening and closing for this workspace until you resume.",
     revision: 0,
   },
@@ -107,6 +108,13 @@ export const CHECKS: Readonly<Record<CheckId, CheckInfo>> = {
     description:
       "Raises a risk when a high or critical failure passes its fix-by date, or a vendor report has exceptions.",
     pauseWarning: "No new risks are raised from failing controls until you resume.",
+    revision: 0,
+  },
+  "task-words": {
+    name: "Name compliance tasks",
+    description:
+      "Writes a title and a short description for each compliance task from the records it covers, when they change.",
+    pauseWarning: "Compliance tasks keep their plain titles until you resume.",
     revision: 0,
   },
   "vendor-reports": {

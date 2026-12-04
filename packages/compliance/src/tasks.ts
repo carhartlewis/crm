@@ -15,6 +15,8 @@ import type {
   VendorStatus,
 } from "@comp/core/compliance";
 import type { EventType } from "@comp/core/events";
+import { Option, Schema } from "effect";
+import { versionHash } from "./adapters/types.ts";
 import { addDays, isCountingCheck } from "./state.ts";
 
 /**
@@ -811,3 +813,357 @@ export function planSigninLost(facts: SigninLostFacts): readonly TaskOp[] {
     },
   ];
 }
+
+// ─── Task kinds and items (ADR 0059) ─────────────────────────────────────────────────────────
+
+/**
+ * A hub task is one task per kind of work, such as "Publish and approve policies". The rules
+ * above still plan per subject; each subject is an item of its kind's task, kept in the task's
+ * `items` column, never a task of its own. `TaskWriter` adds and removes items as the rules'
+ * operations come in, opens the task with its first item and closes it with its last. The title
+ * and closing line below are the fixed text: the `task-words` listener asks the AI Gateway for
+ * better words once the items change.
+ */
+
+export const TASK_KIND_PREFIX = "kind:";
+
+export interface TaskKind {
+  /** The kind's key; its task's `subject_ref` is `kind:<key>`. */
+  readonly key: string;
+  readonly title: string;
+  readonly closesWhen: string;
+}
+
+/** A failing source's item, by the kind of source. */
+const FAIL_SIGNAL_KINDS = new Map<string, readonly [string, string]>([
+  [
+    "policy",
+    [
+      "Publish and approve policies",
+      "Closes when every policy below is published, approved and inside its review date.",
+    ],
+  ],
+  [
+    "vendor",
+    [
+      "Finish vendor reviews",
+      "Closes when every vendor below is reviewed and has a current report.",
+    ],
+  ],
+  [
+    "vendor_finding",
+    [
+      "Fix cloud scan findings",
+      "Closes when a scan shows each finding below fixed, or its risk is accepted.",
+    ],
+  ],
+  [
+    "pentest_finding",
+    [
+      "Fix penetration test findings",
+      "Closes when a retest shows each finding below fixed, or its risk is accepted.",
+    ],
+  ],
+  ["pentest_run", ["Run penetration tests", "Closes when each test below passes."]],
+  [
+    "risk_acceptance",
+    ["Renew accepted risks", "Closes when each risk below is accepted again or closed."],
+  ],
+  [
+    "risk_register",
+    [
+      "Complete the risk register",
+      "Closes when every open risk has an owner, a treatment and a review date.",
+    ],
+  ],
+]);
+
+const PERSON_CHECK_KINDS: Readonly<Record<WorkforceKind, readonly [string, string]>> = {
+  background_check: [
+    "Run background checks",
+    "Closes when everyone below has a background check recorded.",
+  ],
+  policy_acknowledgement: [
+    "Collect policy acknowledgements",
+    "Closes when everyone below has acknowledged the published policies.",
+  ],
+  security_awareness: [
+    "Complete security awareness training",
+    "Closes when everyone below has completed the training.",
+  ],
+  departure: ["Finish departures", "Closes when every departure below is recorded."],
+};
+
+const RULE_KINDS: Readonly<
+  Record<
+    Exclude<TaskRuleId, "fail_signal" | "person_check" | "owner_change">,
+    readonly [string, string]
+  >
+> = {
+  evidence_due: ["Add and renew evidence", "Closes when every item below has a current proof."],
+  acceptance_expiry: [
+    "Review expiring risk acceptances",
+    "Closes when each risk below is accepted again or closed.",
+  ],
+  policy_review: [
+    "Review policies",
+    "Closes when every policy below is published with a new review date.",
+  ],
+  policy_drift: [
+    "Update policies to match your tools",
+    "Closes when every policy below names the tools you use.",
+  ],
+  vendor_review: [
+    "Review vendors and their reports",
+    "Closes when every vendor below has a new review date or a current report.",
+  ],
+  reconnect: ["Reconnect apps", "Closes when every connection below is reconnected or removed."],
+  customer_requirement: [
+    "Meet vendors' customer requirements",
+    "Closes when every requirement below is marked met or not applicable.",
+  ],
+  device_check: ["Fix device checks", "Closes when every device below passes its checks."],
+  device_return: [
+    "Collect devices from people who left",
+    "Closes when every device below is collected or wiped.",
+  ],
+  signin_lost: [
+    "Sign in again for scheduled captures",
+    "Closes when every browser sign-in below is saved again or removed.",
+  ],
+};
+
+const RULE_BY_PREFIX: ReadonlyMap<string, TaskRuleId> = new Map(
+  Object.values(TASK_RULES).flatMap((rule): [string, TaskRuleId][] =>
+    rule.prefix ? [[rule.prefix, rule.id]] : [],
+  ),
+);
+
+/** Whether a `subject_ref` is a kind task's. */
+export const isTaskKindRef = (subjectRef: string | null | undefined) =>
+  subjectRef?.startsWith(TASK_KIND_PREFIX) ?? false;
+
+export const taskKindRef = (key: string) => `${TASK_KIND_PREFIX}${key}`;
+
+/**
+ * The kind of an item's `subject_ref`; null for a kind task's own, or one no rule owns. Failing
+ * sources go by source kind and person checks by check kind; every other rule is one kind.
+ */
+export function taskKindOf(subjectRef: string | null | undefined): TaskKind | null {
+  if (!subjectRef || isTaskKindRef(subjectRef)) return null;
+
+  const [prefix = "", second = "", third = ""] = subjectRef.split(":");
+  const rule = RULE_BY_PREFIX.get(prefix);
+
+  if (!rule || rule === "owner_change") return null;
+
+  if (rule === "fail_signal") {
+    const [title, closesWhen] = FAIL_SIGNAL_KINDS.get(second) ?? [
+      "Fix failing checks",
+      "Closes when each check below passes, or its risk is accepted.",
+    ];
+
+    return { key: `${rule}:${second}`, title, closesWhen };
+  }
+
+  if (rule === "person_check") {
+    const kind = WORKFORCE_KINDS.find((entry) => entry === third);
+
+    if (!kind) return null;
+
+    const [title, closesWhen] = PERSON_CHECK_KINDS[kind];
+
+    return { key: `${rule}:${kind}`, title, closesWhen };
+  }
+
+  const [title, closesWhen] = RULE_KINDS[rule];
+
+  return { key: rule, title, closesWhen };
+}
+
+/** The kind a `kind:<key>` task stands for; null for any other `subject_ref`. */
+export function taskKindByRef(subjectRef: string | null | undefined): TaskKind | null {
+  if (!subjectRef || !isTaskKindRef(subjectRef)) return null;
+
+  const key = subjectRef.slice(TASK_KIND_PREFIX.length);
+  const [rule = "", sub = ""] = key.split(":");
+  const prefix = Object.values(TASK_RULES).find((entry) => entry.id === rule)?.prefix;
+
+  if (!prefix) return null;
+
+  // A sample item of the kind gives the same definition.
+  const sample =
+    rule === "fail_signal"
+      ? `${prefix}:${sub}:_`
+      : rule === "person_check"
+        ? `${prefix}:_:${sub}`
+        : `${prefix}:_`;
+
+  const found = taskKindOf(sample);
+
+  return found?.key === key ? found : null;
+}
+
+const PRIORITY_RANK: readonly TaskPriority[] = ["urgent", "high", "normal", "low"];
+
+/** The most urgent of some priorities; `low` for none. */
+export function topPriority(priorities: readonly string[]): TaskPriority {
+  return PRIORITY_RANK.find((level) => priorities.includes(level)) ?? "low";
+}
+
+/**
+ * One open record of a kind task, as its `items` column stores it (snake case, as it syncs).
+ * Times are ISO strings.
+ */
+export const TaskItem = Schema.Struct({
+  ref: Schema.String,
+  title: Schema.String,
+  closes_when: Schema.String,
+  assignee_user_id: Schema.NullOr(Schema.String),
+  due_at: Schema.NullOr(Schema.String),
+  priority: Schema.String,
+  opened_at: Schema.String,
+  control_id: Schema.NullOr(Schema.String),
+  evidence_id: Schema.NullOr(Schema.String),
+  risk_id: Schema.NullOr(Schema.String),
+  person_id: Schema.NullOr(Schema.String),
+  vendor_id: Schema.NullOr(Schema.String),
+  policy_id: Schema.NullOr(Schema.String),
+});
+
+export type TaskItem = typeof TaskItem.Type;
+
+const decodeItems = Schema.decodeUnknownOption(Schema.Array(TaskItem));
+
+/** A stored `items` value, as read from the database or a shape; unreadable reads as none. */
+type StoredItems = Parameters<typeof decodeItems>[0];
+
+export const itemsOfValue = (value: StoredItems): readonly TaskItem[] =>
+  Option.getOrElse(decodeItems(value), () => []);
+
+/** Every item for one assignee, as when a member reassigns the task. */
+export function assignItems(
+  items: readonly TaskItem[],
+  assigneeUserId: string | null,
+): readonly TaskItem[] {
+  const next: TaskItem[] = [];
+
+  for (const item of items) next.push({ ...item, assignee_user_id: assigneeUserId });
+
+  return next;
+}
+
+/** An item's open time, so rules that count from when a task opened keep their dates. */
+export const openedAt = (item: TaskItem) => new Date(item.opened_at);
+
+type ItemOp = Exclude<TaskOp, { op: "reassign" }>;
+
+export interface ItemChanges {
+  readonly items: readonly TaskItem[];
+  readonly opened: number;
+  readonly closed: number;
+  /** Whether an item came or went: the task's words are then written again. */
+  readonly changed: boolean;
+}
+
+/**
+ * A kind task's items after its rules' operations, in order. An item keeps its open time, and
+ * the assignee a member may have chosen, unless it moves to another control: then it goes to
+ * that control's owner, as an owner change does. A close removes the item.
+ */
+export function applyItemOps(
+  items: readonly TaskItem[],
+  ops: readonly ItemOp[],
+  now: Date,
+): ItemChanges {
+  const byRef = new Map(items.map((item) => [item.ref, item]));
+  let opened = 0;
+  let closed = 0;
+
+  for (const op of ops) {
+    if (op.op === "close") {
+      if (byRef.delete(op.subjectRef)) closed += 1;
+
+      continue;
+    }
+
+    const { task } = op;
+    const known = byRef.get(task.subjectRef);
+    const controlId = task.links.controlId ?? known?.control_id ?? null;
+
+    const moved =
+      known !== undefined && task.links.controlId !== undefined && known.control_id !== controlId;
+
+    if (!known) opened += 1;
+
+    byRef.set(task.subjectRef, {
+      ref: task.subjectRef,
+      title: task.title,
+      closes_when: task.closesWhen,
+      assignee_user_id: known && !moved ? known.assignee_user_id : task.assigneeUserId,
+      due_at: task.dueAt ? task.dueAt.toISOString() : null,
+      priority: task.priority,
+      opened_at: known?.opened_at ?? now.toISOString(),
+      control_id: controlId,
+      evidence_id: task.links.evidenceId ?? known?.evidence_id ?? null,
+      risk_id: task.links.riskId ?? known?.risk_id ?? null,
+      person_id: task.links.personId ?? known?.person_id ?? null,
+      vendor_id: task.links.vendorId ?? known?.vendor_id ?? null,
+      policy_id: task.links.policyId ?? known?.policy_id ?? null,
+    });
+  }
+
+  const next = [...byRef.values()].toSorted(
+    (a, b) =>
+      (a.due_at ?? "~").localeCompare(b.due_at ?? "~") ||
+      a.opened_at.localeCompare(b.opened_at) ||
+      a.ref.localeCompare(b.ref),
+  );
+
+  const before = new Set(items.map((item) => item.ref));
+
+  return {
+    items: next,
+    opened,
+    closed,
+    changed: next.length !== before.size || next.some((item) => !before.has(item.ref)),
+  };
+}
+
+/** Moves the items of a control to its new owner (Owner change); null when none moved. */
+export function reassignItems(
+  items: readonly TaskItem[],
+  controlId: string,
+  assigneeUserId: string | null,
+): readonly TaskItem[] | null {
+  if (
+    !items.some((item) => item.control_id === controlId && item.assignee_user_id !== assigneeUserId)
+  ) {
+    return null;
+  }
+
+  return items.map((item) =>
+    item.control_id === controlId ? { ...item, assignee_user_id: assigneeUserId } : item,
+  );
+}
+
+/** What a kind task shows from its items: the earliest due date and the most urgent priority. */
+export function kindTaskFigures(items: readonly TaskItem[]) {
+  return {
+    priority: topPriority(items.map((item) => item.priority)),
+    dueAt: items.reduce<string | null>(
+      (min, item) =>
+        item.due_at !== null && (min === null || item.due_at < min) ? item.due_at : min,
+      null,
+    ),
+    /** Who takes the task when it opens: the first item's assignee, by due date. */
+    assigneeUserId: items.find((item) => item.assignee_user_id)?.assignee_user_id ?? null,
+  };
+}
+
+/**
+ * What the words of a kind task were written for: its items' refs and titles. The `task-words`
+ * listener writes again only when this changes.
+ */
+export const wordsBasisOf = (items: readonly TaskItem[]) =>
+  versionHash(items.map((item) => `${item.ref}\t${item.title}`).toSorted());

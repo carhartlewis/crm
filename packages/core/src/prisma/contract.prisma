@@ -2255,6 +2255,12 @@ model Task {
   subjectRef     String?    @map("subject_ref")
   // Shown on the sheet: what closes a hub task.
   closesWhen     String?    @map("closes_when")
+  // A hub task's open records (ADR 0059): one per subject of its rule, with its own title,
+  // assignee, due date and links (`TaskItem` in `@comp/compliance/tasks`). Empty for member tasks.
+  items          Json(storage: jsonb) @default(json`[]`)
+  // The items the agent's title and description were written for; null while the fixed text
+  // shows. Only `TaskWriter` writes it.
+  wordsBasis     String?    @map("words_basis")
   controlId      String?    @map("control_id")
   control        Control?   @relation(fields: [controlId], references: [id], onDelete: SetNull)
   evidenceId     String?    @map("evidence_id")

@@ -11,9 +11,11 @@ import {
   planDeviceChecks,
   planDeviceReturn,
 } from "@comp/compliance/adapters";
+import { openedAt } from "@comp/compliance/tasks";
 import type { HubEvent } from "@comp/core/events";
 import { Option, Schema } from "effect";
 import { workspaceOwner } from "../compliance/context.ts";
+import { openItems } from "../hub/writers/tasks.ts";
 import type { DbTx } from "../txid.ts";
 
 /**
@@ -22,9 +24,6 @@ import type { DbTx } from "../txid.ts";
  * device of the person. Each plan runs under the person's lock, the one `tasks` takes for person
  * events, so a device's and its person's events plan one after the other.
  */
-
-/** The producer of the tasks the `tasks` listener opens (`HUB_TASK_PRODUCER`). */
-const PRODUCER = "hub:tasks";
 
 const decodeChecks = Schema.decodeUnknownOption(DeviceChecks);
 
@@ -42,11 +41,12 @@ async function factsOf(tx: DbTx, workspaceId: string, device: DeviceRow) {
     ? await tx.orm.public.Person.where({ workspaceId, id: person.managerPersonId }).first()
     : null;
 
-  const open = await tx.orm.public.Task.where({ workspaceId, producer: PRODUCER })
-    .where((row) => row.subjectRef.like(`device%:${device.id}%`))
-    .where((row) => row.status.in(["open", "in_progress"]))
-    .select("subjectRef", "createdAt")
-    .all();
+  // The device's open items (ADR 0059), with when each opened.
+  const open = (await openItems(tx, workspaceId)).filter(
+    (item) =>
+      (item.ref.startsWith("device:") || item.ref.startsWith("device_return:")) &&
+      item.ref.split(":")[1] === device.id,
+  );
 
   const stored = Option.getOrNull(decodeChecks(device.checks));
   const checks: Partial<Record<(typeof DEVICE_CHECK_KINDS)[number], DeviceCheckStatus>> = {};
@@ -78,9 +78,7 @@ async function factsOf(tx: DbTx, workspaceId: string, device: DeviceRow) {
       userId: person.userId,
       managerUserId: manager?.userId ?? null,
     },
-    openSince: Object.fromEntries(
-      open.flatMap((task) => (task.subjectRef ? [[task.subjectRef, task.createdAt]] : [])),
-    ),
+    openSince: Object.fromEntries(open.map((item) => [item.ref, openedAt(item)])),
     workspaceOwnerUserId: await workspaceOwner(tx, workspaceId),
   };
 

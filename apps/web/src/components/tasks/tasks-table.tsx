@@ -15,7 +15,15 @@ import {
   taskSourceLabel,
 } from "../../lib/compliance/labels.ts";
 import type { Control, Framework, Task } from "../../lib/compliance/rows.ts";
-import { isHubTask, isOpenTask, tasksCollection } from "../../lib/compliance/tasks.ts";
+import {
+  isHubTask,
+  isKindTask,
+  isMyOpenTask,
+  isOpenTask,
+  listedTasks,
+  taskItems,
+  tasksCollection,
+} from "../../lib/compliance/tasks.ts";
 import {
   type Member,
   byId,
@@ -88,7 +96,12 @@ function taskColumns({
       header: "Title",
       sortable: true,
       hideable: false,
-      cell: (row) => <TitleCell>{row.title}</TitleCell>,
+      // A hub task shows how many records it still covers.
+      cell: (row) => (
+        <TitleCell count={isKindTask(row) && isOpenTask(row) ? taskItems(row).length : undefined}>
+          {row.title}
+        </TitleCell>
+      ),
     },
     {
       id: "status",
@@ -158,7 +171,9 @@ function taskColumns({
 /** Tasks, synced locally: search, filter and sort never wait on the network. */
 export function TasksTable({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const collection = tasksCollection(workspaceId);
-  const { rows: tasks, loading } = useTasks(workspaceId);
+  const { rows: all, loading } = useTasks(workspaceId);
+  // Member tasks and one hub task per kind of work (ADR 0059).
+  const tasks = listedTasks(all);
   const { rows: controls } = useControls(workspaceId);
   const { rows: frameworks } = useFrameworks(workspaceId);
   const { rows: requirements } = useRequirements(workspaceId);
@@ -168,8 +183,22 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
   const controlsById = byId(controls);
   const frameworksOf = frameworksByControl(frameworks, requirements, links);
 
-  const taskFrameworks = (task: Task) =>
-    task.control_id ? (frameworksOf.get(task.control_id) ?? []) : [];
+  // A hub task's frameworks are its records' frameworks.
+  const taskFrameworks = (task: Task): readonly Framework[] => {
+    const controlIds = isKindTask(task)
+      ? taskItems(task).flatMap((item) => (item.control_id ? [item.control_id] : []))
+      : task.control_id
+        ? [task.control_id]
+        : [];
+
+    return [
+      ...new Map(
+        controlIds
+          .flatMap((id) => frameworksOf.get(id) ?? [])
+          .map((framework) => [framework.id, framework]),
+      ).values(),
+    ];
+  };
 
   // Edits change every chosen row at once; a refusal rolls them all back.
   const update = useMutation({
@@ -190,6 +219,14 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
       const task = tasks.find((row) => row.id === id);
 
       return task !== undefined && !isHubTask(task);
+    });
+
+  // A hub task takes its due date and priority from its records.
+  const ungrouped = (ids: readonly string[]) =>
+    ids.filter((id) => {
+      const task = tasks.find((row) => row.id === id);
+
+      return task !== undefined && !isKindTask(task);
     });
 
   const columns = taskColumns({
@@ -243,7 +280,9 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
         },
         { id: "priority", label: "Priority", options: optionsOf(TASK_PRIORITY_LABELS) },
       ]}
-      haystack={(row) => `${row.title} ${row.description ?? ""}`}
+      haystack={(row) =>
+        [row.title, row.description ?? "", ...taskItems(row).map((item) => item.title)].join(" ")
+      }
       kind="task"
       label={(row) => row.title}
       loading={loading}
@@ -267,7 +306,9 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
             onSelect={(value) => {
               const choice = DUE_CHOICES.find((entry) => entry.value === value);
 
-              if (choice) update.mutate({ ids, patch: { due_at: dueIn(choice.days) } });
+              if (choice) {
+                update.mutate({ ids: ungrouped(ids), patch: { due_at: dueIn(choice.days) } });
+              }
 
               clear();
             }}
@@ -281,11 +322,14 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
           label: `Assign to ${member.name}`,
           onSelect: () => update.mutate({ ids: [row.id], patch: { assignee_user_id: member.id } }),
         })),
-        ...DUE_CHOICES.map((choice) => ({
-          id: `due:${choice.value}`,
-          label: choice.days === null ? "Clear due date" : `Due ${choice.label.toLowerCase()}`,
-          onSelect: () => update.mutate({ ids: [row.id], patch: { due_at: dueIn(choice.days) } }),
-        })),
+        ...(isKindTask(row)
+          ? []
+          : DUE_CHOICES.map((choice) => ({
+              id: `due:${choice.value}`,
+              label: choice.days === null ? "Clear due date" : `Due ${choice.label.toLowerCase()}`,
+              onSelect: () =>
+                update.mutate({ ids: [row.id], patch: { due_at: dueIn(choice.days) } }),
+            }))),
         // Hub tasks close with their source (spec 4.4).
         ...(isHubTask(row)
           ? []
@@ -336,7 +380,7 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
           {
             value: "all",
             label: "My open tasks",
-            test: (row) => row.assignee_user_id === userId && isOpenTask(row),
+            test: (row) => isMyOpenTask(row, userId),
           },
           { value: "open", label: "All open", test: isOpenTask },
           { value: "done", label: "Done", test: (row) => row.status === "done" },

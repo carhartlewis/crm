@@ -78,7 +78,7 @@ export function captureLine(outcome: CaptureOutcome) {
 
   const { capture, url } = outcome;
 
-  return `Captured ${capture.id} at ${clockTime(capture.captured_at)} UTC from ${url}. Attach it with add_evidence_proof capture_id.`;
+  return `Captured ${capture.id} at ${clockTime(capture.captured_at)} UTC from ${url}. Attach it with add_evidence_proof capture_id to every item it supports. Then keep exploring: open this console's other pages that would prove items still open (admin roles, security and MFA settings, suspended accounts, audit logs) and capture each.`;
 }
 
 /** Replaces each marker in `text` with what `handle` makes of it, one marker after another. */

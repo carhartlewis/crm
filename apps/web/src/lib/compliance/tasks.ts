@@ -1,3 +1,4 @@
+import { isTaskKindRef, itemsOfValue, type TaskItem } from "@comp/compliance/tasks";
 import { TASKS_SYNC_PATH } from "@comp/core/api";
 import { isHubProducer } from "@comp/core/compliance";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
@@ -51,9 +52,95 @@ export const isHubTask = (task: Pick<Task, "producer">) => isHubProducer(task.pr
 export const isOpenTask = (task: Pick<Task, "status" | "archived_at">) =>
   task.archived_at === null && (task.status === "open" || task.status === "in_progress");
 
+/**
+ * A hub task: one task per kind of work, such as "Publish and approve policies", with its open
+ * records as `items` (ADR 0059). The per-record hub tasks from before it are never listed.
+ */
+export const isKindTask = (task: Pick<Task, "producer" | "subject_ref">) =>
+  isHubTask(task) && isTaskKindRef(task.subject_ref);
+
+/** The tasks a list shows: member tasks and kind tasks. */
+export const listedTasks = (tasks: readonly Task[]) =>
+  tasks.filter((task) => !isHubTask(task) || isKindTask(task));
+
+/** A kind task's open records, by due date; none for a member task. */
+export const taskItems = (task: Pick<Task, "items">): readonly TaskItem[] =>
+  itemsOfValue(task.items);
+
+/** Whether an open listed task is the viewer's: theirs, or one with an open record of theirs. */
+export function isMyOpenTask(task: Task, userId: string) {
+  if (!isOpenTask(task)) return false;
+
+  return (
+    task.assignee_user_id === userId ||
+    taskItems(task).some((item) => item.assignee_user_id === userId)
+  );
+}
+
 /** The viewer's open tasks: the Tasks tab's count (spec 4.2). */
 export function myOpenTasks(tasks: readonly Task[], userId: string) {
-  return tasks.filter((task) => task.assignee_user_id === userId && isOpenTask(task)).length;
+  return listedTasks(tasks).filter((task) => isMyOpenTask(task, userId)).length;
+}
+
+/** A row of a record's Tasks tab: a member task, or one open record of a kind task. */
+export interface RecordTaskRow {
+  /** Unique in the list. */
+  readonly key: string;
+  /** The task its sheet opens. */
+  readonly taskId: string;
+  readonly title: string;
+  readonly status: string;
+  readonly assignee_user_id: string | null;
+  readonly due_at: string | null;
+  readonly subject_ref: string | null;
+  readonly control_id: string | null;
+  readonly person_id: string | null;
+  readonly vendor_id: string | null;
+  readonly policy_id: string | null;
+}
+
+/**
+ * The tasks about records, for their sheets: each member task that is not archived, and each
+ * open record of every open kind task, as rows that open their task.
+ */
+export function recordTaskRows(tasks: readonly Task[]): readonly RecordTaskRow[] {
+  return listedTasks(tasks).flatMap((task): RecordTaskRow[] => {
+    if (task.archived_at) return [];
+
+    if (!isKindTask(task)) {
+      return [
+        {
+          key: task.id,
+          taskId: task.id,
+          title: task.title,
+          status: task.status,
+          assignee_user_id: task.assignee_user_id,
+          due_at: task.due_at,
+          subject_ref: task.subject_ref,
+          control_id: task.control_id,
+          person_id: task.person_id,
+          vendor_id: task.vendor_id,
+          policy_id: task.policy_id,
+        },
+      ];
+    }
+
+    if (!isOpenTask(task)) return [];
+
+    return taskItems(task).map((item) => ({
+      key: `${task.id}:${item.ref}`,
+      taskId: task.id,
+      title: item.title,
+      status: "open",
+      assignee_user_id: item.assignee_user_id,
+      due_at: item.due_at,
+      subject_ref: item.ref,
+      control_id: item.control_id,
+      person_id: item.person_id,
+      vendor_id: item.vendor_id,
+      policy_id: item.policy_id,
+    }));
+  });
 }
 
 export interface TaskInput {
@@ -84,6 +171,8 @@ export function newTask(workspaceId: string, userId: string, input: TaskInput): 
     producer: "member",
     subject_ref: null,
     closes_when: null,
+    items: [],
+    words_basis: null,
     control_id: input.control_id ?? null,
     evidence_id: null,
     risk_id: input.risk_id ?? null,

@@ -35,6 +35,14 @@ the server, as Vanta's agent does, the user said yes.
 - **Proofs can carry a capture.** `add_evidence_proof` takes an optional `capture_id`. It stays
   a change call, so the chat's permission mode decides: Manual asks, Auto and Bypass attach,
   Plan refuses. A workflow run attaches without asking: the publisher approved it.
+- **Captures are taken at a desktop width.** A chat's pane is narrow, and a narrow page shows its
+  compact layout without columns such as a users page's admin roles. The desktop app lays a native
+  tab out at 1440 px for each screenshot and gives it back to the pane after (`wideScreenshot`);
+  the sandbox browser is widened by the worker. The person's view never changes size.
+- **The agent explores and collects.** Auditors accept screenshots and exports, so the agent
+  collects all a system can give for the open items: it opens neighbouring pages, filters and
+  settings, captures each, and attaches each capture to every item it supports, even in part. It
+  doesn't stop while an open item could be shown by a page it hasn't opened.
 - **A capture proves every item it satisfies.** The agent reads the workspace's whole evidence
   list (`list_evidence`) and attaches one capture to each item the page proves, not to one item
   it picked. It judges which items fit: no fixed table maps pages to items. A capture made for

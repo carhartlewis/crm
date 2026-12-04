@@ -165,6 +165,13 @@ export const EVENTS = {
     label: "When a task is completed",
     payload: { producer },
   }),
+  // A hub task's records changed while it stayed open (ADR 0059): its words are written again.
+  "task.items_changed": defineEvent({
+    subject: "task",
+    audience: "internal",
+    label: "When the records of a task change",
+    payload: { producer },
+  }),
 
   // People.
   "person.added": defineEvent({

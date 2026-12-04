@@ -1,0 +1,132 @@
+[
+  {
+    "id": "column.public.task.items",
+    "label": "Add column \"items\" to \"task\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "items",
+        "table": "task"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"items\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "items"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"items\" on \"task\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"items\"",
+        "sql": "ALTER TABLE \"public\".\"task\" ADD COLUMN \"items\" jsonb DEFAULT '[]'::jsonb NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"items\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "items"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"items\" on \"task\""
+        }
+      },
+      {
+        "description": "verify column \"items\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "items",
+          "jsonb"
+        ]
+      },
+      {
+        "description": "verify column \"items\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "items",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.task.words_basis",
+    "label": "Add column \"words_basis\" to \"task\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "words_basis",
+        "table": "task"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"words_basis\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "words_basis"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"words_basis\" on \"task\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"words_basis\"",
+        "sql": "ALTER TABLE \"public\".\"task\" ADD COLUMN \"words_basis\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"words_basis\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "words_basis"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"words_basis\" on \"task\""
+        }
+      },
+      {
+        "description": "verify column \"words_basis\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "task",
+          "words_basis",
+          "text"
+        ]
+      }
+    ]
+  }
+]

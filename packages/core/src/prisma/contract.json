@@ -15093,6 +15093,13 @@
                   "kind": "scalar"
                 }
               },
+              "items": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "personId": {
                 "nullable": true,
                 "type": {
@@ -15160,6 +15167,13 @@
                 }
               },
               "vendorId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "wordsBasis": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
@@ -15374,6 +15388,9 @@
                 "id": {
                   "column": "id"
                 },
+                "items": {
+                  "column": "items"
+                },
                 "personId": {
                   "column": "person_id"
                 },
@@ -15403,6 +15420,9 @@
                 },
                 "vendorId": {
                   "column": "vendor_id"
+                },
+                "wordsBasis": {
+                  "column": "words_basis"
                 },
                 "workspaceId": {
                   "column": "workspace_id"
@@ -32896,6 +32916,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "items": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": []
+                  },
+                  "nullable": false
+                },
                 "person_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -32961,6 +32990,11 @@
                   }
                 },
                 "vendor_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "words_basis": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
@@ -36848,7 +36882,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9bd73ff5b3a85906e0ee10b77b3c31b7206a9c75f3f3896563a7d6833321f820"
+    "storageHash": "fcdb9d82187b8d3087cbc29d0a71bef689d191bf53a5d8876dfe4a02e32d69bc"
   },
   "execution": {
     "executionHash": "a16d5d2f75cadaecb863afe9ed4dcdd4218b10a6bee3b18f844cd3c8a2019be8",

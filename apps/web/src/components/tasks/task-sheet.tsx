@@ -1,5 +1,6 @@
 import { TASK_FIELDS } from "@comp/core/records";
 import { TASK_PRIORITIES, TASK_STATUSES } from "@comp/core/compliance";
+import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { RecordChip } from "@comp/ui/patterns/record-list";
 import type { ReactNode } from "react";
 import { EntityHeader, EntitySection, EntitySheet } from "@comp/ui/patterns/entity-sheet";
@@ -11,11 +12,25 @@ import {
   taskSourceLabel,
 } from "../../lib/compliance/labels.ts";
 import type { Task } from "../../lib/compliance/rows.ts";
-import { isHubTask, isOpenTask, tasksCollection } from "../../lib/compliance/tasks.ts";
+import type { TaskItem } from "@comp/compliance/tasks";
+import {
+  isHubTask,
+  isKindTask,
+  isOpenTask,
+  taskItems,
+  tasksCollection,
+} from "../../lib/compliance/tasks.ts";
 import { type RecordKind, useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { runLabel, signalRecord, signalSource } from "../../lib/compliance/pentest-rules.ts";
 import { taskDeviceId } from "../../lib/compliance/device-rules.ts";
-import { DayDetail, MemberDetail, shortDate, useSave } from "../compliance/sheet-parts.tsx";
+import {
+  counted,
+  DayDetail,
+  MemberDetail,
+  SheetList,
+  shortDate,
+  useSave,
+} from "../compliance/sheet-parts.tsx";
 import {
   byId,
   useControls,
@@ -28,8 +43,16 @@ import {
   useRisks,
   useTaskLinks,
   useTasks,
+  type Member,
 } from "../compliance/use-compliance.ts";
-import { LinkedTitle, MemberAvatar, RecordLink, RecordMarkView } from "../compliance/visuals.tsx";
+import {
+  DueDate,
+  LinkedTitle,
+  MemberAvatar,
+  MemberCell,
+  RecordLink,
+  RecordMarkView,
+} from "../compliance/visuals.tsx";
 import {
   ChoiceDetail,
   DetailList,
@@ -41,7 +64,9 @@ import {
 
 /**
  * A task's sheet (`?sheet=task:<id>`), mounted once in the shell. A hub task closes with its
- * source, so it has no Complete or Archive; Assign and the due date stay (spec 4.4).
+ * source, so it has no Complete or Archive; Assign and the due date stay (spec 4.4). A hub task
+ * is one per kind of work (ADR 0059): it lists the open records it covers, each of which opens
+ * its record's sheet, and its due date and priority come from them.
  */
 export default function TaskSheet({ workspaceId }: { userId: string; workspaceId: string }) {
   const record = useRecordSheet("task");
@@ -52,6 +77,9 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
   const current = tasks.find((row) => row.id === record.id);
   const { set } = useSave<Task>(tasksCollection(workspaceId), current?.id ?? null);
   const hub = current ? isHubTask(current) : false;
+  const grouped = current ? isKindTask(current) : false;
+  const items = current && isOpenTask(current) ? taskItems(current) : [];
+  const openItemRecord = useOpenItemRecord(workspaceId);
 
   const menu =
     current && !hub
@@ -137,6 +165,17 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
           label: "Overview",
           content: current ? (
             <>
+              {grouped ? (
+                <SheetList
+                  columns={itemColumns({ memberOf, linksOf })}
+                  empty="Nothing left to do."
+                  getRowId={(row) => row.ref}
+                  label="Records"
+                  onRowClick={openItemRecord}
+                  rows={items}
+                  summary={counted(items.length, "open record")}
+                />
+              ) : null}
               {hub && current.closes_when ? (
                 <EntitySection label="Closes when">
                   <p className="text-pretty text-muted-foreground leading-5">
@@ -178,39 +217,49 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
                     />
                   </DetailRow>
                   <DetailRow label="Due">
-                    <DayDetail
-                      label="Due"
-                      onSave={(value) => set({ due_at: value })}
-                      value={current.due_at}
-                    />
+                    {grouped ? (
+                      <StaticDetail>{shortDate(current.due_at) ?? "—"}</StaticDetail>
+                    ) : (
+                      <DayDetail
+                        label="Due"
+                        onSave={(value) => set({ due_at: value })}
+                        value={current.due_at}
+                      />
+                    )}
                   </DetailRow>
                   <DetailRow label="Priority">
-                    <ChoiceDetail
-                      label="Priority"
-                      onSave={(value) => value && set({ priority: value })}
-                      options={TASK_PRIORITIES.map((value) => ({
-                        value,
-                        label: labelOf(TASK_PRIORITY_LABELS, value),
-                      }))}
-                      value={current.priority}
-                    />
+                    {grouped ? (
+                      <StaticDetail>{labelOf(TASK_PRIORITY_LABELS, current.priority)}</StaticDetail>
+                    ) : (
+                      <ChoiceDetail
+                        label="Priority"
+                        onSave={(value) => value && set({ priority: value })}
+                        options={TASK_PRIORITIES.map((value) => ({
+                          value,
+                          label: labelOf(TASK_PRIORITY_LABELS, value),
+                        }))}
+                        value={current.priority}
+                      />
+                    )}
                   </DetailRow>
                 </DetailList>
               </EntitySection>
-              <EntitySection label="Description">
-                {hub ? (
-                  <p className="whitespace-pre-wrap text-pretty text-muted-foreground leading-5">
-                    {current.description ?? "No description."}
-                  </p>
-                ) : (
-                  <ProseDetail
-                    onSave={(value) => set({ description: value })}
-                    placeholder="Add a description…"
-                    spec={TASK_FIELDS.description}
-                    value={current.description}
-                  />
-                )}
-              </EntitySection>
+              {grouped && !current.description ? null : (
+                <EntitySection label="Description">
+                  {hub ? (
+                    <p className="whitespace-pre-wrap text-pretty text-muted-foreground leading-5">
+                      {current.description ?? "No description."}
+                    </p>
+                  ) : (
+                    <ProseDetail
+                      onSave={(value) => set({ description: value })}
+                      placeholder="Add a description…"
+                      spec={TASK_FIELDS.description}
+                      value={current.description}
+                    />
+                  )}
+                </EntitySection>
+              )}
               <TaskLinks task={current} workspaceId={workspaceId} />
             </>
           ) : null,
@@ -303,4 +352,60 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
       </DetailList>
     </EntitySection>
   );
+}
+
+/**
+ * Opens the record a hub task's item is about: its person, vendor, policy, device, pentest
+ * record, risk or control, the first it names.
+ */
+function useOpenItemRecord(workspaceId: string) {
+  const openRecord = useOpenRecord();
+  const devices = byId(useDevices(workspaceId).rows);
+
+  return (item: TaskItem) => {
+    const source = signalRecord(signalSource(item.ref));
+    const deviceId = taskDeviceId(item.ref);
+
+    if (item.person_id) return void openRecord("person", item.person_id);
+
+    if (item.vendor_id) return void openRecord("vendor", item.vendor_id);
+
+    if (item.policy_id) return void openRecord("policy", item.policy_id);
+
+    if (deviceId && devices.has(deviceId)) return void openRecord("device", deviceId);
+
+    if (source) return void openRecord(source.kind, source.id);
+
+    if (item.risk_id) return void openRecord("risk", item.risk_id);
+
+    if (item.control_id) void openRecord("control", item.control_id);
+  };
+}
+
+/** A hub task's records: what each one is about, who has it and when it is due. */
+function itemColumns({
+  memberOf,
+  linksOf,
+}: {
+  readonly memberOf: (id: string | null) => Member | null;
+  readonly linksOf: ReturnType<typeof useTaskLinks>;
+}): readonly EntityTableColumn<TaskItem>[] {
+  return [
+    {
+      id: "title",
+      header: "Record",
+      width: "52%",
+      cell: (row) => (
+        <span className="truncate">
+          <LinkedTitle links={linksOf(row)} title={row.title} />
+        </span>
+      ),
+    },
+    {
+      id: "assignee",
+      header: "Assignee",
+      cell: (row) => <MemberCell member={memberOf(row.assignee_user_id)} />,
+    },
+    { id: "due", header: "Due", cell: (row) => <DueDate value={row.due_at} /> },
+  ];
 }

@@ -34,7 +34,7 @@ import {
   taskLinks,
   vendorMark,
 } from "./compliance/marks.ts";
-import { tasksCollection } from "./compliance/tasks.ts";
+import { listedTasks, taskItems, tasksCollection } from "./compliance/tasks.ts";
 import { vendorsCollection } from "./compliance/vendors.ts";
 import { deviceEntries, type RecordEntry, type RecordKind } from "./records.ts";
 import { useMemberDirectory } from "./workspace-directory.ts";
@@ -64,13 +64,19 @@ export interface RecordHit {
 const present = (values: readonly (string | null | undefined)[]) =>
   values.flatMap((value) => (value?.trim() ? [value.trim()] : []));
 
-/** A task; the person or vendor its title names (a hub task's source) shows as their chip. */
+/**
+ * A task; the person or vendor its title names shows as their chip. A hub task is found by its
+ * records' titles too, such as a policy's name (ADR 0059).
+ */
 export function taskHit(task: Task, links: readonly LinkedRecord[] = []): RecordHit {
   return {
     kind: "task",
     id: task.id,
     label: task.title,
-    keywords: present([labelOf(TASK_STATUS_LABELS, task.status)]),
+    keywords: present([
+      labelOf(TASK_STATUS_LABELS, task.status),
+      ...taskItems(task).map((item) => item.title),
+    ]),
     mark: null,
     links,
     sheets: [{ kind: "task", id: task.id, tab: "overview" }],
@@ -249,7 +255,7 @@ export function recordHits(rows: {
   const vendors = new Map(rows.vendors.map((vendor) => [vendor.id, vendor]));
 
   const byKind = {
-    task: rows.tasks
+    task: listedTasks(rows.tasks)
       .filter((task) => !task.archived_at)
       .map((task) => taskHit(task, taskLinks(task, people, vendors, imageOf))),
     person: rows.people

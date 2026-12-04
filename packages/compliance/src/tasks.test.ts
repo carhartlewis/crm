@@ -16,6 +16,16 @@ import {
   planSigninLost,
   SIGNIN_LOST_DAYS,
   signinLostRef,
+  applyItemOps,
+  assignItems,
+  isTaskKindRef,
+  kindTaskFigures,
+  reassignItems,
+  taskKindByRef,
+  taskKindOf,
+  taskKindRef,
+  topPriority,
+  wordsBasisOf,
 } from "./tasks.ts";
 
 const now = new Date("2026-12-03T12:00:00.000Z");
@@ -23,6 +33,12 @@ const days = (count: number) => addDays(now, count);
 
 const ensured = (ops: readonly TaskOp[]) =>
   ops.flatMap((op) => (op.op === "ensure" ? [op.task] : []));
+
+const close = (subjectRef: string): Extract<TaskOp, { op: "close" }> => ({
+  op: "close",
+  rule: "fail_signal",
+  subjectRef,
+});
 
 const closed = (ops: readonly TaskOp[]) =>
   ops.flatMap((op) => (op.op === "close" ? [op.subjectRef] : []));
@@ -455,5 +471,163 @@ describe("planSigninLost (ADR 0058)", () => {
     expect(planSigninLost({ signinId: "bsn_1", signin: null, workspaceOwnerUserId: null })).toEqual(
       closing,
     );
+  });
+});
+
+describe("task kinds", () => {
+  test("a failing policy's item is Publish and approve policies", () => {
+    const kind = taskKindOf("signal:policy:pol_1");
+
+    expect(kind?.title).toBe("Publish and approve policies");
+    expect(kind?.key).toBe("fail_signal:policy");
+    expect(taskKindOf("signal:policy:pol_2")?.key).toBe(kind?.key ?? "");
+  });
+
+  test("failing sources go by kind, person checks by check kind", () => {
+    expect(taskKindOf("signal:vendor:vnd_1")?.key).toBe("fail_signal:vendor");
+    expect(taskKindOf("signal:something_new:x")?.title).toBe("Fix failing checks");
+    expect(taskKindOf("person_check:per_1:background_check")?.key).toBe(
+      "person_check:background_check",
+    );
+    expect(taskKindOf("person_check:per_2:departure")?.title).toBe("Finish departures");
+    expect(taskKindOf("person_check:per_2:device")).toBeNull();
+  });
+
+  test("every rule that opens tasks has a kind, and no two rules share one", () => {
+    const keys = Object.values(TASK_RULES).flatMap((rule) => {
+      if (!rule.prefix) return [];
+
+      const sample =
+        rule.id === "fail_signal"
+          ? `${rule.prefix}:policy:x`
+          : rule.id === "person_check"
+            ? `${rule.prefix}:x:${WORKFORCE_KINDS[0]}`
+            : `${rule.prefix}:x`;
+
+      const kind = taskKindOf(sample);
+
+      expect(kind).not.toBeNull();
+
+      return kind ? [kind.key] : [];
+    });
+
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("a kind's ref leads back to its kind", () => {
+    for (const item of [
+      "signal:policy:pol_1",
+      "person_check:per_1:security_awareness",
+      "evidence:evi_1",
+      "device:dev_1:disk_encryption",
+      "device_return:dev_1",
+    ]) {
+      const kind = taskKindOf(item);
+      const ref = taskKindRef(kind?.key ?? "");
+
+      expect(isTaskKindRef(ref)).toBe(true);
+      expect(taskKindByRef(ref)).toEqual(kind);
+      expect(taskKindOf(ref)).toBeNull();
+    }
+
+    expect(taskKindByRef("kind:nothing")).toBeNull();
+    expect(taskKindByRef("evidence:evi_1")).toBeNull();
+    expect(taskKindOf(null)).toBeNull();
+    expect(taskKindOf("unknown:1")).toBeNull();
+  });
+
+  test("a kind task takes the most urgent priority of its items", () => {
+    expect(topPriority(["low", "high", "normal"])).toBe("high");
+    expect(topPriority([])).toBe("low");
+  });
+});
+
+const ensure = (
+  subjectRef: string,
+  overrides: Partial<Extract<TaskOp, { op: "ensure" }>["task"]> = {},
+): Extract<TaskOp, { op: "ensure" }> => ({
+  op: "ensure",
+  task: {
+    rule: "fail_signal",
+    subjectRef,
+    title: `Fix ${subjectRef}`,
+    closesWhen: "Closes when it passes.",
+    assigneeUserId: "usr_rule",
+    dueAt: null,
+    priority: "normal",
+    links: {},
+    ...overrides,
+  },
+});
+
+describe("task items", () => {
+  test("items open, update in place and close, and the task follows them", () => {
+    const first = applyItemOps(
+      [],
+      [
+        ensure("signal:policy:a", { dueAt: days(9) }),
+        ensure("signal:policy:b", { dueAt: days(3), priority: "high" }),
+      ],
+      now,
+    );
+
+    expect(first).toMatchObject({ opened: 2, closed: 0, changed: true });
+    expect(first.items.map((item) => item.ref)).toEqual(["signal:policy:b", "signal:policy:a"]);
+    expect(kindTaskFigures(first.items)).toEqual({
+      priority: "high",
+      dueAt: days(3).toISOString(),
+      assigneeUserId: "usr_rule",
+    });
+
+    // A member's assignee stays; a new title is not a change of records.
+    const chosen = assignItems(first.items, "usr_member");
+
+    const later = applyItemOps(
+      chosen,
+      [ensure("signal:policy:a", { title: "Publish A" })],
+      days(1),
+    );
+
+    expect(later.changed).toBe(false);
+    expect(later.items.find((item) => item.ref === "signal:policy:a")).toMatchObject({
+      title: "Publish A",
+      assignee_user_id: "usr_member",
+      opened_at: now.toISOString(),
+    });
+
+    const done = applyItemOps(
+      later.items,
+      [close("signal:policy:a"), close("signal:policy:b")],
+      now,
+    );
+
+    expect(done).toMatchObject({ items: [], closed: 2, changed: true });
+  });
+
+  test("an item that moves to another control goes to that control's owner", () => {
+    const { items } = applyItemOps(
+      [],
+      [ensure("signal:vendor:v", { links: { controlId: "ctl_1" } })],
+      now,
+    );
+
+    const mine = assignItems(items, "usr_member");
+
+    const moved = applyItemOps(
+      mine,
+      [ensure("signal:vendor:v", { assigneeUserId: "usr_owner2", links: { controlId: "ctl_2" } })],
+      now,
+    );
+
+    expect(moved.items[0]).toMatchObject({ control_id: "ctl_2", assignee_user_id: "usr_owner2" });
+    expect(reassignItems(moved.items, "ctl_2", "usr_new")?.[0]?.assignee_user_id).toBe("usr_new");
+    expect(reassignItems(moved.items, "ctl_9", "usr_new")).toBeNull();
+  });
+
+  test("the words basis changes with the records, not their order", () => {
+    const { items } = applyItemOps([], [ensure("evidence:a"), ensure("evidence:b")], now);
+
+    expect(wordsBasisOf(items)).toBe(wordsBasisOf(items.toReversed()));
+    expect(wordsBasisOf(items)).not.toBe(wordsBasisOf(items.slice(1)));
   });
 });

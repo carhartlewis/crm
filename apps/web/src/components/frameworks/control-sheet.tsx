@@ -1,3 +1,4 @@
+import { type RecordTaskRow, recordTaskRows } from "../../lib/compliance/tasks.ts";
 import type { EntityTableColumn } from "@comp/ui/patterns/entity-sheet";
 import { CONTROL_STATUSES, PROOF_SUMMARY_MAX } from "@comp/core/compliance";
 import { fieldError } from "@comp/core/records";
@@ -42,7 +43,6 @@ import type {
   Framework,
   Requirement,
   RequirementControl,
-  Task,
 } from "../../lib/compliance/rows.ts";
 
 import { useOpenCreate } from "../../lib/create-sheet.ts";
@@ -151,7 +151,7 @@ export default function ControlSheet({
     : [];
 
   const myTasks = current
-    ? tasks.filter((task) => task.control_id === current.id && !task.archived_at)
+    ? recordTaskRows(tasks).filter((row) => row.control_id === current.id)
     : [];
 
   return (
@@ -347,9 +347,9 @@ export default function ControlSheet({
                 }
                 columns={controlTaskColumns({ memberOf })}
                 empty="No tasks for this control."
-                getRowId={(row) => row.id}
+                getRowId={(row) => row.key}
                 label="Tasks"
-                onRowClick={(row) => void openRecord("task", row.id)}
+                onRowClick={(row) => void openRecord("task", row.taskId)}
                 rows={myTasks}
                 summary={counted(myTasks.length, "task")}
               />
@@ -701,7 +701,7 @@ function controlTaskColumns({
   memberOf,
 }: {
   readonly memberOf: (id: string | null) => Member | null;
-}): readonly EntityTableColumn<Task>[] {
+}): readonly EntityTableColumn<RecordTaskRow>[] {
   return [
     {
       id: "title",
