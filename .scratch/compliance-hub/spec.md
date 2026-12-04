@@ -192,30 +192,16 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 
 ### 4.3 Overview
 
-`/` keeps `NewChatForm` (`routes/_authed/_workspace/index.lazy.tsx`). The framework cards go in a new block above the page title.
+`/` keeps `NewChatForm` (`routes/_authed/_workspace/index.lazy.tsx`). It shows no framework cards: framework scores show on the framework sheet and Settings → Frameworks.
 
 ```
-┌ SOC 2 ─────────┐ ┌ ISO 27001:2022 ┐ ┌ HIPAA Security ┐
-│ 76%            │ │ 58%            │ │ 31%            │
-│ 24 of 33 met   │ │ 140 of 218 met │ │ 27 of 87 met   │
-│ ▬▬▬▬▬▬▬▬▬▬──── │ │ ▬▬▬▬▬▬▬─────── │ │ ▬▬▬─────────── │
-└────────────────┘ └────────────────┘ └────────────────┘
-            Show 1 more framework ⌄
               What's on your mind?
         [ composer ........................ ]
 ```
 
-- **Pattern.** `packages/ui/src/patterns/framework-scores.tsx` exports `FrameworkScores` and `FrameworkScoreCard`. The app passes rows and handlers only.
-- **Card.** `Card` with `CardTitle` (the framework name, `truncate`), the score as `text-2xl font-medium tabular-nums`, one muted line "24 of 33 met" (`truncate`), and `Progress` at 2px. The card has no colour for state. The whole card is a button that opens the framework sheet (`?sheet=framework:<id>`).
-- **Grid.** Three columns when the block's container is at least 42rem, one column below it. This is the one container point of AGENTS.md. The cards are not a `CardGrid`: the composer column is 48rem wide, and `CardGrid` needs 30rem per column. The strip has a fixed three-slot design, and this is a stated exception.
-- **More.** With more than three frameworks, a `Collapsible` trigger "Show N more frameworks" (`chevron--down`) opens the rest in the same grid. The open state is per viewer in localStorage (`comp:overview-frameworks:<userId>`), read with `useSyncExternalStore`, as `lib/sidebar-sections.ts` does. The trigger snaps under keyboard modality.
-- **Order.** `framework.sort`. Members change it by drag on Settings → Frameworks.
-- **Empty.** With no framework, one card shows "Add a framework" and the line "Pick SOC 2, ISO 27001 or another framework to see your score." The card links to `/settings/frameworks`.
-- **No scored requirement.** When a framework has no scored requirement (7.3), its card shows "No applicable requirements" in place of the score and the bar. It shows no 0% and no 100%.
-- **Data before render.** The route loader prewarms the chat, as now, and starts the `framework`, `requirement`, `requirement_control` and `control` collections through a dynamic import. The cards render in their own `Suspense` boundary with a three-card `Skeleton`, so the composer never waits for them.
-- **Score.** `frameworkScore()` from `@comp/compliance/score` runs on the live rows in render (section 7). Nothing stores the live score.
-- **Motion.** The cards wrapper has `animate-enter`; the title has `enter-delay-1` and the composer `enter-delay-2`. A score change does not animate.
-- **Copy.** The title stays "What's on your mind?". The line under it becomes "Ask about your controls, evidence, vendors or risks."
+- **Data before render.** The route loader prewarms the chat and starts the `framework` collection through a dynamic import, for the composer's framework list.
+- **Motion.** The title has `animate-enter` and the composer `enter-delay-1`.
+- **Copy.** The title stays "What's on your mind?". The line under it is "Ask about your controls, evidence, vendors or risks."
 
 ### 4.4 Tasks (`/tasks`)
 

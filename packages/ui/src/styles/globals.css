@@ -863,9 +863,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
     [data-slot="workflow-canvas"],
     [data-slot="workflow-step-detail"],
     [data-slot="workflow-logs-chevron"],
-    [data-slot="workflow-log-chevron"],
-    [data-slot="framework-scores-more"],
-    [data-slot="framework-scores-chevron"]
+    [data-slot="workflow-log-chevron"]
   ) {
   transition-duration: 0ms !important;
 }
