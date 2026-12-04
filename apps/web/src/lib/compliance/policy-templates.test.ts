@@ -1,15 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { FRAMEWORKS } from "@comp/compliance/frameworks";
 import { frameworkChoices } from "./framework-choices.ts";
+import { POLICY_TEMPLATES } from "@comp/compliance/policy-templates";
 import { pickedPolicyControls } from "./policies.ts";
-import { policyTemplates, templateControls } from "./policy-templates.ts";
+import {
+  templateChoices,
+  templateControls,
+  templatedName,
+  templateLinks,
+} from "./policy-templates.ts";
 import type { Evidence, EvidenceControl, PolicyControl } from "./rows.ts";
 
-const item = (code: string, name: string, overrides: Partial<Evidence> = {}): Evidence => ({
+const policyLink = (
+  policy_id: string,
+  control_id: string,
+  evidence_code: string | null,
+): PolicyControl => ({ workspace_id: "ws", policy_id, control_id, evidence_code });
+
+const item = (code: string, overrides: Partial<Evidence> = {}): Evidence => ({
   id: `evd_${code}`,
   workspace_id: "ws",
   code,
-  name,
+  name: code,
   frequency: "yearly",
   owner_user_id: null,
   automation_paused_at: null,
@@ -27,82 +39,106 @@ const link = (code: string, control_id: string): EvidenceControl => ({
   control_id,
 });
 
-const policyLink = (
-  policy_id: string,
-  control_id: string,
-  evidence_code: string | null,
-): PolicyControl => ({ workspace_id: "ws", policy_id, control_id, evidence_code });
+const templates = [
+  {
+    key: "information-security",
+    name: "Information Security Policy",
+    description: "",
+    evidence: ["E-GOV-01.1"],
+    facts: [],
+  },
+  {
+    key: "access-control",
+    name: "Access Control Policy",
+    description: "",
+    evidence: ["E-GOV-01.16"],
+    facts: [],
+  },
+  { key: "backup", name: "Backup Policy", description: "", evidence: ["E-GOV-01.4"], facts: [] },
+  {
+    key: "encryption",
+    name: "Encryption Policy",
+    description: "",
+    evidence: ["E-GOV-01.11"],
+    facts: [],
+  },
+] as const;
 
-const evidence = [
-  item("E-GOV-01.10", "Continuous Monitoring Policy"),
-  item("E-GOV-01.2", "Access Control Policy"),
-  item("E-GOV-01.1", "Security, Compliance & Resilience Governance Policy"),
-  item("E-GOV-01.11", "Cryptographic Protections Policy", { not_applicable_reason: "No crypto" }),
-  item("E-IAC-01", "User access review"),
-];
-
-const evidenceControls = [
-  link("E-GOV-01.2", "ctl_iac01"),
-  link("E-GOV-01.2", "ctl_gov04"),
-  link("E-GOV-01.10", "ctl_mon01"),
-];
+const rows = {
+  evidence: [
+    item("E-GOV-01.1"),
+    item("E-GOV-01.16"),
+    item("E-GOV-01.4"),
+    item("E-GOV-01.11", { not_applicable_reason: "No cryptography in scope" }),
+  ],
+  evidenceControls: [
+    link("E-GOV-01.16", "ctl_iac01"),
+    link("E-GOV-01.16", "ctl_gov04"),
+    link("E-GOV-01.1", "ctl_gov04"),
+    link("E-GOV-01.4", "ctl_bcd01"),
+  ],
+};
 
 describe("policy templates", () => {
-  test("lists the policy items the workspace's frameworks ask for, in catalog order", () => {
-    const templates = policyTemplates({
-      evidence,
-      evidenceControls,
-      policies: [],
-      policyControls: [],
-    });
+  test("offers, in catalog order, the templates the frameworks ask for whose name no active policy has", () => {
+    expect(
+      templateChoices(
+        templates,
+        [
+          { name: " access control policy ", status: "published" },
+          { name: "Backup Policy", status: "archived" },
+        ],
+        rows,
+      ).map((template) => template.key),
+    ).toEqual(["information-security", "backup"]);
 
-    expect(templates.map((template) => template.code)).toEqual([
-      "E-GOV-01.1",
-      "E-GOV-01.2",
-      "E-GOV-01.10",
+    // An item that is not applicable, or that no framework asks for, offers no template.
+    expect(templateChoices(templates, [], rows).map((template) => template.key)).toEqual([
+      "information-security",
+      "access-control",
+      "backup",
     ]);
-    expect(templates[1]).toEqual({
-      code: "E-GOV-01.2",
-      name: "Access Control Policy",
-      controlIds: ["ctl_gov04", "ctl_iac01"],
-    });
+    expect(templateChoices(templates, [], { evidence: [] })).toEqual([]);
   });
 
-  test("leaves out an item an active policy already proves, but not an archived one's", () => {
-    const rows = {
-      evidence,
-      evidenceControls,
-      policyControls: [policyLink("pol_1", "ctl_iac01", "E-GOV-01.2")],
+  test("the set holds the 15 Markdown templates the API serves, each asked for by its item", () => {
+    expect(POLICY_TEMPLATES).toHaveLength(15);
+
+    const every = {
+      evidence: POLICY_TEMPLATES.flatMap((template) => template.evidence.map((code) => item(code))),
     };
 
-    expect(
-      policyTemplates({ ...rows, policies: [{ id: "pol_1", status: "published" }] }).map(
-        (template) => template.code,
-      ),
-    ).toEqual(["E-GOV-01.1", "E-GOV-01.10"]);
-
-    expect(
-      policyTemplates({ ...rows, policies: [{ id: "pol_1", status: "archived" }] }).map(
-        (template) => template.code,
-      ),
-    ).toContain("E-GOV-01.2");
+    expect(templateChoices(POLICY_TEMPLATES, [], every).map((template) => template.key)).toEqual(
+      POLICY_TEMPLATES.map((template) => template.key),
+    );
   });
 
-  test("the template's controls prove its item; controls picked by hand prove none", () => {
-    const [, access] = policyTemplates({
-      evidence,
-      evidenceControls,
-      policies: [],
-      policyControls: [],
-    });
+  test("picking a template links the controls its item proves, with the item as evidence code", () => {
+    const access = templateLinks(templates[1], rows);
 
+    expect(access.controlIds).toEqual(["ctl_gov04", "ctl_iac01"]);
     expect(templateControls(access, ["ctl_iac01", "ctl_extra"])).toEqual([
-      { control_id: "ctl_iac01", evidence_code: "E-GOV-01.2" },
+      { control_id: "ctl_iac01", evidence_code: "E-GOV-01.16" },
       { control_id: "ctl_extra", evidence_code: null },
     ]);
-    expect(templateControls(undefined, ["ctl_iac01"])).toEqual([
+
+    // No template, or one whose item is not applicable, links nothing.
+    expect(templateLinks(undefined, rows).controlIds).toEqual([]);
+    expect(templateLinks(templates[3], rows).controlIds).toEqual([]);
+    expect(templateControls(templateLinks(undefined, rows), ["ctl_iac01"])).toEqual([
       { control_id: "ctl_iac01", evidence_code: null },
     ]);
+  });
+
+  test("picking a template names the policy unless the member typed a name", () => {
+    const [security, access] = templates;
+
+    expect(templatedName("", undefined, access)).toBe("Access Control Policy");
+    expect(templatedName("Access Control Policy", access, security)).toBe(
+      "Information Security Policy",
+    );
+    expect(templatedName("Our own name", access, security)).toBe("Our own name");
+    expect(templatedName("Access Control Policy", access, undefined)).toBe("");
   });
 
   test("changing a policy's controls keeps the item each kept control proves", () => {

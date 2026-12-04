@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build", "transit"],
+      "env": ["COMP_DEVICE_AGENT_RELEASE", "COMP_WEB_URL", "COMP_API_URL"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "with": ["@comp/web#dev", "@comp/api#dev"],
+      "env": ["COMP_WEB_URL", "COMP_API_URL"]
+    }
+  }
+}

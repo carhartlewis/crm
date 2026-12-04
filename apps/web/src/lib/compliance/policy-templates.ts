@@ -1,74 +1,125 @@
-import type { Evidence, EvidenceControl, Policy, PolicyControl } from "./rows.ts";
+import type { PolicyTemplateDetail, PolicyTemplateInfo } from "@comp/core/api";
+import { queryOptions } from "@tanstack/react-query";
+import { request } from "../api-fetch.ts";
+import type { Evidence, EvidenceControl, Policy } from "./rows.ts";
 
 /**
- * Policy templates for New policy: the policies the SCF evidence request list asks for
- * (`E-GOV-01.1` Security, Compliance & Resilience Governance Policy, `E-GOV-01.10` Continuous
- * Monitoring Policy, …), as far as the workspace's frameworks ask for them. Picking one names
- * the policy and links the controls that item proves, with the item as each link's evidence
- * code, so the published policy proves it. Pure, so tested.
+ * Policy templates for New policy: the Markdown templates of `@comp/compliance/policy-templates`
+ * (spec 9.4), read through the API. They change only with a deploy, so they never go stale in a
+ * session and never sync. Each serves items of the SCF evidence request list (`E-GOV-01.16`
+ * Identification & Authentication Policy, …), and the picker offers the ones the workspace's
+ * frameworks ask for. Picking one names the policy, links the controls its items prove, with the
+ * item as each link's evidence code, so the published policy proves it (spec 9.8), and gives
+ * "Draft it for me" its template. Pure, so tested.
  */
 
-/** The ERL items that are policies. */
-const POLICY_ITEM_PREFIX = "E-GOV-01.";
+export const policyTemplateKeys = {
+  all: ["policy-templates"] as const,
+  detail: (key: string) => [...policyTemplateKeys.all, key] as const,
+};
 
-export interface PolicyTemplate {
-  /** The ERL item, such as `E-GOV-01.10`. */
-  readonly code: string;
-  readonly name: string;
-  /** The workspace controls the item proves, by id. */
-  readonly controlIds: readonly string[];
+export const policyTemplatesQuery = queryOptions({
+  queryKey: policyTemplateKeys.all,
+  queryFn: () => request<readonly PolicyTemplateInfo[]>("/api/policy-templates"),
+  staleTime: Number.POSITIVE_INFINITY,
+});
+
+/** One template with its Markdown body. */
+export const policyTemplateQuery = (key: string) =>
+  queryOptions({
+    queryKey: policyTemplateKeys.detail(key),
+    queryFn: () =>
+      request<PolicyTemplateDetail>(`/api/policy-templates/${encodeURIComponent(key)}`),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** The workspace's applicable evidence items and their controls, from the synced rows. */
+export interface EvidenceRows {
+  readonly evidence: readonly Pick<Evidence, "id" | "code" | "not_applicable_reason">[];
+  readonly evidenceControls: readonly Pick<EvidenceControl, "evidence_id" | "control_id">[];
 }
 
-/** An item's number after the prefix, so `.2` sorts before `.10`. */
-const itemNumber = (code: string) => Number(code.slice(POLICY_ITEM_PREFIX.length)) || 0;
-
 /**
- * The templates a new policy can start from, in catalog order: every policy item the
- * workspace's evidence holds that no other active policy proves yet.
+ * The templates a new policy can start from, in catalog order: every template one of whose
+ * items the workspace's frameworks ask for (an applicable evidence item), and whose name no
+ * active policy has yet. An archived policy frees its name.
  */
-export function policyTemplates(rows: {
-  readonly evidence: readonly Evidence[];
-  readonly evidenceControls: readonly EvidenceControl[];
-  readonly policies: readonly Pick<Policy, "id" | "status">[];
-  readonly policyControls: readonly PolicyControl[];
-}): readonly PolicyTemplate[] {
-  const active = new Set(
-    rows.policies.filter((policy) => policy.status !== "archived").map((policy) => policy.id),
+export function templateChoices<T extends Pick<PolicyTemplateInfo, "name" | "evidence">>(
+  templates: readonly T[],
+  policies: readonly Pick<Policy, "name" | "status">[],
+  rows: Pick<EvidenceRows, "evidence">,
+): readonly T[] {
+  const taken = new Set(
+    policies.flatMap((policy) => (policy.status === "archived" ? [] : [nameKey(policy.name)])),
   );
 
-  const used = new Set(
-    rows.policyControls.flatMap((link) =>
-      link.evidence_code !== null && active.has(link.policy_id) ? [link.evidence_code] : [],
-    ),
+  const asked = new Set(
+    rows.evidence.flatMap((item) => (item.not_applicable_reason === null ? [item.code] : [])),
   );
 
-  return rows.evidence
-    .filter(
-      (item) =>
-        item.code.startsWith(POLICY_ITEM_PREFIX) &&
-        item.not_applicable_reason === null &&
-        !used.has(item.code),
-    )
-    .toSorted((left, right) => itemNumber(left.code) - itemNumber(right.code))
-    .map((item) => ({
-      code: item.code,
-      name: item.name,
-      controlIds: rows.evidenceControls
-        .filter((link) => link.evidence_id === item.id)
-        .map((link) => link.control_id)
-        .toSorted(),
-    }));
+  return templates.filter(
+    (template) =>
+      !taken.has(nameKey(template.name)) && template.evidence.some((code) => asked.has(code)),
+  );
+}
+
+/** What a template links: its items' controls, and the item each control proves. */
+export interface TemplateLinks {
+  /** The workspace controls the template's items prove, by id, sorted. */
+  readonly controlIds: readonly string[];
+  /** The evidence code each of those controls proves: its first item that serves it. */
+  readonly codes: ReadonlyMap<string, string>;
+}
+
+const NO_LINKS: TemplateLinks = { controlIds: [], codes: new Map() };
+
+/** The controls a template's applicable items prove in this workspace. */
+export function templateLinks(
+  template: Pick<PolicyTemplateInfo, "evidence"> | undefined,
+  rows: EvidenceRows,
+): TemplateLinks {
+  if (!template) return NO_LINKS;
+
+  const codes = new Map<string, string>();
+
+  for (const code of template.evidence) {
+    const item = rows.evidence.find(
+      (entry) => entry.code === code && entry.not_applicable_reason === null,
+    );
+
+    if (!item) continue;
+
+    for (const link of rows.evidenceControls) {
+      if (link.evidence_id === item.id && !codes.has(link.control_id)) {
+        codes.set(link.control_id, code);
+      }
+    }
+  }
+
+  return { controlIds: [...codes.keys()].toSorted(), codes };
 }
 
 /**
  * The controls a new policy links, with the template's item on the controls the template
  * brings and none on controls picked by hand.
  */
-export function templateControls(template: PolicyTemplate | undefined, picked: readonly string[]) {
-  const fromTemplate = new Set(template?.controlIds ?? []);
-
+export function templateControls(links: TemplateLinks, picked: readonly string[]) {
   return picked.map((control_id) => ({
     control_id,
-    evidence_code: template && fromTemplate.has(control_id) ? template.code : null,
+    evidence_code: links.codes.get(control_id) ?? null,
   }));
+}
+
+/**
+ * The name after a template is picked: the template's name, unless the member typed their own
+ * (a name that is empty or still the last template's is not their own).
+ */
+export function templatedName(
+  typed: string,
+  previous: Pick<PolicyTemplateInfo, "name"> | undefined,
+  chosen: Pick<PolicyTemplateInfo, "name"> | undefined,
+) {
+  return !typed.trim() || typed === previous?.name ? (chosen?.name ?? "") : typed;
 }

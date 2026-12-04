@@ -86,6 +86,25 @@
         "macos-haptics": "1.0.4",
       },
     },
+    "apps/device-agent": {
+      "name": "@comp/device-agent",
+      "version": "0.1.0",
+      "dependencies": {
+        "@comp/core": "workspace:*",
+        "effect": "4.1.6",
+        "electron-updater": "6.8.11",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+      "devDependencies": {
+        "@comp/typescript-config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "electron": "45.5.0",
+        "electron-builder": "26.18.0",
+      },
+    },
     "apps/web": {
       "name": "@comp/web",
       "version": "0.0.0",
@@ -443,6 +462,8 @@
     "@comp/core": ["@comp/core@workspace:packages/core"],
 
     "@comp/desktop": ["@comp/desktop@workspace:apps/desktop"],
+
+    "@comp/device-agent": ["@comp/device-agent@workspace:apps/device-agent"],
 
     "@comp/integrations": ["@comp/integrations@workspace:packages/integrations"],
 

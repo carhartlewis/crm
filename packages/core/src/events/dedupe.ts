@@ -64,6 +64,17 @@ export const DEDUPE_KEYS = {
   /** `pentest_finding.found`, `.resolved` and `.reopened`, once per finding and run (the runner). */
   pentestFinding: (runId: string, findingId: string, kind: "found" | "resolved" | "reopened") =>
     `pentest:${runId}:finding:${findingId}:${kind}`,
+  /** `device.checked`, once per check-in: the agent's run id, so a retried check-in adds nothing. */
+  deviceCheckIn: (deviceId: string, runId: string) => `check_in:${deviceId}:${runId}`,
+  /** `device.removed`, once per removal; a device enrolled again can be removed again. */
+  deviceRemoved: (deviceId: string, removedAt: Date) => `removed:${deviceId}:${at(removedAt)}`,
+  /** `device.stale` (clock, the `device` adapter): the newest check-in it is stale since. */
+  stale: (deviceId: string, lastCheckInAt: Date) => `stale:${deviceId}:${at(lastCheckInAt)}`,
+  /**
+   * `trust_center.claim_lost`, once per loss: `updatedAt` is the claim's when it became
+   * ineligible, so a claim lost, won back and lost again tells again.
+   */
+  claimLost: (claimId: string, updatedAt: Date) => `claim_lost:${claimId}:${at(updatedAt)}`,
   /** `workspace.day_closed` (clock). */
   day: (workspaceId: string, day: string) => `day:${workspaceId}:${day}`,
 } as const;
@@ -81,5 +92,6 @@ export const CLOCK_EVENTS = {
   "risk_acceptance.expired": "acceptance",
   "vendor_document.expiring": "report",
   "vendor_document.expired": "report",
+  "device.stale": "stale",
   "workspace.day_closed": "day",
 } as const satisfies Readonly<Record<string, DedupeKeyName>>;

@@ -34,7 +34,9 @@ export type TaskRuleId =
   | "policy_drift"
   | "vendor_review"
   | "reconnect"
-  | "customer_requirement";
+  | "customer_requirement"
+  | "device_check"
+  | "device_return";
 
 export interface TaskRuleInfo {
   readonly id: TaskRuleId;
@@ -115,6 +117,18 @@ export const TASK_RULES = {
     // Its assignee is the owner of the linked control: links come after the report's read.
     events: ["vendor_document.analyzed", "vendor_requirement.decided", "control_link.changed"],
     owner: "vendor_requirement",
+  },
+  device_check: {
+    id: "device_check",
+    prefix: "device",
+    events: ["device.checked", "device.stale", "device.removed", "person.updated"],
+    owner: "device",
+  },
+  device_return: {
+    id: "device_return",
+    prefix: "device_return",
+    events: ["person.updated", "device.removed"],
+    owner: "device",
   },
 } as const satisfies Readonly<Record<TaskRuleId, TaskRuleInfo>>;
 

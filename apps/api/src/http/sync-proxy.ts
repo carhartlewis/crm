@@ -1,6 +1,7 @@
 import {
   CONTROL_SIGNALS_SYNC_PATH,
   CONTROLS_SYNC_PATH,
+  DEVICES_SYNC_PATH,
   EVIDENCE_CONTROLS_SYNC_PATH,
   EVIDENCE_PROOFS_SYNC_PATH,
   EVIDENCE_SYNC_PATH,
@@ -18,6 +19,7 @@ import {
   RISKS_SYNC_PATH,
   SOURCE_CONTROL_LINKS_SYNC_PATH,
   TASKS_SYNC_PATH,
+  TRUST_CLAIMS_SYNC_PATH,
   VENDOR_DOCUMENTS_SYNC_PATH,
   VENDOR_FINDINGS_SYNC_PATH,
   PENTEST_FINDINGS_SYNC_PATH,
@@ -691,10 +693,11 @@ export interface SyncedTable {
  * reaches a browser: requirement `text`, control `description` and `question`, evidence
  * `description`, proof `details` and `file_key`, signal `proof_details`, check `details` and
  * `file_key`, version `body`, report `file_key`, `sha256` and `extracted`, finding `details`
- * (the Prowler result), pentest run `sandbox_id` and `report_file_key`, and pentest finding
- * `reproduction` and `details`. `connection` syncs through `connectionsSync`. The catalog
- * (`scf_*`), `hub_delivery`, `hub_listener_state`, `policy_drift` and `workflow_event` never
- * sync.
+ * (the Prowler result), pentest run `sandbox_id` and `report_file_key`, pentest finding
+ * `reproduction` and `details`, and device `token_hash`, `previous_token_hash` and
+ * `check_details`. `connection` syncs through `connectionsSync`. The catalog (`scf_*`),
+ * `hub_delivery`, `hub_listener_state`, `policy_drift`, `trust_center` and `workflow_event`
+ * never sync.
  */
 export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
   { path: FRAMEWORKS_SYNC_PATH, table: "framework" },
@@ -957,6 +960,34 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "updated_at",
     ],
   },
+  {
+    path: DEVICES_SYNC_PATH,
+    table: "device",
+    columns: [
+      "id",
+      "workspace_id",
+      "person_id",
+      "device_key",
+      "name",
+      "hostname",
+      "platform",
+      "os_version",
+      "hardware_model",
+      "serial_number",
+      "agent_version",
+      "status",
+      "checks",
+      "last_run_id",
+      "last_check_in_at",
+      "token_issued_at",
+      "previous_token_expires_at",
+      "removed_at",
+      "removed_by_id",
+      "created_at",
+      "updated_at",
+    ],
+  },
+  { path: TRUST_CLAIMS_SYNC_PATH, table: "trust_claim" },
   { path: RISKS_SYNC_PATH, table: "risk" },
   { path: RISK_CONTROLS_SYNC_PATH, table: "risk_control" },
   { path: RISK_ACCEPTANCES_SYNC_PATH, table: "risk_acceptance" },

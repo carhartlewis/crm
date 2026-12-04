@@ -59,6 +59,17 @@ export const VENDOR_CHANGES = [
 
 const vendorChange = { change: eventField.optional(eventField.code(VENDOR_CHANGES)) };
 
+/** What a policy update changed: the field that matters most, when one did. */
+export const POLICY_CHANGES = [
+  "restored",
+  "name",
+  "description",
+  "owner",
+  "approver",
+  "review",
+  "controls",
+] as const;
+
 /** A catalog id of `@comp/integrations`, or `custom:<connectorId>`. */
 const INTEGRATION = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*|custom:[A-Za-z0-9_-]+)$/;
 
@@ -83,6 +94,13 @@ export const EVENTS = {
     subject: "framework",
     audience: "customer",
     label: "When a framework is archived",
+    payload: { key: frameworkKey },
+  }),
+  // A member's new framework order changes the order a trust center lists them in.
+  "framework.reordered": defineEvent({
+    subject: "framework",
+    audience: "internal",
+    label: "When frameworks are reordered",
     payload: { key: frameworkKey },
   }),
   "control.updated": defineEvent({
@@ -195,6 +213,12 @@ export const EVENTS = {
     audience: "customer",
     label: "When a policy draft is declined",
     payload: { versionId: eventField.id("policy_version") },
+  }),
+  "policy.updated": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is updated",
+    payload: { change: eventField.code(POLICY_CHANGES) },
   }),
   "policy.archived": defineEvent({
     subject: "policy",
@@ -365,6 +389,35 @@ export const EVENTS = {
     audience: "customer",
     label: "When a pentest finding's status changes",
     payload: { status: eventField.code(PENTEST_FINDING_STATUSES) },
+  }),
+
+  // Devices (phase 4, spec 9.6). A check-in, a removal or a week without a check-in changes the
+  // device's person's checks and the workspace's fleet signals.
+  "device.checked": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device checks in",
+    payload: { compliant: eventField.code(["yes", "no"]) },
+  }),
+  "device.removed": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device is removed",
+    payload: {},
+  }),
+  "device.stale": defineEvent({
+    subject: "device",
+    audience: "customer",
+    label: "When a device stops checking in",
+    payload: {},
+  }),
+
+  // Trust center (phase 4, spec 9.7): a claim the published site shows is no longer eligible.
+  "trust_center.claim_lost": defineEvent({
+    subject: "trust_claim",
+    audience: "customer",
+    label: "When the trust center loses a claim",
+    payload: { frameworkId: eventField.id("framework") },
   }),
 
   // Control links (phase 2, spec 9.1.6). The subject is the source whose links a member edited.

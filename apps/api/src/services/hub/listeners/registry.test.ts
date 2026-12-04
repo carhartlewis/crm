@@ -40,6 +40,7 @@ describe("the listener registry (spec 8.3)", () => {
       "score-history",
       "signals",
       "tasks",
+      "trust-claims",
       "vendor-reports",
     ]);
   });

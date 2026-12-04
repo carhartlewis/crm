@@ -2,6 +2,7 @@
 key: logging-monitoring
 name: Logging and Monitoring Policy
 description: What is logged, how long logs are kept, and how alerts are handled.
+evidence: E-GOV-01.10
 facts: cloud_provider
 ---
 # Logging and Monitoring Policy

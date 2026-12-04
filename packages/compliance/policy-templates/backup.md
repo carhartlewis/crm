@@ -2,6 +2,7 @@
 key: backup
 name: Backup Policy
 description: How production data is backed up, protected and restored.
+evidence: E-GOV-01.4
 facts: cloud_provider
 ---
 # Backup Policy

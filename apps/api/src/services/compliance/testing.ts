@@ -1,6 +1,8 @@
 import { Effect, Layer } from "effect";
 import { Compliance, type ComplianceService } from "../Compliance.ts";
 import { Controls, type ControlsService } from "../Controls.ts";
+import { Devices } from "../devices/Devices.ts";
+import type { DevicesService } from "../devices/devices-core.ts";
 import { Evidence, type EvidenceService } from "../Evidence.ts";
 import { People, type PeopleService } from "../People.ts";
 import { Pentests } from "../pentests/Pentests.ts";
@@ -8,6 +10,7 @@ import type { PentestsApiService } from "../pentests/pentests-api.ts";
 import { Policies, type PoliciesService } from "../Policies.ts";
 import { Risks, type RisksService } from "../Risks.ts";
 import { Tasks, type TasksService } from "../Tasks.ts";
+import { TrustCenter, type TrustCenterService } from "../trust-center/TrustCenter.ts";
 import { VendorDocuments, type VendorDocumentsService } from "../vendor-documents.ts";
 import { VendorFindings, type VendorFindingsService } from "../vendor-findings.ts";
 import { Vendors, type VendorsService } from "../Vendors.ts";
@@ -34,4 +37,6 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(VendorFindings, unavailable<VendorFindingsService>()),
   Layer.succeed(VendorDocuments, unavailable<VendorDocumentsService>()),
   Layer.succeed(Pentests, unavailable<PentestsApiService>()),
+  Layer.succeed(Devices, unavailable<DevicesService>()),
+  Layer.succeed(TrustCenter, unavailable<TrustCenterService>()),
 );

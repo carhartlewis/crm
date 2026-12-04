@@ -76,11 +76,41 @@ describe("the policy template set", () => {
     expect([...covered].toSorted()).toEqual([...POLICY_FACTS].toSorted());
   });
 
-  test("a file with an unknown fact or no front matter is refused", () => {
+  test("each template serves the policy item of the SCF evidence request list it is", () => {
+    expect(
+      Object.fromEntries(POLICY_TEMPLATES.map((template) => [template.key, template.evidence])),
+    ).toEqual({
+      "information-security": ["E-GOV-01.1"],
+      "access-control": ["E-GOV-01.16"],
+      "acceptable-use": ["E-HRS-22"],
+      "data-classification": ["E-GOV-01.12"],
+      encryption: ["E-GOV-01.11"],
+      "asset-management": ["E-GOV-01.3"],
+      "hr-security": ["E-GOV-01.15"],
+      "risk-management": ["E-GOV-01.26"],
+      "vendor-management": ["E-GOV-01.31"],
+      "change-management": ["E-GOV-01.6"],
+      "secure-development": ["E-GOV-01.30"],
+      "logging-monitoring": ["E-GOV-01.10"],
+      "incident-response": ["E-GOV-01.17"],
+      "business-continuity": ["E-GOV-01.4"],
+      backup: ["E-GOV-01.4"],
+    });
+  });
+
+  test("a file with an unknown fact, no evidence or no front matter is refused", () => {
     expect(() => parseTemplate("# Policy\n")).toThrow();
     expect(() =>
-      parseTemplate("---\nkey: x\nname: X\ndescription: D\nfacts: vendor_type\n---\n# X\n"),
+      parseTemplate(
+        "---\nkey: x\nname: X\ndescription: D\nevidence: E-GOV-01.1\nfacts: vendor_type\n---\n# X\n",
+      ),
     ).toThrow("Unknown policy facts: vendor_type.");
+    expect(() => parseTemplate("---\nkey: x\nname: X\ndescription: D\nfacts:\n---\n# X\n")).toThrow(
+      "A policy template names the evidence it serves.",
+    );
+    expect(() =>
+      parseTemplate("---\nkey: x\nname: X\ndescription: D\nevidence: GOV-01\n---\n# X\n"),
+    ).toThrow("Unknown evidence codes: GOV-01.");
     expect(policyTemplate("missing")).toBeNull();
   });
 });

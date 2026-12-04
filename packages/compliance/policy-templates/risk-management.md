@@ -2,6 +2,7 @@
 key: risk-management
 name: Risk Management Policy
 description: How risks are identified, assessed, treated, accepted and reviewed.
+evidence: E-GOV-01.26
 facts:
 ---
 # Risk Management Policy

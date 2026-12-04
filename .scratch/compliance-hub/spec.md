@@ -1116,6 +1116,7 @@ export type EventType = keyof typeof EVENTS;
 |---|---|---|---|---|
 | `framework.adopted` | framework | `{ key }` | `Compliance.adoptFramework` | `control-state`, `score-history`, `trust-claims` |
 | `framework.archived` | framework | `{ key }` | `Compliance.archiveFramework` | `control-state`, `trust-claims` |
+| `framework.reordered` | framework | `{ key }` | `Compliance.order`, for each framework that moved | `trust-claims` |
 | `control.updated` | control | `{ change: status \| owner \| notes }` | `Controls.update` | `control-state`, `tasks` |
 | `control.state_changed` | control | `{ from, to }` | `control-state` (listener) | `risks`, `trust-claims`; workflows |
 | `evidence_proof.added` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.addProof`, `EvidenceWriter` | `control-state`, `tasks` |
@@ -1132,6 +1133,7 @@ export type EventType = keyof typeof EVENTS;
 | `policy.created` | policy | `{}` | `Policies.create` | workflows |
 | `policy.published` | policy | `{ versionId }` | `Policies.publish` | `signals`, `trust-claims`, `tasks` |
 | `policy.declined` | policy | `{ versionId }` | `Policies.decline` | `tasks` |
+| `policy.updated` | policy | `{ change: restored \| name \| description \| owner \| approver \| review \| controls }` | `Policies.update` | `trust-claims`; workflows |
 | `policy.archived` | policy | `{}` | `Policies.archive` | `signals`, `trust-claims` |
 | `policy.review_due` | policy | `{ kind: due_soon \| overdue }` | clock | `signals`, `tasks` |
 | `vendor.created`, `vendor.updated`, `vendor.archived` | vendor | `{ change? }` | `Vendors.*` | `signals`, `tasks`, `trust-claims`, `policy-drift` (phase 3) |
@@ -1253,7 +1255,7 @@ Rules:
 | `vendor-reports` | `vendor_document.added` | event subject | `prepare`: reads the file and extracts fields through the AI Gateway (9.3). `apply`: writes the document fields and `vendor_requirement` rows; emits `vendor_document.analyzed`. |
 | `policy-drift` | `vendor.connected`, `vendor.disconnected`, `vendor.created`, `vendor.updated`, `vendor.archived`, `policy.published`, `policy.archived` | workspace id | No `prepare`, no agent. `apply` compares observed tools with `policy.facts` (9.4) and with the stored drifts (`policy_drift`). It emits `policy.drift_detected` for a new drift and `policy.drift_resolved` when an open drift matches again or its policy no longer names the fact. |
 | `policy-draft` | `policy.drift_detected` | event subject | `prepare`: starts the draft session (9.4). It fails with `agent_off` while the agent is off. `apply`: no rows. |
-| `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). |
+| `trust-claims` | `control.state_changed`, `framework.*`, `policy.published`, `policy.updated`, `policy.archived`, `vendor.*` | workspace id | `TrustWriter`: claims per framework and control. Emits `trust_center.claim_lost` for a lost claim (phase 4). |
 | `score-history` | `workspace.day_closed`, `framework.adopted` | workspace id | `ScoreWriter`: one `framework_score_day` row per active framework. |
 
 **Evidence items of a proof.** The `evidence` listener proves only the items that the signal names:
@@ -1282,7 +1284,7 @@ Workflow triggers are not a listener. Dispatch inserts their runs in the claim t
 | Reconnect | `vendor` adapter (phase 2) | `vendor.connection_lost` | the member of a personal connection (`connection.user_id`); else the vendor owner; else the workspace owner | 7 days | `vendor.connected` for that connection, or `vendor.disconnected` | `connection:<connectionId>` |
 | Customer requirement | `vendor_requirement` adapter (phase 2) | `vendor_document.analyzed` with open requirements | owner of the linked control | 30 days | `vendor_requirement.decided` to `met` or `not_applicable` | `vendor_requirement:<id>` |
 | Person check | `workforce` adapter | `person.added`, `person.updated` or `person_check.expired` leaves a person in scope without a counting check of a kind (7.0, 9.5) | the person's manager; else the workspace owner | 30 days after start | `person_check.decided` gives a counting check, or the person leaves the scope | `person_check:<personId>:<kind>` |
-| Device check | `device` adapter (phase 4) | `device.checked` with a failed check, or `device.stale` | the person's member account; else their manager | 14 days | `device.checked` that passes, or `device.removed` | `device:<deviceId>:<checkKind>` |
+| Device check | `device` adapter (phase 4) | `device.checked` with a check that does not pass, or `device.stale` | the person's member account; else their manager | 14 days | `device.checked` that passes, or `device.removed` | `device:<deviceId>:<checkKind>` |
 | Device return | `device` adapter (phase 4) | `person.updated` to `leaving` or `left`, for each active device | the person's manager; else the workspace owner | `left_at` | `device.removed` | `device_return:<deviceId>` |
 
 Each rule has its own `subject_ref` prefix, so two rules never share a task. The Fail signal rule leaves out `workforce`, `device` and `vendor_requirement` signals, because their own rules open one task per person, device or requirement. Without this, one fail would give a second task for the control owner.
@@ -1731,9 +1733,9 @@ The `workforce` rule adapter has one source per check kind (`source_kind = workf
 - **Port.** comp-neo's `apps/device-agent` with a check-in route that writes `device` (`dev`) and emits `device.checked`. comp-neo emits no device events today; its check-in only refreshes the UI (`apps/api/src/modules/devices/devices.service.ts`).
 - **Rule links.** `disk_encryption` → `CRY-07.1` Encrypting Storage Media and `MDM-04`; `screen_lock` → `CFG-04.3` Session Lock; `firewall` → `END-07` Software Firewall; `antivirus` → `END-04` Malicious Code Protection; `os_up_to_date` → `VPM-08` Software & Firmware Patching; `password_policy` → `IAC-15` Password-Based Authentication.
 - **Fleet signal.** One `device` source per workspace and check kind. `sourcesOf` returns every check kind of the device for `device.checked`, `device.removed` and `device.stale`. The outcome is `pass` when every active device of an active person passed the check at its newest check-in within 7 days. Otherwise it is `fail` (medium, no fix-by). Proof: device counts and the newest check-in time.
-- **Tasks.** The adapter's Device check rule opens one task per failing device and check kind, for the person's member account or their manager (8.4.1). The Fail signal rule does not apply to `device` signals.
+- **Tasks.** The adapter's Device check rule opens one task per device and check kind that does not pass (a fail, or a result the API could not verify or the agent did not report, which fail the fleet signal too), for the person's member account or their manager (8.4.1). The Fail signal rule does not apply to `device` signals.
 - **Departure.** When a person leaves, the adapter's Device return rule opens "Collect or wipe <device>" for each active device. `device.removed` closes it.
-- **Clock.** The adapter's `clock` field adds `device.last_check_in_at` plus 7 days → `device.stale` (8.9).
+- **Clock.** The adapter's `clock` field adds `device.last_check_in_at` plus 7 days → `device.stale` (8.9). A device that never checked in counts from `device.created_at`.
 
 ### 9.7 Trust center (phase 4)
 

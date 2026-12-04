@@ -2774,3 +2774,118 @@ model FrameworkScoreDay {
   @@id([frameworkId, day])
   @@map("framework_score_day")
 }
+
+// ─── Devices (phase 4, spec 9.6) ──────────────────────────────────────────────────────────────
+
+// A laptop or desktop that runs the device agent, for one person. A member enrols it for
+// themselves; the agent then checks in with its own token. Each check-in replaces `checks` with
+// the whole expected set, so a check it leaves out reads `unknown`, never an older pass.
+// Removing a device keeps the row and ends its token.
+
+model Device {
+  // `createId(ID_PREFIXES.device)`.
+  id                     String    @id
+  workspaceId            String    @map("workspace_id")
+  workspace              Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  personId               String    @map("person_id")
+  person                 Person    @relation(fields: [personId], references: [id], onDelete: Cascade, index: false)
+  // The hardware UUID on macOS; the platform's stable hardware id elsewhere. Enrolling the same
+  // device again for the same person reuses the row.
+  deviceKey              String    @map("device_key")
+  name                   String
+  hostname               String
+  // `macos`, `windows` or `linux`.
+  platform               String
+  osVersion              String    @map("os_version")
+  hardwareModel          String?   @map("hardware_model")
+  serialNumber           String?   @map("serial_number")
+  agentVersion           String?   @map("agent_version")
+  // `pass` when every expected check passed at the newest check-in, `fail` when one failed,
+  // else `unknown`.
+  status                 String    @default("unknown")
+  // The newest result per check kind: `{ "<kind>": { status, reason, observed_at } }`.
+  checks                 Json(storage: jsonb) @default(json`{}`)
+  // The command, exit code and output each check read at the newest check-in. Never synced.
+  checkDetails           Json(storage: jsonb)? @map("check_details")
+  // The newest check-in's run id: a retried check-in records nothing new.
+  lastRunId              String?   @map("last_run_id")
+  lastCheckInAt          DateTime? @map("last_check_in_at")
+  // SHA-256 of the agent's token. Never synced; null once the device is removed.
+  tokenHash              String?   @unique @map("token_hash")
+  tokenIssuedAt          DateTime? @map("token_issued_at")
+  // The token a rotation replaced, which works until `previous_token_expires_at`, so a lost
+  // response does not lock a device out. Never synced.
+  previousTokenHash      String?   @unique @map("previous_token_hash")
+  previousTokenExpiresAt DateTime? @map("previous_token_expires_at")
+  removedAt              DateTime? @map("removed_at")
+  removedById            String?   @map("removed_by_id")
+  removedBy              User?     @relation("DeviceRemovedBy", fields: [removedById], references: [id], onDelete: SetNull)
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([personId, deviceKey])
+  @@index([workspaceId, personId])
+  // The clock finds devices that stopped checking in through this index (`device.stale`).
+  @@index([lastCheckInAt], where: sql`removed_at IS NULL AND last_check_in_at IS NOT NULL`, name: "device_last_check_in")
+  // The clock finds devices that never checked in through this index (`device.stale` from enrolment).
+  @@index([createdAt], where: sql`removed_at IS NULL AND last_check_in_at IS NULL`, name: "device_never_checked_in")
+  @@check(expression: sql`platform IN ('macos', 'windows', 'linux')`, name: "device_platform")
+  @@check(expression: sql`status IN ('pass', 'fail', 'unknown')`, name: "device_status")
+  @@check(expression: sql`char_length(device_key) BETWEEN 1 AND 255 AND char_length(name) BETWEEN 1 AND 200 AND char_length(hostname) BETWEEN 1 AND 255 AND char_length(os_version) BETWEEN 1 AND 255 AND char_length(coalesce(hardware_model, '')) <= 200 AND char_length(coalesce(serial_number, '')) <= 200 AND char_length(coalesce(agent_version, '')) <= 100 AND char_length(coalesce(last_run_id, '')) <= 64`, name: "device_fields")
+  @@check(expression: sql`removed_at IS NULL OR token_hash IS NULL`, name: "device_removed_token")
+  @@map("device")
+}
+
+// ─── Trust center (phase 4, spec 9.7) ─────────────────────────────────────────────────────────
+
+// Whether the public trust center may show a control of an active framework as met. The
+// `trust-claims` listener keeps one row per framework and in-scope control through
+// `TrustWriter`, its only writer (spec 5.6).
+
+model TrustClaim {
+  // `createId(ID_PREFIXES.trust_claim)`.
+  id          String    @id
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  frameworkId String    @map("framework_id")
+  framework   Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade, index: false)
+  controlId   String    @map("control_id")
+  control     Control   @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  eligible    Boolean
+  // `passing`, `failing`, `incomplete`, `not_applicable` or `framework_archived`.
+  reason      String
+  updatedAt   DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@unique([frameworkId, controlId])
+  @@check(expression: sql`reason IN ('passing', 'failing', 'incomplete', 'not_applicable', 'framework_archived')`, name: "trust_claim_reason")
+  @@check(expression: sql`eligible = (reason = 'passing')`, name: "trust_claim_eligible")
+  @@map("trust_claim")
+}
+
+// A workspace's published trust center. Publishing copies the eligible claims, the
+// subprocessors and the published policies into `content`, which the public site reads; the
+// `trust-claims` listener sets `stale_at` when any of them changes after. A workspace that never
+// published has no row. Never synced: the web app reads it through `GET /api/trust-center`.
+
+model TrustCenter {
+  workspaceId   String    @id @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // `published` or `withdrawn`.
+  status        String
+  // How many times it was published; each publish adds one.
+  revision      Int
+  // What the site shows (`TrustCenterContent` in `@comp/core/api`).
+  content       Json(storage: jsonb)
+  publishedAt   DateTime  @map("published_at")
+  publishedById String?   @map("published_by_id")
+  publishedBy   User?     @relation("TrustCenterPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  withdrawnAt   DateTime? @map("withdrawn_at")
+  // The first change to its claims, subprocessors or policies since it was published.
+  staleAt       DateTime? @map("stale_at")
+  updatedAt     DateTime  @default(now()) @onUpdate(now()) @map("updated_at")
+
+  @@check(expression: sql`status IN ('published', 'withdrawn')`, name: "trust_center_status")
+  @@check(expression: sql`revision >= 1`, name: "trust_center_revision")
+  @@check(expression: sql`(status = 'withdrawn') = (withdrawn_at IS NOT NULL)`, name: "trust_center_withdrawn")
+  @@map("trust_center")
+}

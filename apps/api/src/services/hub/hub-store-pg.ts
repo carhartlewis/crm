@@ -1,6 +1,7 @@
 import type { Db as Prisma } from "@comp/core/db";
 import type { StoredEvent } from "@comp/core/events";
 import type { Pool, QueryResultRow } from "pg";
+import { DEVICE_CLOCK_ROWS } from "../devices/clock.ts";
 import type { DbTx } from "../txid.ts";
 import {
   createdFrom,
@@ -165,7 +166,8 @@ const CLOCK_ROWS = `
     FROM vendor_document d JOIN vendor v ON v.id = d.vendor_id
    WHERE d.valid_until IS NOT NULL AND v.status <> 'archived'
      AND d.valid_until > $1 AND d.valid_until <= $2::timestamptz + interval '30 days'
-     AND (d.valid_until <= $2 OR d.valid_until - interval '30 days' > $1)`;
+     AND (d.valid_until <= $2 OR d.valid_until - interval '30 days' > $1)
+  UNION ALL ${DEVICE_CLOCK_ROWS}`;
 
 interface ClockDbRow extends QueryResultRow {
   readonly kind: string;
@@ -193,6 +195,8 @@ function clockRowOf(row: ClockDbRow): ClockRow[] {
       return row.extra ? [{ ...base, kind: "risk_acceptance_expires", riskId: row.extra }] : [];
     case "report_valid_until":
       return row.extra ? [{ ...base, kind: "report_valid_until", documentKind: row.extra }] : [];
+    case "device_last_check_in":
+      return [{ ...base, kind: "device_last_check_in" }];
     default:
       return [];
   }

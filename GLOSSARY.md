@@ -222,4 +222,16 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Score**: A framework's weighted share of met requirements, 0 to 100.
 
-**Trust claim**: A control that the public trust center may show as met (table `trust_claim`).
+**Device**: A laptop or desktop enrolled by the device agent for one person, with its newest checks (table `device`). A removed device keeps its row.
+
+**Device agent**: The small app (`apps/device-agent`) that checks a device's security settings, such as disk encryption and the firewall (each platform has its own checks), and reports them with their evidence. It enrols with a one-time code and checks in with its own token, never a session.
+
+**Fleet signal**: The `device` adapter's signal for one check kind: it passes when every device of an active person passed that check at a check-in within 7 days.
+
+**Stale device**: A device with no check-in for 7 days (`device.stale`).
+
+**Trust claim**: A control that the public trust center may show as met (table `trust_claim`). It is eligible while its framework is active and its control is `passing`.
+
+**Trust center**: What a workspace publishes about itself: its frameworks with their eligible controls, its subprocessors and its published policies. Publishing copies them into `trust_center.content`; the site is stale when the current content differs from that copy.
+
+**Lost claim**: A claim the published site shows that is no longer eligible (`trust_center.claim_lost`).

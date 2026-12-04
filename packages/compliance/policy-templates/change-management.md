@@ -2,6 +2,7 @@
 key: change-management
 name: Change Management Policy
 description: How changes to production systems are planned, reviewed, tested and released.
+evidence: E-GOV-01.6
 facts: code_host, ticketing
 ---
 # Change Management Policy

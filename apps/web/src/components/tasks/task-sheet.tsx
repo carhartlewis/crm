@@ -17,10 +17,12 @@ import type { Task } from "../../lib/compliance/rows.ts";
 import { isHubTask, isOpenTask, tasksCollection } from "../../lib/compliance/tasks.ts";
 import { type RecordKind, useOpenRecord, useRecordSheet } from "../../lib/records.ts";
 import { runLabel, signalRecord, signalSource } from "../../lib/compliance/pentest-rules.ts";
+import { taskDeviceId } from "../../lib/compliance/device-rules.ts";
 import { DayDetail, MemberDetail, shortDate, useSave } from "../compliance/sheet-parts.tsx";
 import {
   byId,
   useControls,
+  useDevices,
   useEvidence,
   useMembers,
   usePeople,
@@ -203,7 +205,7 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
   );
 }
 
-/** The records a task is about: its control, evidence item, risk and source record. */
+/** The records a task is about: its control, evidence item, risk, source record and device. */
 function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const openRecord = useOpenRecord();
   const controls = byId(useControls(workspaceId).rows);
@@ -214,6 +216,7 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const policies = byId(usePolicies(workspaceId).rows);
   const pentestRuns = byId(usePentestRuns(workspaceId).rows);
   const pentestFindings = byId(usePentestFindings(workspaceId).rows);
+  const devices = byId(useDevices(workspaceId).rows);
   const source = signalRecord(signalSource(task.subject_ref));
 
   const control = task.control_id ? controls.get(task.control_id) : undefined;
@@ -255,6 +258,7 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
     ...(source?.kind === "pentest_finding"
       ? named("Finding", "pentest_finding", source.id, (id) => pentestFindings.get(id)?.title)
       : []),
+    ...named("Device", "device", taskDeviceId(task.subject_ref), (id) => devices.get(id)?.name),
   ];
 
   if (links.length === 0) return null;

@@ -1,4 +1,4 @@
-import type { PolicyFacts } from "@comp/core/compliance";
+import type { DeviceChecks, PolicyFacts } from "@comp/core/compliance";
 
 /**
  * Compliance rows exactly as Electric syncs them (spec 5.2 and 5.5): snake_case, timestamps as
@@ -451,5 +451,44 @@ export type PentestFinding = {
   readonly first_seen_at: string;
   readonly last_seen_at: string;
   readonly created_at: string;
+  readonly updated_at: string;
+};
+
+/**
+ * Without `token_hash`, `previous_token_hash` and `check_details` (spec 9.6). `checks` holds the
+ * newest result per check kind; a kind the device was never asked for is absent.
+ */
+export type Device = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly person_id: string;
+  readonly device_key: string;
+  readonly name: string;
+  readonly hostname: string;
+  readonly platform: string;
+  readonly os_version: string;
+  readonly hardware_model: string | null;
+  readonly serial_number: string | null;
+  readonly agent_version: string | null;
+  readonly status: string;
+  readonly checks: DeviceChecks;
+  readonly last_run_id: string | null;
+  readonly last_check_in_at: string | null;
+  readonly token_issued_at: string | null;
+  readonly previous_token_expires_at: string | null;
+  readonly removed_at: string | null;
+  readonly removed_by_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+/** One control a framework's trust center may show as met (spec 9.7). */
+export type TrustClaim = {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly framework_id: string;
+  readonly control_id: string;
+  readonly eligible: boolean;
+  readonly reason: string;
   readonly updated_at: string;
 };

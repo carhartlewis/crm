@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rankSearch } from "@comp/ui/lib/search-rank";
-import type { Control, Framework, PentestFinding, PentestRun } from "./compliance/rows.ts";
+import type { Control, Device, Framework, PentestFinding, PentestRun } from "./compliance/rows.ts";
 import { newPerson } from "./compliance/people.ts";
 import { newPolicy } from "./compliance/policies.ts";
 import { newRisk } from "./compliance/risks.ts";
@@ -120,6 +120,30 @@ const finding: PentestFinding = {
   updated_at: "2026-12-01T00:30:00Z",
 };
 
+const device = (id: string, name: string, removed_at: string | null = null): Device => ({
+  id,
+  workspace_id: "ws_a",
+  person_id: ada.id,
+  device_key: `key_${id}`,
+  name,
+  hostname: `${id}.local`,
+  platform: "macos",
+  os_version: "15.4",
+  hardware_model: "MacBookPro18,3",
+  serial_number: `SN-${id.toUpperCase()}`,
+  agent_version: "1.0.0",
+  status: "fail",
+  checks: {},
+  last_run_id: null,
+  last_check_in_at: "2026-12-01T00:00:00Z",
+  token_issued_at: "2026-12-01T00:00:00Z",
+  previous_token_expires_at: null,
+  removed_at,
+  removed_by_id: null,
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-01T00:00:00Z",
+});
+
 const controls = [
   control("IAC-02", "Identification & authentication for organizational users"),
   control("CRY-09", "Cryptographic key management", false),
@@ -158,6 +182,10 @@ const hits: readonly RecordHit[] = recordHits({
   controls,
   pentestRuns: [run],
   pentestFindings: [finding],
+  devices: [
+    device("dev_1", "Studio laptop"),
+    device("dev_2", "Old desktop", "2026-12-02T00:00:00Z"),
+  ],
 });
 
 const searchable = hits.map((hit) => Object.assign({ section: hit.kind }, hit));
@@ -204,6 +232,14 @@ describe("⌘K record search", () => {
     expect(found("sql injection")[0]).toBe("pentest_finding:SQL injection in the search API");
     expect(found("CWE-89")).toContain("pentest_finding:SQL injection in the search API");
     expect(found("/api/search")).toContain("pentest_finding:SQL injection in the search API");
+  });
+
+  test("finds enrolled devices by name, hostname, serial or person; removed ones stay out", () => {
+    expect(found("studio laptop")[0]).toBe("device:Studio laptop");
+    expect(found("dev_1.local")).toContain("device:Studio laptop");
+    expect(found("SN-DEV_1")).toContain("device:Studio laptop");
+    expect(found("ada park")).toContain("device:Studio laptop");
+    expect(found("old desktop")).not.toContain("device:Old desktop");
   });
 
   test("shows a vendor's logo only when it has one", () => {

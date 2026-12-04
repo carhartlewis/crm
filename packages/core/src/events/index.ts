@@ -2,7 +2,7 @@ import { Result, Schema } from "effect";
 import { EVENTS } from "./catalog.ts";
 import { type EventAudience, type SubjectKind, subjectIdSchema } from "./define.ts";
 
-export { EVENTS, VENDOR_CHANGES } from "./catalog.ts";
+export { EVENTS, POLICY_CHANGES, VENDOR_CHANGES } from "./catalog.ts";
 
 export {
   defineEvent,

@@ -1,3 +1,4 @@
+import type { DeviceClockRow } from "../devices/clock.ts";
 import type { EventType, HubEventInput, StoredEvent } from "@comp/core/events";
 import type { CreatedRun, EventRow, ListeningTrigger, NewRun } from "../workflow-store.ts";
 
@@ -148,7 +149,8 @@ export type ClockRow =
       readonly workspaceId: string;
       readonly at: Date;
       readonly documentKind: string;
-    };
+    }
+  | DeviceClockRow;
 
 export interface HubStore<Tx> {
   // The outbox.

@@ -124,6 +124,7 @@ export const SOURCE_KINDS = [
   "risk_acceptance",
   "pentest_run",
   "pentest_finding",
+  "device",
 ] as const;
 
 export const SourceKind = Schema.Literals(SOURCE_KINDS);
@@ -429,6 +430,143 @@ export const PentestResolvedBy = Schema.Literals(PENTEST_RESOLVED_BY);
 
 export type PentestResolvedBy = typeof PentestResolvedBy.Type;
 
+// ─── Devices (phase 4, spec 9.6) ─────────────────────────────────────────────────────────────
+
+/** The device source kind: one fleet source per workspace and check kind (`<kind>`). */
+export const DEVICE_SOURCE_KINDS = ["device"] as const;
+export const DeviceSourceKind = Schema.Literals(DEVICE_SOURCE_KINDS);
+
+export type DeviceSourceKind = typeof DeviceSourceKind.Type;
+
+export const DEVICE_PLATFORMS = ["macos", "windows", "linux"] as const;
+export const DevicePlatform = Schema.Literals(DEVICE_PLATFORMS);
+
+export type DevicePlatform = typeof DevicePlatform.Type;
+
+/** What the device agent checks. `os_up_to_date` is judged by the API, never by the agent. */
+export const DEVICE_CHECK_KINDS = [
+  "disk_encryption",
+  "screen_lock",
+  "password_policy",
+  "firewall",
+  "antivirus",
+  "os_up_to_date",
+] as const;
+
+export const DeviceCheckKind = Schema.Literals(DEVICE_CHECK_KINDS);
+
+export type DeviceCheckKind = typeof DeviceCheckKind.Type;
+
+/** The check kinds an agent may report in a check-in. */
+export const DEVICE_REPORTABLE_CHECK_KINDS = [
+  "disk_encryption",
+  "screen_lock",
+  "password_policy",
+  "firewall",
+  "antivirus",
+] as const;
+
+export const DeviceReportableCheckKind = Schema.Literals(DEVICE_REPORTABLE_CHECK_KINDS);
+
+export type DeviceReportableCheckKind = typeof DeviceReportableCheckKind.Type;
+
+/**
+ * One check's result, and a device's status over its expected checks: `pass` when every one
+ * passed at the newest check-in, `fail` when one failed, else `unknown`.
+ */
+export const DEVICE_CHECK_STATUSES = ["pass", "fail", "unknown"] as const;
+export const DeviceCheckStatus = Schema.Literals(DEVICE_CHECK_STATUSES);
+
+export type DeviceCheckStatus = typeof DeviceCheckStatus.Type;
+
+/** The reasons an agent may send with a check: what it read, or why it could not read it. */
+export const DEVICE_AGENT_REASONS = [
+  "enabled",
+  "disabled",
+  "command_failed",
+  "permission_denied",
+  "unrecognized_output",
+  "empty_output",
+  "timed_out",
+] as const;
+
+export const DeviceAgentReason = Schema.Literals(DEVICE_AGENT_REASONS);
+
+export type DeviceAgentReason = typeof DeviceAgentReason.Type;
+
+/**
+ * Why a stored check has its status. The API adds `not_reported` (an expected check the
+ * check-in left out) and `unverifiable` (output its rule cannot confirm).
+ */
+export const DEVICE_CHECK_REASONS = [
+  ...DEVICE_AGENT_REASONS,
+  "not_reported",
+  "unverifiable",
+] as const;
+
+export const DeviceCheckReason = Schema.Literals(DEVICE_CHECK_REASONS);
+
+export type DeviceCheckReason = typeof DeviceCheckReason.Type;
+
+/** One check's newest result, as `device.checks` holds it. */
+export const DeviceCheckResult = Schema.Struct({
+  status: DeviceCheckStatus,
+  reason: Schema.NullOr(DeviceCheckReason),
+  /** ISO time the agent read it. */
+  observed_at: Schema.String,
+});
+
+export type DeviceCheckResult = typeof DeviceCheckResult.Type;
+
+/** `device.checks`: the newest result per check kind. A kind never expected is absent. */
+export const DeviceChecks = Schema.Struct({
+  disk_encryption: Schema.optional(DeviceCheckResult),
+  screen_lock: Schema.optional(DeviceCheckResult),
+  password_policy: Schema.optional(DeviceCheckResult),
+  firewall: Schema.optional(DeviceCheckResult),
+  antivirus: Schema.optional(DeviceCheckResult),
+  os_up_to_date: Schema.optional(DeviceCheckResult),
+});
+
+export type DeviceChecks = typeof DeviceChecks.Type;
+
+/** A device with no check-in for this many days is stale (`device.stale`, spec 8.9). */
+export const DEVICE_STALE_DAYS = 7;
+
+/** How often the agent checks in. */
+export const DEVICE_CHECK_IN_SECONDS = 3600;
+
+/** A device enrolment code works this long, once. */
+export const DEVICE_ENROLMENT_TTL_SECONDS = 600;
+
+/** The wire prefixes of the device agent's token and of an enrolment code. */
+export const DEVICE_TOKEN_PREFIX = "da1";
+export const DEVICE_ENROLMENT_PREFIX = "de1";
+
+// ─── Trust center (phase 4, spec 9.7) ────────────────────────────────────────────────────────
+
+/**
+ * Why a trust claim is or is not eligible: the control's state, or an archived framework. Only
+ * `passing` is eligible (comp-neo's `eligibility.ts` on our state column).
+ */
+export const TRUST_CLAIM_REASONS = [
+  "passing",
+  "failing",
+  "incomplete",
+  "not_applicable",
+  "framework_archived",
+] as const;
+
+export const TrustClaimReason = Schema.Literals(TRUST_CLAIM_REASONS);
+
+export type TrustClaimReason = typeof TrustClaimReason.Type;
+
+/** A trust center that was published once is `published` or `withdrawn`; else it has no row. */
+export const TRUST_CENTER_STATUSES = ["published", "withdrawn"] as const;
+export const TrustCenterStatus = Schema.Literals(TRUST_CENTER_STATUSES);
+
+export type TrustCenterStatus = typeof TrustCenterStatus.Type;
+
 // ─── Policy facts (spec 9.4) ─────────────────────────────────────────────────────────────────
 
 /**
@@ -618,4 +756,8 @@ export const COMPLIANCE_SETS = {
   "pentest_finding.severity": literals(SEVERITIES),
   "pentest_finding.status": literals(PENTEST_FINDING_STATUSES),
   "pentest_finding.resolved_by": literals(PENTEST_RESOLVED_BY),
+  "device.platform": literals(DEVICE_PLATFORMS),
+  "device.status": literals(DEVICE_CHECK_STATUSES),
+  "trust_claim.reason": literals(TRUST_CLAIM_REASONS),
+  "trust_center.status": literals(TRUST_CENTER_STATUSES),
 } as const;

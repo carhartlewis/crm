@@ -86,6 +86,12 @@ export const AGENT_TAB_COPY: Record<RecordKind, AgentTabCopy> = {
     suggestions: ["How do we fix this?", "How bad is it?", "Which controls does it affect?"],
     placeholder: "How do we fix this?",
   },
+  device: {
+    title: "Ask about this device",
+    description: "It reads the device, its checks and its person's tasks.",
+    suggestions: ["Why is this check failing?", "How do I fix it?", "When did it last check in?"],
+    placeholder: "How do I fix it?",
+  },
 };
 
 /** A message a sheet button sends, and the title of the chat it starts. */
@@ -96,12 +102,12 @@ export interface AgentPrompt {
 
 /**
  * "Draft it for me" on a new policy: a chat with the `draft-policy` skill (spec 4.6), from the
- * template's ERL item when one was picked.
+ * picked policy template when there is one (its key, which `get_policy_template` reads).
  */
 export const draftPolicyPrompt = (name: string, template: string | null = null): AgentPrompt => ({
   title: `Draft ${name}`,
   text: template
-    ? `Draft the "${name}" policy for this workspace with your draft-policy skill, from the ${template} template. Save it as a draft version for review; don't publish it.`
+    ? `Draft the "${name}" policy for this workspace with your draft-policy skill, from the ${template} policy template. Save it as a draft version for review; don't publish it.`
     : `Draft the "${name}" policy for this workspace with your draft-policy skill. Save it as a draft version for review; don't publish it.`,
 });
 

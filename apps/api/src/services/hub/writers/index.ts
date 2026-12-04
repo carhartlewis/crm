@@ -9,14 +9,14 @@ import { writeScoreDay } from "./score.ts";
 import type { WriteScope } from "./scope.ts";
 import { refreshKind, refreshSource } from "./signals.ts";
 import { applyTaskOps } from "./tasks.ts";
+import { syncTrustClaims } from "./trust.ts";
 
 export type { WriteScope } from "./scope.ts";
 
 /**
  * The hub writers a listener reaches through `ctx.writers` (ADR 0054, spec 5.6, 8.3): the only
  * code that writes signals, signal proofs, derived control and evidence columns, hub tasks, hub
- * risks and score days. Each writer locks the rows it recomputes before it reads. Source links
- * (`LinkWriter`) and trust claims (`TrustWriter`) come with phases 2 and 4.
+ * risks, trust claims and score days. Each writer locks the rows it recomputes before it reads.
  */
 export interface HubWriters {
   readonly signals: {
@@ -37,6 +37,10 @@ export interface HubWriters {
       scope: WriteScope,
       input: HubRiskInput,
     ) => ReturnType<typeof ensureRiskForSource>;
+  };
+  readonly trust: {
+    /** Brings the workspace's claims and the site's staleness up to date; the lost claims' ids. */
+    readonly sync: (scope: WriteScope) => Promise<readonly string[]>;
   };
   readonly score: {
     readonly writeDay: (
@@ -59,6 +63,7 @@ export function hubWriters(tx: DbTx): HubWriters {
     controlState: { recompute: (scope, target) => recomputeControls(tx, scope, target) },
     tasks: { apply: (scope, ops) => applyTaskOps(tx, scope, ops) },
     risks: { ensureForSource: (scope, input) => ensureRiskForSource(tx, scope, input) },
+    trust: { sync: (scope) => syncTrustClaims(tx, scope) },
     score: {
       writeDay: (scope, day, frameworkIds) => writeScoreDay(tx, scope, day, frameworkIds),
     },

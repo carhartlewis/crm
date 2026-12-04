@@ -1,0 +1,30 @@
+{
+  "name": "@comp/device-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Comp AI device agent: checks a laptop or desktop and reports to its workspace.",
+  "scripts": {
+    "dev": "bun build.ts && electron .",
+    "build": "bun build.ts",
+    "check-types": "bun check --no-script --project tsconfig.json",
+    "package": "node package.ts",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@comp/core": "workspace:*",
+    "effect": "4.1.6",
+    "electron-updater": "6.8.11",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@comp/typescript-config": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "main": "dist/index.cjs"
+}

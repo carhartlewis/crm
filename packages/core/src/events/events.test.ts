@@ -339,3 +339,87 @@ describe("phase 3 events", () => {
     );
   });
 });
+
+describe("phase 4 events", () => {
+  const device = "dev_0123456789ABCDEFGHIJKLMN";
+  const claim = "tcl_0123456789ABCDEFGHIJKLMN";
+  const framework = "frm_0123456789ABCDEFGHIJKLMN";
+
+  test("device events are about a device, and a check-in says whether it complies", () => {
+    expect(
+      Result.isSuccess(
+        decodeEvent({
+          ...stored,
+          type: "device.checked",
+          subjectId: device,
+          payload: { compliant: "no" },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeEvent({
+          ...stored,
+          type: "device.checked",
+          subjectId: device,
+          payload: { compliant: "maybe" },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isSuccess(
+        decodeEvent({ ...stored, type: "device.removed", subjectId: device, payload: {} }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeEvent({ ...stored, type: "device.stale", subjectId: claim, payload: {} }),
+      ),
+    ).toBe(true);
+  });
+
+  test("a lost claim names its framework", () => {
+    expect(
+      Result.isSuccess(
+        decodeEvent({
+          ...stored,
+          type: "trust_center.claim_lost",
+          subjectId: claim,
+          payload: { frameworkId: framework },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeEvent({
+          ...stored,
+          type: "trust_center.claim_lost",
+          subjectId: claim,
+          payload: { frameworkId: device },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("the picker offers device and trust center events", () => {
+    for (const type of [
+      "device.checked",
+      "device.removed",
+      "device.stale",
+      "trust_center.claim_lost",
+    ] as const) {
+      expect(CUSTOMER_EVENTS).toContain(type);
+    }
+  });
+
+  test("device and claim dedupe keys", () => {
+    const when = new Date("2026-12-03T10:00:00.000Z");
+
+    expect(DEDUPE_KEYS.deviceCheckIn(device, "run-1")).toBe(`check_in:${device}:run-1`);
+    expect(DEDUPE_KEYS.deviceRemoved(device, when)).toBe(
+      `removed:${device}:2026-12-03T10:00:00.000Z`,
+    );
+    expect(DEDUPE_KEYS.stale(device, when)).toBe(`stale:${device}:2026-12-03T10:00:00.000Z`);
+    expect(DEDUPE_KEYS.claimLost(claim, when)).toBe(`claim_lost:${claim}:2026-12-03T10:00:00.000Z`);
+  });
+});

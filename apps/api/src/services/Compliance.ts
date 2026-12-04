@@ -435,11 +435,11 @@ export function makeCompliance(deps: ComplianceDeps): ComplianceService {
       ),
 
     order: (actor, ids) =>
-      write(actor, "order frameworks", async ({ tx, caller }) => {
+      write(actor, "order frameworks", async ({ tx, caller, event }) => {
         requireManager(caller, "order frameworks");
 
         const rows = await tx.orm.public.Framework.where({ workspaceId: caller.workspaceId })
-          .select("id")
+          .select("id", "key", "sort")
           .all();
 
         const known = new Set(rows.map((row) => row.id));
@@ -457,6 +457,18 @@ export function makeCompliance(deps: ComplianceDeps): ComplianceService {
             .affectedCount()
             .build(),
         );
+
+        // A trust center lists frameworks in this order (spec 9.7).
+        for (const row of rows) {
+          if (ids.indexOf(row.id) === row.sort) continue;
+
+          // oxlint-disable-next-line no-await-in-loop -- a few frameworks, in order.
+          await event({
+            type: "framework.reordered",
+            subjectId: row.id,
+            payload: { key: row.key },
+          });
+        }
       }).pipe(Effect.map(txidOf)),
 
     updateProfiles: (actor, id, profiles) =>

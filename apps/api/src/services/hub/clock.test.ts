@@ -155,6 +155,7 @@ describe("the clock (spec 8.9)", () => {
           at: at(-1),
           documentKind: "soc2_type2",
         },
+        { kind: "device_last_check_in", id: "dev_stale", workspaceId: WS, at: at(-7 * DAY - 1) },
         {
           kind: "report_valid_until",
           id: "vdc_expiring",

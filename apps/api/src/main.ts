@@ -40,6 +40,8 @@ import { Vendors } from "./services/Vendors.ts";
 import { VendorDocuments } from "./services/vendor-documents.ts";
 import { VendorFindings } from "./services/vendor-findings.ts";
 import { Pentests } from "./services/pentests/Pentests.ts";
+import { Devices } from "./services/devices/Devices.ts";
+import { TrustCenter } from "./services/trust-center/TrustCenter.ts";
 import { Scans } from "./services/scans/Scans.ts";
 
 // `Connections` queues a connect's first scan through `Scans.port`; the scans open their sessions
@@ -94,6 +96,8 @@ const Server = Layer.unwrap(
         Risks.layer,
         VendorFindings.layer,
         VendorDocuments.layer,
+        Devices.layer,
+        TrustCenter.layer,
       ]),
       Layer.provide(BunHttpServer.layer({ port: config.port })),
     );
