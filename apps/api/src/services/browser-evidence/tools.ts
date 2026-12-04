@@ -9,6 +9,7 @@ import type { makeWorkflows } from "../Workflows.ts";
 import {
   CAPTURE_STEP_KEY,
   planSchedule,
+  requestedItems,
   type ScheduleFacts,
   type ScheduleInput,
 } from "./schedule.ts";
@@ -68,11 +69,16 @@ export function browserEvidenceTools(
       {
         name: "schedule_evidence_capture",
         description:
-          "Capture a page again on the evidence item's schedule: creates and publishes a workflow that opens the capture's page with a saved browser sign-in, checks it, captures it and adds it as proof. Use it once, after the member says yes to collecting a capture automatically. It uses the browser sign-in the member already has: nothing to save first.",
+          "Capture a page again on its evidence items' schedule: creates and publishes one workflow that opens the capture's page with a saved browser sign-in, checks it, captures it and adds it as proof to every item. Name every recurring item the capture proves (`evidence_id` and `also_evidence_ids`); it runs as often as the most frequent. Use it once, after the member says yes to collecting a capture automatically. It uses the browser sign-in the member already has: nothing to save first.",
         readOnly: false,
         input: Schema.Struct({
           capture_id: Schema.String.annotate({ description: "The cap_… id the capture gave." }),
-          evidence_id: Schema.String.annotate({ description: "The evidence item, evd_…." }),
+          evidence_id: Schema.String.annotate({ description: "An evidence item, evd_…." }),
+          also_evidence_ids: Schema.optional(
+            Schema.Array(Schema.String).annotate({
+              description: "The other evd_… items the same page proves, at most 10.",
+            }),
+          ),
           signin_id: Schema.optional(
             Schema.String.annotate({ description: "A bsn_… sign-in; by default the best match." }),
           ),
@@ -120,9 +126,9 @@ export async function pgScheduleFacts(
       `SELECT url, evidence_id FROM evidence_capture WHERE workspace_id = $1 AND id = $2`,
       [workspaceId, input.capture_id],
     ),
-    pool.query<{ name: string; frequency: string }>(
-      `SELECT name, frequency FROM evidence WHERE workspace_id = $1 AND id = $2`,
-      [workspaceId, input.evidence_id],
+    pool.query<{ id: string; name: string; frequency: string }>(
+      `SELECT id, name, frequency FROM evidence WHERE workspace_id = $1 AND id = ANY($2)`,
+      [workspaceId, requestedItems(input).slice(0, 11)],
     ),
     pool.query<{
       id: string;
@@ -152,7 +158,7 @@ export async function pgScheduleFacts(
     capture: capture.rows[0]
       ? { url: capture.rows[0].url, evidenceId: capture.rows[0].evidence_id }
       : null,
-    evidence: evidence.rows[0] ?? null,
+    evidence: evidence.rows,
     signins: signins.rows.map((row) => ({
       id: row.id,
       label: row.label,

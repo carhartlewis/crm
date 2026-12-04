@@ -196,6 +196,24 @@ describe("browser capture step", () => {
     expect(proofs[0]).toMatchObject({ evidenceId: "evd_1", captureId: "cap_1", userId: "user_1" });
   });
 
+  test("one capture becomes the proof of every item the page proves", async () => {
+    const { step, request, captures, proofs } = setup({ outcomes: [captured] });
+
+    const result = await step({
+      ...request,
+      config: { ...request.config, alsoEvidenceIds: ["evd_2", "evd_3"] },
+    });
+
+    expect(result.kind).toBe("captured");
+    // A capture for several items names none, so each can take it as proof.
+    expect(captures[0]?.evidenceId).toBeNull();
+    expect(proofs.map((proof) => [proof.evidenceId, proof.captureId])).toEqual([
+      ["evd_1", "cap_1"],
+      ["evd_2", "cap_1"],
+      ["evd_3", "cap_1"],
+    ]);
+  });
+
   test("a lost sign-in is marked once and the step waits for it", async () => {
     const { step, request, lost, notified } = setup({
       outcomes: [{ ok: false, failure: "signin_lost", message: "The page asked to sign in." }],

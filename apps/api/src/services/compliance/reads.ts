@@ -246,6 +246,56 @@ export function makeComplianceReads(deps: ComplianceDeps) {
         };
       }),
 
+    /**
+     * Every evidence item an in-scope control asks for, one line each and sorted by code, so the
+     * agent weighs a page against the whole list rather than what a search turned up (ADR 0058).
+     */
+    evidence: (actor: Actor) =>
+      read(actor, "list evidence", async ({ tx, caller }) => {
+        const { workspaceId } = caller;
+
+        const controls = await tx.orm.public.Control.where({ workspaceId, inScope: true })
+          .select("id", "scfId")
+          .all();
+
+        const scfOf = new Map(controls.map((control) => [control.id, control.scfId]));
+
+        const links =
+          controls.length === 0
+            ? []
+            : await tx.orm.public.EvidenceControl.where({ workspaceId })
+                .where((row) => row.controlId.in(controls.map((control) => control.id)))
+                .select("evidenceId", "controlId")
+                .all();
+
+        const controlsOf = new Map<string, string[]>();
+
+        for (const link of links) {
+          const scf = scfOf.get(link.controlId);
+
+          if (scf)
+            controlsOf.set(link.evidenceId, [...(controlsOf.get(link.evidenceId) ?? []), scf]);
+        }
+
+        const items =
+          controlsOf.size === 0
+            ? []
+            : await tx.orm.public.Evidence.where({ workspaceId, notApplicableReason: null })
+                .where((row) => row.id.in([...controlsOf.keys()]))
+                .select("id", "code", "name", "frequency", "status")
+                .orderBy((row) => row.code.asc())
+                .all();
+
+        return {
+          count: items.length,
+          // `<id> <code> <name> · <frequency> · <status> · <controls>`
+          items: items.map(
+            (item) =>
+              `${item.id} ${item.code} ${item.name} · ${item.frequency} · ${item.status} · ${(controlsOf.get(item.id) ?? []).toSorted().join(" ")}`,
+          ),
+        };
+      }),
+
     control: (actor: Actor, id: string) =>
       read(actor, "read control", async ({ tx, caller }) => {
         const { workspaceId } = caller;

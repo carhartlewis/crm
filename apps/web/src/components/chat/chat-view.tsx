@@ -59,6 +59,7 @@ import { type SlashCommand, skillCommandName, skillMessage } from "../../lib/sla
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PermissionModeMenu } from "./permission-mode-menu.tsx";
 import { ReplyResponse } from "./reply-islands.tsx";
+import { ChatRecordsProvider } from "./record-mentions.tsx";
 import { callUsage, startedWorkflow } from "../../lib/tool-results.ts";
 import { formatUsage, totalUsage } from "@comp/core/usage";
 import {
@@ -463,52 +464,54 @@ export function ChatView({
       browserSession={{ chatId, sessionId: history.session.sessionId }}
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <Conversation className="min-h-0 flex-1">
-          <ConversationContent className="mx-auto w-full max-w-3xl">
-            {agent.messages.length === 0 &&
-            agent.status !== "resuming" &&
-            firstMessage === undefined ? (
-              <ConversationEmptyState
-                icon={<ChatMark />}
-                title="What's on your mind?"
-                description="Ask about a company, draft an email, or work through an idea."
-              />
-            ) : (
-              agent.messages.map((message, index) => (
-                <PanelBoundary key={message.id} resetKey={message.id} what="this message">
-                  <ChatMessage
-                    workspace={workspace}
-                    message={message}
-                    earlier={earlier[index]}
-                    onAnswer={answer}
-                    onAsk={(text) => send.mutate({ text })}
-                    actions={messageActions(message)}
-                    attachment={
-                      browserCall?.messageId === message.id ? (
-                        <BrowserActivityPreview
-                          session={{ chatId, sessionId: history.session.sessionId }}
-                          callId={browserCall.callId}
-                        />
-                      ) : undefined
-                    }
-                  />
-                </PanelBoundary>
-              ))
-            )}
+        <ChatRecordsProvider workspaceId={workspaceId}>
+          <Conversation className="min-h-0 flex-1">
+            <ConversationContent className="mx-auto w-full max-w-3xl">
+              {agent.messages.length === 0 &&
+              agent.status !== "resuming" &&
+              firstMessage === undefined ? (
+                <ConversationEmptyState
+                  icon={<ChatMark />}
+                  title="What's on your mind?"
+                  description="Ask about a company, draft an email, or work through an idea."
+                />
+              ) : (
+                agent.messages.map((message, index) => (
+                  <PanelBoundary key={message.id} resetKey={message.id} what="this message">
+                    <ChatMessage
+                      workspace={workspace}
+                      message={message}
+                      earlier={earlier[index]}
+                      onAnswer={answer}
+                      onAsk={(text) => send.mutate({ text })}
+                      actions={messageActions(message)}
+                      attachment={
+                        browserCall?.messageId === message.id ? (
+                          <BrowserActivityPreview
+                            session={{ chatId, sessionId: history.session.sessionId }}
+                            callId={browserCall.callId}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  </PanelBoundary>
+                ))
+              )}
 
-            {chatCost > 0 && !working ? (
-              <p className="text-xs text-muted-foreground tabular-nums select-none">
-                Lookups in this chat · {formatUsage(chatCost)}
-              </p>
-            ) : null}
-            {agent.error && (
-              <p role="alert" className="text-sm text-pretty text-destructive">
-                Eve couldn’t finish this response. Send a message to try again.
-              </p>
-            )}
-          </ConversationContent>
-          <ConversationScrollButton />
-        </Conversation>
+              {chatCost > 0 && !working ? (
+                <p className="text-xs text-muted-foreground tabular-nums select-none">
+                  Lookups in this chat · {formatUsage(chatCost)}
+                </p>
+              ) : null}
+              {agent.error && (
+                <p role="alert" className="text-sm text-pretty text-destructive">
+                  Eve couldn’t finish this response. Send a message to try again.
+                </p>
+              )}
+            </ConversationContent>
+            <ConversationScrollButton />
+          </Conversation>
+        </ChatRecordsProvider>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
           {planReady && !question && (
             <div className="flex justify-end">

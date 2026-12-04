@@ -1,7 +1,6 @@
 import {
   composerPrompts,
   mentionedFramework,
-  localComposerPrompts,
   type ComposerFramework,
   type ComposerContext,
 } from "@comp/core/chat";
@@ -204,23 +203,10 @@ function ComposerEditor({
   const [initialValue] = useState(() => readDraft(draftKey));
   const [value, setValue] = useState(initialValue);
   const hasText = !!value.trim();
-  const [intent, setIntent] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [palette, setPalette] = useState(false);
   const [browseApps, setBrowseApps] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [dismissed, setDismissed] = useState(true);
-  const quietDraft = useRef(Boolean(initialValue));
-
-  const dismissDraft = () => {
-    quietDraft.current = true;
-    setDismissed(true);
-    clearTimeout(timer.current);
-  };
-
-  const [atEnd, setAtEnd] = useState(true);
 
   const framework =
     !context && frameworks && value.length <= 256
@@ -233,43 +219,8 @@ function ComposerEditor({
 
   const initial = useQuery(recommendations(draftKey, chatId ?? null, "", subject));
 
-  const prefix = value.trim().toLowerCase();
-
-  const showPresets =
-    focused &&
-    atEnd &&
-    !working &&
-    !disabled &&
-    !dismissed &&
-    !palette &&
-    value.length <= 256 &&
-    !/[\r\n]/.test(value) &&
-    !/^[:/]/.test(prefix);
-
-  const suggest = showPresets && prefix.length > 0;
-
+  // Suggested prompts show only in the + menu, never while typing.
   const presets = initial.data?.length ? initial.data : composerPrompts(subject);
-  const completions = suggest ? localComposerPrompts(presets, value, !!framework) : [];
-  const needsRanking = suggest && !completions.length && !!intent && intent === value.trim();
-
-  const ranked = useQuery({
-    ...recommendations(draftKey, chatId ?? null, intent, subject),
-    enabled: needsRanking,
-  });
-
-  const semantic = needsRanking ? ranked.data?.[0] : undefined;
-
-  const prompts = suggest
-    ? [
-        ...new Set([
-          ...(semantic && semantic.toLowerCase() !== prefix ? [semantic] : []),
-          ...completions,
-          ...(!semantic && completions.length === 0 && prefix.length <= 3
-            ? presets.filter((prompt) => prompt.toLowerCase() !== prefix).slice(0, 2)
-            : []),
-        ]),
-      ].slice(0, 3)
-    : [];
 
   const apps = new Map(connections.map((app) => [app.id, app]));
 
@@ -278,19 +229,7 @@ function ComposerEditor({
 
     if (app.key) insertMention(editor, app, editor.state.selection.from, editor.state.selection.to);
     else app.open?.(editor.state.selection.from);
-    dismissDraft();
   };
-
-  const connectedPresets = connections.slice(0, 4);
-
-  const options = showPresets
-    ? [
-        ...prompts,
-        ...(showUpload ? [UPLOAD_ACTION] : []),
-        ...(connections.length ? [CONNECTIONS_ACTION] : []),
-        ...connectedPresets.map((app) => app.id),
-      ]
-    : [];
 
   const previousMenu = useRef({ palette: false, search: "", row: 0 });
 
@@ -298,18 +237,8 @@ function ComposerEditor({
     previousMenu.current = { palette, search, row: active };
     setSearch("");
     setRowIndex(0);
-    selectPrompt(undefined);
     setBrowseApps(true);
     setPalette(true);
-  };
-
-  const pickSuggestion = (option: string | undefined) => {
-    const app = option ? apps.get(option) : undefined;
-
-    if (app) pickApp(app);
-    else if (option === CONNECTIONS_ACTION) openApps();
-    else if (option === UPLOAD_ACTION) picker.current?.click();
-    else if (option) setText(option);
   };
 
   const [files, setFiles] = useState<readonly Attachment[]>([]);
@@ -318,15 +247,8 @@ function ComposerEditor({
   // The `/` menu: open while only `/name` is typed, until Escape or a pick.
   const [query, setQuery] = useState<string | null>(null);
   const [rowIndex, setRowIndex] = useState(0);
-  const [selectedPrompt, selectPrompt] = useState<string>();
-
-  const active =
-    selectedPrompt && options.includes(selectedPrompt) ? options.indexOf(selectedPrompt) : rowIndex;
-
-  const setActive = (index: number) => {
-    setRowIndex(index);
-    selectPrompt(palette ? undefined : options[index]);
-  };
+  const active = rowIndex;
+  const setActive = setRowIndex;
 
   const matches = palette
     ? matchCommands(search, commands)
@@ -363,7 +285,7 @@ function ComposerEditor({
       ]
     : [];
 
-  const rows = palette ? actions.length : emoji.length || matches.length || options.length;
+  const rows = palette ? actions.length : emoji.length || matches.length;
   const menuOpen = rows > 0;
 
   const [editorContent] = useState(() => {
@@ -413,7 +335,6 @@ function ComposerEditor({
             );
 
             insertMention(instance, app, position, position);
-            dismissDraft();
           } catch {
             // An expired or malformed return must leave the existing draft usable.
           } finally {
@@ -429,12 +350,6 @@ function ComposerEditor({
         )
           instance.commands.focus("end");
       },
-      onFocus: () => setFocused(true),
-      onBlur: () => {
-        setFocused(false);
-        setDismissed(true);
-      },
-      onDestroy: () => clearTimeout(timer.current),
       onUpdate: ({ editor: instance }) => {
         const text = instance.getText({ blockSeparator: "\n" });
         setValue(text);
@@ -447,33 +362,15 @@ function ComposerEditor({
         );
         setQuery(slashQuery(text));
         setRowIndex(0);
-        selectPrompt(undefined);
-
-        if (instance.isEmpty) quietDraft.current = false;
-        setFocused(instance.isFocused);
-        setDismissed(quietDraft.current || instance.isEmpty);
 
         if (text.includes(":") && !catalog) void loadEmoji().then(setCatalog, () => {});
         const sel = instance.state.selection;
         setEmojiAt(sel.empty ? emojiQuery(text, sel.from - 1) : null);
-        clearTimeout(timer.current);
-
-        if (
-          !working &&
-          !quietDraft.current &&
-          !palette &&
-          text.trim().length >= 4 &&
-          text.length <= 256 &&
-          !/[\r\n]/.test(text) &&
-          !/^[:/]/.test(text.trim())
-        )
-          timer.current = setTimeout(() => setIntent(text.trim()), 90);
 
         if (text) onTypingStart?.();
       },
       onSelectionUpdate: ({ editor: instance }) => {
         const sel = instance.state.selection;
-        setAtEnd(sel.empty && sel.to === instance.state.doc.content.size - 1);
         setEmojiAt(sel.empty ? emojiQuery(instance.getText(), sel.from - 1) : null);
       },
     },
@@ -483,7 +380,6 @@ function ComposerEditor({
   const setText = (text: string) => {
     editor?.commands.setContent(draftDocument(text));
     editor?.commands.focus("end");
-    dismissDraft();
   };
 
   useImperativeHandle(fieldRef, () => setText);
@@ -521,7 +417,6 @@ function ComposerEditor({
     if (refused.length > 0) toast.error(refused.join(". "));
 
     if (accepted.length > 0) {
-      dismissDraft();
       setFiles((held) => [...held, ...accepted.map(toAttachment)]);
     }
   };
@@ -537,7 +432,6 @@ function ComposerEditor({
     event.preventDefault();
 
     if (text) {
-      dismissDraft();
       editor?.commands.insertContent(inlineText(text));
     }
 
@@ -573,10 +467,6 @@ function ComposerEditor({
       setPalette(restoreSearch);
       setSearch(browseApps ? previous.search : "");
       setRowIndex(browseApps ? previous.row : 0);
-      selectPrompt(undefined);
-
-      if (browseApps) setDismissed(false);
-      else dismissDraft();
       setBrowseApps(false);
     });
 
@@ -607,23 +497,12 @@ function ComposerEditor({
         return;
       }
 
-      if (
-        !event.shiftKey &&
-        ((event.key === "Enter" && (palette || emoji.length || matches.length || selectedPrompt)) ||
-          (event.key === "Tab" &&
-            (completions.length ||
-              semantic ||
-              palette ||
-              selectedPrompt ||
-              emoji.length ||
-              matches.length)))
-      ) {
+      if (!event.shiftKey && (event.key === "Enter" || event.key === "Tab")) {
         event.preventDefault();
 
         const index = Math.min(active, rows - 1);
 
         if (palette) pickAction(actions[index]);
-        else if (!emoji.length && !matches.length) pickSuggestion(options[index]);
         else if (emoji.length > 0) pickEmoji(emoji[index]);
         else pick(matches[index]);
 
@@ -633,7 +512,6 @@ function ComposerEditor({
       if (event.key === "Escape") {
         event.preventDefault();
         setQuery(null);
-        dismissDraft();
         setPalette(false);
         setEmojiAt(null);
 
@@ -659,31 +537,27 @@ function ComposerEditor({
   return (
     <PromptInput
       menu={
-        palette || (!emoji.length && !matches.length && options.length > 0) ? (
+        palette ? (
           <PromptInputMenu
-            label={palette ? "Add to message" : "Suggested prompts"}
-            slot={palette ? "composer-actions" : "composer-options"}
-            items={palette ? actions : options}
+            label="Add to message"
+            slot="composer-actions"
+            items={actions}
             itemKey={(p) => p}
             groupLabel={(item) => {
               const app = apps.get(item);
 
               if (app) return app.key ? "Connected apps" : "Discover connections";
 
-              if (palette ? presets.includes(item) : prompts.includes(item))
-                return "Suggested prompts";
+              if (presets.includes(item)) return "Suggested prompts";
 
-              if (palette && matches.some((command) => command.name === item)) return "Commands";
+              if (matches.some((command) => command.name === item)) return "Commands";
 
               return "";
             }}
             renderItem={(item) => <ComposerMenuRow item={item} app={apps.get(item)} />}
             active={active}
             onActive={setActive}
-            onPick={(i) => {
-              if (palette) pickAction(actions[i]);
-              else pickSuggestion(options[i]);
-            }}
+            onPick={(i) => pickAction(actions[i])}
           />
         ) : emoji.length > 0 ? (
           <PromptInputEmoji
@@ -805,30 +679,13 @@ function ComposerEditor({
               }}
             />
           )}
-          <div
-            hidden={palette}
-            onPointerDown={() => {
-              if (!quietDraft.current || !value) {
-                setFocused(true);
-                setAtEnd(editor?.state.selection.to === (editor?.state.doc.content.size ?? 0) - 1);
-                setDismissed(false);
-              }
-            }}
-          >
+          <div hidden={palette}>
             {!value && (
               <span aria-hidden="true" className="composer-hint">
                 {working ? "Add to this, or ask something else" : placeholder}
               </span>
             )}
             <EditorContent editor={editor} />
-            {!palette &&
-              prompts[active]?.toLowerCase().startsWith(value.toLowerCase()) &&
-              value && (
-                <span aria-hidden="true" className="composer-hint">
-                  <span className="invisible">{value}</span>
-                  {prompts[active]?.slice(value.length)} ⇥
-                </span>
-              )}
           </div>
         </div>
       </PromptInputBody>

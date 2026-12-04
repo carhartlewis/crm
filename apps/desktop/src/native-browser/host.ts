@@ -16,6 +16,11 @@ interface Tab {
   readonly id: string;
   url: string;
   title: string;
+  /**
+   * Where the tab is going while a page loads: the web app shows it at once, so a new tab reads
+   * as the page the agent opens rather than a blank one. The agent still sees `url`.
+   */
+  pending?: string | undefined;
   driver?: TabDriver;
   /** Settles a `create` waiting for the web app to mount and register the tab. */
   registered?: { resolve: () => void; reject: (error: Error) => void };
@@ -58,8 +63,8 @@ export function createNativeBrowsers(options: {
     tabs: chat.tabs.map(
       (tab): NativeTab => ({
         id: tab.id,
-        url: tab.url,
-        title: tab.title,
+        url: tab.pending ?? tab.url,
+        title: tab.pending ? "" : tab.title,
         agent: tab.id === chat.agentTab,
       }),
     ),
@@ -207,19 +212,32 @@ export function createNativeBrowsers(options: {
       found.tab.registered = undefined;
       tell(key, found.chat, first ? "created" : "changed", found.tab);
     },
-    /** The tab navigated or changed its title. */
+    /** The tab started loading `url` in its main frame. */
+    opening(key: string, id: string, url: string) {
+      const found = find(key, id);
+
+      if (!found?.tab.driver || url === found.tab.url || url === found.tab.pending) return;
+
+      found.tab.pending = url;
+      publish(key, found.chat);
+    },
+    /** The tab navigated, stopped loading or changed its title. */
     changed(key: string, id: string) {
       const found = find(key, id);
 
       if (!found?.tab.driver) return;
 
       const { driver } = found.tab;
+      const waited = found.tab.pending !== undefined;
 
-      if (driver.url() === found.tab.url && driver.title() === found.tab.title) return;
+      found.tab.pending = undefined;
 
-      found.tab.url = driver.url();
-      found.tab.title = driver.title();
-      tell(key, found.chat, "changed", found.tab);
+      if (driver.url() !== found.tab.url || driver.title() !== found.tab.title) {
+        found.tab.url = driver.url();
+        found.tab.title = driver.title();
+        tell(key, found.chat, "changed", found.tab);
+      } else if (!waited) return;
+
       publish(key, found.chat);
     },
     /** The tab's webview went away (its page crashed or the web app unmounted it). */

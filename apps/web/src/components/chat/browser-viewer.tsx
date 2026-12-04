@@ -168,6 +168,24 @@ function ExternalAddress() {
 }
 
 /** A frame as an image address, for the chat card's still preview. */
+/**
+ * A tab's name in the strip: its title, else the site it is on or opening (a page still loading
+ * has no title yet), else "New tab".
+ */
+function tabLabel(tab: { readonly title: string; readonly url: string }) {
+  if (tab.title) return tab.title;
+
+  try {
+    const { protocol, hostname } = new URL(tab.url);
+
+    if (protocol === "http:" || protocol === "https:") return hostname.replace(/^www\./, "");
+  } catch {
+    // Not an address yet, such as an empty new tab.
+  }
+
+  return "New tab";
+}
+
 function jpegUrl(jpeg: Uint8Array) {
   let binary = "";
 
@@ -348,7 +366,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
                 buttonVariants({ size: "sm", variant: tab === shown ? "secondary" : "ghost" }),
                 "max-w-40",
               )}
-              title={tab.agent ? `${tab.title || "New tab"} (agent is working here)` : tab.title}
+              title={tab.agent ? `${tabLabel(tab)} (agent is working here)` : tabLabel(tab)}
               aria-current={tab === shown ? "page" : undefined}
               disabled={!connected}
               onClick={() => {
@@ -364,7 +382,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
                 select.mutate({ type: "tab", id: tab.id }, { onError: () => stream.revertTab() });
               }}
             >
-              <span className="min-w-0 truncate">{tab.title || "New tab"}</span>
+              <span className="min-w-0 truncate">{tabLabel(tab)}</span>
             </button>
           ))}
         </nav>

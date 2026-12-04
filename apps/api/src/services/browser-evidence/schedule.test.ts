@@ -5,7 +5,7 @@ import { FREQUENCY_CRON, planSchedule, type ScheduleFacts } from "./schedule.ts"
 const facts = (patch: Partial<ScheduleFacts> = {}): ScheduleFacts => ({
   role: "admin",
   capture: { url: "https://admin.google.com/ac/users", evidenceId: "evd_1" },
-  evidence: { name: "User access list", frequency: "quarterly" },
+  evidence: [{ id: "evd_1", name: "User access list", frequency: "quarterly" }],
   signins: [
     {
       id: "bsn_old",
@@ -84,7 +84,11 @@ describe("planSchedule", () => {
 
   test("refuses one-off evidence, another item's capture, and missing rows", () => {
     expect(
-      planSchedule(facts({ evidence: { name: "Pentest", frequency: "once" } }), input, "u1"),
+      planSchedule(
+        facts({ evidence: [{ id: "evd_1", name: "Pentest", frequency: "once" }] }),
+        input,
+        "u1",
+      ),
     ).toMatchObject({ kind: "refused" });
     expect(
       planSchedule(
@@ -95,6 +99,30 @@ describe("planSchedule", () => {
     ).toMatchObject({ kind: "refused" });
     expect(planSchedule(facts({ capture: null }), input, "u1").kind).toBe("refused");
     expect(planSchedule(facts({ role: null }), input, "u1").kind).toBe("refused");
+  });
+
+  test("one workflow collects every recurring item the page proves, as often as the most frequent", () => {
+    const plan = planSchedule(
+      facts({
+        evidence: [
+          { id: "evd_1", name: "Authorized Personnel Access List", frequency: "yearly" },
+          { id: "evd_2", name: "Privileged User Inventory", frequency: "quarterly" },
+          { id: "evd_3", name: "Onboarding checklist", frequency: "once" },
+        ],
+      }),
+      { ...input, also_evidence_ids: ["evd_2", "evd_3", "evd_1"] },
+      "u1",
+    );
+
+    expect(plan).toMatchObject({
+      kind: "create",
+      name: "Collect Authorized Personnel Access List and 1 more",
+      cron: FREQUENCY_CRON.quarterly,
+      node: { browser: { evidenceId: "evd_1", alsoEvidenceIds: ["evd_2"] } },
+    });
+    expect(
+      planSchedule(facts(), { ...input, also_evidence_ids: ["evd_missing"] }, "u1"),
+    ).toMatchObject({ kind: "refused", message: "No evidence item with the id evd_missing." });
   });
 
   test("a named sign-in must cover the page", () => {

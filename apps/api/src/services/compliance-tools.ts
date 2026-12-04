@@ -135,6 +135,16 @@ export function complianceTools(
     ),
     tool(
       {
+        name: "list_evidence",
+        description:
+          "Every evidence item the workspace's in-scope controls ask for, sorted by code, one line each: `<id> <code> <name> · <frequency> · <status> · <SCF controls>`. Read it whole before attaching a capture or file, and attach it to every item it proves.",
+        readOnly: true,
+        input: Schema.Struct({}),
+      },
+      () => run(deps.reads.evidence(actor)),
+    ),
+    tool(
+      {
         name: "get_control",
         description:
           "One control by id (ctl_…) or SCF id (IAC-02): its text, status, owner, state, evidence items with their status, live signals, and the requirements of each framework it serves.",

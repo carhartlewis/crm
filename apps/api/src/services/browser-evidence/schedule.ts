@@ -33,6 +33,8 @@ export const CAPTURE_STEP_KEY = "capture";
 export interface ScheduleInput {
   readonly capture_id: string;
   readonly evidence_id: string;
+  /** Other items the same page proves: one workflow collects them all. */
+  readonly also_evidence_ids?: readonly string[] | undefined;
   readonly signin_id?: string | undefined;
   readonly expect_text?: string | undefined;
   readonly account?: string | undefined;
@@ -43,7 +45,12 @@ export interface ScheduleInput {
 export interface ScheduleFacts {
   readonly role: "owner" | "admin" | "member" | null;
   readonly capture: { readonly url: string; readonly evidenceId: string | null } | null;
-  readonly evidence: { readonly name: string; readonly frequency: string } | null;
+  /** The requested items the workspace has, in any order. */
+  readonly evidence: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly frequency: string;
+  }[];
   readonly signins: readonly {
     readonly id: string;
     readonly label: string;
@@ -71,6 +78,19 @@ export type SchedulePlan =
 const isFrequency = (value: string): value is Exclude<EvidenceFrequency, "once"> =>
   value in FREQUENCY_CRON;
 
+/** Recurring frequencies, most frequent first: a schedule for several items runs as often as the most frequent. */
+const BY_CADENCE: readonly Exclude<EvidenceFrequency, "once">[] = [
+  "monthly",
+  "quarterly",
+  "semi_annual",
+  "yearly",
+];
+
+/** The items a schedule asks for: the first, then the others, each once. */
+export const requestedItems = (input: Pick<ScheduleInput, "evidence_id" | "also_evidence_ids">) => [
+  ...new Set([input.evidence_id, ...(input.also_evidence_ids ?? [])]),
+];
+
 /** Decides what to create, or why not, from the rows; pure, so it is tested without a database. */
 export function planSchedule(
   facts: ScheduleFacts,
@@ -81,12 +101,24 @@ export function planSchedule(
 
   if (!facts.capture) return { kind: "refused", message: "No capture with that id." };
 
-  if (!facts.evidence) return { kind: "refused", message: "No evidence item with that id." };
+  const requested = requestedItems(input);
+  const missing = requested.find((id) => !facts.evidence.some((item) => item.id === id));
 
-  if (facts.capture.evidenceId !== null && facts.capture.evidenceId !== input.evidence_id)
+  if (missing) return { kind: "refused", message: `No evidence item with the id ${missing}.` };
+
+  if (facts.capture.evidenceId !== null && !requested.includes(facts.capture.evidenceId))
     return { kind: "refused", message: "That capture was made for another evidence item." };
 
-  if (!isFrequency(facts.evidence.frequency))
+  // Items collected once need their one proof, not a schedule.
+  const recurring = requested.flatMap((id) => {
+    const item = facts.evidence.find((each) => each.id === id);
+
+    return item && isFrequency(item.frequency) ? [{ ...item, frequency: item.frequency }] : [];
+  });
+
+  const [first, ...others] = recurring;
+
+  if (!first)
     return {
       kind: "refused",
       message: "This evidence is collected once, so it needs no schedule.",
@@ -130,16 +162,19 @@ export function planSchedule(
     return { kind: "new_signin", site, signinUrl: facts.capture.url };
   }
 
-  const frequency = facts.evidence.frequency;
+  const frequency =
+    BY_CADENCE.find((each) => recurring.some((item) => item.frequency === each)) ?? first.frequency;
+
   const cadence = cadenceWords(frequency);
 
+  const title = others.length === 0 ? first.name : `${first.name} and ${others.length} more`;
+
   const summary =
-    input.summary?.trim().slice(0, 300) ||
-    `${facts.evidence.name}: browser capture of ${host}`.slice(0, 300);
+    input.summary?.trim().slice(0, 300) || `${title}: browser capture of ${host}`.slice(0, 300);
 
   const browser: Types.Mutable<BrowserCaptureConfig> = {
     signinId: chosen.id,
-    evidenceId: input.evidence_id,
+    evidenceId: first.id,
     url: facts.capture.url,
     fullPage: true,
     summary,
@@ -148,13 +183,15 @@ export function planSchedule(
   const expectText = input.expect_text?.trim().slice(0, 200);
   const account = input.account?.trim().slice(0, 200);
 
+  if (others.length > 0) browser.alsoEvidenceIds = others.map((item) => item.id);
+
   if (expectText) browser.expectText = expectText;
 
   if (account) browser.account = account;
 
   return {
     kind: "create",
-    name: `Collect ${facts.evidence.name}`.slice(0, 120),
+    name: `Collect ${title}`.slice(0, 120),
     description:
       `Captures ${host} ${cadence} with the saved sign-in "${chosen.label}" and adds it as proof.`.slice(
         0,
