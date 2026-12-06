@@ -1,35 +1,27 @@
-import { CompApi, CurrentSession, CurrentUser } from "@comp/core/api";
+import { CompApi } from "@comp/core/api";
 import { Effect, Layer } from "effect";
 import { HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { Compliance } from "../services/Compliance.ts";
-import type { StoredFile } from "../services/compliance/files.ts";
-import { Controls } from "../services/Controls.ts";
-import { Evidence } from "../services/Evidence.ts";
-import { EvidenceCaptures, type NamedFile } from "../services/evidence-captures.ts";
-import { People } from "../services/People.ts";
-import { Policies } from "../services/Policies.ts";
-import type { Actor } from "../services/record-writes.ts";
-import { Risks } from "../services/Risks.ts";
-import { Tasks } from "../services/Tasks.ts";
-import { VendorDocuments } from "../services/vendor-documents.ts";
-import { VendorFindings } from "../services/vendor-findings.ts";
-import { Vendors } from "../services/Vendors.ts";
+import { Compliance } from "../domains/compliance/compliance.ts";
+import type { StoredFile } from "../domains/compliance/files.ts";
+import { Controls } from "../domains/controls/controls.ts";
+import { Evidence } from "../domains/evidence/evidence.ts";
+import { EvidenceCaptures } from "../domains/browser-evidence/captures/evidence-captures.ts";
+import type { NamedFile } from "../domains/browser-evidence/captures/capture-files.ts";
+import { People } from "../domains/people/people.ts";
+import { Policies } from "../domains/policies/policies.ts";
+import { Risks } from "../domains/risks/risks.ts";
+import { Tasks } from "../domains/tasks/tasks.ts";
+import { VendorDocuments } from "../domains/vendors/vendor-documents.ts";
+import { VendorFindings } from "../domains/vendors/vendor-findings.ts";
+import { Vendors } from "../domains/vendors/vendors.ts";
+import { as } from "./actor.ts";
 
 /**
  * The compliance endpoints (spec 11): the compliance groups of `CompApi`, with vendor findings,
  * control links and vendor reports. Every write returns its txid; files are served after a
  * membership check with `no-store` and as attachments.
  */
-
-const actor = Effect.gen(function* () {
-  const user = yield* CurrentUser;
-  const session = yield* CurrentSession;
-
-  return { userId: user.id, activeWorkspaceId: session.activeWorkspaceId } satisfies Actor;
-});
-
-const as = <A, E, R>(fn: (who: Actor) => Effect.Effect<A, E, R>) => Effect.flatMap(actor, fn);
 
 /** A stored file, never cached and never rendered in the app's origin. */
 export const fileResponse = (file: StoredFile) =>
@@ -262,7 +254,7 @@ const VendorDocumentsHandlers = HttpApiBuilder.group(
   }),
 );
 
-/** The handlers of the compliance groups, provided to `CompApi`'s layer in routes.ts. */
+/** The handlers of the compliance groups, provided to `CompApi`'s layer in api-routes.ts. */
 export const ComplianceHandlers = Layer.mergeAll(
   FrameworksHandlers,
   ControlsHandlers,

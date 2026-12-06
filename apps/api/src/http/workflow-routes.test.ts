@@ -1,16 +1,17 @@
 import { SessionUser } from "@comp/core/api";
-import type { LocalTool } from "@comp/integrations/gateway";
 import { retiredPresetByKey } from "@comp/workflows/presets";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
-import { Auth, type McpPrincipal, type SessionInfo } from "../services/Auth.ts";
-import { Connections } from "../services/Connections.ts";
-import { memoryConnections } from "../services/connections/testing.ts";
-import { CompTools } from "../services/comp-tools.ts";
-import { makeWorkflows, Workflows } from "../services/Workflows.ts";
-import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
-import type { WorkflowEditorAgent } from "../services/workflow-editor-agent.ts";
+import { Auth, type McpPrincipal, type SessionInfo } from "../domains/auth/auth.ts";
+import { Connections } from "../domains/connections/connections.ts";
+import { memoryConnections } from "../domains/connections/testing.ts";
+import type { AgentTool } from "../domains/comp-tools/agent-tool.ts";
+import { CompTools } from "../domains/comp-tools/comp-tools.ts";
+import { editorAgentOf } from "../domains/workflows/drafts/editor-agent-adapter.ts";
+import { fakeEngine, workflowsLayer } from "../domains/workflows/testing.ts";
+import { createMemoryWorkflowAdminStore } from "../domains/workflows/workflow-admin-store-memory.ts";
+import type { WorkflowEditorAgent } from "../domains/workflows/workflow-editor-agent-adapter.ts";
 import { WorkflowRoutes } from "./workflow-routes.ts";
 
 const sdkTypesOf = Schema.decodeUnknownSync(Schema.Struct({ dts: Schema.String }));
@@ -35,21 +36,23 @@ const sessions = new Map<string, SessionInfo>([
 const FakeAuth = Layer.succeed(
   Auth,
   Auth.of({
-    setMailConnection: async () => {},
-    googleTokens: async () => {
-      throw new Error("Unexpected mail access");
-    },
-    handler: async () => new Response(null, { status: 404 }),
+    setMailConnection: () => Effect.void,
+    googleTokens: () => Effect.die(new Error("Unexpected mail access")),
+    handler: () => Effect.succeed(new Response(null, { status: 404 })),
     session: (headers) =>
       Effect.succeed(Option.fromNullishOr(sessions.get(headers.get("cookie") ?? ""))),
-    protectMcp: (handler) => async (request) => {
+    authorizeMcp: (request) => {
       const principal = request.headers.get("x-test-principal");
 
-      if (!principal) return Response.json({ error: "invalid_token" }, { status: 401 });
+      if (!principal)
+        return Effect.succeed({
+          passed: false,
+          response: Response.json({ error: "invalid_token" }, { status: 401 }),
+        });
 
       const parsed: McpPrincipal = JSON.parse(principal);
 
-      return handler(request, parsed);
+      return Effect.succeed({ passed: true, principal: parsed });
     },
     desktopStart: () => Effect.succeed(new Response(null, { status: 404 })),
     desktopFinish: () => Effect.succeed(new Response(null, { status: 404 })),
@@ -111,14 +114,15 @@ const agent: WorkflowEditorAgent = {
 };
 
 /** Two CRM tools: a read and a write. */
-const compTool = (name: string, readOnly: boolean): LocalTool => ({
+const compTool = (name: string, readOnly: boolean): AgentTool => ({
   tool: {
     name: `comp__${name}`,
     description: `${name} tool`,
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
     annotations: { readOnlyHint: readOnly },
   },
-  call: async (args) => ({ content: [{ type: "text", text: JSON.stringify({ name, args }) }] }),
+  call: (args) =>
+    Effect.succeed({ content: [{ type: "text", text: JSON.stringify({ name, args }) }] }),
 });
 
 const FakeConnections = Layer.succeed(Connections, memoryConnections().service);
@@ -129,28 +133,20 @@ const app = HttpRouter.toWebHandler(
       FakeAuth,
       FakeConnections,
       Layer.succeed(CompTools, {
-        forCaller: () => [
+        forCaller: () => [],
+        toolsFor: () => [
           compTool("get_company", true),
           compTool("update_company", false),
           compTool("start_workflow", false),
         ],
-        contextFor: async () => null,
+        contextFor: () => Effect.succeed(null),
       }),
-      Layer.succeed(
-        Workflows,
-        makeWorkflows({
-          checks: { resumed: async () => {} },
-          store: memory.store,
-          engine: {
-            startRun: () => Effect.succeed({ runId: "wfr_preview", existing: false }),
-            cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
-          },
-          agent,
-          newId: (kind) => `${kind}_${crypto.randomUUID()}`,
-          now: () => new Date(),
-          sleep: () => Effect.void,
+      workflowsLayer(memory.store, {
+        agent: editorAgentOf(agent),
+        engine: fakeEngine({
+          startRun: () => Effect.succeed({ runId: "wfr_preview", existing: false }),
         }),
-      ),
+      }),
       HttpServer.layerServices,
     ]),
   ),
@@ -398,13 +394,15 @@ describe("editor chat proxy", () => {
       (await proxy("/api/workflows/wfk_mine/agent/eve/v1/session/ses_ana", "session=ana")).status,
     ).toBe(404);
 
-    await memory.store.saveChatSession({
-      id: "wch_1",
-      workspaceId: "ws_a",
-      workflowId: "wfk_mine",
-      userId: "u_ana",
-      sessionId: "ses_ana",
-    });
+    await Effect.runPromise(
+      memory.store.saveChatSession({
+        id: "wch_1",
+        workspaceId: "ws_a",
+        workflowId: "wfk_mine",
+        userId: "u_ana",
+        sessionId: "ses_ana",
+      }),
+    );
 
     const response = await proxy(
       "/api/workflows/wfk_mine/agent/eve/v1/session/ses_ana",

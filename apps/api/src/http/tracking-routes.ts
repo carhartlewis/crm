@@ -1,4 +1,4 @@
-import { CompApi, CurrentSession, CurrentUser } from "@comp/core/api";
+import { CompApi } from "@comp/core/api";
 import {
   MAX_TRACKING_BODY,
   parseCollect,
@@ -7,20 +7,13 @@ import {
   TRACKING_IDENTIFY_PATH,
   TRACKING_SCRIPT_PATH,
 } from "@comp/core/tracking";
-import { Effect, Layer, Option } from "effect";
-import { HttpEffect, HttpRouter, type HttpServerRequest } from "effect/http";
+import { Effect, Layer } from "effect";
+import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import type { Actor } from "../services/record-writes.ts";
-import { badRequest, type PublicOutcome, Tracking } from "../services/Tracking.ts";
-import { clientIp } from "./client-ip.ts";
+import { badRequest, type PublicOutcome, Tracking } from "../domains/tracking/tracking.ts";
+import { requestIp } from "./client-ip.ts";
 import { TRACKING_SCRIPT } from "./tracking-script.ts";
-
-const actor = Effect.gen(function* () {
-  const user = yield* CurrentUser;
-  const session = yield* CurrentSession;
-
-  return { userId: user.id, activeWorkspaceId: session.activeWorkspaceId } satisfies Actor;
-});
+import { actor } from "./actor.ts";
 
 /** Members' tracking endpoints (`TrackingApi`): settings and per-record website activity. */
 export const TrackingHandlers = HttpApiBuilder.group(CompApi, "tracking", (handlers) =>
@@ -48,27 +41,27 @@ const OPEN_CORS = {
   "access-control-max-age": "86400",
 };
 
-const ipOf = (request: HttpServerRequest.HttpServerRequest) =>
-  clientIp(
-    Option.getOrUndefined(request.remoteAddress),
-    request.headers["x-forwarded-for"] ?? null,
-  );
-
 /** The body a snippet call sent (JSON as text/plain, to stay CORS-simple); "" when too long. */
-async function readText(web: Request) {
-  if (Number(web.headers.get("content-length") ?? "0") > MAX_TRACKING_BODY) return "";
-
-  return await web.text().catch(() => "");
-}
+const readText = (request: HttpServerRequest.HttpServerRequest) =>
+  Number(request.headers["content-length"] ?? "0") > MAX_TRACKING_BODY
+    ? Effect.succeed("")
+    : request.text.pipe(Effect.orElseSucceed(() => ""));
 
 const respond = (outcome: PublicOutcome) =>
   outcome.status === 204
-    ? new Response(null, { status: 204, headers: OPEN_CORS })
-    : Response.json({ message: outcome.message }, { status: outcome.status, headers: OPEN_CORS });
+    ? HttpServerResponse.empty({ status: 204, headers: OPEN_CORS })
+    : HttpServerResponse.jsonUnsafe(
+        { message: outcome.message },
+        { status: outcome.status, headers: OPEN_CORS },
+      );
+
+const preflight = () =>
+  Effect.succeed(HttpServerResponse.empty({ status: 204, headers: OPEN_CORS }));
 
 /**
- * The website snippet's public routes (no session): the script, page views and identify. Rate
- * limited per tracking key and client address in the Tracking service.
+ * The website snippet's public routes (no session), all raw: the script, and page views and
+ * identify as CORS-simple `text/plain` bodies with an open preflight. Rate limited per tracking
+ * key and client address in the Tracking service.
  */
 export const TrackingRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -76,15 +69,11 @@ export const TrackingRoutes = Layer.effectDiscard(
     const tracking = yield* Tracking;
 
     yield* router.add("GET", TRACKING_SCRIPT_PATH, () =>
-      HttpEffect.fromWebHandler(
-        async () =>
-          new Response(TRACKING_SCRIPT, {
-            headers: {
-              ...OPEN_CORS,
-              "content-type": "text/javascript; charset=utf-8",
-              "cache-control": "public, max-age=3600",
-            },
-          }),
+      Effect.succeed(
+        HttpServerResponse.text(TRACKING_SCRIPT, {
+          contentType: "text/javascript; charset=utf-8",
+          headers: { ...OPEN_CORS, "cache-control": "public, max-age=3600" },
+        }),
       ),
     );
 
@@ -108,15 +97,12 @@ export const TrackingRoutes = Layer.effectDiscard(
     ] as const;
 
     for (const [path, call] of routes) {
-      yield* router.add("OPTIONS", path, () =>
-        HttpEffect.fromWebHandler(
-          async () => new Response(null, { status: 204, headers: OPEN_CORS }),
-        ),
-      );
+      yield* router.add("OPTIONS", path, preflight);
 
       yield* router.add("POST", path, (request) =>
-        HttpEffect.fromWebHandler(async (web) =>
-          respond(await Effect.runPromise(call(await readText(web), ipOf(request)))),
+        readText(request).pipe(
+          Effect.flatMap((text) => call(text, requestIp(request))),
+          Effect.map(respond),
         ),
       );
     }

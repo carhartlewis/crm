@@ -1,8 +1,6 @@
 import {
   CompApi,
   CurrentDevice,
-  CurrentSession,
-  CurrentUser,
   DeviceAgentAuthentication,
   NotFound,
   Unauthorized,
@@ -10,11 +8,10 @@ import {
 import { Effect, Layer } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { DesktopCaptures } from "../services/browser-evidence/desktop-captures-live.ts";
-import { DesktopJobNotFound } from "../services/browser-evidence/desktop-jobs.ts";
-import { Devices } from "../services/devices/Devices.ts";
-import { bearerToken } from "../services/devices/tokens.ts";
-import type { Actor } from "../services/record-writes.ts";
+import { DesktopCaptures } from "../domains/browser-evidence/desktop/desktop-captures.ts";
+import { Devices } from "../domains/devices/devices.ts";
+import { bearerToken } from "../domains/devices/tokens.ts";
+import { as } from "./actor.ts";
 
 /**
  * The device endpoints (spec 9.6, 11): members list, enrol and remove devices with their session.
@@ -22,15 +19,6 @@ import type { Actor } from "../services/record-writes.ts";
  * and read the device with its own token (`DeviceAgentAuthentication`), never with a session or a
  * cookie.
  */
-
-const actor = Effect.gen(function* () {
-  const user = yield* CurrentUser;
-  const session = yield* CurrentSession;
-
-  return { userId: user.id, activeWorkspaceId: session.activeWorkspaceId } satisfies Actor;
-});
-
-const as = <A, E, R>(fn: (who: Actor) => Effect.Effect<A, E, R>) => Effect.flatMap(actor, fn);
 
 export const DevicesHandlers = HttpApiBuilder.group(
   CompApi,
@@ -57,32 +45,20 @@ export const DeviceAgentHandlers = HttpApiBuilder.group(
       .handle("checkIn", ({ payload }) =>
         Effect.flatMap(CurrentDevice, (device) =>
           Effect.flatMap(devices.checkIn(device, payload), (answer) =>
-            // The member's scheduled captures that run on this computer (ADR 0058). A failed
-            // lookup never fails the check-in: the jobs come with the next one.
-            Effect.tryPromise(() => desktop.jobsFor(device)).pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("desktop captures: jobs lookup failed", cause).pipe(
-                  Effect.as([]),
-                ),
-              ),
-              Effect.map((jobs) => (jobs.length > 0 ? { ...answer, capture_jobs: jobs } : answer)),
-            ),
+            desktop.withJobs(device, answer),
           ),
         ),
       )
       .handle("me", () => Effect.flatMap(CurrentDevice, devices.me))
       .handle("captureResult", ({ params, payload }) =>
         Effect.flatMap(CurrentDevice, (device) =>
-          Effect.tryPromise({
-            try: () => desktop.complete(device, params.id, payload),
-            catch: (cause) => cause,
-          }).pipe(
-            Effect.catch((cause) =>
-              cause instanceof DesktopJobNotFound
-                ? Effect.fail(new NotFound({ message: "No capture job with that id." }))
-                : Effect.die(cause),
+          desktop
+            .complete(device, params.id, payload)
+            .pipe(
+              Effect.catchTag("DesktopJobNotFound", () =>
+                Effect.fail(new NotFound({ message: "No capture job with that id." })),
+              ),
             ),
-          ),
         ),
       );
   }),
@@ -93,7 +69,7 @@ export const DeviceAgentHandlers = HttpApiBuilder.group(
  * looked up against the current or the replaced token, into `CurrentDevice`. A cookie never
  * counts.
  */
-export const DeviceAgentAuthenticationLive = Layer.effect(
+export const deviceAgentAuthenticationLayer = Layer.effect(
   DeviceAgentAuthentication,
   Effect.gen(function* () {
     const devices = yield* Devices;

@@ -1,21 +1,19 @@
 import { RELAY_CLOSE } from "@comp/core/browser-relay";
-import { Effect } from "effect";
+import { Deferred, Effect, Queue } from "effect";
 import { Socket } from "effect/socket";
-import type { AgentSocket } from "../services/chat-agent.ts";
-
-/**
- * How long one desktop relay socket lasts before the desktop gets a new ticket and connects
- * again (ADR 0045). The ticket runs the full chat check, so access is checked at least this often.
- */
-export const RELAY_SOCKET_LIFETIME_MS = 60_000;
+import type { AgentSocket } from "../domains/chats/chat-agent.ts";
+import { RELAY_SOCKET_LIFETIME_MS } from "../domains/chats/chats.ts";
 
 /** A close code the client may receive: application codes and a normal close pass through. */
 const clientCode = (code: number) => (code === 1000 || (code >= 3000 && code < 5000) ? code : 1011);
 
+type Frame = string | Uint8Array | Socket.CloseEvent;
+
 /**
  * Carries frames both ways between the desktop's (or pane's) socket and the agent's until either closes or
  * the lifetime runs out, then closes both with the reason. Frames the desktop sends before the
- * agent's socket opens wait for it.
+ * agent's socket opens wait for it; frames the agent sends reach the desktop in order, before the
+ * close.
  */
 export const pipeRelaySocket = (
   socket: Socket.Socket,
@@ -27,14 +25,10 @@ export const pipeRelaySocket = (
       const writer = yield* socket.writer;
       const pull = yield* Socket.readerString(socket);
       const pending: string[] = [];
-      const { promise: ended, resolve: end } = Promise.withResolvers<Socket.CloseEvent>();
-      let delivered = Promise.resolve();
-
-      const deliver = (frame: string | Uint8Array | Socket.CloseEvent) => {
-        delivered = delivered.then(() => Effect.runPromise(Effect.ignore(writer.write(frame))));
-
-        return delivered;
-      };
+      // The agent's socket calls back; its frames and its close wait here for the effect.
+      const outbox = yield* Queue.unbounded<Frame>();
+      const agentClosed = yield* Deferred.make<Socket.CloseEvent>();
+      const write = (frame: Frame) => Effect.ignore(writer.write(frame));
 
       upstream.addEventListener("open", () => {
         for (const frame of pending.splice(0)) upstream.send(frame);
@@ -43,7 +37,8 @@ export const pipeRelaySocket = (
       upstream.addEventListener("message", (event: MessageEvent) => {
         const data: unknown = event.data;
 
-        void deliver(
+        Queue.offerUnsafe(
+          outbox,
           data instanceof ArrayBuffer
             ? new Uint8Array(data)
             : data instanceof Uint8Array
@@ -52,15 +47,16 @@ export const pipeRelaySocket = (
         );
       });
       upstream.addEventListener("close", (event: CloseEvent) =>
-        end(new Socket.CloseEvent(clientCode(event.code), event.reason)),
+        Deferred.doneUnsafe(
+          agentClosed,
+          Effect.succeed(new Socket.CloseEvent(clientCode(event.code), event.reason)),
+        ),
       );
       upstream.addEventListener("error", () =>
-        end(new Socket.CloseEvent(1011, "agent unavailable")),
-      );
-
-      const timer = setTimeout(
-        () => end(new Socket.CloseEvent(RELAY_CLOSE.renew, "renew")),
-        lifetimeMs,
+        Deferred.doneUnsafe(
+          agentClosed,
+          Effect.succeed(new Socket.CloseEvent(1011, "agent unavailable")),
+        ),
       );
 
       const fromClient = pull.pipe(
@@ -76,16 +72,29 @@ export const pipeRelaySocket = (
         Effect.catch(() => Effect.succeed(null)),
       );
 
-      const closed = yield* Effect.raceFirst(
-        fromClient,
-        Effect.promise(() => ended),
+      // A frame taken from the outbox is always written, even when the race ends meanwhile.
+      const toClient = Effect.uninterruptibleMask((restore) =>
+        Effect.flatMap(restore(Queue.take(outbox)), write),
+      ).pipe(Effect.forever);
+
+      const lifetime = Effect.as(
+        Effect.sleep(lifetimeMs),
+        new Socket.CloseEvent(RELAY_CLOSE.renew, "renew"),
       );
 
-      clearTimeout(timer);
+      const closed = yield* Effect.raceAll([
+        fromClient,
+        toClient,
+        Deferred.await(agentClosed),
+        lifetime,
+      ]);
+
+      // What the agent sent before the end still reaches the desktop, before the close.
+      for (const frame of yield* Queue.clear(outbox)) yield* write(frame);
 
       if (closed) {
         upstream.close(closed.code === 1011 ? 1000 : closed.code, closed.reason);
-        yield* Effect.promise(() => deliver(closed));
+        yield* write(closed);
       } else upstream.close(1000, "desktop closed");
     }),
   );

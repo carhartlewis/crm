@@ -1,23 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { contract } from "@comp/core/db";
+import { COMPLIANCE_SYNCED, complianceSync } from "./sync/compliance-shapes.ts";
 import {
-  COMPLIANCE_SYNCED,
   companiesSync,
-  policyWorkingCopySync,
-  complianceSync,
   connectionsSync,
   customConnectorsSync,
+  memoryFactsSync,
+  memorySourcesSync,
+  policyWorkingCopySync,
+  skillsSync,
+  usageCostsSync,
+  usageSync,
+} from "./sync/record-shapes.ts";
+import {
   electricRequestHeaders,
   electricUrlFor,
   privateCacheControl,
   proxyResponse,
   proxyResponseHeaders,
+} from "./sync/electric-proxy.ts";
+import {
   runIdOf,
-  skillsSync,
-  memoryFactsSync,
-  memorySourcesSync,
-  usageCostsSync,
-  usageSync,
   workflowRunItemsSync,
   workflowRunStepsSync,
   workflowRunsSync,
@@ -26,7 +29,7 @@ import {
   workflowsSync,
   workflowTriggersSync,
   workflowVersionsSync,
-} from "./sync-proxy.ts";
+} from "./sync/workflow-shapes.ts";
 
 const electric = new URL("http://127.0.0.1:53000");
 

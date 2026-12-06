@@ -15,7 +15,10 @@
  */
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Pool } from "pg";
-import { connectionAssociatedData, createCredentialSealer } from "../src/services/credentials.ts";
+import {
+  connectionAssociatedData,
+  createCredentialSealer,
+} from "../src/domains/connections/credentials.ts";
 
 const [command, userId, workspaceId, flag] = process.argv.slice(2);
 const withGoogle = flag === "--google";

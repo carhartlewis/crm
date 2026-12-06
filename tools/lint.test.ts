@@ -181,3 +181,85 @@ describe("workspace boundaries", () => {
     expect(result.output).toContain("@carbon/icons");
   });
 });
+
+describe("Effect in the API (ADR 0062)", () => {
+  const effect = 'import { Effect } from "effect";\n';
+
+  test.each([
+    ["no-effect-run", "export const x = Effect.runPromise(Effect.void);", "apps/api/src/http/x.ts"],
+    ["no-error-subclass", "export class Down extends Error {}", "apps/api/src/integrations/x.ts"],
+    [
+      "no-gen-wrapper",
+      "export const read = (id: string) => Effect.gen(function* () { return id; });",
+      "apps/api/src/domains/x/x.ts",
+    ],
+    [
+      "no-gen-wrapper",
+      "export function read(id: string) { return Effect.gen(function* () { return id; }); }",
+      "apps/api/src/domains/x/x.ts",
+    ],
+    ["no-void-promise", "declare const go: () => Promise<void>; void go();", "apps/api/src/x.ts"],
+    ["no-wall-clock", "export const now = Date.now();", "apps/api/src/domains/x/x.ts"],
+    ["no-wall-clock", "export const now = new Date();", "apps/api/src/domains/x/x-pg.ts"],
+    ["no-await-in-domains", "export const read = async () => 1;", "apps/api/src/domains/x/x.ts"],
+    ["no-await-in-domains", "export type F = () => Promise<void>;", "apps/api/src/domains/x/x.ts"],
+  ])("rejects %s", async (rule, source, filename) => {
+    const result = await lint(effect + source, filename);
+
+    expect(result.output).toContain(`comp(${rule})`);
+  });
+
+  test.each([
+    ["Effect.run* in main.ts", "Effect.runFork(Effect.void);", "apps/api/src/main.ts"],
+    ["Effect.run* in tests", "Effect.runFork(Effect.void);", "apps/api/src/x.test.ts"],
+    [
+      "Effect.fn",
+      'export const read = Effect.fn("X.read")(function* () { return 1; });',
+      "apps/api/src/domains/x/x.ts",
+    ],
+    [
+      "Effect.gen passed to a combinator",
+      "export const y = Effect.void.pipe(Effect.flatMap(() => Effect.gen(function* () { return 1; })));",
+      "apps/api/src/domains/x/x.ts",
+    ],
+    ["a dated Date", "export const at = new Date(0);", "apps/api/src/domains/x/x.ts"],
+    [
+      "wall-clock time in platform/",
+      "export const now = Date.now();",
+      "apps/api/src/platform/x.ts",
+    ],
+    [
+      "async in a Postgres adapter",
+      "export const read = async () => 1;",
+      "apps/api/src/domains/x/x-store-pg.ts",
+    ],
+    [
+      "async in a queue adapter",
+      "export const read = async () => 1;",
+      "apps/api/src/domains/x/x-bullmq.ts",
+    ],
+    ["async in http/", "export const read = async () => 1;", "apps/api/src/http/x.ts"],
+    [
+      "a Promise type in a Postgres adapter",
+      "export type F = () => Promise<void>;",
+      "apps/api/src/domains/x/x-pg.ts",
+    ],
+    [
+      "a Promise type in an adapter",
+      "export type F = () => Promise<void>;",
+      "apps/api/src/domains/x/x-adapter.ts",
+    ],
+    [
+      "a Promise type in a test",
+      "export type F = () => Promise<void>;",
+      "apps/api/src/domains/x/x.test.ts",
+    ],
+    ["Effect.run* outside the API", "Effect.runFork(Effect.void);", "apps/agent/x.ts"],
+  ])("allows %s", async (_case, source, filename) => {
+    const result = await lint(effect + source, filename);
+
+    expect(result.output).not.toMatch(
+      /comp\((?:no-effect-run|no-error-subclass|no-gen-wrapper|no-void-promise|no-wall-clock|no-await-in-domains)\)/,
+    );
+  });
+});

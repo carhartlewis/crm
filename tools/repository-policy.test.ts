@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import {
+  API_LINE_LIMIT,
+  apiFileProblems,
   authoredJavaScript,
+  testSupportImports,
   competingConfigFiles,
   envReads,
   type PolicyWorkspace,
@@ -213,6 +216,80 @@ describe("repository engineering policy", () => {
     );
 
     expect(envReads(files)).toEqual([]);
+  });
+});
+
+describe("API source files (ADR 0062)", () => {
+  test("names are kebab-case and source files stay under the line limit", () => {
+    expect(
+      apiFileProblems([
+        { path: "apps/api/src/domains/x/companies.ts", lines: API_LINE_LIMIT },
+        { path: "apps/api/src/domains/x/companies.test.ts", lines: API_LINE_LIMIT * 3 },
+        { path: "apps/api/src/domains/x/Companies.ts", lines: 10 },
+        { path: "apps/api/src/domains/x/records.ts", lines: API_LINE_LIMIT + 1 },
+      ]),
+    ).toEqual([
+      "apps/api/src/domains/x/Companies.ts: file names are kebab-case",
+      `apps/api/src/domains/x/records.ts: ${API_LINE_LIMIT + 1} lines, over the ${API_LINE_LIMIT}-line limit`,
+    ]);
+  });
+
+  test("every API and contract file follows them", async () => {
+    const paths = (
+      (await gitLines([
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "apps/api/src",
+        "apps/api/scripts",
+        "packages/core/src/api",
+      ])) ?? []
+    ).filter((path) => path.endsWith(".ts"));
+
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        const file = Bun.file(resolve(root, path));
+
+        return (await file.exists())
+          ? { path, lines: (await file.text()).split("\n").length - 1 }
+          : null;
+      }),
+    );
+
+    expect(apiFileProblems(files.filter((file) => file !== null))).toEqual([]);
+  });
+});
+
+describe("API test support (ADR 0062)", () => {
+  test("only tests import testing.ts", async () => {
+    expect(
+      testSupportImports([
+        { path: "apps/api/src/a/x.ts", text: 'import { f } from "./testing.ts";' },
+        { path: "apps/api/src/a/x.test.ts", text: 'import { f } from "./testing.ts";' },
+        { path: "apps/api/src/b/testing.ts", text: 'import { g } from "../a/testing.ts";' },
+      ]),
+    ).toEqual(["apps/api/src/a/x.ts:1"]);
+
+    const paths = (
+      (await gitLines([
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "apps/api/src",
+      ])) ?? []
+    ).filter((path) => path.endsWith(".ts"));
+
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        const file = Bun.file(resolve(root, path));
+
+        return (await file.exists()) ? { path, text: await file.text() } : null;
+      }),
+    );
+
+    expect(testSupportImports(files.filter((file) => file !== null))).toEqual([]);
   });
 });
 

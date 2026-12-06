@@ -132,3 +132,50 @@ export function easeInUses(files: readonly { path: string; text: string }[]) {
       ),
   );
 }
+
+/** The most lines an API source file may have (ADR 0062). Tests have no limit. */
+export const API_LINE_LIMIT = 350;
+
+/** Source files allowed over the limit, with the reason each must stay whole. */
+export const API_LINE_LIMIT_EXCEPTIONS: ReadonlyMap<string, string> = new Map();
+
+const KEBAB_CASE_FILE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+)*\.ts$/;
+
+/**
+ * Problems with the API's and the contract's source files: a name that is not kebab-case, or a
+ * non-test file over `API_LINE_LIMIT` lines without a listed exception.
+ */
+export function apiFileProblems(files: readonly { path: string; lines: number }[]) {
+  return files.flatMap(({ path, lines }) => {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const problems: string[] = [];
+
+    if (!KEBAB_CASE_FILE.test(name)) problems.push(`${path}: file names are kebab-case`);
+
+    if (
+      !name.endsWith(".test.ts") &&
+      lines > API_LINE_LIMIT &&
+      !API_LINE_LIMIT_EXCEPTIONS.has(path)
+    ) {
+      problems.push(`${path}: ${lines} lines, over the ${API_LINE_LIMIT}-line limit`);
+    }
+
+    return problems;
+  });
+}
+
+/**
+ * Non-test API files that import a test-support file (`testing.ts`). Test support may run
+ * effects (ADR 0062), so only tests may use it.
+ */
+export function testSupportImports(files: readonly { path: string; text: string }[]) {
+  return files.flatMap(({ path, text }) =>
+    /\.test\.ts$|(?:^|\/)testing\.ts$/.test(path)
+      ? []
+      : text
+          .split("\n")
+          .flatMap((line, index) =>
+            /from\s+["'][^"']*\/testing\.ts["']/.test(line) ? [`${path}:${index + 1}`] : [],
+          ),
+  );
+}
