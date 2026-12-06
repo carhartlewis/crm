@@ -1,0 +1,11 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g AGENTS.md -g '*ids*' -g 'package.json' packages/core .agents .codex 2>/dev/null\"",
+ "/bin/zsh -lc 'cat packages/core/src/ids/index.ts; cat packages/core/package.json; rg --files packages/core/src/ids; git status --short'",
+ "/bin/zsh -lc \"cat packages/core/src/ids/ids.test.ts; rg --files -g AGENTS.md -g '\"'!node_modules'\"' -g '\"'!bun.lock'\"' .; cat package.json\"",
+ "/bin/zsh -lc 'cat AGENTS.md'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B3/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B3/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'git diff --check; git diff --stat; bunx --no-install biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; bunx --no-install oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B3/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bunx --no-install oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; git diff --check'"
+]

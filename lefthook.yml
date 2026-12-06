@@ -12,6 +12,12 @@ pre-commit:
       glob: "*.{ts,tsx,mts,js,jsx,mjs,cjs}"
       run: bunx oxlint --deny-warnings --report-unused-disable-directives {staged_files}
 
+    # Agents that skip `bun run check` leave type errors that tests and lint miss (instruction
+    # audit, .scratch/instruction-audit). Turbo caches unchanged packages, so this stays fast.
+    - name: check-types
+      glob: "*.{ts,tsx,mts}"
+      run: bun run check-types
+
     - name: react-doctor
       glob: "apps/web/src/**/*.{ts,tsx}"
       # No telemetry, and no network supply-chain scan on every commit (CI/Dependabot cover deps).

@@ -1,7 +1,7 @@
 import type { Db } from "@comp/core/db";
 
 /**
- * Vendor logos (ADR 0023, AGENTS.md): copied into our storage through `ImageCache.logo` (context.dev
+ * Vendor logos (ADR 0023): copied into our storage through `ImageCache.logo` (context.dev
  * when its key is set, else the favicon), never hotlinked, and written to `vendor.logo` so they
  * sync. A copy runs after the write that set or changed a domain commits, off the request path; a
  * vendor whose domain changed meanwhile keeps waiting for its own copy.

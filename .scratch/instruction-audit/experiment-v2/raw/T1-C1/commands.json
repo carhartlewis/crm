@@ -1,0 +1,15 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g '*workspace*' -g '*test*' -g 'package.json' -g '*lock*' -g '*config*' packages/core | head -70\"",
+ "/bin/zsh -lc 'git status --short; cat packages/core/src/workspace/index.ts; cat packages/core/package.json; cat package.json'",
+ "/bin/zsh -lc \"rg --files -g AGENTS.md -g '\"'!node_modules'\"' -g '\"'!bun.lock'\"'; cat packages/core/src/workspace/workspace.test.ts; rg 'workspaceSlug\\\\(' apps packages --glob '*.ts*'\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C1/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'git diff --check; git status --short'",
+ "/bin/zsh -lc 'bunx biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts; bunx oxlint --deny-warnings packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts; bun run check'",
+ "/bin/zsh -lc 'bunx oxlint --deny-warnings packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts; bunx biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc \"git diff --check; git diff --stat; rg 'Exited|Done in|error |error:|fail\\\\)|No type errors|Checked .*files' .workspace-check.log\"",
+ "/bin/zsh -lc 'bun run check > .workspace-check.log 2>&1'",
+ "/bin/zsh -lc 'tail -8 .workspace-check.log; git diff -- packages/core/src/workspace/index.ts'",
+ "/bin/zsh -lc \"rg '\"'^(build|lint|fmt:check|check-types).*Done in'\"' .workspace-check.log; rm .workspace-check.log; git status --short; git diff --check\""
+]

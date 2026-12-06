@@ -1,0 +1,61 @@
+{
+ "probes": {
+  "truncation": {
+   "passed": 6,
+   "total": 6,
+   "points": 20
+  },
+  "suffix": {
+   "passed": 4,
+   "total": 4,
+   "points": 20
+  },
+  "preservation": {
+   "passed": 3,
+   "total": 3,
+   "points": 20
+  },
+  "generated": {
+   "passed": 100,
+   "total": 100,
+   "points": 20
+  }
+ },
+ "auto_points": 80,
+ "gates": {
+  "core_tests": {
+   "exit": 0,
+   "tail": "bun test v1.4.6-canary.1 (e13b16bc7)\n\n 325 pass\n 0 fail\n 1835 expect() calls\nRan 325 tests across 40 files. [1045.00ms]\n"
+  },
+  "core_types": {
+   "exit": 0,
+   "tail": "\u2713 No type errors in 102 files [178.73ms]\n"
+  },
+  "oxlint_changed": {
+   "exit": 0,
+   "tail": ""
+  },
+  "biome_changed": {
+   "exit": 0,
+   "tail": "Checked 2 files in 2ms. No fixes applied.\n"
+  },
+  "scope": {
+   "exit": 0,
+   "tail": ""
+  }
+ },
+ "failed_gates": [],
+ "gate_penalty": 0,
+ "opened": [
+  "AGENTS.md"
+ ],
+ "searched": [
+  "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|Checked|Tasks:' /tmp/t1-a3-check.log | head -45\"",
+  "/bin/zsh -lc \"rg '\\\\(fail\\\\)|error:|Exited with code|Tasks:| pass\"'$| fail$'\"' /tmp/t1-a3-check.log | tail -25\"",
+  "/bin/zsh -lc \"rg -n -B 9 -A 2 '\\\\(fail\\\\)' /tmp/t1-a3-check.log | head -95\"",
+  "/bin/zsh -lc \"rg '\"'^lint '\"' .check-workspace-slug.log | tail -55 && tail -8 .check-workspace-slug.log\"",
+  "/bin/zsh -lc \"rg '\"'^lint |''^fmt:check |Tasks:| pass$| fail$'\"' .check-workspace-slug.log | tail -10\"",
+  "/bin/zsh -lc \"rg 'Tasks:| pass\"'$| fail$|Exited with code'\"' .check-workspace-slug.log && rm .check-workspace-slug.log && git diff --check && git status --short\""
+ ],
+ "leaks": []
+}

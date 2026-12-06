@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Short records of decisions that are settled, and why. Rules live in `AGENTS.md`; these explain them. To change one, add a new ADR that supersedes it rather than editing history.
+Short records of decisions that are settled, and why. Rules live in code, lints and tests; these explain them. To change one, add a new ADR that supersedes it rather than editing history.
 
 | ADR                                                            | Decision                                                                                                                                                                                                                                            |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

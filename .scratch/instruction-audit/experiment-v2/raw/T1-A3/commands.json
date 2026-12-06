@@ -1,0 +1,22 @@
+[
+ "/bin/zsh -lc \"pwd && git status --short && cat packages/core/src/workspace/index.ts && rg --files -g '*workspace*test*' -g AGENTS.md -g engineering.md -g package.json | head -60\"",
+ "/bin/zsh -lc 'bunx --no-install --package @tanstack/intent intent list'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A3/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A3/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts && git diff --check'",
+ "/bin/zsh -lc 'tail -45 /tmp/t1-a3-check.log && git diff --stat && git status --short'",
+ "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|Checked|Tasks:' /tmp/t1-a3-check.log | head -45\"",
+ "/bin/zsh -lc \"sed -n '310,343p' /tmp/t1-a3-check.log && tail -6 /tmp/t1-a3-check.log\"",
+ "/bin/zsh -lc 'bunx --no-install biome format --write packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'bun run check > /tmp/t1-a3-check.log 2>&1'",
+ "/bin/zsh -lc \"rg '\\\\(fail\\\\)|error:|Exited with code|Tasks:| pass\"'$| fail$'\"' /tmp/t1-a3-check.log | tail -25\"",
+ "/bin/zsh -lc \"rg -n -B 9 -A 2 '\\\\(fail\\\\)' /tmp/t1-a3-check.log | head -95\"",
+ "/bin/zsh -lc 'bun run check > .check-workspace-slug.log 2>&1'",
+ "/bin/zsh -lc \"git diff --check && git diff -- packages/core/src/workspace/index.ts && rg 'Exited with code|Tasks:|Checked|Found .*warnings' .check-workspace-slug.log\"",
+ "/bin/zsh -lc \"rg '\"'^lint '\"' .check-workspace-slug.log | tail -55 && tail -8 .check-workspace-slug.log\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A3/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc \"rg '\"'^lint |''^fmt:check |Tasks:| pass$| fail$'\"' .check-workspace-slug.log | tail -10\"",
+ "/bin/zsh -lc 'bun run check > .check-workspace-slug.log 2>&1'",
+ "/bin/zsh -lc \"rg 'Tasks:| pass\"'$| fail$|Exited with code'\"' .check-workspace-slug.log && rm .check-workspace-slug.log && git diff --check && git status --short\""
+]

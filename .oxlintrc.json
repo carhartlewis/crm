@@ -59,13 +59,19 @@
             "message": "Use Carbon icons: carbonIcon(descriptor) from @comp/ui/components/icon with @carbon/icons/es/<name>/16.js. The shadcn CLI emits lucide-react; convert after `shadcn add`."
           },
           {
+            "name": "@carbon/icons",
+            "message": "The package root is a bucket module. Import one icon: @carbon/icons/es/<name>/16.js with carbonIcon() from @comp/ui/components/icon."
+          },
+          {
             "name": "@carbon/icons-react",
             "message": "Its bucket modules defeat tree-shaking (~75 kB brotli). Use @carbon/icons/es/<name>/16.js with carbonIcon() from @comp/ui/components/icon."
           }
         ]
       }
     ],
-    "comp/no-direct-effect": "error"
+    "comp/no-direct-effect": "error",
+    "comp/no-server-imports": "error",
+    "comp/no-cross-workspace-src": "error"
   },
   "ignorePatterns": [
     "**/node_modules/**",

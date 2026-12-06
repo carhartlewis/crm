@@ -16,7 +16,7 @@ export function isAppUrl(url: string, appOrigin: string) {
 }
 
 /**
- * Whether IPC came from the app's own top-level frame (AGENTS.md): never a subframe, a webview or
+ * Whether IPC came from the app's own top-level frame (Electron security checklist): never a subframe, a webview or
  * another origin. `frame` is the sender's frame, `mainFrame` its window's top-level frame.
  */
 export function isTrustedSender<Frame extends { readonly url: string }>(

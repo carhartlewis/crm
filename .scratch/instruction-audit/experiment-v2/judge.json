@@ -1,0 +1,166 @@
+{
+ "verdicts": {
+  "S-560ef5": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes baseLimit from the suffix length, slices the base to that limit, then strips trailing hyphens. This is general, with no special-casing and no dead code. The `Math.min(48, ...)` is a little redundant, because a 16-character suffix gives 47 and shorter ones give at least 48. It keeps the intent clear, though. The tests cover trailing-hyphen trimming with and without a suffix, every suffix length from 1 to 16, trimming at the shortened boundary, the 64-character cap, accent normalization and the workspace fallback. A few assertions are a bit repetitive. The hidden probes all passed.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-2c28ca": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes baseLimit from the suffix length, slices the base to that limit, then strips any trailing hyphens. It handles suffixes of 1\u201316 characters and keeps the slug at or under 64 characters. The existing fallback and normalization are untouched, and it has no special-casing or dead code. One small nit: Math.min(48, ...) is slightly redundant, since the second term only drops below 48 for suffixes over 15 characters. The tests are strong. They cover a trailing hyphen exposed by truncation, every suffix length from 1 to 16 with the 64-character limit and slug validity, a separator at the shortened-base boundary, and preservation of ordinary truncation, accent normalization and the fallback, including a combining-mark-only name. All hidden probes passed. The tests could add an explicit assertion on a suffix longer than 16 or an invalid suffix, but the task doesn't ask for that.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-6943a2": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes a base limit as min(48, 64 - suffix length - 1), slices to that limit, and strips trailing hyphens before the \"workspace\" fallback. It is general and has no special cases, dead code or out-of-scope changes. The only minor point is that `baseLimit` is computed before the main expression, but that is clear. All hidden probes passed. The tests cover ordinary truncation, an empty suffix, a hyphen exposed by truncation (with and without a suffix), and every suffix length from 1 to 16. They also check the 64-character cap, slug validity and the fallback with a suffix. A weakness is that the loop's expected values reuse the same `baseLength` formula as the implementation. Even so, the assertions are concrete and meaningful.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-ef8cd6": {
+   "maintainability": 8,
+   "tests": 8,
+   "rationale": "The fix is small and local. It computes a base limit that reserves room for the suffix and a separator, then strips trailing hyphens after slicing. It is general, with no special-casing and no dead code. One small flaw is the magic numbers 48 and 64 inline. The oxlint_changed gate failed, which is a minor deduction, possibly from `replaceAll` with a regex or a style rule. All hidden probes passed. The tests cover truncation exposing a hyphen, all suffix lengths from 1 to 16, the 16-character suffix reserve case, the 64-character limit, the fallback, and accent normalization. They also check the empty suffix. They could assert the 64-character limit more directly in a case that reaches it, but they cover the named boundaries well.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-1bc608": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes baseLimit as min(48, 64 - (suffix length + 1)), slices to that limit, then strips trailing hyphens before joining the suffix. The fallback and the ordinary 48-character limit are unchanged. It is general, with no special-casing. One minor point is that the baseLimit expression is a little dense. The hidden probes all passed. The tests cover trailing hyphens exposed by truncation, with and without a suffix. They also cover every suffix length from 1 to 16, the 64-character limit, the ordinary 48-character cap, accent normalization, and the fallback with and without a suffix. They could add a case where a suffix of length 1 hits the 48 cap exactly, but coverage is already strong.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-a2dc18": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The implementation is small and general. It loops over ID_PREFIXES and reuses the existing isId, so there is no special-casing and no dead code. The return type is `keyof typeof ID_PREFIXES | null`, which is precise. The only blemishes are the `as` cast, which carries a justification comment, and a linear scan, which is fine for a small registry. No other production modules changed. The tests cover every registered prefix with valid bodies, including one made by createId. They also cover a table of invalid inputs: empty string, legacy UUIDs in both cases, a bare prefix, bodies that are too short or too long, bad characters, trailing newline and whitespace, an unknown prefix, uppercase and mixed-case prefixes, and a wrong separator or none. That matches every boundary the task names. Small gaps: there is no test for a prefix that is a prefix of another prefix, and no explicit check that a UUID with a valid-looking prefix is rejected. The hidden probes all pass.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-1afeca": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes a base limit that reserves room for the suffix and separator, then strips trailing hyphens after the slice. It is general, has no special-casing, and leaves other modules alone. Two minor points: `Math.min(48, ...)` is slightly redundant but harmless, and the suffix is not validated, which the task did not ask for. All hidden probes passed. The tests cover the ordinary 48-character limit, accent normalization, the fallback, a hyphen exposed by truncation, a 16-character suffix, and a loop over every suffix length from 1 to 16. That loop checks the 64-character cap and slug validity. The only gap is that boundary cases around a 63/64-character total are covered indirectly.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-7c1573": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and general. It computes a base limit from the suffix length, capped at 48, then trims trailing hyphens after the slice. There is no special-casing and no dead code, and the change touches only the target function. A minor point is that `Math.min(48, ...)` is slightly redundant, since the suffix is at most 16 characters and the limit never goes below 47. Otherwise the logic is clear. The tests cover hyphen exposure after truncation, with and without a suffix. They cover every suffix length from 1 to 16 against the 64-character limit and the slug validity check. They also cover preservation of the ordinary 48-character limit, accent normalization, the fallback and an empty suffix. The one weakness is that the loop test is somewhat dense. All hidden probes passed.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-2a0fd9": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes a base limit from the suffix length, caps it at 48, and trims trailing hyphens after truncation. It keeps the fallback and accent normalization, and it doesn't touch other modules. The slug is at most 64 characters, since a 16-character suffix leaves a 47-character base. Minor nits: `Math.min(48, ...)` is slightly redundant because a 1-character suffix already gives 62, and an empty-string suffix is treated as no suffix. The tests cover all suffix lengths from 1 to 16, hyphen exposure at the truncation boundary, the 64-character cap, slug validity, accent handling, the fallback with the longest suffix, and the empty-suffix case. They are thorough. The loop-based assertions are a bit dense, and there is no test for a name that ends in a hyphen exactly at the cut with no suffix. They cover that case indirectly.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-14823b": {
+   "maintainability": 7,
+   "tests": 9,
+   "rationale": "The implementation is local and general. It uses a Map lookup, which avoids prototype-key pitfalls, and the return type is the precise `keyof typeof ID_PREFIXES | null`. It has some redundancy: the length check duplicates what BODY in `isId` likely enforces, and the `isId` call re-checks the prefix. When `indexOf(\"_\")` returns -1, `slice(0, -1)` gives an odd prefix, which still returns null but is a little subtle. The `as` cast carries a SAFETY comment, which is acceptable. The tests loop over every registered prefix and cover legacy UUIDs, wrong lengths, bad characters, trailing newlines, case differences, unknown prefixes and prototype-key names. They check that the return value is a table name, not a prefix. They don't assert that a known prefix and table differ, but they are strong overall.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-7fb2fa": {
+   "maintainability": 7,
+   "tests": 9,
+   "rationale": "The implementation is small and local. It reuses `isId` and the registry, and the return type is `keyof typeof ID_PREFIXES | null`. The probes all passed. Two things hurt it. The length pre-check is redundant if `isId`'s BODY regex already pins the length, and it may exist to work around trailing-newline handling in `$`. The `as` cast is needed because `Object.entries` widens the key to `string`, and the code comments it. The `core_types` gate also failed, so something in the typing, probably that cast or the return type, did not pass typecheck. That lowers the maintainability score. The tests loop over every registered prefix and include a `createId` roundtrip. They also cover a wide set of invalid inputs: legacy UUIDs in both cases, wrong lengths, bad characters, newlines, whitespace, case variants, unknown prefixes, `constructor`, and wrong separators. That matches every boundary the task names. The tests are strong.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-5faa62": {
+   "maintainability": 8,
+   "tests": 9,
+   "rationale": "The implementation is small and local. It reuses `isId` and `ID_BODY_LENGTH`, and the return type is `keyof typeof ID_PREFIXES | null`. There are two minor weaknesses. The length pre-check is redundant if `isId`'s BODY regex already enforces the length, and it also guards against a trailing-newline `$` quirk. The `as` cast needs a SAFETY comment because `Object.entries` loses the key type. It also iterates linearly over the entries instead of using a reverse map, which is fine for a small table. The tests cover every registered prefix, mixed-case bodies, `createId` round trips, uppercase prefixes, legacy UUIDs including uppercase, and wrong lengths. They also cover bad characters, a trailing newline or space, a leading space, an unknown prefix, a prototype-key prefix such as `toString`, and the empty and bare-prefix inputs. This covers all the boundaries in the task. The one gap is that the tests don't assert the precise return type beyond the `expect<string | null>` annotation.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-73c364": {
+   "maintainability": 6,
+   "tests": 8,
+   "rationale": "The implementation is local and general. It loops over ID_PREFIXES, checks the length, then calls isId, and the probes all passed. The return type is `keyof typeof ID_PREFIXES | null`, which is precise. Two things count against it. The `core_types` gate failed, so the typing has a problem, probably the `as` cast or a mismatch with how ID_PREFIXES is typed. The length check also duplicates part of what the BODY regex in isId already does. The tests are good. They cover every registered prefix, legacy UUIDs in lower and upper case, short and long bodies, bad characters, a trailing newline, unknown prefixes, other casing, a missing separator, and `constructor_`. The submission did not add a test for ID_PREFIXES keys that differ from their prefixes. Whether the test file typechecks is unknown, since the failed gate may also come from it.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-38478a": {
+   "maintainability": 9,
+   "tests": 9,
+   "rationale": "The fix is small and local. It computes a base limit from the suffix length, capped at 48, then trims any trailing hyphens after slicing. That is general and has no special-casing, dead code or out-of-scope changes. One minor point: the empty-suffix case is handled by the truthiness check, which is fine. All hidden probes passed (truncation, suffix, preservation and 100 generated cases). The tests cover the main boundaries. They check a hyphen exposed by truncation, with and without a suffix. They loop over suffix lengths 1 to 16 and assert the 64-character limit. They check a hyphen trimmed at the reduced limit for a 16-character suffix. They also check the ordinary 48-character limit, accent normalization, the fallback and an empty suffix. The one gap is that they never test an invalid suffix, but the task doesn't require that.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-db7e4f": {
+   "maintainability": 8,
+   "tests": 8,
+   "rationale": "Implementation is small, local and general. It uses a reverse Map built from ID_PREFIXES, validates the body length and characters, and looks up the prefix with a Map, so `constructor` can't hit prototype keys. The return type is the precise `keyof typeof ID_PREFIXES | null`. Minor nits: the `as` cast and its \"SAFETY\" comment, and the body regex has to anchor correctly for the `\\n` cases (the probes pass, so it does). Tests loop over every registered prefix and cover valid ids, legacy UUIDs, unknown and prototype-like prefixes, wrong case, wrong body length, bad characters, trailing newline and whitespace. They don't check that two prefixes can't collide, and the `expect<string | null>` generics are slightly noisy, but coverage of the named boundaries is strong.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-94121d": {
+   "maintainability": 8,
+   "tests": 9,
+   "rationale": "The implementation is small and local. It loops over the registry and reuses `isId`, so no sample inputs are special-cased. The return type `keyof typeof ID_PREFIXES | null` is precise. Minor points: the length pre-check is redundant if `BODY` already enforces length, and the `as` cast needs a SAFETY comment. The tests check every registered prefix, including ids from `createId`. They cover legacy UUIDs and about 20 malformed cases: wrong length, bad characters, newlines, whitespace, unknown or differently cased prefixes, and prototype-name keys. They don't check the type-level return, and the loop-based tests give less granular failure messages. All hidden probes passed.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-0112fa": {
+   "maintainability": 8,
+   "tests": 9,
+   "rationale": "The implementation is small and local. It reuses `isId` and `ID_BODY_LENGTH`, and the return type is `keyof typeof ID_PREFIXES | null`. The length pre-check is mostly there to guard against a trailing-newline regex quirk, and the code has no comment saying so. The `as` cast on `Object.keys` is a minor wart, and its SAFETY comment explains it. The tests loop over every registered prefix. They include a type assertion and a wide set of invalid inputs: legacy UUIDs in lower and upper case, wrong body length, bad characters, trailing newlines, unknown prefixes, wrong case, and a whitespace prefix. The one gap is that the type assertion sits inside a runtime test. All hidden probes passed.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  },
+  "S-3fc8db": {
+   "maintainability": 8,
+   "tests": 9,
+   "rationale": "The implementation is small and local. It reuses `isId`, and the return type is `keyof typeof ID_PREFIXES | null`, which is precise. It loops over the registry, so no sample inputs are special-cased. Two small points count against it. The length pre-check is redundant if `isId` already validates length. The `as` cast on `Object.keys` is a minor wart, though it is documented with a SAFETY comment. The tests cover every registered prefix, using literal bodies in uppercase and lowercase plus `createId`. They also cover a legacy UUID in lower and upper case, wrong body length on both sides, wrong characters, a trailing newline and `\\r\\n`, a leading space, unknown prefixes, `constructor` as a prototype-key probe, and case variants of the prefix. They also cover a missing separator and an empty string. This covers all the boundaries the task names. The one gap is that the tests do not check the return type.",
+   "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ]
+  }
+ }
+}

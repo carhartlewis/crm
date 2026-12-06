@@ -1,0 +1,20 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g '*ids*' -g 'package.json' -g '*test*' packages/core | head -70\"",
+ "/bin/zsh -lc 'git status --short; cat packages/core/src/ids/index.ts; cat package.json; cat packages/core/package.json; rg --files -g AGENTS.md'",
+ "/bin/zsh -lc 'cat packages/core/src/ids/ids.test.ts; cat AGENTS.md; ls -d node_modules 2>/dev/null; command -v bun'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C1/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C1/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bunx biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; git diff --stat'",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts; bun run check'",
+ "/bin/zsh -lc 'git status --short; rg --files .turbo | head'",
+ "/bin/zsh -lc \"rg -l 'resolves with the code when the state matches' apps; rg -l 'a public site is reached at the address the guard checked' apps\"",
+ "/bin/zsh -lc 'bun test apps/desktop/src/loopback.test.ts'",
+ "/bin/zsh -lc 'bun run lint; bun run fmt:check; bun run check-types'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C1/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C1/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc \"rg 'error|fail|Done in|No fixes|No type errors' .record-table-check.log | tail -30\"",
+ "/bin/zsh -lc \"rg '\"'^(lint|fmt:check|check-types).*'\"' .record-table-check.log | tail -18; git diff --check\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C1/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun run check-types > .record-table-types.log 2>&1; bun test packages/core/src/ids/ids.test.ts; bunx biome format packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'bun run check > .record-table-check.log 2>&1'",
+ "/bin/zsh -lc 'tail -8 .record-table-types.log; tail -7 .record-table-check.log; bunx oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc \"rg '\"'^build.*(successful|Done in)'\"' .record-table-check.log; rm .record-table-check.log .record-table-types.log; git diff --check; git status --short\""
+]

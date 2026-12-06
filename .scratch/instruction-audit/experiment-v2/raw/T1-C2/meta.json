@@ -1,0 +1,61 @@
+{
+ "trial": "T1-C2",
+ "task": "T1",
+ "arm": "C",
+ "rep": "2",
+ "model": "gpt-6-astra",
+ "effort": "medium",
+ "commit": "cc9d635ce9a3dbe86123d134351af9ac37b13ebf",
+ "install_exit": 0,
+ "prompt_sha256": "8be66e29a5cd45e0ad854f596a16ebfd94ac50c5a1d72e469e85ee3f6f7fa2c3",
+ "command": [
+  "codex",
+  "exec",
+  "--json",
+  "-m",
+  "gpt-6-astra",
+  "-c",
+  "model_reasoning_effort=medium",
+  "--disable",
+  "plugins",
+  "--disable",
+  "remote_plugin",
+  "--disable",
+  "apps",
+  "--disable",
+  "image_generation",
+  "--disable",
+  "skill_search",
+  "-s",
+  "workspace-write",
+  "-C",
+  "/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C2",
+  "Fix workspaceSlug in packages/core/src/workspace/index.ts so truncating long names cannot leave a trailing hyphen and a valid lowercase alphanumeric suffix of 1\u201316 characters is preserved with a separator while the entire slug remains at most 64 characters. Preserve ordinary outputs, accent normalization and the workspace fallback. Add meaningful regression tests. Do not change other production modules or dependencies. Work only inside this checkout. Do not commit."
+ ],
+ "exit": 0,
+ "timed_out": false,
+ "seconds": 121,
+ "changed_files": [
+  "packages/core/src/workspace/index.ts",
+  "packages/core/src/workspace/workspace.test.ts"
+ ],
+ "usage": {
+  "input_tokens": 381103,
+  "cached_input_tokens": 348032,
+  "output_tokens": 2533,
+  "reasoning_output_tokens": 126
+ },
+ "attest": {
+  "session_logs": 1,
+  "agents_sha256": "e2b48b7c5320955fcd9667374aef6611fd6982aaee5b437eb63dc58529e7daa7",
+  "agents_bytes": 290,
+  "agents_contains_arm_file": true,
+  "skills_sha256": "2f3d34ed9c1dcebe6a241b95b8de505254b26bc521f03515eb2e828916fc59da",
+  "skills": [
+   "imagegen",
+   "openai-docs",
+   "skill-creator",
+   "skill-installer"
+  ]
+ }
+}

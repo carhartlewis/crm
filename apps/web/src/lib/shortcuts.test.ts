@@ -117,3 +117,28 @@ describe("ariaKeyShortcuts", () => {
     expect(ariaKeyShortcuts(pinnedShortcut(0)!, true)).toBe("Alt+1");
   });
 });
+
+describe("every binding", () => {
+  test("no two shortcuts share a key, except aliases of one binding", () => {
+    const owners = new Map<string, object>();
+    const clashes: string[] = [];
+
+    const bindings = [
+      ...Object.entries(shortcuts),
+      ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(
+        (index) => [`⌥${index + 1}`, pinnedShortcut(index)!] as const,
+      ),
+    ];
+
+    for (const [name, shortcut] of bindings) {
+      const key = toHotkey(shortcut);
+      const owner = owners.get(key);
+
+      if (owner && owner !== shortcut) clashes.push(`${name} ${key}`);
+
+      owners.set(key, shortcut);
+    }
+
+    expect(clashes).toEqual([]);
+  });
+});
