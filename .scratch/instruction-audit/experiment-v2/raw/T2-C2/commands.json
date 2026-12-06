@@ -1,0 +1,16 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g '*ids*' -g 'package.json' -g '*test*' packages/core | head -80\"",
+ "/bin/zsh -lc 'cat packages/core/src/ids/index.ts; cat packages/core/package.json; cat package.json; rg --files -g AGENTS.md'",
+ "/bin/zsh -lc 'cat packages/core/src/ids/ids.test.ts; git status --short; cat AGENTS.md'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C2/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C2/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'git diff --check; git status --short'",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts; bun run check'",
+ "/bin/zsh -lc \"rg -l 'sandbox SOCKS proxy tunnels|a public site is reached|resolves with the code when|loopback API receives' apps packages; bun run lint; bun run fmt:check; bun run check-types\"",
+ "/bin/zsh -lc 'bun test apps/desktop/src/loopback.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C2/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C2/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc \"rg 'error|Error|Exited|Done in|No fixes|Found .*warning' .record-table-check.log | head -45\"",
+ "/bin/zsh -lc \"rg -n -B 4 -A 5 '\"'^test +'\"\\\\| (error:|.*EADDRINUSE|.*EPERM)|\"'^lint|''^check-types.*Done in|''^build.*Done in'\"' .record-table-check.log\"",
+ "/bin/zsh -lc 'bun run check > .record-table-check.log 2>&1'",
+ "/bin/zsh -lc 'tail -8 .record-table-check.log; git diff --stat; git diff --check'",
+ "/bin/zsh -lc \"rg '\"'^build.*(Done in|successful)|''^test.*(code:|error: Failed)'\"' .record-table-check.log; rm .record-table-check.log; git status --short\""
+]

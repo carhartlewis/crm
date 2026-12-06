@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 
 /**
- * The one sanctioned effect (see the `no-use-effect` skill and AGENTS.md): set up a
+ * The one sanctioned effect (lint: `comp/no-direct-effect`; see the `no-use-effect` skill): set up a
  * subscription to an external system on mount and tear it down on unmount. Not for derived
  * state, data fetching, or reacting to user actions. To read the latest props or state inside
  * the listener, wrap the handler in `useEffectEvent`.

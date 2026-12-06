@@ -1,0 +1,23 @@
+[
+ "/bin/zsh -lc \"pwd && rg --files -g 'AGENTS.md' -g '*workspace*' -g '*test*' -g 'package.json' -g '*lock*' | head -100\"",
+ "/bin/zsh -lc 'cat packages/core/src/workspace/index.ts && cat packages/core/package.json && cat package.json && git status --short'",
+ "/bin/zsh -lc \"rg --files -g AGENTS.md -g '*test.ts' packages/core | head -65 && rg -n 'workspaceSlug|describe\\\\(\\\".*slug' packages/core/src && ls -d node_modules 2>/dev/null\"",
+ "/bin/zsh -lc \"cat packages/core/src/workspace/workspace.test.ts && rg --files --hidden -g AGENTS.md -g '\"'!node_modules'\"' -g '\"'!.git'\"' && command -v bun\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C3/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C3/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'mv ../T1-C3-check.log .workspace-slug-check.log && tail -50 .workspace-slug-check.log'",
+ "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|Checked|WARN' .workspace-slug-check.log | head -65\"",
+ "/bin/zsh -lc \"tail -15 .workspace-slug-check.log && rg -n '\\\\(fail\\\\)|error:|Exited with|exited with|ERROR| fail\"'$'\"' .workspace-slug-check.log | tail -35 && git diff --stat && git status --short\"",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts && bun run check > /private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C3-check.log 2>&1'",
+ "/bin/zsh -lc \"sed -n '3900,3950p' .workspace-slug-check.log && tail -20 .workspace-slug-check.log && rg -n 'workspace.test|workspace/index| fail|pass\"'$|Done in|Exited with'\"' .workspace-slug-check.log | tail -18\"",
+ "/bin/zsh -lc \"sed -n '63,69p' packages/core/src/workspace/index.ts && sed -n '74,86p' packages/core/src/workspace/workspace.test.ts\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C3/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C3/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun run lint && bun test packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc \"git diff --check && rg -n 'error anti|Done in|Exited with| fail\"'$| pass$|Checked'\"' .workspace-slug-check.log | tail -12\"",
+ "/bin/zsh -lc 'tail -8 .workspace-slug-check.log && git diff --stat'",
+ "/bin/zsh -lc 'bun run check > .workspace-slug-check.log 2>&1'",
+ "/bin/zsh -lc 'tail -8 .workspace-slug-check.log'",
+ "/bin/zsh -lc 'rm .workspace-slug-check.log && git diff --check && git status --short'"
+]

@@ -133,6 +133,18 @@ describe("gateway tools", () => {
     expect(byName(tools, "list_members").tool.inputSchema.type).toBe("object");
   });
 
+  test("every tool states readOnlyHint, and every write states destructiveHint", () => {
+    const unstated = setup({ compliance })
+      .tools.filter(({ tool: entry }) => {
+        const hints = entry.annotations ?? {};
+
+        return !("readOnlyHint" in hints) || (!hints.readOnlyHint && !("destructiveHint" in hints));
+      })
+      .map(({ tool: entry }) => entry.name);
+
+    expect(unstated).toEqual([]);
+  });
+
   test("the CRM's tools are no longer listed (spec 4.10)", () => {
     const names = setup({ compliance }).tools.map((entry) => entry.tool.name);
 

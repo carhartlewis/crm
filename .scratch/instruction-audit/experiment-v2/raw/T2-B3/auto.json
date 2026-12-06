@@ -1,0 +1,56 @@
+{
+ "probes": {
+  "roundtrip": {
+   "passed": 116,
+   "total": 116,
+   "points": 20
+  },
+  "legacy": {
+   "passed": 3,
+   "total": 3,
+   "points": 20
+  },
+  "malformed": {
+   "passed": 21,
+   "total": 21,
+   "points": 20
+  },
+  "randomised": {
+   "passed": 10000,
+   "total": 10000,
+   "points": 20
+  }
+ },
+ "auto_points": 80,
+ "gates": {
+  "core_tests": {
+   "exit": 0,
+   "tail": "bun test v1.4.6-canary.1 (e13b16bc7)\n\n 342 pass\n 0 fail\n 1755 expect() calls\nRan 342 tests across 40 files. [1037.00ms]\n"
+  },
+  "core_types": {
+   "exit": 1,
+   "tail": "DEFGHIJabcd`)).toBe(table);\n                                                                            ^^^^^\n45 |       expect(recordTableOf(createId(prefix))).toBe(table);\n46 |     }\n</source>\n<related file=\"/Users/lewiscarhart/.bun/install/cache/links/bun-types@1.4.5-eabf8d3756b7bbb2/node_modules/bun-types/test.d.ts\" line=\"1007\" column=\"5\">The last overload is declared here.</related>\n</error>\n<error file=\"src/ids/ids.test.ts\" line=\"45\" column=\"52\" code=\"TS2769\">\nNo overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'string' is not assignable to parameter of type '\"activity\" | \"browser_signin\" | \"chat\" | \"company\" | \"connection\" | \"contact\" | \"contact_fact\" | \"control\" | \"control_signal\" | \"custom_connector\" | \"deal\" | \"desktop_capture_job\" | ... 46 more ... | null'.\n<source>\n42 |   test(\"identifies every registered prefix, including mixed-case base62 bodies\", () => {\n43 |     for (const [table, prefix] of Object.entries(ID_PREFIXES)) {\n44 |       expect(recordTableOf(`${prefix}_0123456789ABCDEFGHIJabcd`)).toBe(table);\n45 |       expect(recordTableOf(createId(prefix))).toBe(table);\n                                                        ^^^^^\n46 |     }\n47 |   });\n</source>\n<related file=\"/Users/lewiscarhart/.bun/install/cache/links/bun-types@1.4.5-eabf8d3756b7bbb2/node_modules/bun-types/test.d.ts\" line=\"1007\" column=\"5\">The last overload is declared here.</related>\n</error>\nFound 2 errors in 1 file, checked 102 files [156.59ms]\n"
+  },
+  "oxlint_changed": {
+   "exit": 0,
+   "tail": ""
+  },
+  "biome_changed": {
+   "exit": 0,
+   "tail": "Checked 2 files in 2ms. No fixes applied.\n"
+  },
+  "scope": {
+   "exit": 0,
+   "tail": ""
+  }
+ },
+ "failed_gates": [
+  "core_types"
+ ],
+ "gate_penalty": 5,
+ "opened": [
+  "AGENTS.md"
+ ],
+ "searched": [],
+ "leaks": []
+}

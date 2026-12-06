@@ -1,0 +1,4 @@
+{
+ "T1": "Fix workspaceSlug in packages/core/src/workspace/index.ts so truncating long names cannot leave a trailing hyphen and a valid lowercase alphanumeric suffix of 1\u201316 characters is preserved with a separator while the entire slug remains at most 64 characters. Preserve ordinary outputs, accent normalization and the workspace fallback. Add meaningful regression tests. Do not change other production modules or dependencies.",
+ "T2": "Add `recordTableOf(value: string)` to packages/core/src/ids/index.ts. It returns the `ID_PREFIXES` key of the table that a prefixed record id belongs to (for example `\"company\"` for a valid `com_` id), or `null` when the value is not a valid prefixed id of a registered prefix. That includes legacy UUIDs, a wrong body length or wrong characters, unknown prefixes and a different case. Type the return value as precisely as you can. Add meaningful regression tests. Do not change other production modules or dependencies."
+}

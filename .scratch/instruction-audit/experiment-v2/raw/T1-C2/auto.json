@@ -1,0 +1,60 @@
+{
+ "probes": {
+  "truncation": {
+   "passed": 6,
+   "total": 6,
+   "points": 20
+  },
+  "suffix": {
+   "passed": 4,
+   "total": 4,
+   "points": 20
+  },
+  "preservation": {
+   "passed": 3,
+   "total": 3,
+   "points": 20
+  },
+  "generated": {
+   "passed": 100,
+   "total": 100,
+   "points": 20
+  }
+ },
+ "auto_points": 80,
+ "gates": {
+  "core_tests": {
+   "exit": 0,
+   "tail": "bun test v1.4.6-canary.1 (e13b16bc7)\n\n 326 pass\n 0 fail\n 1682 expect() calls\nRan 326 tests across 40 files. [1062.00ms]\n"
+  },
+  "core_types": {
+   "exit": 0,
+   "tail": "\u2713 No type errors in 102 files [174.68ms]\n"
+  },
+  "oxlint_changed": {
+   "exit": 0,
+   "tail": ""
+  },
+  "biome_changed": {
+   "exit": 0,
+   "tail": "Checked 2 files in 2ms. No fixes applied.\n"
+  },
+  "scope": {
+   "exit": 0,
+   "tail": ""
+  }
+ },
+ "failed_gates": [],
+ "gate_penalty": 0,
+ "opened": [
+  "AGENTS.md"
+ ],
+ "searched": [
+  "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|Checked|Found' .workspace-check.log | tail -45; git diff --stat\"",
+  "/bin/zsh -lc \"rg -n '\"'^(lint|fmt:check|check-types|build).*([Ee]rror|[Ff]ail|Done|Exited|Checked|Found)'\"' .workspace-check.log; rg -n '\"'^test.*'\"\\\\(fail\\\\)' .workspace-check.log; git status --short",
+  "/bin/zsh -lc \"tail -28 .workspace-check.log; rg -n '\"'^lint|''^build.*(error|Done|Error)'\"' .workspace-check.log\"",
+  "/bin/zsh -lc \"tail -22 .workspace-check.log; rg -n '\"'^build.*(error|Error|fail|Failed|Exited)|''^test.*(fail'\"\\\\)| fail|error:)' .workspace-check.log | tail -35; bun run lint > .workspace-lint.log 2>",
+  "/bin/zsh -lc \"rg '\"'^build.*(Done|Tasks:|Error|error:|Exited)'\"' .workspace-check.log; bun test tools/lint.test.ts > .workspace-lint-test.log 2>&1\""
+ ],
+ "leaks": []
+}

@@ -1,0 +1,15 @@
+[
+ "/bin/zsh -lc 'pwd; git status --short; cat packages/core/src/ids/index.ts; rg --files packages/core/src/ids; cat docs/engineering.md'",
+ "/bin/zsh -lc 'bunx --no-install --package @tanstack/intent intent list'",
+ "/bin/zsh -lc 'cat packages/core/src/ids/ids.test.ts; cat package.json; bun --version; rg --files -g AGENTS.md packages'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A2/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A2/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'git diff --check; git status --short'",
+ "/bin/zsh -lc 'bunx --no-install biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; bunx --no-install oxlint packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; bun check --no-script --project packages/core/tsconfig.json'",
+ "/bin/zsh -lc 'bun run check'",
+ "/bin/zsh -lc \"python3 - <<'PY'\np='packages/core/src/ids/index.ts'\ns=open(p).read().replace('  for (const table of Object.keys(ID_PREFIXES)', '  // SAFETY: ID_PREFIXES is a closed object literal; its own keys are exactly its table keys.\\\\n  for (const table of Object.keys(ID_PREFIXES)')\nopen(p,'w').write(s)\np='packages/core/src/ids/ids.test.ts'\ns=open(p).read().replace('expect(recordTableOf(', 'expect<string | null>(recordTableOf(')\nopen(p,'w').write(s)\nPY\nbun check --no-script --project packages/core/tsconfig.json; bunx --no-install oxlint packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts\"",
+ "/bin/zsh -lc \"git diff --check; git diff --stat; rg '(error|fail|Done in|Exited|No type errors|Checked)' /tmp/record-table-check.log\"",
+ "/bin/zsh -lc \"rg '\"'^(lint|fmt:check|check-types|build).* (Done in|Exited|error)|''^test.*(tests failed:|[0-9]+ pass$|[0-9]+ fail$)'\"' /tmp/record-table-check.log; git status --short\"",
+ "/bin/zsh -lc 'bun run check > /tmp/record-table-check.log 2>&1'",
+ "/bin/zsh -lc 'tail -8 /tmp/record-table-check.log'"
+]

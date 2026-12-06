@@ -1,0 +1,26 @@
+{
+  "kind": "automated-probes",
+  "root": "/Users/lewiscarhart/.t3/worktrees/crm/t3-52760b2b-c6182fc18296783a",
+  "results": {
+    "truncation": {
+      "passed": 5,
+      "total": 6,
+      "points": 0
+    },
+    "suffix": {
+      "passed": 3,
+      "total": 4,
+      "points": 0
+    },
+    "preservation": {
+      "passed": 3,
+      "total": 3,
+      "points": 20
+    },
+    "generated": {
+      "passed": 93,
+      "total": 100,
+      "points": 0
+    }
+  }
+}

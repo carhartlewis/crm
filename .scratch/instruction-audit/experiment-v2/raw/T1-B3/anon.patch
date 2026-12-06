@@ -1,0 +1,61 @@
+diff --git a/packages/core/src/workspace/index.ts b/packages/core/src/workspace/index.ts
+--- a/packages/core/src/workspace/index.ts
++++ b/packages/core/src/workspace/index.ts
+@@ -62,6 +62,7 @@ export function normalizeWorkspaceName(input: string): WorkspaceNameResult {
+ 
+ /** URL-safe slug from the name; `suffix` disambiguates when the slug is taken. */
+ export function workspaceSlug(name: string, suffix?: string) {
++  const baseLimit = suffix ? Math.min(48, 64 - suffix.length - 1) : 48;
+   const base =
+     name
+       .normalize("NFKD")
+@@ -69,7 +70,8 @@ export function workspaceSlug(name: string, suffix?: string) {
+       .toLowerCase()
+       .replaceAll(/[^a-z\d]+/g, "-")
+       .replaceAll(/^-+|-+$/g, "")
+-      .slice(0, 48) || "workspace";
++      .slice(0, baseLimit)
++      .replaceAll(/-+$/g, "") || "workspace";
+ 
+   return suffix ? `${base}-${suffix}` : base;
+ }
+diff --git a/packages/core/src/workspace/workspace.test.ts b/packages/core/src/workspace/workspace.test.ts
+--- a/packages/core/src/workspace/workspace.test.ts
++++ b/packages/core/src/workspace/workspace.test.ts
+@@ -48,6 +48,36 @@ describe("workspaceSlug", () => {
+     expect(workspaceSlug("Acme Café & Co.")).toBe("acme-cafe-co");
+     expect(workspaceSlug("Acme", "x7k2")).toBe("acme-x7k2");
+     expect(workspaceSlug("!!!")).toBe("workspace");
++    expect(workspaceSlug("Acme Café & Co.", "a1")).toBe("acme-cafe-co-a1");
++    expect(workspaceSlug("A".repeat(80))).toBe("a".repeat(48));
++    expect(workspaceSlug("Acme", "")).toBe("acme");
++    for (const name of ["", "   ", "!!!", "東京"]) {
++      expect(workspaceSlug(name)).toBe("workspace");
++      expect(workspaceSlug(name, "0123456789abcdef")).toBe("workspace-0123456789abcdef");
++    }
++  });
++
++  test("removes a hyphen exposed by truncating the name", () => {
++    const name = `${"é".repeat(47)} & Company`;
++    expect(workspaceSlug(name)).toBe("e".repeat(47));
++    expect(workspaceSlug(name, "x7k2")).toBe(`${"e".repeat(47)}-x7k2`);
++  });
++
++  test("preserves every supported suffix length within the slug limit", () => {
++    for (let length = 1; length <= 16; length++) {
++      const suffix = "0123456789abcdef".slice(0, length);
++      const slug = workspaceSlug("A".repeat(80), suffix);
++      expect(slug).toBe(`${"a".repeat(length === 16 ? 47 : 48)}-${suffix}`);
++      expect(slug.length).toBeLessThanOrEqual(64);
++      expect(isWorkspaceSlug(slug)).toBe(true);
++    }
++  });
++
++  test("removes a hyphen exposed by reserving space for a 16-character suffix", () => {
++    const suffix = "0123456789abcdef";
++    const slug = workspaceSlug(`${"A".repeat(46)} & Company`, suffix);
++    expect(slug).toBe(`${"a".repeat(46)}-${suffix}`);
++    expect(isWorkspaceSlug(slug)).toBe(true);
+   });
+ });
+ 

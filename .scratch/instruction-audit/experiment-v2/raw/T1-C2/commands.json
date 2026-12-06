@@ -1,0 +1,19 @@
+[
+ "/bin/zsh -lc \"pwd; git status --short; rg --files -g AGENTS.md -g '*workspace*' -g '*test*' -g package.json -g '*lock*' -g '*config*' packages/core | head -80; cat packages/core/src/workspace/index.ts; cat package.json; cat packages/core/package.json\"",
+ "/bin/zsh -lc \"rg --files -g AGENTS.md -g '\"'!node_modules'\"' -g '\"'!vendor'\"'; cat packages/core/src/workspace/workspace.test.ts; rg 'workspaceSlug\\\\(' apps packages/core/src\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C2/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C2/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'mv /tmp/t1-c2-workspace-check.log .workspace-check.log; tail -60 .workspace-check.log'",
+ "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|Checked|Found' .workspace-check.log | tail -45; git diff --stat\"",
+ "/bin/zsh -lc 'head -75 .workspace-check.log; tail -12 .workspace-check.log'",
+ "/bin/zsh -lc \"rg -n '\"'^(lint|fmt:check|check-types|build).*([Ee]rror|[Ff]ail|Done|Exited|Checked|Found)'\"' .workspace-check.log; rg -n '\"'^test.*'\"\\\\(fail\\\\)' .workspace-check.log; git status --short\"",
+ "/bin/zsh -lc \"tail -28 .workspace-check.log; rg -n '\"'^lint|''^build.*(error|Done|Error)'\"' .workspace-check.log\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-C2/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc \"sed -n '4170,4210p' .workspace-check.log; tail -8 .workspace-check.log\"",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts; bun run check > /tmp/t1-c2-workspace-check.log 2>&1'",
+ "/bin/zsh -lc \"tail -22 .workspace-check.log; rg -n '\"'^build.*(error|Error|fail|Failed|Exited)|''^test.*(fail'\"\\\\)| fail|error:)' .workspace-check.log | tail -35; bun run lint > .workspace-lint.log 2>&1\"",
+ "/bin/zsh -lc \"rg '\"'^build.*(Done|Tasks:|Error|error:|Exited)'\"' .workspace-check.log; bun test tools/lint.test.ts > .workspace-lint-test.log 2>&1\"",
+ "/bin/zsh -lc 'cat .workspace-lint.log; git diff --check; git diff -- packages/core/src/workspace/index.ts; tail -6 .workspace-lint-test.log'",
+ "/bin/zsh -lc 'rm .workspace-check.log .workspace-lint.log .workspace-lint-test.log; git status --short'"
+]

@@ -1,0 +1,16 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g AGENTS.md -g '*workspace*' -g package.json -g bun.lock | head -60\"",
+ "/bin/zsh -lc \"git status --short; cat packages/core/src/workspace/index.ts; rg --files packages/core | rg '(workspace|AGENTS|package.json)'\"",
+ "/bin/zsh -lc 'cat AGENTS.md; cat packages/core/src/workspace/workspace.test.ts; cat packages/core/package.json; cat package.json'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B1/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'ls node_modules/.bin/biome node_modules/.bin/oxlint; git diff --check; git diff --stat'",
+ "/bin/zsh -lc 'node_modules/.bin/biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'node_modules/.bin/oxlint --deny-warnings packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B1/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'git diff --check; git status --short'",
+ "/bin/zsh -lc 'node_modules/.bin/biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'node_modules/.bin/oxlint --deny-warnings packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'"
+]

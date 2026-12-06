@@ -1,0 +1,23 @@
+[
+ "/bin/zsh -lc 'pwd && git status --short && cat packages/core/src/ids/index.ts && rg --files packages/core/src/ids && cat docs/engineering.md'",
+ "/bin/zsh -lc 'bunx --no-install --package @tanstack/intent intent list'",
+ "/bin/zsh -lc 'cat packages/core/src/ids/ids.test.ts && cat package.json && bun --version && rg --files -g AGENTS.md packages && test -d node_modules'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'tail -n 25 /tmp/t2-a3-check.log && git diff --check && git diff --stat'",
+ "/bin/zsh -lc \"head -n 25 /tmp/t2-a3-check.log && rg -n 'error:|error TS|not found|fail\\\\)|Exited| fail|error\\\\]' /tmp/t2-a3-check.log | head -n 35\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'tail -n 12 /tmp/t2-a3-check.log'",
+ "/bin/zsh -lc 'bun run check > /tmp/t2-a3-check.log 2>&1'",
+ "/bin/zsh -lc \"rg -n '(error TS|\\\\(fail\\\\)|error:|Checked |Found |Exited with|Done in| fail\"'$)'\"' .check-record-ids.log | tail -n 25 && tail -n 5 /tmp/t2-a3-check.log\"",
+ "/bin/zsh -lc \"rg -n '\"'^(lint|fmt:check|build|check-types)'\"' .check-record-ids.log | tail -n 65\"",
+ "/bin/zsh -lc 'bun run check > .check-record-ids.log 2>&1'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'tail -n 8 .check-record-ids.log && git status --short'",
+ "/bin/zsh -lc \"rg -n '\"'^(lint|build).*'\"' .check-record-ids.log | tail -n 15 && rg '\\\\(fail\\\\)' .check-record-ids.log && git diff --check\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-A3/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun run lint && bun run fmt:check'",
+ "/bin/zsh -lc 'bun run check > .check-record-ids.log 2>&1'",
+ "/bin/zsh -lc \"tail -n 8 .check-record-ids.log && rg '\"'^build.*(error|ERROR|Done|Exited|Tasks)'\"' .check-record-ids.log\"",
+ "/bin/zsh -lc 'rm .check-record-ids.log /tmp/t2-a3-check.log\nbun test packages/core/src/ids/ids.test.ts\n git diff --check\n git status --short'"
+]

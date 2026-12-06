@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -15,6 +15,7 @@ async function lint(source: string, filename = "fixture.tsx") {
   try {
     const path = join(directory, filename);
 
+    await mkdir(dirname(path), { recursive: true });
     await writeFile(path, source);
 
     const child = Bun.spawn(
@@ -119,5 +120,64 @@ describe("lint policy through the real Oxlint CLI", () => {
     );
 
     expect(result.output).not.toContain("no-direct-effect");
+  });
+});
+
+describe("web server boundary", () => {
+  test.each([
+    'import { createAuth } from "@comp/core/auth"; export { createAuth };',
+    'export * from "@comp/core/db";',
+    'export { createRedisKv } from "@comp/core/kv";',
+    'export const load = () => import("@comp/core/storage");',
+    'export const memory = require("@comp/memory/testing");',
+  ])("rejects server imports: %s", async (source) => {
+    const result = await lint(source, "apps/web/src/boundary.ts");
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain("comp(no-server-imports)");
+  });
+
+  test("allows client-safe auth and API entry points", async () => {
+    const result = await lint(
+      'export * from "@comp/core/auth/client"; export * from "@comp/core/api";',
+      "apps/web/src/boundary.ts",
+    );
+
+    expect(result.output).not.toContain("comp(no-server-imports)");
+  });
+
+  test("allows server code to use server entry points", async () => {
+    const result = await lint('export * from "@comp/core/db";', "apps/api/src/boundary.ts");
+
+    expect(result.output).not.toContain("comp(no-server-imports)");
+  });
+});
+
+describe("workspace boundaries", () => {
+  test.each([
+    ['import { db } from "@comp/core/src/db";', "apps/api/src/x.ts"],
+    ['import { db } from "../../../packages/core/src/db";', "apps/api/src/x.ts"],
+    ['export * from "../../../../packages/ui/src/components/button";', "apps/web/src/lib/x.ts"],
+  ])("rejects another workspace's src path: %s", async (source, filename) => {
+    const result = await lint(source, filename);
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain("comp(no-cross-workspace-src)");
+  });
+
+  test("allows package exports and relative imports inside a workspace", async () => {
+    const result = await lint(
+      'export * from "@comp/core/ids"; export * from "../lib/x"; export * from "./y";',
+      "apps/api/src/services/z.ts",
+    );
+
+    expect(result.output).not.toContain("comp(no-cross-workspace-src)");
+  });
+
+  test("rejects the Carbon bucket module", async () => {
+    const result = await lint('export { Close16 } from "@carbon/icons";', "apps/web/src/x.ts");
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain("@carbon/icons");
   });
 });

@@ -1,0 +1,15 @@
+[
+ "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g '*ids*' -g 'package.json' -g 'tsconfig.json' packages/core . | head -80\"",
+ "/bin/zsh -lc 'git status --short; cat packages/core/src/ids/index.ts; cat packages/core/package.json; rg --files packages/core/src/ids'",
+ "/bin/zsh -lc \"sed -n '175,215p' AGENTS.md; command -v bun; cat packages/core/tsconfig.json; rg 'expectTypeOf' packages/core/src -m 2 | head\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B1/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B1/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'node_modules/.bin/tsc --noEmit --strict --skipLibCheck --target esnext --module preserve --moduleResolution bundler --allowImportingTsExtensions --resolveJsonModule --types bun packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'node_modules/.bin/biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; node_modules/.bin/oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B1/packages/core/src/ids/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'node_modules/.bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target esnext --module preserve --moduleResolution bundler --allowImportingTsExtensions --resolveJsonModule --types bun packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'node_modules/.bin/oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; node_modules/.bin/biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; git diff --check; git diff --stat; git status --short'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-B1/packages/core/src/ids/ids.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'node_modules/.bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target esnext --module preserve --moduleResolution bundler --allowImportingTsExtensions --resolveJsonModule --types bun packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts'",
+ "/bin/zsh -lc 'bun test packages/core/src/ids/ids.test.ts; node_modules/.bin/oxlint --deny-warnings packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; node_modules/.bin/biome format packages/core/src/ids/index.ts packages/core/src/ids/ids.test.ts; git diff --check'"
+]

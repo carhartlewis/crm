@@ -1,0 +1,14 @@
+[
+ "/bin/zsh -lc \"pwd && rg --files -g 'AGENTS.md' -g '*workspace*' -g 'package.json' packages/core | head -60\"",
+ "/bin/zsh -lc 'cat packages/core/src/workspace/index.ts && rg --files packages/core/src/workspace && cat packages/core/package.json && git status --short'",
+ "/bin/zsh -lc 'for p in AGENTS.md packages/AGENTS.md packages/core/AGENTS.md packages/core/src/AGENTS.md packages/core/src/workspace/AGENTS.md; do if test -f \"$p\"; then cat \"$p\"; fi; done'",
+ "/bin/zsh -lc 'cat packages/core/src/workspace/workspace.test.ts && cat package.json'",
+ "/bin/zsh -lc \"sed -n '120,175p' AGENTS.md; rg --files -g AGENTS.md packages; command -v bun\"",
+ "/bin/zsh -lc \"sed -n '175,230p' AGENTS.md\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B3/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-B3/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'git diff --check && git diff --stat && git status --short'",
+ "/bin/zsh -lc 'test -x node_modules/.bin/biome && node_modules/.bin/biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts'"
+]

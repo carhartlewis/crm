@@ -1,0 +1,3126 @@
+[
+  {
+    "section": "Skill Loading",
+    "line": 4,
+    "clause": "Use the repository’s installed Intent. If it is unavailable, report the missing dependency",
+    "category": "judgment",
+    "evidence": [
+      "intent-managed block (lines 1-11)"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Use the installed @tanstack/intent; if missing, report it, don't download one."
+  },
+  {
+    "section": "Skill Loading",
+    "line": 5,
+    "clause": "Before editing files for a substantial task:",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Skill Loading",
+    "line": 6,
+    "clause": "Run `bunx --no-install --package @tanstack/intent intent list`",
+    "category": "judgment",
+    "evidence": [
+      "intent-managed block"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Before substantial edits, run `intent list` and load a matching skill."
+  },
+  {
+    "section": "Skill Loading",
+    "line": 7,
+    "clause": "If a listed skill matches the task, run `bunx --no-install --package @tanstack/intent intent load",
+    "category": "judgment",
+    "evidence": [
+      "intent-managed block"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Skill Loading",
+    "line": 8,
+    "clause": "Use the loaded `SKILL.md` guidance while making the change.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Skill Loading",
+    "line": 9,
+    "clause": "Monorepos: when working across packages, run the skill check from the workspace root",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Prefer the most specific package skill."
+  },
+  {
+    "section": "Skill Loading",
+    "line": 10,
+    "clause": "Multiple matches: prefer the most specific local skill",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Merge with line 9."
+  },
+  {
+    "section": "This is NOT the Turborepo you know",
+    "line": 17,
+    "clause": "Turborepo configuration, task behavior, and CLI commands can vary between installed versions",
+    "category": "judgment",
+    "evidence": [
+      "turbo-managed block"
+    ],
+    "check": null,
+    "concise": false,
+    "rewrite": "Read the installed turbo/docs before changing Turbo config."
+  },
+  {
+    "section": "This is NOT the Turborepo you know",
+    "line": 19,
+    "clause": "Read `docs/README.md` inside that installed package first",
+    "category": "judgment",
+    "evidence": [
+      "turbo-managed block"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "This is NOT the Turborepo you know",
+    "line": 21,
+    "clause": "This block is written and re-added by `turbo` before repository-scoped commands",
+    "category": "restates-code",
+    "evidence": [
+      "turbo itself rewrites the block (crates/turborepo-cli agent_guidance.rs, external)"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 26,
+    "clause": "Use the Bun canary channel (`bun upgrade --canary`, 1.4.5 minimum) and the committed lockfile",
+    "category": "enforced",
+    "evidence": [
+      "package.json:41-43 engines.bun ^1.4.5",
+      ".github/workflows/ci.yml:40 --frozen-lockfile"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 26,
+    "clause": "Read `docs/engineering.md` before tooling, CI, UI, or performance work.",
+    "category": "judgment",
+    "evidence": [
+      "docs/engineering.md"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 27,
+    "clause": "Run `bun run check` after changes and fix failures.",
+    "category": "judgment",
+    "evidence": [
+      "package.json scripts.check"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Run `bun run check` after changes; fix every failure."
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 27,
+    "clause": "It runs lint, formatting validation, typechecks, tests, and builds concurrently.",
+    "category": "restates-code",
+    "evidence": [
+      "package.json scripts.check"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 28,
+    "clause": "Oxlint owns linting; Biome owns formatting (`bun run fmt`). Do not add overlapping ESLint/Prettier policies",
+    "category": "enforced",
+    "evidence": [
+      "tools/repository-policy.ts:47-55",
+      "tools/repository-policy.ts:75-80",
+      "tools/repository-policy.test.ts:114,163"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 29,
+    "clause": "Use `bun:test`, explicit dependency injection",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:30 anti-slop/no-module-mocking"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 29,
+    "clause": "meaningful behavior tests. Do not silence errors to pass checks.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Write behavior tests; never silence errors to pass checks."
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 30,
+    "clause": "Add a `check-types` script using `bun check --no-script` in each new source package.",
+    "category": "enforced",
+    "evidence": [
+      "tools/repository-policy.ts:31-34",
+      "tools/repository-policy.test.ts:114"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 30,
+    "clause": "Register actual build outputs and dependencies with Turbo.",
+    "category": "judgment",
+    "evidence": [
+      "*/turbo.json"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 31,
+    "clause": "Keep UI appearance in component variants/theme tokens. Use layout classes at call sites",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:43-51 shadcn/no-restyle allow layout, no-raw-colors, no-arbitrary-values",
+      "tools/lint.test.ts:62,69,86,95"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 31,
+    "clause": "maintain per-app shadcn discovery settings",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/components.json",
+      "packages/ui/components.json"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 32,
+    "clause": "Do not format or lint `.agents/skills/` or `.claude/skills/`",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:80-81",
+      "biome.json:12-13"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 32,
+    "clause": "or run their example tests.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "test-ci / bunfig test root excludes .agents and .claude",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 33,
+    "clause": "After adding or upgrading a dependency that ships agent skills",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "After adding a dependency that ships skills, run `bunx @tanstack/intent install`."
+  },
+  {
+    "section": "Engineering workflow",
+    "line": 33,
+    "clause": "`effect` and `eve` ship docs instead: read `node_modules/effect/AGENTS.md`",
+    "category": "judgment",
+    "evidence": [
+      "duplicates lines 44, 55"
+    ],
+    "check": null,
+    "concise": false,
+    "rewrite": "Drop; lines 44 and 55 say it."
+  },
+  {
+    "section": "Product and architecture",
+    "line": 37,
+    "clause": "Comp AI, a desktop-first compliance platform",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/lib/pages.ts (seven tabs)",
+      "apps/web/src/routes/_authed/_workspace/companies.tsx:3 redirect"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture",
+    "line": 37,
+    "clause": "Optimise for keyboard and mouse first; touch must work but is secondary.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 41,
+    "clause": "`apps/web`: React 19 client, bundled and served by Bun",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/build.ts",
+      "apps/web/package.json"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 41,
+    "clause": "No Vite.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "repository-policy: reject any `vite` dependency in workspace manifests",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 42,
+    "clause": "`apps/api`: Effect backend",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 43,
+    "clause": "`apps/desktop`: Electron shell.",
+    "category": "restates-code",
+    "evidence": [
+      "apps/desktop/src/main.ts",
+      "apps/desktop/src/device-checks/",
+      "apps/desktop/turbo.json"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 44,
+    "clause": "`apps/agent`: eve agent workspace (ADR 0038).",
+    "category": "restates-code",
+    "evidence": [
+      "apps/agent/package.json:29-31 ports 2000/2011",
+      "apps/api/src/services/agent-route.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 44,
+    "clause": "Code shared by both goes in `apps/agent/shared`.",
+    "category": "judgment",
+    "evidence": [
+      "apps/agent/shared"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 44,
+    "clause": "Read `node_modules/eve/docs/README.md` before writing Eve code.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 45,
+    "clause": "`packages/ui`: shared shadcn/ui components",
+    "category": "restates-code",
+    "evidence": [
+      "packages/ui/package.json exports"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 46,
+    "clause": "`packages/core`: shared domain code with explicit subpath exports.",
+    "category": "restates-code",
+    "evidence": [
+      "packages/core/package.json exports"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 46,
+    "clause": "Never import server-only subpaths from `apps/web`.",
+    "category": "enforced",
+    "evidence": [
+      "tools/oxlint/comp-plugin.mts:78-125 comp/no-server-imports",
+      ".oxlintrc.json:69",
+      "tools/lint.test.ts:126-155"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 47,
+    "clause": "`packages/compliance`: the compliance catalog and rules",
+    "category": "restates-code",
+    "evidence": [
+      "packages/compliance/package.json exports & scripts",
+      "packages/compliance/sources/manifest.json"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 47,
+    "clause": "A release's rows never change: a change that alters rows raises `IMPORTER_VERSION` and loads a new revision.",
+    "category": "judgment",
+    "evidence": [
+      "IMPORTER_VERSION"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Catalog rows never change in place: alter rows only by raising IMPORTER_VERSION."
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 48,
+    "clause": "Local infrastructure is part of the Turbo graph.",
+    "category": "restates-code",
+    "evidence": [
+      "turbo.json //#infra:up",
+      "packages/core/turbo.json db:migrate",
+      "package.json infra:* rename:* scripts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 48,
+    "clause": "Use Turbo commands, not ad-hoc scripts.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 49,
+    "clause": "The web dev server is `https://localhost:3000` over HTTP/2",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/dev-tls.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 50,
+    "clause": "Internal packages are Turborepo Just-in-Time packages",
+    "category": "enforced",
+    "evidence": [
+      "tools/repository-policy.ts:58-72",
+      "tools/repository-policy.test.ts:78"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 50,
+    "clause": "Do not author `.js`/`.mjs`/`.cjs` files; config files are TypeScript or JSON.",
+    "category": "enforceable",
+    "evidence": [
+      "git ls-files: 0 non-vendor .js/.mjs/.cjs today"
+    ],
+    "check": "repository-policy test: git ls-files outside .agents/.claude has no *.js|*.mjs|*.cjs",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 51,
+    "clause": "Apps depend on packages only through declared `workspace:*` dependencies",
+    "category": "enforced",
+    "evidence": [
+      "tools/repository-policy.ts:45"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 51,
+    "clause": "Never import another workspace's `src/` by path.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "no-restricted-imports patterns: ['**/packages/*/src/**','**/apps/*/src/**','../../*/src/**'] (cross-workspace relative)",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Effect",
+    "line": 55,
+    "clause": "Before writing Effect code, read `node_modules/effect/AGENTS.md` and the installed source.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Effect",
+    "line": 55,
+    "clause": "Model errors as typed failures, inject services through layers, and validate every external boundary with `Schema`.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 59,
+    "clause": "Prisma 8 (`@prisma/orm-postgres`, release candidate) owns the schema and every migration",
+    "category": "restates-code",
+    "evidence": [
+      "packages/core/src/prisma/contract.prisma"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 59,
+    "clause": "Use the `prisma-8` skill; it overrides anything you remember about Prisma 7",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 59,
+    "clause": "Commit the emitted `contract.json`/`contract.d.ts` and `migrations/`.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "CI: run `prisma contract emit` then `git diff --exit-code packages/core/src/prisma`",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 59,
+    "clause": "Never reset or drop a database.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 59,
+    "clause": "keep its tables in sync with `getAuthTables` when auth plugins change.",
+    "category": "enforceable",
+    "evidence": [
+      "packages/core/src/prisma/contract.prisma:4 (comment only)"
+    ],
+    "check": "unit test: getAuthTables(authOptions) fields ⊆ contract.json models",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 60,
+    "clause": "Record ids come from `createId(ID_PREFIXES.<table>)` in `@comp/core/ids`",
+    "category": "restates-code",
+    "evidence": [
+      "packages/core/src/ids",
+      "isRecordId"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 60,
+    "clause": "Never `crypto.randomUUID()` for a record.",
+    "category": "enforceable",
+    "evidence": [
+      "~11 legitimate non-record randomUUID sites (Memory.ts:1101, attachments.ts:57, ...)"
+    ],
+    "check": "lint: flag crypto.randomUUID in apps/api/src/services and apps/web/src/lib with inline-disable reasons at existing non-record sites",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 61,
+    "clause": "Postgres is the source of truth. Use TanStack DB collections synced through ElectricSQL for records",
+    "category": "judgment",
+    "evidence": [
+      "apps/web/src/lib/sync-collections.ts"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Records are TanStack DB collections synced by Electric; reads, filters and sorts stay local."
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 61,
+    "clause": "The SCF catalog (`scf_*`) never syncs",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/http/sync-proxy.test.ts:433"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 62,
+    "clause": "Writes are optimistic. Collection mutation handlers call the Effect API",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/lib/synced-records.ts",
+      "txid returns in API routes"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 63,
+    "clause": "Electric shapes are requested through the Effect API",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/http/sync-proxy.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 63,
+    "clause": "Never expose the Electric service directly.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 64,
+    "clause": "Each shape fixes its table, row filter and, where a table holds secrets or bulk data, its columns",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/http/sync-proxy.test.ts:167-203"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 64,
+    "clause": "Per-workspace collections go through `perWorkspace`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/lib/sync-collections.ts perWorkspace"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Data and sync",
+    "line": 65,
+    "clause": "Use TanStack Query (one shared `QueryClient`, one `queryOptions` definition per resource) only for data that is not synced",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 69,
+    "clause": "In UI copy and new code, say \"workspace\"; better-auth's API stays `organization.*`.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 70,
+    "clause": "The schema (`workspaceSchema`) and the name and website rules",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/workspace normalizeWorkspaceName, normalizeWebsite"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 71,
+    "clause": "Signed-in users without a workspace go to `/setup-workspace`.",
+    "category": "restates-code",
+    "evidence": [
+      "routes/_authed guards",
+      "packages/core/src/auth/server.ts session create.before"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workspaces",
+    "line": 72,
+    "clause": "Invitation emails are not configured yet; add `sendInvitationEmail`",
+    "category": "judgment",
+    "evidence": [
+      "no sendInvitationEmail in code"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Invites have no email provider; add sendInvitationEmail before enabling them."
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 76,
+    "clause": "better-auth via `createAuth` from `@comp/core/auth`, wrapped as the Effect `Auth` service",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/Auth.ts",
+      "@comp/core/api Authentication"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 76,
+    "clause": "Other services (the Eve agent) verify sessions by forwarding the cookie to `/api/account/me`, never by reading auth tables.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 77,
+    "clause": "never read env vars inside `packages/core`.",
+    "category": "enforceable",
+    "evidence": [
+      "git grep process.env|Bun.env packages/core/src: 0 hits"
+    ],
+    "check": "lint override for packages/core/src: no-restricted-properties process.env / Bun.env",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 78,
+    "clause": "Redis through Bun's native `RedisClient` (no client dependency",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "repository-policy: reject ioredis/redis/@redis/* dependencies",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 78,
+    "clause": "Always set a TTL on cached data.",
+    "category": "judgment",
+    "evidence": [
+      "createRedisKv / createPreloader"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 79,
+    "clause": "`BETTER_AUTH_SECRET` must be at least 32 characters; the API refuses to start otherwise",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/config.ts:8"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 80,
+    "clause": "Keep better-auth's `session.cookieCache` disabled.",
+    "category": "enforceable",
+    "evidence": [
+      "packages/core/src/auth/server.ts:452"
+    ],
+    "check": "unit test asserting createAuth options session.cookieCache.enabled === false",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 81,
+    "clause": "Tests use `createMemoryKv` with an injected clock.",
+    "category": "restates-code",
+    "evidence": [
+      "createMemoryKv"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 82,
+    "clause": "Images go through `@comp/core/storage` (server-only)",
+    "category": "restates-code",
+    "evidence": [
+      "packages/core/src/storage",
+      "packages/core/src/auth/sign-in-images.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Auth and cache",
+    "line": 82,
+    "clause": "Storage origins must be in the desktop CSP `img-src`.",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/security.test.ts:72"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 86,
+    "clause": "TanStack Router with file-based routes.",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web routeTree.gen.ts, *.lazy.tsx routes"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 87,
+    "clause": "Set `defaultPreload: 'intent'`, `defaultPreloadDelay: 50`, `defaultPreloadStaleTime: 0`.",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/router.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 87,
+    "clause": "Disable preloading on low-value links.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 88,
+    "clause": "Route loaders start critical data while the route chunk downloads.",
+    "category": "judgment",
+    "evidence": [
+      "dup of line 182"
+    ],
+    "check": null,
+    "concise": false,
+    "rewrite": "Merge into line 182."
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 89,
+    "clause": "ForesightJS for primary navigation",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/components/shell/nav-link.tsx:10-55"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 89,
+    "clause": "plus the native `PointerEvent.getPredictedEvents()` delegate for `a[data-prefetch]` links",
+    "category": "stale",
+    "evidence": [
+      "no getPredictedEvents / data-prefetch / saveData anywhere in apps/web/src or packages/ui/src"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 90,
+    "clause": "Use nuqs (TanStack Router adapter) for UI overlay state",
+    "category": "restates-code",
+    "evidence": [
+      "nuqs usage in apps/web/src/lib/records.ts, create-sheet.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 90,
+    "clause": "Never write the same key from both.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 91,
+    "clause": "Code-split components with `preloadable()` (`@comp/ui/lib/preloadable`), not `React.lazy`",
+    "category": "enforceable",
+    "evidence": [
+      "apps/web/src/components/onboarding-shell.tsx:5 (one justified lazy)"
+    ],
+    "check": "no-restricted-imports importNames ['lazy'] from react (+ React.lazy member check in comp plugin), disable at the one site",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Routing, URL state, and prefetching",
+    "line": 92,
+    "clause": "ForesightJS runs with `setDataAttributes: false`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/components/shell/nav-link.tsx:18-20"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 96,
+    "clause": "A vendor connects through an integration: one entry of the `@comp/integrations` catalog",
+    "category": "restates-code",
+    "evidence": [
+      "packages/integrations catalog types"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 96,
+    "clause": "never add per-app tool lists, and `mcp-oauth` entries never name scopes.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "type: mcp-oauth connect variant with `scopes?: never`, or catalog test",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 97,
+    "clause": "A `connection` row is one account of one vendor",
+    "category": "restates-code",
+    "evidence": [
+      "contract.prisma connection",
+      "routes settings/connections"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 98,
+    "clause": "Credentials are sealed with AES-256-GCM",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/credentials.ts",
+      "credentials.test.ts",
+      "connections/aws.ts:368"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 98,
+    "clause": "they never reach a shape, a job, a log, a tool result, the agent or a step token.",
+    "category": "judgment",
+    "evidence": [
+      "sync-proxy.test.ts:167 covers shapes only"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Sealed credentials never leave API code: no shape, job, log, tool result, agent or step token."
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 99,
+    "clause": "A failed refresh, role assume or upstream sign-in sets `needs_reconnect`",
+    "category": "restates-code",
+    "evidence": [
+      "connections code, vendor.connection_lost event"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 99,
+    "clause": "Never retry a lost connection by hand.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 100,
+    "clause": "Access is `read` (tools with `readOnlyHint: true`) or `write`",
+    "category": "restates-code",
+    "evidence": [
+      "connections/native-tools.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 100,
+    "clause": "give each an honest `readOnlyHint`.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 101,
+    "clause": "An `api-key` connect checks the values with one read call",
+    "category": "restates-code",
+    "evidence": [
+      "connections/api-keys.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 102,
+    "clause": "The gateway lists the workspace's active connections",
+    "category": "restates-code",
+    "evidence": [
+      "gateway code, Redis tools/list cache"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 103,
+    "clause": "Slack is a `workspace` `oauth` entry",
+    "category": "restates-code",
+    "evidence": [
+      "slack_member",
+      "slack-card.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 104,
+    "clause": "Workspace skills: a pinned copy from skills.sh",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/integrations/skills-sh",
+      "/api/agent/skills"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 105,
+    "clause": "Logos for apps and workspaces come from context.dev by domain",
+    "category": "restates-code",
+    "evidence": [
+      "ImageCache.logo"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 105,
+    "clause": "Never hotlink or bundle vendor logos.",
+    "category": "judgment",
+    "evidence": [
+      "desktop CSP img-src partially (security.test.ts:72)"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 106,
+    "clause": "The agent reaches apps only through `/api/mcp`",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Connections (ADR 0013, ADR 0053, spec 9.1)",
+    "line": 106,
+    "clause": "keep its eve connection file named `connections`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/agent/agents/comp/agent/connections"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 110,
+    "clause": "`/` is Overview: the New chat composer.",
+    "category": "restates-code",
+    "evidence": [
+      "lib/pages.ts",
+      "chat-drag.ts",
+      "sidebar.recent_order",
+      "pinned-order.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 111,
+    "clause": "There are no spaces (ADR 0034, ADR 0048): every chat is private",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/chat canSee",
+      "Chats service",
+      "routes spaces redirect"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 112,
+    "clause": "Browsers reach the agent only through `/api/chats/<id>/agent/*`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api chat agent proxy"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 112,
+    "clause": "Never add a cookie or browser auth to the eve channel.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 113,
+    "clause": "The desktop browser relay runs over one WebSocket per end",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/browser-relay/link",
+      "apps/agent/shared/browser/relay-socket.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 113,
+    "clause": "Never add a timer poll.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 114,
+    "clause": "The Browser pane streams over WebSockets",
+    "category": "restates-code",
+    "evidence": [
+      "chat browser pane code"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 114,
+    "clause": "Never poll for frames or state.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 115,
+    "clause": "In the desktop app a chat's browser is native",
+    "category": "restates-code",
+    "evidence": [
+      "NativeBrowserHost"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 116,
+    "clause": "The native browser must look like Chrome to sites",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/security.test.ts:131,139",
+      "apps/desktop/scripts/native-fingerprint.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 116,
+    "clause": "Never forward `Runtime.enable` or `Debugger.enable` to a page.",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/native-browser/debugger.test.ts:50"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 117,
+    "clause": "The person and the agent share the chat's browser",
+    "category": "restates-code",
+    "evidence": [
+      "isSignInPage in @comp/core/browser-steps"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 118,
+    "clause": "The chat agent runs on Claude Sonnet 5.5",
+    "category": "restates-code",
+    "evidence": [
+      "apps/agent/agents/comp/agent/agent.ts:7"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 118,
+    "clause": "Keep results small and definite: don't add tools or skills the agent must load or call before acting.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 119,
+    "clause": "Everything the agent does in Comp AI is an MCP tool on our better-auth gateway",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/comp-tools.ts",
+      "compliance-tools.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 119,
+    "clause": "The CRM tools are no longer listed (spec 4.10)",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/comp-tools.test.ts:136"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 119,
+    "clause": "Add new capabilities there, never as agent-local tools.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 120,
+    "clause": "Each chat has a permission mode (ADR 0019)",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/chat callKind, callDecision"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 120,
+    "clause": "give every new tool honest `readOnlyHint`/`destructiveHint` annotations.",
+    "category": "enforceable",
+    "evidence": [
+      "comp-tools.test.ts:130-132 spot-checks three tools"
+    ],
+    "check": "test: every tool from gateway listTools has readOnlyHint explicitly boolean (and destructiveHint when not readOnly)",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 121,
+    "clause": "In a chat, the agent calls the API (gateway, skills, memory) with `comp1.` tokens",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/auth/agent-token"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 122,
+    "clause": "Speed: the API keeps a prewarmed eve session in Redis",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/Chats.ts chat:history"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Chats (ADR 0018, ADR 0048)",
+    "line": 122,
+    "clause": "keep unused parts out (first-view CSS counts every class in `packages/ui`)",
+    "category": "enforced",
+    "evidence": [
+      "apps/web/bundler/budget.ts:19 firstViewCss"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 126,
+    "clause": "`@comp/memory` (server-only) holds the memory store interface",
+    "category": "restates-code",
+    "evidence": [
+      "packages/memory",
+      "@comp/memory/testing"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 127,
+    "clause": "One Supermemory namespace per workspace and per company, contact and deal",
+    "category": "restates-code",
+    "evidence": [
+      "memoryNamespace",
+      "Memory.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 127,
+    "clause": "The API's `Memory` service is the only writer",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 128,
+    "clause": "Workspace settings → Workspace Memory",
+    "category": "restates-code",
+    "evidence": [
+      "routes/_authed/_workspace/settings/memory.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 128,
+    "clause": "and the Knowledge tab of each company, contact and deal.",
+    "category": "stale",
+    "evidence": [
+      "apps/web/src/components/shell/record-sheets.tsx:38 'No kind has a Knowledge tab in phase 1'",
+      "companies.tsx:3 redirects"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 129,
+    "clause": "Memory syncs like CRM records (ADR 0037).",
+    "category": "restates-code",
+    "evidence": [
+      "lib/memory-sources.ts",
+      "lib/memory-facts.ts",
+      "toMemoryGraph",
+      "copiedSourceId"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 130,
+    "clause": "Only the `Memory` service writes the copy.",
+    "category": "restates-code",
+    "evidence": [
+      "memory-copy.ts",
+      "memory-copy-bullmq.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 130,
+    "clause": "refresh: the workspace's own, its companies, and contacts and deals",
+    "category": "stale",
+    "evidence": [
+      "CRM records left the app (spec 4.10); verify Memory refresh scope"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 130,
+    "clause": "Never poll memory from the browser.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 131,
+    "clause": "⌘K searches the synced facts of the workspace, its companies, contacts and deals",
+    "category": "stale",
+    "evidence": [
+      "apps/web/src/components/shell/command-palette.tsx:219-230 workspace facts only; facts open /settings/memory"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 132,
+    "clause": "New workspaces and companies with a domain are researched through context.dev",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/brand research"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 133,
+    "clause": "A contact's brief (`comp__write_contact_brief`) and a deal's brief",
+    "category": "stale",
+    "evidence": [
+      "apps/api/src/services/intel-tools.ts:167 intelTools not referenced anywhere else",
+      "comp-tools.ts:51"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 134,
+    "clause": "The agent's `comp` memory slot recalls before each turn and asks Jev",
+    "category": "restates-code",
+    "evidence": [
+      "apps/agent/agents/comp/agent/memory"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 134,
+    "clause": "Jev alone decides: chats themselves are never saved (ADR 0021).",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Jev alone picks facts; never save chats; keep the member's words, never summarise them."
+  },
+  {
+    "section": "Product and architecture / Memory (ADR 0014)",
+    "line": 135,
+    "clause": "The memory graph has one core, the workspace or company",
+    "category": "restates-code",
+    "evidence": [
+      "MEMORY_CORE_ID",
+      "toMemoryGraph"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 139,
+    "clause": "A workflow is a graph of steps with triggers",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/workflows",
+      "WorkflowEngine.ts",
+      "workflow-plan.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 139,
+    "clause": "Events go in the `workflow_event` outbox in the same transaction as the change",
+    "category": "judgment",
+    "evidence": [
+      "RecordTx.event",
+      "Hub record"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Emit events in the same transaction as the change (RecordTx.event / Hub.record)."
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 140,
+    "clause": "Code steps run in the `workflows` agent's sandbox through `invokeTool(\"run_step\")`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/agent/agents/workflows/agent/lib/run-step.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 141,
+    "clause": "Never give step code another credential, route or host.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 142,
+    "clause": "An app grant names one workspace connection by its `cnx_` id",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/workflow-grants.ts",
+      "workflow-grants.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 143,
+    "clause": "Previews make reads real and stub every tool without `readOnlyHint: true`",
+    "category": "restates-code",
+    "evidence": [
+      "preview_run tool"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 144,
+    "clause": "Every core check is a system workflow (ADR 0057)",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/hub/check-presets.ts",
+      "@comp/workflows/checks"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 145,
+    "clause": "A new listener needs its `CHECKS` entry and a row in the `check-presets.test.ts` fixture.",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/hub/check-presets.test.ts",
+      "packages/workflows/src/checks.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 145,
+    "clause": "`lockedProblems` (`@comp/workflows/presets`) refuses any change to a check's locked parts",
+    "category": "enforced",
+    "evidence": [
+      "packages/workflows/src/checks.test.ts",
+      "workflow-provision.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 145,
+    "clause": "A check's run never comes from the engine",
+    "category": "restates-code",
+    "evidence": [
+      "planEvent",
+      "planCheckRun",
+      "workflow-provision.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 146,
+    "clause": "Never poll.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 146,
+    "clause": "Run, step and item state reach the UI through Electric shapes",
+    "category": "restates-code",
+    "evidence": [
+      "sync-proxy.ts workflow_run columns"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 147,
+    "clause": "⌘K finds every workflow that is not archived",
+    "category": "restates-code",
+    "evidence": [
+      "command-palette.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 148,
+    "clause": "Browsers reach the `workflows` agent only through `/api/workflows/<id>/agent/*`",
+    "category": "restates-code",
+    "evidence": [
+      "workflow-editor token"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 149,
+    "clause": "it is monochrome: state shows through an icon shape",
+    "category": "enforced",
+    "evidence": [
+      "packages/ui/src/patterns/workflow/no-colour.test.ts",
+      "apps/web/src/components/workflows/no-colour.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Workflows (ADR 0038)",
+    "line": 149,
+    "clause": "The canvas and its CSS load only with the editor chunk.",
+    "category": "enforced",
+    "evidence": [
+      "apps/web/bundler/budget.ts:17-20 (cold-entry/first-view budgets)"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 153,
+    "clause": "The catalog is SCF 2026.3 with STRM 2026.3",
+    "category": "restates-code",
+    "evidence": [
+      "packages/compliance/sources/manifest.json",
+      "scripts/aicpa-tsc.ts",
+      "Compliance.ts adopt"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 154,
+    "clause": "Members own `control.status`, owners and proofs.",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/hub/writers/columns.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 154,
+    "clause": "Never write a derived column from a service, a route, step code or the agent.",
+    "category": "enforceable",
+    "evidence": [
+      "hub/writers/columns.ts"
+    ],
+    "check": "repo test: SQL writes (UPDATE/INSERT/SET) naming evidence_status|accepted_until|stale_at|framework_score_day|control.state appear only under apps/api/src/services/hub/writers/",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 155,
+    "clause": "The hub (`Hub` service, `hub` BullMQ queue): a write records its events in its own transaction",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/hub/Hub.ts:26-42",
+      "outbox.ts",
+      "clock.ts",
+      "scripts/hub-redrive.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 155,
+    "clause": "never add a timer outside the clock: the only other timers are the module ticks ADR 0054 names, `scan-tick` and `pentest-tick`",
+    "category": "stale",
+    "evidence": [
+      "apps/api/src/services/hub/hub-bullmq.ts:145-158 dispatch/repair every minute + daily",
+      "apps/api/src/services/workflow-bullmq.ts:85,90 schedule-tick, reaper"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 155,
+    "clause": "Never poll",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 155,
+    "clause": "BullMQ refuses an id with a colon unless it has exactly three colon-separated parts",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/bullmq-jobs.integration.test.ts:9 (integration only, skipped in CI)"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 156,
+    "clause": "Listeners are a static registry (`hub/listeners/index.ts`)",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/hub/listeners/registry.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 156,
+    "clause": "raise its `version` when its output rules change",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 156,
+    "clause": "Its apply must be idempotent",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Listener apply is idempotent; raise its version when output rules change; ids never change."
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 157,
+    "clause": "A module connects through one signal adapter in `@comp/compliance/adapters`",
+    "category": "restates-code",
+    "evidence": [
+      "packages/compliance/src/adapters",
+      "hub/sources.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 158,
+    "clause": "A Jev adapter (`vendor_finding`, `vendor_requirement`, `pentest_finding`) gets its controls from `source_control_link` rows",
+    "category": "restates-code",
+    "evidence": [
+      "hub/writers/links.ts LinkWriter"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 159,
+    "clause": "Scans (spec 9.1.5): the `scans` BullMQ queue",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/scans/Scans.ts",
+      "scan-targets.ts",
+      "fixture-runner.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 159,
+    "clause": "Only a full scan with an explicit PASS verifies a fix; a person's close is never proof.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 160,
+    "clause": "Pentests (spec 9.2): the `pentests` BullMQ queue",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/pentests/Pentests.ts",
+      "pentests-bullmq.ts:13"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 161,
+    "clause": "Policy drift (spec 9.4)",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/compliance/policy-facts",
+      "policies-tools.ts list/get_policy_template"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 161,
+    "clause": "a draft never publishes itself.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 162,
+    "clause": "Devices (spec 9.6, ADR 0055, ADR 0056)",
+    "category": "restates-code",
+    "evidence": [
+      "apps/desktop/src/device-checks/",
+      "devices/verdict.ts",
+      "lib/this-computer.ts",
+      "person-devices.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 163,
+    "clause": "Trust center (spec 9.7, ADR 0055)",
+    "category": "restates-code",
+    "evidence": [
+      "hub/writers/trust.ts TrustWriter"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 163,
+    "clause": "No database triggers, no sweep.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 164,
+    "clause": "Browser evidence (ADR 0058",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/evidence-captures.ts",
+      "browser-signins.ts",
+      "browser-evidence/*"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 164,
+    "clause": "`BrowserRunner` in a Vercel Sandbox",
+    "category": "stale",
+    "evidence": [
+      "no BrowserRunner symbol; actual is CaptureRunner/createSandboxCaptureRunner (browser-evidence/browser-runner.ts:365)"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 164,
+    "clause": "Cookies, where a sign-in has them, are only ever sent by main with a single-use `bsc1_` code",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Sign-in cookies travel only main→API with a single-use bsc1_ code; never via renderer or agent."
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 164,
+    "clause": "Jobs ride on check-ins; never add a timer for them.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 165,
+    "clause": "Hub tasks (`producer` `hub:<listener>`) open and close with their source.",
+    "category": "enforced",
+    "evidence": [
+      "apps/api/src/services/compliance/compliance.integration.test.ts:575"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 165,
+    "clause": "A hub task is one task per kind of work (ADR 0059)",
+    "category": "restates-code",
+    "evidence": [
+      "taskKindOf @comp/compliance/tasks",
+      "TaskWriter",
+      "task-words"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 166,
+    "clause": "The score is computed in render from synced rows",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/compliance/score",
+      "score-history listener"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 166,
+    "clause": "nothing stores the live score.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 167,
+    "clause": "Compliance endpoints are groups of `CompApi`",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/http/compliance-routes.ts etc",
+      "ComplianceFiles"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 168,
+    "clause": "Integration tests for the domain and the hub (`*.integration.test.ts`)",
+    "category": "restates-code",
+    "evidence": [
+      "hub/outbox-test-lock.ts holdOutbox"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Compliance and the hub (ADR 0053, ADR 0054, ADR 0055)",
+    "line": 168,
+    "clause": "make clients and seed data only when the pool exists",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "In *.integration.test.ts create clients/seed only when the pool exists; CI has no database."
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 172,
+    "clause": "Preconnect to the app origin before the window exists (`session.preconnect`).",
+    "category": "restates-code",
+    "evidence": [
+      "apps/desktop/src/main.ts preconnect",
+      "createRequire"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 173,
+    "clause": "Follow the Electron security checklist; `apps/desktop/src/security.ts` holds the tested policy.",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/security.test.ts:16-139"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 174,
+    "clause": "The renderer only shows the app origin.",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/security.test.ts:30,45,123"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 175,
+    "clause": "The preload exposes a minimal typed bridge, never `ipcRenderer` itself.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "test/lint: preload contextBridge.exposeInMainWorld values never include ipcRenderer",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 175,
+    "clause": "Every IPC handler checks that the sender is the app's top-level frame.",
+    "category": "enforced",
+    "evidence": [
+      "apps/desktop/src/security.test.ts:16"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 176,
+    "clause": "Desktop sign-in follows RFC 8252",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/auth/desktop-handoff",
+      "apps/api/src/services/desktop-handoff.ts",
+      "desktop-handoff.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 176,
+    "clause": "Never mint codes from an existing browser session.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 177,
+    "clause": "Releases and updates (ADR 0046, ADR 0051)",
+    "category": "restates-code",
+    "evidence": [
+      ".github/workflows/release-desktop.yml",
+      "release-plan.ts",
+      "apps/desktop/src/updates.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 177,
+    "clause": "The web app must tolerate desktop builds without a bridge method.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Desktop (Electron)",
+    "line": 178,
+    "clause": "Changes reach `main` through pull requests that pass CI (`quality`), squash-merged",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 182,
+    "clause": "Never fetch in effects.",
+    "category": "enforced",
+    "evidence": [
+      "tools/oxlint/comp-plugin.mts:45-76 comp/no-direct-effect"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 182,
+    "clause": "load in `beforeLoad`/`loader` with `queryClient.fetchQuery(queryOptions)` and read with `useSuspenseQuery`",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Load route data in beforeLoad/loader via fetchQuery; read with useSuspenseQuery; secondary panels get own Suspense."
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 183,
+    "clause": "The only escape hatch is `useMountEffect`",
+    "category": "enforced",
+    "evidence": [
+      "tools/oxlint/comp-plugin.mts:1-9",
+      ".oxlintrc.json:68,124",
+      "tools/lint.test.ts:104"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 184,
+    "clause": "Forms use TanStack Form with `revalidateLogic` and `onDynamic` field validators",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Forms: TanStack Form + revalidateLogic/onDynamic using @comp/core rules; submit via mutationOptions."
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 185,
+    "clause": "Async actions (sign-in, sign-out, saves, retries) run through `useMutation`.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Async actions use useMutation from shared mutationOptions; read isPending/error from it, never useState or the URL."
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 186,
+    "clause": "Routes nest in directories with a `route.tsx` layout.",
+    "category": "restates-code",
+    "evidence": [
+      "routes/_guest, _authed, _authed/_workspace route.tsx",
+      "SessionWatcher",
+      "authKeys"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / React: no direct effects, data before render",
+    "line": 186,
+    "clause": "never navigate by hand for auth state (ADR 0011)",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 190,
+    "clause": "Use the tokens and components; never one-off timings.",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:43 shadcn/no-arbitrary-values",
+      "tools/lint.test.ts:62"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 192,
+    "clause": "**Tokens** (`packages/ui/src/styles/globals.css`)",
+    "category": "restates-code",
+    "evidence": [
+      "packages/ui/src/styles/globals.css"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 192,
+    "clause": "Never `ease-in`.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "repo test: no `ease-in\\b` (not ease-in-out) in apps/web/src, packages/ui/src outside globals.css",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 192,
+    "clause": "UI motion stays under 300ms",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 193,
+    "clause": "Put it on a wrapper, not on a `@comp/ui` component (lint enforces this).",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:46-51 shadcn/no-restyle",
+      "tools/lint.test.ts:86"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 193,
+    "clause": "**Screens enter** with `animate-enter`",
+    "category": "restates-code",
+    "evidence": [
+      "globals.css:758,831"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 194,
+    "clause": "**Routes cross-fade** via TanStack Router `defaultViewTransition` (200ms).",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/router.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 195,
+    "clause": "**Buttons** press to `scale-97` (160ms). Async actions use `<Button loading>`",
+    "category": "restates-code",
+    "evidence": [
+      "packages/ui/src/components/button.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 195,
+    "clause": "Don't swap labels to \"Loading…\".",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "lint/grep test: JSX text matching /Loading(…|\\.\\.\\.)/ inside Button children in apps/web",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 196,
+    "clause": "**Never animate** keyboard-initiated or high-frequency actions",
+    "category": "judgment",
+    "evidence": [
+      "data-modality in @comp/ui/lib/input-modality"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": "Never animate keyboard-triggered or high-frequency actions; add new overlay slots to the data-modality rule."
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 196,
+    "clause": "Overlays animate with transitions on Base UI's `data-starting-style`/`data-ending-style`",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 197,
+    "clause": "**Reduced motion** ships with every animation",
+    "category": "judgment",
+    "evidence": [
+      "globals.css prefers-reduced-motion"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Motion and selection",
+    "line": 198,
+    "clause": "**Selection:** interface chrome is not selectable",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Chrome components carry select-none; user content (names, values, titles) is select-text, also inside cards."
+  },
+  {
+    "section": "Product and architecture / Text wrapping",
+    "line": 202,
+    "clause": "`globals.css` applies both to `h1`–`h6`, `p`, `li`",
+    "category": "restates-code",
+    "evidence": [
+      "globals.css"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Text wrapping",
+    "line": 202,
+    "clause": "Text in a `div` or `span` that reads as a title or a paragraph adds `text-balance` or `text-pretty`.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Text wrapping",
+    "line": 203,
+    "clause": "Menus, popovers and tooltips fit their text",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 207,
+    "clause": "**Icons:** Carbon only, from per-icon modules",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:53-67 no-restricted-imports lucide-react, @carbon/icons-react"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 209,
+    "clause": "**Workspace shell** (`apps/web/src/components/shell`)",
+    "category": "restates-code",
+    "evidence": [
+      "lib/pages.ts",
+      "lib/shortcuts.ts:17-51",
+      "components/shell/*",
+      "@comp/ui/lib/sidebar-width"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 209,
+    "clause": "Wide-or-closed is one choice for every page, in the `sidebar_state` cookie (no page opens or closes it by itself",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 210,
+    "clause": "**Settings** (`/settings/*`, groups in `lib/settings.ts`)",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/lib/settings.ts",
+      "routes/settings/*"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 211,
+    "clause": "**Haptics:** `haptic()` (`apps/web/src/lib/haptics.ts`)",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/src/lib/haptics.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 211,
+    "clause": "Use it for snaps and slot changes, not for every hover.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 212,
+    "clause": "`CardTitle` and `CardDescription` do it",
+    "category": "restates-code",
+    "evidence": [
+      "packages/ui/src/components/card.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 212,
+    "clause": "custom lines in a card do it themselves",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 213,
+    "clause": "**Card grids** use `CardGrid`",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/ui/patterns/card-grid"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 213,
+    "clause": "Never set card columns from viewport breakpoints.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 214,
+    "clause": "**Narrow layouts** switch on the container, not the viewport",
+    "category": "judgment",
+    "evidence": [
+      "@comp/ui/lib/reflow"
+    ],
+    "check": null,
+    "concise": false,
+    "rewrite": "Switch layouts on container width (42rem, wide-only/narrow-only), never viewport breakpoints."
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 215,
+    "clause": "**Border beam** (`@comp/ui/components/border-beam`, monochrome) is only for the action",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 216,
+    "clause": "**Pages and record lists** use the vms.dev patterns in `@comp/ui/patterns`",
+    "category": "restates-code",
+    "evidence": [
+      "PageShell",
+      "DataTable",
+      "useListTable",
+      "RecordSheet"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 216,
+    "clause": "Don't restyle them at call sites; change the pattern.",
+    "category": "enforced",
+    "evidence": [
+      ".oxlintrc.json:46-51,120 shadcn/no-restyle componentImports ^@comp/ui"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 217,
+    "clause": "**Hotkeys open sheets from anywhere.**",
+    "category": "restates-code",
+    "evidence": [
+      "components/shell/create-sheets.tsx",
+      "lib/create-sheet.ts",
+      "lib/shortcuts.ts:28-34"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 217,
+    "clause": "Add new create sheets the same way, with a free ⌥⇧ letter.",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "unit test over lib/shortcuts.ts: no two shortcuts share code+modifiers",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 218,
+    "clause": "**⌘Enter submits the focused form** everywhere",
+    "category": "restates-code",
+    "evidence": [
+      "components/submit-shortcut.tsx"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 219,
+    "clause": "**Hotkey hints live in tooltips, never inside a button's label.**",
+    "category": "judgment",
+    "evidence": [
+      "components/hotkey-tooltip.tsx"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 220,
+    "clause": "**List keys** (`components/records/use-list-keys.ts`",
+    "category": "restates-code",
+    "evidence": [
+      "lib/list-navigation.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 221,
+    "clause": "**Synced records**: one TanStack DB collection per workspace",
+    "category": "restates-code",
+    "evidence": [
+      "lib/synced-records.ts",
+      "lib/synced.ts releaseSynced",
+      "lib/compliance/"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 222,
+    "clause": "A new kind fails type checking until it has tabs, a sheet, a ⌘K search source",
+    "category": "enforced",
+    "evidence": [
+      "typecheck over RECORD_KINDS maps (lib/records.ts, record-sheets.tsx, record-search.ts)"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 222,
+    "clause": "**Record sheets open from anywhere.**",
+    "category": "restates-code",
+    "evidence": [
+      "lib/records.ts",
+      "components/shell/record-sheets.tsx",
+      "AdaptiveSheet",
+      "@comp/core/records CHAT_RECORD_KINDS"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 223,
+    "clause": "**Compliance state fills itself** (ADR 0054)",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": "Members record facts; the hub derives the rest. Never make members maintain derived state."
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 224,
+    "clause": "**Enrichment answers are shared** (ADR 0028)",
+    "category": "restates-code",
+    "evidence": [
+      "apps/api/src/services/Brand.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 224,
+    "clause": "Build context.dev clients only through the API's `Brand` service",
+    "category": "enforceable",
+    "evidence": [],
+    "check": "lint: imports of @comp/core/brand allowed only in apps/api/src/services/Brand.ts (+ tests)",
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 225,
+    "clause": "**Record fields and logos** (ADR 0023)",
+    "category": "restates-code",
+    "evidence": [
+      "@comp/core/records",
+      "lib/compliance/fields.ts",
+      "vendor-logos.ts",
+      "lib/compliance/person-image.ts",
+      "lib/workspace-directory.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 226,
+    "clause": "**Cmd+K:** shadcn `Command`.",
+    "category": "restates-code",
+    "evidence": [
+      "components/shell/command-palette.tsx",
+      "@comp/ui/lib/search-rank"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 226,
+    "clause": "Data is prefetched and kept fresh (sync engine, SSE, or polling)",
+    "category": "stale",
+    "evidence": [
+      "contradicts the repo-wide never-poll rule; palette reads synced collections only"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 226,
+    "clause": "Records are searched from synced collections while typing, never listed",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 227,
+    "clause": "**AI chat:** stream assistant markdown with `@pierre/words`",
+    "category": "restates-code",
+    "evidence": [
+      "chat markdown component",
+      "border-beam"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 228,
+    "clause": "**Emoji picker:** preload the catalog on the first `:`",
+    "category": "enforced",
+    "evidence": [
+      "apps/web/src/lib/emoji.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Interaction rules",
+    "line": 229,
+    "clause": "**Gestures and menus:** zero React renders while dragging",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Drags: no React renders (refs + style writes), animate only transform/opacity, honour reduced motion."
+  },
+  {
+    "section": "Product and architecture / Renderer and build",
+    "line": 233,
+    "clause": "TanStack Redact is the default browser renderer, with React Compiler.",
+    "category": "restates-code",
+    "evidence": [
+      "apps/web/bundler/plugins.ts:32-38",
+      "apps/web/build.ts:9"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Renderer and build",
+    "line": 234,
+    "clause": "Redact renders synchronously. Before each release, compare both renderers",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": false,
+    "rewrite": "Before release, compare Redact vs React DOM on one commit; ship Redact only if cold entry improves without regressions."
+  },
+  {
+    "section": "Product and architecture / Renderer and build",
+    "line": 235,
+    "clause": "Budgets, Brotli, from the Bun build metafile",
+    "category": "enforced",
+    "evidence": [
+      "apps/web/bundler/budget.ts:17-20",
+      "apps/web/bundler/budget.test.ts"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Renderer and build",
+    "line": 235,
+    "clause": "Reserve dimensions for images and make the LCP image discoverable early.",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Renderer and build",
+    "line": 236,
+    "clause": "Field targets: p75 LCP ≤ 2.5 s, INP ≤ 200 ms",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Hooks and review",
+    "line": 240,
+    "clause": "Lefthook pre-commit (`lefthook.yml`, installed by `bun install`)",
+    "category": "restates-code",
+    "evidence": [
+      "lefthook.yml"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Product and architecture / Hooks and review",
+    "line": 241,
+    "clause": "Use Playwright for cold entry, warm navigation, and typing while filtering",
+    "category": "judgment",
+    "evidence": [
+      "no Playwright tests in repo"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Agent skills / Issue tracker",
+    "line": 247,
+    "clause": "Track issues and specs as local Markdown under `.scratch/<feature>/`.",
+    "category": "judgment",
+    "evidence": [
+      "docs/agents/issue-tracker.md"
+    ],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Agent skills / Domain docs",
+    "line": 251,
+    "clause": "Decisions and their reasons are in `docs/adr/`",
+    "category": "restates-code",
+    "evidence": [
+      "docs/adr/README.md",
+      "GLOSSARY.md"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  },
+  {
+    "section": "Agent skills / Domain docs",
+    "line": 251,
+    "clause": "Read the relevant ADR before changing a decision, and supersede it with a new ADR",
+    "category": "judgment",
+    "evidence": [],
+    "check": null,
+    "concise": true,
+    "rewrite": null
+  },
+  {
+    "section": "Agent skills / Domain docs",
+    "line": 253,
+    "clause": "Use one shared `GLOSSARY.md` and `docs/adr/` at the repository root.",
+    "category": "restates-code",
+    "evidence": [
+      "docs/agents/domain.md",
+      "dup of line 251"
+    ],
+    "check": null,
+    "concise": null,
+    "rewrite": null
+  }
+]

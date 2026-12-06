@@ -1,0 +1,74 @@
+diff --git a/packages/core/src/ids/ids.test.ts b/packages/core/src/ids/ids.test.ts
+index dcad36d..a33b2ba 100644
+--- a/packages/core/src/ids/ids.test.ts
++++ b/packages/core/src/ids/ids.test.ts
+@@ -1,8 +1,42 @@
+-import { describe, expect, test } from "bun:test";
++import { describe, expect, expectTypeOf, test } from "bun:test";
+ import contract from "../prisma/contract.json";
+-import { createId, ID_EXEMPTIONS, ID_PREFIXES, isId, isRecordId } from "./index.ts";
++import { createId, ID_EXEMPTIONS, ID_PREFIXES, isId, isRecordId, recordTableOf } from "./index.ts";
+ 
+ describe("record ids", () => {
++  test("identifies every registered prefix with a base62 body", () => {
++    for (const [table, prefix] of Object.entries(ID_PREFIXES)) {
++      expect<string | null>(recordTableOf(`${prefix}_0123456789ABCDEFGHIJKLMN`)).toBe(table);
++      expect<string | null>(recordTableOf(`${prefix}_abcdefghijklmnopqrstuvwx`)).toBe(table);
++      expect<string | null>(recordTableOf(createId(prefix))).toBe(table);
++    }
++
++    expectTypeOf(recordTableOf).returns.toEqualTypeOf<keyof typeof ID_PREFIXES | null>();
++  });
++
++  test.each([
++    "",
++    "01234567-89ab-cdef-0123-456789abcdef",
++    "01234567-89AB-CDEF-0123-456789ABCDEF",
++    "com_",
++    `com_${"a".repeat(23)}`,
++    `com_${"a".repeat(25)}`,
++    `com_${"a".repeat(23)}-`,
++    `com_${"a".repeat(23)}_`,
++    `com_${"a".repeat(23)}é`,
++    `com_${"a".repeat(23)} `,
++    `com_${"a".repeat(23)}\n`,
++    `com_${"a".repeat(24)}\n`,
++    `com_${"a".repeat(24)}\r\n`,
++    `zzz_${"a".repeat(24)}`,
++    `COM_${"a".repeat(24)}`,
++    `Com_${"a".repeat(24)}`,
++    `com-${"a".repeat(24)}`,
++    `company_${"a".repeat(24)}`,
++    ` com_${"a".repeat(24)}`,
++  ])("does not infer a table from invalid or legacy id %j", (value) => {
++    expect<string | null>(recordTableOf(value)).toBeNull();
++  });
++
+   test("every table has a prefix or a reason it has none", () => {
+     const covered = new Set([...Object.keys(ID_PREFIXES), ...Object.keys(ID_EXEMPTIONS)]);
+ 
+diff --git a/packages/core/src/ids/index.ts b/packages/core/src/ids/index.ts
+index d74a4bb..8010cb8 100644
+--- a/packages/core/src/ids/index.ts
++++ b/packages/core/src/ids/index.ts
+@@ -171,6 +171,20 @@ export function isId(prefix: IdPrefix, value: string) {
+   return value.startsWith(`${prefix}_`) && BODY.test(value.slice(prefix.length + 1));
+ }
+ 
++/** The registered table of a valid prefixed id; legacy UUIDs have no table information. */
++export function recordTableOf(value: string): keyof typeof ID_PREFIXES | null {
++  // SAFETY: ID_PREFIXES is a closed object literal; its own keys are exactly its table keys.
++  for (const table of Object.keys(ID_PREFIXES) as (keyof typeof ID_PREFIXES)[]) {
++    const prefix = ID_PREFIXES[table];
++
++    if (value.length === prefix.length + 1 + ID_BODY_LENGTH && isId(prefix, value)) {
++      return table;
++    }
++  }
++
++  return null;
++}
++
+ /** A prefixed id of this kind, or a lowercase UUID from before prefixes. */
+ export function isRecordId(prefix: IdPrefix, value: string) {
+   return isId(prefix, value) || LEGACY_UUID.test(value);

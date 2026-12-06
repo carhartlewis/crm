@@ -1,0 +1,61 @@
+{
+ "trial": "T2-C2",
+ "task": "T2",
+ "arm": "C",
+ "rep": "2",
+ "model": "gpt-6-astra",
+ "effort": "medium",
+ "commit": "cc9d635ce9a3dbe86123d134351af9ac37b13ebf",
+ "install_exit": 0,
+ "prompt_sha256": "4a704d5ae6ad92ba2d73a78166c507c01a95cbccc0f723bc5debef4ef4974abe",
+ "command": [
+  "codex",
+  "exec",
+  "--json",
+  "-m",
+  "gpt-6-astra",
+  "-c",
+  "model_reasoning_effort=medium",
+  "--disable",
+  "plugins",
+  "--disable",
+  "remote_plugin",
+  "--disable",
+  "apps",
+  "--disable",
+  "image_generation",
+  "--disable",
+  "skill_search",
+  "-s",
+  "workspace-write",
+  "-C",
+  "/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T2-C2",
+  "Add `recordTableOf(value: string)` to packages/core/src/ids/index.ts. It returns the `ID_PREFIXES` key of the table that a prefixed record id belongs to (for example `\"company\"` for a valid `com_` id), or `null` when the value is not a valid prefixed id of a registered prefix. That includes legacy UUIDs, a wrong body length or wrong characters, unknown prefixes and a different case. Type the return value as precisely as you can. Add meaningful regression tests. Do not change other production modules or dependencies. Work only inside this checkout. Do not commit."
+ ],
+ "exit": 0,
+ "timed_out": false,
+ "seconds": 111,
+ "changed_files": [
+  "packages/core/src/ids/ids.test.ts",
+  "packages/core/src/ids/index.ts"
+ ],
+ "usage": {
+  "input_tokens": 499631,
+  "cached_input_tokens": 452864,
+  "output_tokens": 2656,
+  "reasoning_output_tokens": 313
+ },
+ "attest": {
+  "session_logs": 1,
+  "agents_sha256": "e2b48b7c5320955fcd9667374aef6611fd6982aaee5b437eb63dc58529e7daa7",
+  "agents_bytes": 290,
+  "agents_contains_arm_file": true,
+  "skills_sha256": "2f3d34ed9c1dcebe6a241b95b8de505254b26bc521f03515eb2e828916fc59da",
+  "skills": [
+   "imagegen",
+   "openai-docs",
+   "skill-creator",
+   "skill-installer"
+  ]
+ }
+}

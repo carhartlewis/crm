@@ -1,0 +1,16 @@
+[
+ "/bin/zsh -lc 'pwd; git status --short; cat packages/core/src/workspace/index.ts; rg --files packages/core/src/workspace; cat docs/engineering.md'",
+ "/bin/zsh -lc 'bunx --no-install --package @tanstack/intent intent list'",
+ "/bin/zsh -lc \"cat packages/core/src/workspace/workspace.test.ts; cat package.json; bun --version; rg --files -g AGENTS.md packages; rg 'workspaceSlug\\\\(' packages/core/src apps/api/src\"",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}, {\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A1/packages/core/src/workspace/workspace.test.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun test packages/core/src/workspace/workspace.test.ts'",
+ "/bin/zsh -lc 'tail -60 .workspace-slug-check.log; git diff --check; git diff --stat'",
+ "/bin/zsh -lc \"rg -n 'error|Error|fail|Exited|not found' .workspace-slug-check.log | head -45\"",
+ "/bin/zsh -lc \"tail -12 .workspace-slug-check.log; rg '(\"'^lint|''^fmt:check|Exited with|'\"\\\\(fail\\\\)|error:|error TS)' .workspace-slug-check.log | tail -25\"",
+ "/bin/zsh -lc \"rg '(\"'^lint|''^fmt:check|''^check-types.*(error|Exited|Tasks:)|''^build.*(error|Exited|Tasks:)| pass$| fail$)'\"' .workspace-slug-check.log | tail -25; git status --short\"",
+ "/bin/zsh -lc 'bun run check > .workspace-slug-check.log 2>&1'",
+ "FILE_CHANGE [{\"path\": \"/private/tmp/claude-501/-Users-lewiscarhart-crm/44da21a3-1893-459b-8d62-fad9ae472d3a/scratchpad/eval/trials/T1-A1/packages/core/src/workspace/index.ts\", \"kind\": \"update\"}]",
+ "/bin/zsh -lc 'bun run lint'",
+ "/bin/zsh -lc 'tail -12 .workspace-slug-check.log; bunx --no-install biome format packages/core/src/workspace/index.ts packages/core/src/workspace/workspace.test.ts; git diff --check'",
+ "/bin/zsh -lc 'rm .workspace-slug-check.log; git status --short'"
+]

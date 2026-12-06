@@ -740,7 +740,7 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 
 /*
  * Motion system. Keyframes are `comp-` prefixed: tw-animate-css also defines `enter`/`exit`,
- * and the later definition silently wins. Every animation uses these tokens; see the Motion rules in AGENTS.md.
+ * and the later definition silently wins. Every animation uses these tokens.
  * Curves and durations follow the `animate` skill (.agents/skills/animate).
  */
 @theme {
