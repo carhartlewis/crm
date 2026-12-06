@@ -1,49 +1,66 @@
-import { MailMessages } from "../services/mail-messages.ts";
-import { ComplianceUnavailable } from "../services/compliance/testing.ts";
-import { MailSender } from "../services/mail-send.ts";
-import { MailDrafts } from "../services/mail-drafts.ts";
-import { noCopies } from "../services/memory-copy.ts";
-import { createMemoryMirror } from "../services/memory-mirror-memory.ts";
+import { MailMessages } from "../domains/mail/mail-messages.ts";
+import { ComplianceUnavailable } from "../domains/compliance/testing.ts";
+import { MailSender } from "../domains/mail/mail-send.ts";
+import { MailDrafts } from "../domains/mail/mail-drafts.ts";
+import { MemoryBackend } from "../domains/memory/memory-backend.ts";
+import { MemoryCopies, noCopies } from "../domains/memory/memory-copies.ts";
+import { MemoryDirectory } from "../domains/memory/memory-directory.ts";
+import { MemoryMirror } from "../domains/memory/memory-mirror.ts";
+import { createMemoryMirror } from "../domains/memory/memory-mirror-memory.ts";
 import { createImageCache, createChatFiles, createMemoryStorage } from "@comp/core/storage";
 import { SessionUser } from "@comp/core/api";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { createMemoryKv } from "@comp/core/kv";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Effect, Layer, Option } from "effect";
+import { StoreError } from "../platform/failures.ts";
 import { HttpRouter, HttpServer } from "effect/http";
-import { Auth, AuthError, type SessionInfo } from "../services/Auth.ts";
-import { Chats, makeChats } from "../services/Chats.ts";
-import { createMemoryChatStore } from "../services/chat-store-memory.ts";
-import { CompTools } from "../services/comp-tools.ts";
-import { Intel, makeIntel } from "../services/Intel.ts";
-import { createMemoryIntelStore } from "../services/intel-store-memory.ts";
-import { Companies, makeCompanies } from "../services/Companies.ts";
-import { ChatFiles, Images } from "../services/Images.ts";
-import { makeMemory, Memory } from "../services/Memory.ts";
-import { createMemoryDirectory } from "../services/memory-directory-memory.ts";
-import { Connections } from "../services/Connections.ts";
-import { memoryConnections } from "../services/connections/testing.ts";
-import { createMemoryCompanyStore } from "../services/record-store-memory.ts";
-import { makeRecords, Records } from "../services/Records.ts";
-import { createMemoryFieldStore } from "../services/field-store-memory.ts";
-import { Fields, makeFields } from "../services/Fields.ts";
-import { Kv } from "../services/Kv.ts";
-import { WorkflowEngine } from "../services/WorkflowEngine.ts";
-import { makeWorkflows, Workflows } from "../services/Workflows.ts";
-import { createMemoryWorkflowAdminStore } from "../services/workflow-admin-store-memory.ts";
-import { makeUsage, Usage } from "../services/Usage.ts";
-import { emptyUsage } from "../services/usage-store-memory.ts";
-import { Electric, makeElectric } from "../services/Electric.ts";
-import { createMemorySkillStore } from "../services/skill-store-memory.ts";
-import { makeSkills, Skills } from "../services/Skills.ts";
+import { Auth, AuthError, type SessionInfo } from "../domains/auth/auth.ts";
+import { ChatAgent } from "../domains/chats/chat-agent.ts";
+import { Chats } from "../domains/chats/chats.ts";
+import { ChatsJev } from "../domains/chats/chats-jev.ts";
+import { ChatsStore } from "../domains/chats/chats-store.ts";
+import { createMemoryChatStore } from "../domains/chats/chats-store-memory.ts";
+import { CompTools } from "../domains/comp-tools/comp-tools.ts";
+import { FactSources } from "../domains/intel/fact-sources-adapter.ts";
+import { Intel } from "../domains/intel/intel.ts";
+import { IntelStore } from "../domains/intel/intel-store.ts";
+import { createMemoryIntelStore } from "../domains/intel/intel-store-memory.ts";
+import { ChatFiles, Images } from "../platform/images.ts";
+import { Memory } from "../domains/memory/memory.ts";
+import { createMemoryDirectory } from "../domains/memory/memory-directory-memory.ts";
+import { Connections } from "../domains/connections/connections.ts";
+import { memoryConnections } from "../domains/connections/testing.ts";
+import { recordLayers } from "../domains/records/records-testing.ts";
+import { createMemoryFieldStore } from "../domains/fields/fields-store-memory.ts";
+import { Fields } from "../domains/fields/fields.ts";
+import { FieldStore } from "../domains/fields/fields-store.ts";
+import { Kv } from "../platform/kv.ts";
+import { WorkflowEngine } from "../domains/workflows/engine/workflow-engine.ts";
+import { StepTool } from "../domains/workflows/workflow-step-tool.ts";
+import { fakeEngine, workflowsLayer } from "../domains/workflows/testing.ts";
+import { createMemoryWorkflowAdminStore } from "../domains/workflows/workflow-admin-store-memory.ts";
+import { Usage } from "../domains/usage/usage.ts";
+import { UsageStore } from "../domains/usage/usage-store.ts";
+import { emptyUsage } from "../domains/usage/usage-store-memory.ts";
+import { Electric, makeElectric } from "../platform/electric.ts";
+import { createMemorySkillStore } from "../domains/skills/skills-store-memory.ts";
+import { Skills } from "../domains/skills/skills.ts";
+import { SkillsSh } from "../domains/skills/skills-sh.ts";
+import { skillsShAdapter } from "../domains/skills/skills-sh-adapter.ts";
+import { SkillsStore } from "../domains/skills/skills-store.ts";
 import { loopbackUrl } from "./desktop.ts";
 import { Routes } from "./routes.ts";
-import { makeMoney, Money } from "../services/Money.ts";
-import { createMemoryMoneyStore } from "../services/money-store-memory.ts";
-import { createMemorySavedViewStore } from "../services/saved-view-store.ts";
-import { makeSavedViews, SavedViews } from "../services/SavedViews.ts";
-import { makeTracking, Tracking } from "../services/Tracking.ts";
-import { createMemoryTrackingStore } from "../services/tracking-store-memory.ts";
+import { Money } from "../domains/money/money.ts";
+import { MoneyStore } from "../domains/money/money-store.ts";
+import { createMemoryMoneyStore } from "../domains/money/money-store-memory.ts";
+import { RatesSource } from "../domains/money/rates-source.ts";
+import { SavedViews } from "../domains/saved-views/saved-views.ts";
+import { SavedViewStore } from "../domains/saved-views/saved-views-store.ts";
+import { createMemorySavedViewStore } from "../domains/saved-views/saved-views-store-memory.ts";
+import { Tracking } from "../domains/tracking/tracking.ts";
+import { TrackingStore } from "../domains/tracking/tracking-store.ts";
+import { memoryTrackingStore } from "../domains/tracking/tracking-store-memory.ts";
 
 const alice = new SessionUser({
   id: "user_1",
@@ -72,12 +89,12 @@ const sessions = new Map<string, SessionInfo>([
 const FakeAuth = Layer.succeed(
   Auth,
   Auth.of({
-    setMailConnection: async () => {},
-    googleTokens: async () => {
-      throw new Error("Unexpected mail access");
-    },
-    handler: async (request) =>
-      Response.json({ handledBy: "better-auth", path: new URL(request.url).pathname }),
+    setMailConnection: () => Effect.void,
+    googleTokens: () => Effect.die(new Error("Unexpected mail access")),
+    handler: (request) =>
+      Effect.succeed(
+        Response.json({ handledBy: "better-auth", path: new URL(request.url).pathname }),
+      ),
     session: (headers) => {
       const cookie = headers.get("cookie") ?? "";
 
@@ -86,7 +103,8 @@ const FakeAuth = Layer.succeed(
       return Effect.succeed(Option.fromNullishOr(sessions.get(cookie)));
     },
     // The gateway is covered in connections.test.ts; here every MCP request is unauthenticated.
-    protectMcp: () => async () => new Response(null, { status: 401 }),
+    authorizeMcp: () =>
+      Effect.succeed({ passed: false, response: new Response(null, { status: 401 }) }),
     desktopStart: (start, ip) =>
       Effect.succeed(
         new Response(null, {
@@ -114,13 +132,18 @@ const FakeAuth = Layer.succeed(
   }),
 );
 
-const memory = createMemoryCompanyStore(["ws_a:user_1"]);
-const FakeCompanies = Layer.succeed(Companies, makeCompanies(memory.store));
-const FakeRecords = Layer.succeed(Records, makeRecords(memory.store));
+// Companies and records from their layers over one memory store, with no after-commit work.
+const { memory, layer: RecordServices } = recordLayers({ members: ["ws_a:user_1"] });
 
-const FakeChats = Layer.succeed(
-  Chats,
-  makeChats(createMemoryChatStore([]).store, null, createMemoryKv()),
+// Chats from their layer over a memory store, with the agent and Jev off.
+const FakeChats = Chats.layer.pipe(
+  Layer.provide([
+    Layer.succeed(ChatsStore, createMemoryChatStore(["ws_a:user_1"]).store),
+    Layer.succeed(ChatAgent, null),
+    Layer.succeed(ChatsJev, null),
+    Layer.succeed(Kv, createMemoryKv()),
+    Layer.succeed(ChatFiles, createChatFiles({ storage: createMemoryStorage() })),
+  ]),
 );
 
 // Fake Electric: records each upstream URL and answers like Electric's initial snapshot.
@@ -180,100 +203,91 @@ workflowsMemory.putWorkflow({
 
 const presetRuns: unknown[] = [];
 
+/** The engine `Workflows` and the routes share: it records the fill runs it starts. */
+const engine = fakeEngine({
+  startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
+  startPresetRun: (input) => {
+    presetRuns.push(input);
+
+    return Effect.succeed({ runId: "wfr_fill", existing: presetRuns.length > 1 });
+  },
+  settle: () => Effect.succeed({ ok: false, status: 404, message: "Run not found" }),
+});
+
+/** What the mail fakes answer: the mail store is down. */
+const mailUnavailable = new StoreError({ operation: "mail", cause: "Unavailable" });
+
 const app = HttpRouter.toWebHandler(
   Routes.pipe(
     Layer.provide([
       ComplianceUnavailable,
       FakeAuth,
-      Layer.succeed(
-        MailMessages,
-        Object.assign(async () => ({ text: null, html: null }), { many: async () => new Map() }),
-      ),
-      Layer.succeed(MailSender, async () => ({ ok: false, message: "Unavailable" })),
-      Layer.succeed(MailDrafts, {
-        reply: async () => {
-          throw Error("Unavailable");
-        },
-        get: async () => {
-          throw Error("Unavailable");
-        },
-        save: async () => {
-          throw Error("Unavailable");
-        },
+      Layer.succeed(MailMessages, {
+        read: () => Effect.succeed({ text: null, html: null }),
+        many: () => Effect.succeed(new Map()),
       }),
-      FakeCompanies,
-      FakeRecords,
-      Layer.succeed(Fields, makeFields(fieldsMemory.store)),
-      Layer.succeed(
-        Workflows,
-        makeWorkflows({
-          checks: { resumed: async () => {} },
-          store: workflowsMemory.store,
-          engine: {
-            startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
-            cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
-          },
-          agent: null,
-          newId: (kind) => `${kind}_${crypto.randomUUID()}`,
-          now: () => new Date(),
-          sleep: () => Effect.void,
-        }),
-      ),
-      Layer.succeed(WorkflowEngine, {
-        available: true,
-        startRun: () => Effect.succeed({ runId: "wfr_1", existing: false }),
-        startPresetRun: (input) => {
-          presetRuns.push(input);
-
-          return Effect.succeed({ runId: "wfr_fill", existing: presetRuns.length > 1 });
-        },
-        cancelRun: () => Effect.succeed({ canceled: false, txid: null }),
-        wake: () => Effect.void,
-        settle: async () => ({ ok: false, status: 404, message: "Run not found" }),
-        runLive: async () => false,
+      Layer.succeed(MailSender, {
+        send: () => Effect.succeed({ ok: false, message: "Unavailable" }),
+      }),
+      Layer.succeed(MailDrafts, {
+        reply: () => Effect.fail(mailUnavailable),
+        get: () => Effect.fail(mailUnavailable),
+        save: () => Effect.fail(mailUnavailable),
+      }),
+      RecordServices,
+      Fields.layer.pipe(Layer.provide(Layer.succeed(FieldStore, fieldsMemory.store))),
+      workflowsLayer(workflowsMemory.store, { engine }),
+      Layer.succeed(WorkflowEngine, engine),
+      Layer.succeed(StepTool, {
+        handle: () =>
+          Effect.succeed({ ok: false, error: "No step tool in tests.", code: "unavailable" }),
       }),
       Layer.succeed(Kv, createMemoryKv()),
-      Layer.succeed(Usage, makeUsage(emptyUsage)),
+      Usage.layer.pipe(Layer.provide(Layer.succeed(UsageStore, emptyUsage))),
       FakeChats,
-      Layer.succeed(Intel, makeIntel(createMemoryIntelStore(["ws_a:user_1"]).store)),
-      Layer.succeed(CompTools, { forCaller: () => [], contextFor: async () => null }),
+      Intel.layer.pipe(
+        Layer.provide([
+          Layer.succeed(IntelStore, createMemoryIntelStore(["ws_a:user_1"]).store),
+          Layer.succeed(FactSources, { judge: null, photos: null, checks: null }),
+        ]),
+      ),
+      Layer.succeed(CompTools, {
+        forCaller: () => [],
+        toolsFor: () => [],
+        contextFor: () => Effect.succeed(null),
+      }),
       FakeElectric,
       FakeConnections,
-      Layer.succeed(
-        Skills,
-        makeSkills({
-          store: createMemorySkillStore([]).store,
-          kv: createMemoryKv(),
-          now: () => new Date(),
-        }),
+      Skills.layer.pipe(
+        Layer.provide([
+          Layer.succeed(SkillsStore, createMemorySkillStore([]).store),
+          Layer.succeed(SkillsSh, skillsShAdapter(createMemoryKv())),
+        ]),
       ),
       Layer.succeed(Images, createImageCache({ storage: createMemoryStorage() })),
       Layer.succeed(ChatFiles, createChatFiles({ storage: createMemoryStorage() })),
       // Money and saved views are covered in money.test.ts and saved-views.test.ts.
-      Layer.succeed(
-        Money,
-        makeMoney(createMemoryMoneyStore([]).store, { fetch: async () => Response.json({}) }),
+      Money.layer.pipe(
+        Layer.provide([
+          Layer.succeed(MoneyStore, createMemoryMoneyStore([]).store),
+          Layer.succeed(RatesSource, { fetch: () => Effect.succeed({}) }),
+        ]),
       ),
-      Layer.succeed(SavedViews, makeSavedViews(createMemorySavedViewStore([]).store)),
-      Layer.succeed(
-        Tracking,
-        makeTracking(createMemoryTrackingStore({ members: [] }).store, createMemoryKv()),
+      SavedViews.layer.pipe(
+        Layer.provide(Layer.succeed(SavedViewStore, createMemorySavedViewStore([]).store)),
+      ),
+      Tracking.layer.pipe(
+        Layer.provide(Layer.succeed(TrackingStore, memoryTrackingStore({ members: [] }).store)),
       ),
       // Memory is covered in Memory.test.ts; here it is off.
-      Layer.succeed(
-        Memory,
-        makeMemory({
-          store: null,
-          researcher: null,
-          mirror: createMemoryMirror().mirror,
-          copies: noCopies,
-          kv: createMemoryKv(),
-          directory: createMemoryDirectory({}),
-          prefix: "test",
-          now: () => new Date(),
-          log: () => {},
-          background: () => {},
-        }),
+      Memory.layer.pipe(
+        Layer.provide([
+          Layer.succeed(MemoryBackend, { prefix: "test", store: null, research: null }),
+          Layer.succeed(MemoryDirectory, createMemoryDirectory({})),
+          Layer.succeed(MemoryMirror, createMemoryMirror().mirror),
+          Layer.succeed(MemoryCopies, noCopies),
+          Layer.succeed(Kv, createMemoryKv()),
+        ]),
       ),
       HttpServer.layerServices,
     ]),
@@ -572,6 +586,35 @@ describe("one-run shape proxy (ADR 0042)", () => {
       (await get(`/api/shapes/workflow-run-items?workspace=ws_a&run=${run}&offset=-1`)).status,
     ).toBe(401);
     expect(electricCalls.length).toBe(before);
+  });
+});
+
+describe("chat files", () => {
+  test("only someone who can see the chat attaches a file to it", async () => {
+    // Alice is a member of ws_a, but no chat with this id is hers.
+    const chat = createId(ID_PREFIXES.chat);
+
+    const confirm = await send("POST", `/api/chats/${chat}/files/confirm`, "session=valid", {
+      filename: "notes.txt",
+      url: "https://files.test/notes.txt",
+    });
+
+    expect(confirm.status).toBe(404);
+    expect(await confirm.json()).toMatchObject({ _tag: "NotFound" });
+
+    const bytes = await send("POST", `/api/chats/${chat}/files/bytes`, "session=valid", {
+      filename: "notes.txt",
+      data: new TextEncoder().encode("notes").toBase64(),
+    });
+
+    expect(bytes.status).toBe(404);
+
+    const outsider = await send("POST", `/api/chats/${chat}/files/confirm`, "session=intruder", {
+      filename: "notes.txt",
+      url: "https://files.test/notes.txt",
+    });
+
+    expect(outsider.status).toBe(403);
   });
 });
 

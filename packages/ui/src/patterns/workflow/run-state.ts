@@ -107,6 +107,8 @@ export type RunDetail = {
   durationMs?: number;
   /** How long until a waiting step runs again. */
   resumesInMs?: number;
+  /** What a waiting step waits for, in a word or two; it replaces "Resumes in". */
+  waitingFor?: string;
   items?: { succeeded: number; failed: number; total: number };
 };
 
@@ -118,6 +120,8 @@ export function runWord(state: NodeRunState, detail: RunDetail = {}): string {
     case "queued":
       return detail.queuePosition ? `${word} · #${detail.queuePosition}` : word;
     case "waiting":
+      if (detail.waitingFor) return detail.waitingFor;
+
       return detail.resumesInMs === undefined ? word : `Resumes in ${formatIn(detail.resumesInMs)}`;
     case "running":
     case "agent_working":
@@ -154,6 +158,7 @@ export function runDetail(run: StepRunView | undefined, now: number): RunDetail 
     elapsedMs: started !== null && isLive(run.state) && now > 0 ? now - started : undefined,
     durationMs: started !== null && finished !== null ? finished - started : undefined,
     resumesInMs: resumes !== null && now > 0 ? resumes - now : undefined,
+    waitingFor: run.state === "waiting" ? run.waitingFor?.word : undefined,
     items: run.items,
   };
 }

@@ -29,7 +29,7 @@ export type RecordKind = (typeof RECORD_KINDS)[number];
 export const RECORD_TABS = {
   task: ["overview"],
   person: ["overview", "checks", "devices", "tasks", "agent"],
-  policy: ["document", "overview", "controls", "signatures", "agent", "comments", "workflows"],
+  policy: ["document", "overview", "controls", "signatures", "agent", "workflows"],
   vendor: ["overview", "documents", "findings", "requirements", "risks", "agent"],
   risk: ["overview", "controls", "acceptances", "agent"],
   framework: ["overview", "requirements", "controls"],

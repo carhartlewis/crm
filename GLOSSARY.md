@@ -120,7 +120,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **System workflow**: A workflow made from a preset (`owner_kind = system`, `preset_key`, `preset_version`). If nobody changed it, it takes each newer preset version by itself; a changed one shows "update available" with Compare and Reset to default. Only owners and admins change it. The core checks are system workflows (ADR 0057); research and Fill the rest were, and are retired.
 
-**Preset**: A system workflow's definition in code: key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change. The check presets (`check:<id>`) are built in `apps/api/src/services/hub/check-presets.ts`; their version is the listener's version plus the check's revision.
+**Preset**: A system workflow's definition in code: key, version, name, concurrency, and the graph with its step code as text. Its version goes up with every change. The check presets (`check:<id>`) are built in `apps/api/src/domains/hub/check-presets.ts`; their version is the listener's version plus the check's revision.
 
 **Trigger**: What starts a run: an event from the catalog, a schedule, or a member who presses Run (a manual run, with an optional manual input). Triggers are part of each version's definition.
 

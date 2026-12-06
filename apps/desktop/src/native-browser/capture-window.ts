@@ -1,4 +1,5 @@
 import { BrowserWindow } from "electron";
+import { pageReadingOf, READ_PAGE_SCRIPT } from "@comp/core/evidence-capture";
 import type { CapturePage } from "./capture-jobs.ts";
 import { browserSession } from "./electron.ts";
 
@@ -7,7 +8,8 @@ import { browserSession } from "./electron.ts";
  * partition, so the page sees the session they signed in with, behind the same network guard
  * and page guards as a chat browser (main applies `guardBrowserPage` to any window in a browser
  * partition). No preload, no Node, sandboxed and isolated. It waits for the page and the expected
- * text, captures the whole page through its debugger, reads the facts the API judges, and closes.
+ * text, captures the whole page through its debugger, reads the facts and the reading the agent
+ * judges (ADR 0061), and closes.
  */
 
 const LOAD_TIMEOUT_MS = 45_000;
@@ -52,6 +54,8 @@ export function windowCapture(guardPort: () => Promise<number>): CapturePage {
       show: false,
       width: 1440,
       height: 900,
+      // The page gets the whole 1440 × 900, not that less a title bar.
+      useContentSize: true,
       webPreferences: {
         session: ses,
         sandbox: true,
@@ -92,6 +96,7 @@ export function windowCapture(guardPort: () => Promise<number>): CapturePage {
       }
 
       const facts = factsOf(await contents.executeJavaScript(PAGE_FACTS));
+      const reading = pageReadingOf(String(await contents.executeJavaScript(READ_PAGE_SCRIPT)));
       const capturedAt = new Date().toISOString();
 
       contents.debugger.attach("1.3");
@@ -126,6 +131,7 @@ export function windowCapture(guardPort: () => Promise<number>): CapturePage {
           viewport: { width: facts.w, height: facts.h, deviceScale: facts.s },
           userAgent: facts.ua,
           text: facts.text,
+          reading,
           png: Uint8Array.fromBase64(shot.data),
         };
       } finally {

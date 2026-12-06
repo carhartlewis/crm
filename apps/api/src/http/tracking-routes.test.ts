@@ -1,20 +1,21 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { createMemoryKv } from "@comp/core/kv";
 import { Layer } from "effect";
 import { HttpRouter } from "effect/http";
-import { makeTracking, Tracking } from "../services/Tracking.ts";
-import { createMemoryTrackingStore } from "../services/tracking-store-memory.ts";
+import { Tracking } from "../domains/tracking/tracking.ts";
+import { TrackingStore } from "../domains/tracking/tracking-store.ts";
+import { memoryTrackingStore } from "../domains/tracking/tracking-store-memory.ts";
 import { TrackingRoutes } from "./tracking-routes.ts";
 
 const KEY = "trk_0123456789ABCDEFGHIJKLMN";
 
-const memory = createMemoryTrackingStore({ members: [] });
+const memory = memoryTrackingStore({ members: [] });
 
 memory.keys.set("ws_a", KEY);
 
 const app = HttpRouter.toWebHandler(
   TrackingRoutes.pipe(
-    Layer.provide(Layer.succeed(Tracking, makeTracking(memory.store, createMemoryKv()))),
+    Layer.provide(Tracking.layer),
+    Layer.provide(Layer.succeed(TrackingStore, memory.store)),
   ),
 );
 

@@ -201,6 +201,20 @@ export const decideVersionMutation = mutationOptions({
     ),
 });
 
+/**
+ * Takes the published version back (its approver, owners and admins). Publishing that version
+ * again keeps its signatures.
+ */
+export const unpublishPolicyMutation = mutationOptions({
+  mutationKey: ["policies", "unpublish"],
+  mutationFn: (args: { workspaceId: string; policyId: string }) =>
+    writeAndAwait(
+      policiesCollection(args.workspaceId),
+      `/api/policies/${encodeURIComponent(args.policyId)}/unpublish`,
+      "POST",
+    ),
+});
+
 /** The viewer acknowledges the published version, as a check on their person. */
 export const acknowledgePolicyMutation = mutationOptions({
   mutationKey: ["policies", "acknowledge"],

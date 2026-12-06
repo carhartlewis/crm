@@ -5,6 +5,7 @@ import {
   DEVICE_CHECKS_STATUSES,
   DESKTOP_UPDATE_TRACKS,
   type DesktopBridge,
+  type DesktopSigninsBridge,
   type DesktopHandoff,
   type DesktopUpdateState,
   type DeviceChecksBridge,
@@ -192,8 +193,27 @@ async function invokeUpdateState(channel: string, ...args: readonly string[]) {
   return state;
 }
 
+/** Native sign-in notices (ADR 0061): the clicked sign-in, and the click itself. */
+const signins: DesktopSigninsBridge = {
+  async take() {
+    const signinId: unknown = await ipcRenderer.invoke(DESKTOP_IPC.takeSigninRequest);
+
+    return nullableString(signinId) ? signinId : null;
+  },
+  onRequest(listener) {
+    const handler = () => listener();
+
+    ipcRenderer.on(DESKTOP_IPC.signinRequested, handler);
+
+    return () => {
+      ipcRenderer.off(DESKTOP_IPC.signinRequested, handler);
+    };
+  },
+};
+
 const bridge: DesktopBridge = {
   platform: platform(),
+  signins,
   updateState: () => invokeUpdateState(DESKTOP_IPC.updateState),
   onUpdateState(listener) {
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the IPC boundary; isUpdateState parses it.

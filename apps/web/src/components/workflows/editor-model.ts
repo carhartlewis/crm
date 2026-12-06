@@ -464,6 +464,8 @@ export function runTimeline(run: RunView, view: Pick<WorkflowView, "nodes">): Wo
 
         if (step?.error) row.error = step.error;
 
+        if (step?.state === "waiting" && step.waitingFor) row.note = step.waitingFor.word;
+
         return row;
       }),
     ],

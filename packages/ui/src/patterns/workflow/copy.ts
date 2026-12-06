@@ -86,6 +86,9 @@ export const WORKFLOW_COPY = {
   logsView: "Logs view",
   runPicker: "Run",
   clearView: "Clear view",
+  /** Stops the shown run: no new step starts. */
+  stopRun: "Stop",
+  stoppingRun: "Stopping…",
   showLogs: "Show logs",
   hideLogs: "Hide logs",
   noLogs: "No logs yet",

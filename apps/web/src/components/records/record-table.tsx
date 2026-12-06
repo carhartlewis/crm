@@ -59,6 +59,10 @@ export interface RecordTableProps<
   /** Plain bulk actions after them (Complete, Archive). */
   readonly bulkActions?: (ids: readonly string[]) => readonly BulkAction[];
   readonly pending?: boolean;
+  /**
+   * Opens a row some other way than its sheet, such as a sign-in task's chat: true when it did.
+   */
+  readonly openRow?: (id: string) => boolean;
 }
 
 /**
@@ -103,6 +107,9 @@ export function RecordTable<
   const openWith = (fromKeys: boolean) => (id: string) => {
     setPosition({ activeId: id, anchorId: null });
     setKeyed(fromKeys);
+
+    if (props.openRow?.(id)) return;
+
     void record.open(id);
   };
 

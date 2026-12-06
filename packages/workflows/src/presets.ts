@@ -19,7 +19,7 @@ import { nextRunAt } from "./schedule.ts";
  * The functions here are pure plans: the API writes them in one transaction.
  *
  * The current presets are the core checks (ADR 0057). Their triggers come from the hub's
- * listener registry, so the list lives in the API (`apps/api/src/services/system-presets.ts`);
+ * listener registry, so the list lives in the API (`apps/api/src/domains/workflows/system-presets.ts`);
  * this module keeps the plans, the locked-part rules and the retired presets.
  *
  * A preset's triggers are its definition's `triggers` (and `manual`), so the triggers a version

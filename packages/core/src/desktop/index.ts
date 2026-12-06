@@ -187,8 +187,22 @@ export interface DeviceChecksBridge {
  */
 export const DESKTOP_DOWNLOAD_URL = "https://github.com/carhartlewis/crm/releases/latest";
 
+/**
+ * Sign-ins a scheduled capture waits for (ADR 0061). Main shows a native notification when the
+ * app finds that one needs its person; a click opens the window and asks the page to start the
+ * sign-in chat.
+ */
+export interface DesktopSigninsBridge {
+  /** The sign-in the person clicked a notification for, once; null when there is none. */
+  take(): Promise<string | null>;
+  /** Calls `listener` when the person clicks such a notification; returns the unsubscribe. */
+  onRequest(listener: () => void): () => void;
+}
+
 export interface DesktopBridge {
   readonly platform: "darwin" | "win32" | "linux";
+  /** Native sign-in notifications. Absent in builds before ADR 0061. */
+  readonly signins?: DesktopSigninsBridge;
   /** The desktop app's update state, current when it resolves. */
   updateState(): Promise<DesktopUpdateState>;
   /** Calls `listener` with every later state; returns the unsubscribe. */
@@ -276,6 +290,8 @@ export const DESKTOP_IPC = {
   deviceChecksEnrol: "device-checks:enrol",
   deviceChecksState: "device-checks:state",
   deviceChecksStateChanged: "device-checks:state-changed",
+  signinRequested: "browser-signins:requested",
+  takeSigninRequest: "browser-signins:take",
 } as const;
 
 /** The preload bridge in the Electron app, `undefined` in a normal browser. */

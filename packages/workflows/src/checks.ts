@@ -15,7 +15,7 @@ export { BUILTIN_STEP_KEY } from "./definition.ts";
  * preset key `check:<id>`, whose first step is a locked built-in step that the API runs: a hub
  * listener's `apply` (`hub:<id>`), or a vendor scan (`scans:scan`). Client-safe: the web reads the
  * names and the pause warning here, and the API builds the presets from these and the listener
- * registry (`apps/api/src/services/hub/check-presets.ts`).
+ * registry (`apps/api/src/domains/hub/check-presets.ts`).
  */
 
 /** The checks a hub listener runs: one per listener, with the listener's id. */

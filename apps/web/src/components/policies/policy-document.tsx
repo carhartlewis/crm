@@ -20,6 +20,7 @@ import {
   policyVersionQuery,
 } from "../../lib/compliance/policies.ts";
 import type { Policy, PolicyVersion } from "../../lib/compliance/rows.ts";
+import { editUnseen, markEditSeen } from "./seen-edits.ts";
 
 const Editor = preloadable(() => import("./policy-markdown.tsx"));
 
@@ -40,7 +41,6 @@ type DocumentProps = {
   onSaved: () => void;
   onDraft: () => void;
   onUpload: (file: File) => void;
-  onQuote: (text: string) => void;
   onAsk: (text: string) => void;
 };
 
@@ -77,7 +77,6 @@ function DocumentContent({
   onSaved,
   onDraft,
   onUpload,
-  onQuote,
   onAsk,
   copies,
   firstCopy,
@@ -162,9 +161,14 @@ function DocumentContent({
 
   const agentVersion = version?.source === "agent" || version?.source === "drift";
 
+  // The agent's edit is marked one time: the first time this person sees the version.
+  const [unseen, setUnseen] = useState(
+    () => agentVersion && !historical && version !== undefined && editUnseen(userId, version.id),
+  );
+
   const before = useQuery({
     ...policyVersionQuery(policy.id, previous?.id ?? ""),
-    enabled: (comparing || (agentVersion && !historical)) && Boolean(previous),
+    enabled: (comparing || unseen) && Boolean(previous),
   });
 
   const file = useRef<HTMLInputElement>(null);
@@ -380,11 +384,14 @@ function DocumentContent({
           <Editor
             key={`${importCount}:${draft.editorKey}`}
             previousText={
-              agentVersion && text === initial ? (previous ? before.data?.body : "") : undefined
+              unseen && text === initial ? (previous ? before.data?.body : "") : undefined
             }
+            onHighlight={() => {
+              if (version) markEditSeen(userId, version.id);
+              setUnseen(false);
+            }}
             text={text}
             change={change}
-            quote={onQuote}
             ask={(passage) => void flush().then((ok) => ok && onAsk(passage))}
             disabled={save.isPending}
           />

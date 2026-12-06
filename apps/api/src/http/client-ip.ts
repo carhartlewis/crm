@@ -1,3 +1,6 @@
+import { Option } from "effect";
+import type { HttpServerRequest } from "effect/http";
+
 /**
  * Client IP for better-auth (rate limiting, session tracking). better-auth reads only
  * CLIENT_IP_HEADER, which this API always overwrites, so a client cannot spoof it.
@@ -36,3 +39,10 @@ export function withClientIp(request: Request, ip: string | undefined) {
 
   return new Request(request.url, init);
 }
+
+/** The client IP of a server request, for better-auth and the desktop start limiter. */
+export const requestIp = (request: HttpServerRequest.HttpServerRequest) =>
+  clientIp(
+    Option.getOrUndefined(request.remoteAddress),
+    request.headers["x-forwarded-for"] ?? null,
+  );

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Option, Schema } from "effect";
+import { type DecodePng, joinTiles, type Rect, screenshotTiles } from "./screenshot-tiles.ts";
 
 /** One tab of a chat's native browser, as the CDP relay drives it: a webview's debugger. */
 export interface BrowserTab {
@@ -127,23 +128,124 @@ async function layoutOf(tab: BrowserTab) {
   return Option.getOrNull(decodeLayoutMetrics(await tab.send("Page.getLayoutMetrics", undefined)));
 }
 
+/** The clip a driver's screenshot asks for, in CSS pixels. */
+const Clip = Schema.Struct({
+  x: Schema.Number,
+  y: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+  scale: Schema.optional(Schema.Number),
+});
+
+const decodeClip = Schema.decodeUnknownOption(Clip);
+
+/** An area of the page to capture, at a zoom (`scale`, as a CDP clip has it). */
+type ShotArea = Rect & { readonly scale: number };
+
+export interface ScreenshotOptions {
+  /** Waits while the page lays out again at the capture width. */
+  readonly settle?: () => Promise<void>;
+  /**
+   * Decodes one part of a screenshot that is larger than the tab's view, so the parts can be
+   * joined. Without it a screenshot is one capture: that is correct for a top-level page (a
+   * window, or Chrome), but not for a webview (`screenshotTiles`).
+   */
+  readonly decodePng?: DecodePng | undefined;
+}
+
+const settleAtCaptureWidth = () => new Promise<void>((done) => setTimeout(done, CAPTURE_SETTLE_MS));
+
+/**
+ * Captures `area` through the tab's debugger in parts no larger than `view`, the size the tab
+ * really shows, and joins the parts into one PNG (`screenshotTiles` says why). An area that fits
+ * the view, or a tab without a decoder, is one capture.
+ */
+async function capturedInParts(
+  tab: BrowserTab,
+  params: CdpParams,
+  area: ShotArea,
+  view: { width: number; height: number },
+  decodePng: DecodePng | undefined,
+): Promise<CdpParams> {
+  const scale = area.scale > 0 ? area.scale : 1;
+
+  const rows = decodePng
+    ? screenshotTiles(area, { width: view.width / scale, height: view.height / scale })
+    : [[area]];
+
+  const shot = (part: Rect) =>
+    tab.send("Page.captureScreenshot", {
+      ...params,
+      clip: { x: part.x, y: part.y, width: part.width, height: part.height, scale },
+    });
+
+  const [first] = rows;
+
+  if (!decodePng || (rows.length === 1 && first?.length === 1)) return shot(first?.[0] ?? area);
+
+  const parts: Uint8Array[][] = [];
+
+  for (const row of rows) {
+    const pngs: Uint8Array[] = [];
+
+    for (const part of row) {
+      // oxlint-disable-next-line no-await-in-loop -- one tab paints one part at a time.
+      const { data } = await shot(part);
+
+      pngs.push(Uint8Array.fromBase64(String(data ?? "")));
+    }
+
+    parts.push(pngs);
+  }
+
+  return { data: (await joinTiles(parts, decodePng)).toBase64() };
+}
+
 /**
  * A screenshot at a desktop width: a pane narrower than `CAPTURE_WIDTH` shows a page's compact
  * layout (Google Admin drops its columns), which is weaker evidence and not what an auditor
  * sees. The page is laid out at `CAPTURE_WIDTH` for the shot, then goes back to the pane's size;
  * a full-page shot takes the whole height at that width.
+ *
+ * The tab still paints only its pane's area, so a shot larger than the pane is captured in parts
+ * that each fit the pane, and the parts are joined (`capturedInParts`). A pane at least
+ * `CAPTURE_WIDTH` wide keeps the shot the driver asked for, in parts when it is taller than the
+ * pane.
  */
 export async function wideScreenshot(
   tab: BrowserTab,
   params: CdpParams,
-  settle: () => Promise<void> = () => new Promise((done) => setTimeout(done, CAPTURE_SETTLE_MS)),
+  options: ScreenshotOptions = {},
 ) {
+  const { settle = settleAtCaptureWidth, decodePng } = options;
   const before = await layoutOf(tab);
 
-  if (!before || before.cssLayoutViewport.clientWidth >= CAPTURE_WIDTH)
-    return tab.send("Page.captureScreenshot", params);
+  if (!before) return tab.send("Page.captureScreenshot", params);
 
-  const height = Math.max(Math.round(before.cssLayoutViewport.clientHeight), CAPTURE_MIN_HEIGHT);
+  // The size the tab really shows, before any override: no single capture can be larger.
+  const view = {
+    width: before.cssLayoutViewport.clientWidth,
+    height: before.cssLayoutViewport.clientHeight,
+  };
+
+  const full = params["captureBeyondViewport"] === true;
+
+  if (view.width >= CAPTURE_WIDTH) {
+    const clip = Option.getOrNull(decodeClip(params["clip"]));
+
+    // A full-page shot without a clip asks for the whole page; a viewport shot fits the view.
+    const area: ShotArea | null = clip
+      ? { ...clip, scale: clip.scale ?? 1 }
+      : full
+        ? { x: 0, y: 0, ...before.cssContentSize, scale: 1 }
+        : null;
+
+    return area
+      ? capturedInParts(tab, params, area, view, decodePng)
+      : tab.send("Page.captureScreenshot", params);
+  }
+
+  const height = Math.max(Math.round(view.height), CAPTURE_MIN_HEIGHT);
 
   await tab.send("Emulation.setDeviceMetricsOverride", {
     width: CAPTURE_WIDTH,
@@ -156,14 +258,15 @@ export async function wideScreenshot(
     await settle();
 
     const after = await layoutOf(tab);
-    const full = params["captureBeyondViewport"] === true;
     const shotHeight = full && after ? Math.ceil(after.cssContentSize.height) : height;
 
-    return await tab.send("Page.captureScreenshot", {
-      ...params,
-      captureBeyondViewport: full,
-      clip: { x: 0, y: 0, width: CAPTURE_WIDTH, height: shotHeight, scale: 1 },
-    });
+    return await capturedInParts(
+      tab,
+      { ...params, captureBeyondViewport: full },
+      { x: 0, y: 0, width: CAPTURE_WIDTH, height: shotHeight, scale: 1 },
+      view,
+      decodePng,
+    );
   } finally {
     await tab.send("Emulation.clearDeviceMetricsOverride", undefined).catch(() => undefined);
   }
@@ -180,6 +283,7 @@ export function cdpConnection(
   tabs: BrowserTabs,
   send: (message: string) => void,
   version: { product: string; userAgent: string },
+  options: { decodePng?: DecodePng | undefined } = {},
 ) {
   const sessions = new Map<string, { tab: BrowserTab; stop: () => void }>();
   let discovering = false;
@@ -345,7 +449,7 @@ export function cdpConnection(
 
       const result =
         method === "Page.captureScreenshot"
-          ? await wideScreenshot(session.tab, params)
+          ? await wideScreenshot(session.tab, params, { decodePng: options.decodePng })
           : await session.tab.send(method, params);
 
       reply({ id, result, sessionId });

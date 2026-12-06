@@ -1,7 +1,7 @@
 import { createDb } from "@comp/core/db";
-import { createId, ID_PREFIXES } from "@comp/core/ids";
+import { Effect } from "effect";
 import { Pool } from "pg";
-import { pgHubStore } from "../src/services/hub/hub-store-pg.ts";
+import { pgHubStore } from "../src/domains/hub/hub-store-pg.ts";
 import { parseHubArgs } from "./hub-cli.ts";
 
 /**
@@ -28,9 +28,12 @@ if (import.meta.main) {
   const pool = new Pool({ connectionString: url });
 
   try {
-    const store = pgHubStore(pool, createDb(pool), () => createId(ID_PREFIXES.hub_delivery));
+    const store = pgHubStore(pool, createDb(pool));
     const { listener, workspaceId, since } = parsed.options;
-    const moved = await store.redrive({ listener, workspaceId, since }, new Date());
+
+    const moved = await Effect.runPromise(
+      store.redrive({ listener, workspaceId, since }, new Date()),
+    );
 
     console.log(`hub:redrive: ${moved} failed deliveries of ${listener} are pending again.`);
   } finally {

@@ -71,7 +71,13 @@
     ],
     "comp/no-direct-effect": "error",
     "comp/no-server-imports": "error",
-    "comp/no-cross-workspace-src": "error"
+    "comp/no-cross-workspace-src": "error",
+    "comp/no-effect-run": "error",
+    "comp/no-error-subclass": "error",
+    "comp/no-gen-wrapper": "error",
+    "comp/no-void-promise": "error",
+    "comp/no-wall-clock": "error",
+    "comp/no-await-in-domains": "error"
   },
   "ignorePatterns": [
     "**/node_modules/**",

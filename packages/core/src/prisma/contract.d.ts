@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'fcdb9d82187b8d3087cbc29d0a71bef689d191bf53a5d8876dfe4a02e32d69bc'>;
+  StorageHashBase<'9a6ec0f757473e0dfd7cb342f76798fec17663536f67908a52b37ec25ea84c8d'>;
 export type ExecutionHash =
   ExecutionHashBase<'a16d5d2f75cadaecb863afe9ed4dcdd4218b10a6bee3b18f844cd3c8a2019be8'>;
 export type ProfileHash =
@@ -1352,33 +1352,13 @@ export namespace Models {
     updatedAt: FieldOutputTypes['public']['Policy']['updatedAt'];
     workspaceId: FieldOutputTypes['public']['Policy']['workspaceId'];
     approver: public_User | null;
-    comments: public_PolicyComment[];
     owner: public_User | null;
     publishedVersion: public_PolicyVersion | null;
     versions: public_PolicyVersion[];
     workingCopies: public_PolicyWorkingCopy[];
     workspace: public_Workspace;
     readonly [RelationKeys]?:
-      | 'approver'
-      | 'comments'
-      | 'owner'
-      | 'publishedVersion'
-      | 'versions'
-      | 'workingCopies'
-      | 'workspace';
-  };
-  export type public_PolicyComment = {
-    authorId: FieldOutputTypes['public']['PolicyComment']['authorId'];
-    body: FieldOutputTypes['public']['PolicyComment']['body'];
-    createdAt: FieldOutputTypes['public']['PolicyComment']['createdAt'];
-    id: FieldOutputTypes['public']['PolicyComment']['id'];
-    parentId: FieldOutputTypes['public']['PolicyComment']['parentId'];
-    policyId: FieldOutputTypes['public']['PolicyComment']['policyId'];
-    quote: FieldOutputTypes['public']['PolicyComment']['quote'];
-    resolved: FieldOutputTypes['public']['PolicyComment']['resolved'];
-    workspaceId: FieldOutputTypes['public']['PolicyComment']['workspaceId'];
-    policy: public_Policy;
-    readonly [RelationKeys]?: 'policy';
+      'approver' | 'owner' | 'publishedVersion' | 'versions' | 'workingCopies' | 'workspace';
   };
   export type public_PolicyControl = {
     controlId: FieldOutputTypes['public']['PolicyControl']['controlId'];
@@ -2365,7 +2345,6 @@ export declare const models: {
     Person: Models.public_Person;
     PersonCheck: Models.public_PersonCheck;
     Policy: Models.public_Policy;
-    PolicyComment: Models.public_PolicyComment;
     PolicyControl: Models.public_PolicyControl;
     PolicyDrift: Models.public_PolicyDrift;
     PolicyVersion: Models.public_PolicyVersion;
@@ -10084,100 +10063,6 @@ type ContractBase = Omit<
                 },
               ];
             };
-            readonly policy_comment: {
-              columns: {
-                readonly author_id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly body: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly created_at: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly parent_id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly policy_id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly quote: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly resolved: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
-                  readonly many: false;
-                };
-                readonly workspace_id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
-              indexes: readonly [
-                {
-                  readonly name: 'policy_comment_policy_id_idx_7bceb98c';
-                  readonly prefix: 'policy_comment_policy_id_idx';
-                  readonly columns: readonly ['policy_id'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'policy_comment_workspace_id_policy_id_idx_3eae0918';
-                  readonly prefix: 'policy_comment_workspace_id_policy_id_idx';
-                  readonly columns: readonly ['workspace_id', 'policy_id'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'policy_comment';
-                    readonly columns: readonly ['policy_id'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'policy';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-              ];
-            };
             readonly policy_control: {
               columns: {
                 readonly control_id: {
@@ -16315,10 +16200,6 @@ type ContractBase = Omit<
       readonly model: 'PersonCheck';
     };
     readonly policy: { readonly namespace: 'public' & NamespaceId; readonly model: 'Policy' };
-    readonly policy_comment: {
-      readonly namespace: 'public' & NamespaceId;
-      readonly model: 'PolicyComment';
-    };
     readonly policy_control: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'PolicyControl';
@@ -23030,17 +22911,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id'];
                 };
               };
-              readonly comments: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'PolicyComment';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['policyId'];
-                };
-              };
               readonly owner: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
                 readonly cardinality: 'N:1';
@@ -23116,79 +22986,6 @@ type ContractBase = Omit<
                 readonly status: { readonly column: 'status' };
                 readonly templateKey: { readonly column: 'template_key' };
                 readonly updatedAt: { readonly column: 'updated_at' };
-                readonly workspaceId: { readonly column: 'workspace_id' };
-              };
-            };
-          };
-          readonly PolicyComment: {
-            readonly fields: {
-              readonly authorId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly body: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly parentId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly policyId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly quote: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly resolved: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
-              readonly workspaceId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-            };
-            readonly relations: {
-              readonly policy: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Policy';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['policyId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'policy_comment';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly authorId: { readonly column: 'author_id' };
-                readonly body: { readonly column: 'body' };
-                readonly createdAt: { readonly column: 'created_at' };
-                readonly id: { readonly column: 'id' };
-                readonly parentId: { readonly column: 'parent_id' };
-                readonly policyId: { readonly column: 'policy_id' };
-                readonly quote: { readonly column: 'quote' };
-                readonly resolved: { readonly column: 'resolved' };
                 readonly workspaceId: { readonly column: 'workspace_id' };
               };
             };

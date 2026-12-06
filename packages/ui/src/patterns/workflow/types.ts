@@ -136,6 +136,12 @@ export type StepRunView = {
   finishedAt: string | null;
   /** When a `waiting` step runs again. */
   resumesAt?: string | null;
+  /**
+   * What a `waiting` step waits for, when someone can end the wait: `word` replaces "Resumes in"
+   * ("Needs sign-in"), `line` says it under the card, and `action` labels the canvas's
+   * `onWaitAction` button ("Sign in").
+   */
+  waitingFor?: { word: string; line: string; action?: string };
   /** The raw error text. A `[outcome_unknown] ` marker is read by `stepErrorText`. */
   error?: string;
   /** Live progress of an `each` step. */
@@ -205,6 +211,8 @@ export type WorkflowTimelineRow = {
   startedAt: string | null;
   finishedAt: string | null;
   error?: string;
+  /** What a waiting step waits for, in a word or two ("Needs sign-in"); its bar says it. */
+  note?: string;
 };
 
 /** A run, for the waterfall. */

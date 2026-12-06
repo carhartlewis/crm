@@ -3,7 +3,7 @@ import type { EventType, HubEvent, HubEventInput } from "./index.ts";
 
 /**
  * The hub listener contract (ADR 0054, spec 8.3). A listener is code in a static registry
- * (`apps/api/src/services/hub/listeners`) that the hub runs for given events, as a direct BullMQ
+ * (`apps/api/src/domains/hub/listeners`) that the hub runs for given events, as a direct BullMQ
  * job. The transaction and writer types belong to the API, so they are parameters here.
  */
 

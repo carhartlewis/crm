@@ -221,6 +221,8 @@ export type WorkflowCanvasProps = {
   zoomHotkeys?: { zoomIn?: ZoomHotkey; zoomOut?: ZoomHotkey; fit?: ZoomHotkey };
   /** A pointer entered or focus reached a step: warm the detail panel. */
   onStepIntent?: (id: string) => void;
+  /** A waiting step's action button (its `waitingFor.action`), such as "Sign in". */
+  onWaitAction?: (id: string) => void;
 };
 
 function Graph({
@@ -235,6 +237,7 @@ function Graph({
   controlsRef,
   zoomHotkeys,
   onStepIntent,
+  onWaitAction,
 }: WorkflowCanvasProps) {
   const flow = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -349,6 +352,7 @@ function Graph({
         afterSkip: skipped,
         reveal: reveal.get(key),
         onRevealed: () => setShown((previous) => new Set(previous).add(key)),
+        onWaitAction: onWaitAction ? () => onWaitAction(key) : undefined,
       };
 
       return [
