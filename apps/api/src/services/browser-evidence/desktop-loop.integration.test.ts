@@ -15,6 +15,7 @@ import { makeEvidenceCaptures } from "../evidence-captures.ts";
 import { createFixtureCaptureRunner } from "./browser-runner.ts";
 import { makeBrowserCaptureStep } from "./capture-step.ts";
 import { makeDesktopCaptures, pgDesktopJobs } from "./desktop-jobs.ts";
+import { createFixturePageJudge, judged } from "./page-judge.ts";
 import { solidPng } from "./png-fixture.ts";
 
 /**
@@ -115,13 +116,16 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
     desktop: jobs,
   });
 
-  const desktop = makeDesktopCaptures({ jobs, captures, vault, runs });
+  // The agent's judge: ready unless a test queues another verdict (ADR 0061).
+  const judge = createFixturePageJudge();
+  const desktop = makeDesktopCaptures({ jobs, captures, vault, runs, judge });
 
   const request = {
     workspaceId,
     runId,
     nodeKey: "capture",
     actsAs: owner.userId,
+    runStartedAt: Date.now(),
     config: {
       signinId,
       evidenceId,
@@ -193,9 +197,10 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
       text_sha256: "c".repeat(64),
       shows_expected: true,
       shows_account: true,
+      reading: { text: "Users", labels: "Google Account: Olive" },
     };
 
-    expect(await desktop.complete(device, job?.id ?? "", answer)).toBe("done");
+    expect(await desktop.complete(device, job?.id ?? "", answer)).toEqual({ status: "done" });
     expect(resumed).toEqual([`${runId}/capture`]);
     expect(await desktop.jobsFor(device)).toEqual([]);
 
@@ -228,7 +233,7 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
     expect(proof.rows).toEqual([{ capture_id: captureId, origin_kind: "workflow" }]);
   });
 
-  test("signed out on the desktop: the sign-in is lost, and the next good capture restores it", async () => {
+  test("judged signed out on the desktop: the sign-in is lost, and the next good capture restores it", async () => {
     const lostRun = `${runId}_lost`;
 
     await pool.query("UPDATE browser_signin SET status = 'active' WHERE id = $1", [signinId]);
@@ -237,6 +242,8 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
 
     const device = { workspaceId, personId };
     const [job] = await desktop.jobsFor(device);
+
+    judge.queue.push(judged("signed_out", "google.com asked to sign in."));
 
     expect(
       await desktop.complete(device, job?.id ?? "", {
@@ -250,8 +257,9 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
         text_sha256: null,
         shows_expected: false,
         shows_account: false,
+        reading: { text: "Sign in to continue to Google Admin", labels: "" },
       }),
-    ).toBe("failed");
+    ).toMatchObject({ status: "retry" });
 
     const signin = await pool.query<{ status: string }>(
       "SELECT status FROM browser_signin WHERE id = $1",
@@ -278,7 +286,7 @@ describe.skipIf(!infra)("a desktop capture on Postgres", () => {
         shows_expected: true,
         shows_account: true,
       }),
-    ).toBe("done");
+    ).toEqual({ status: "done" });
 
     const restored = await pool.query<{ status: string }>(
       "SELECT status FROM browser_signin WHERE id = $1",

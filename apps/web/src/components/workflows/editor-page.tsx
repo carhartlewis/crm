@@ -18,7 +18,8 @@ import { VisuallyHidden } from "@comp/ui/patterns/visually-hidden";
 import type { WorkflowCanvasControls } from "@comp/ui/patterns/workflow/workflow-canvas";
 import { integrationById } from "@comp/integrations";
 import { eq, useLiveQuery } from "@tanstack/react-db";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { type CSSProperties, Suspense, useCallback, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { connectionLogosQuery } from "../../lib/connections.ts";
@@ -32,6 +33,7 @@ import {
   toHotkey,
 } from "../../lib/shortcuts.ts";
 import {
+  cancelRunMutation,
   workflowRunItemsCollection,
   workflowRunsCollection,
   workflowRunStepsCollection,
@@ -41,7 +43,15 @@ import {
   workflowTriggersCollection,
   workflowVersionsCollection,
 } from "../../lib/synced-workflows.ts";
-import { liveRun, runView, workflowStatus, workflowView } from "../../lib/workflow-runs.ts";
+import { browserSigninsCollection } from "../../lib/compliance/browser-signins.ts";
+import {
+  liveRun,
+  runView,
+  signinIdOf,
+  workflowStatus,
+  workflowView,
+} from "../../lib/workflow-runs.ts";
+import { useSignInAgain } from "../browser-signins/signin-lost-notifier.tsx";
 import { useWritingView, writingStore } from "../../lib/workflow-writing.ts";
 import { workflowChatQuery, workflowDetailQuery } from "../../lib/workflows.ts";
 import { EditorHeader } from "./editor-header.tsx";
@@ -260,6 +270,32 @@ function EditorBody({
 
   const runRow = runRows.find((candidate) => candidate.id === runId);
 
+  // The sign-ins a waiting capture step can name, and its Sign in button (ADR 0061).
+  const signins =
+    useLiveQuery({
+      query: (q) => q.from({ signin: browserSigninsCollection(workspaceId) }),
+    }).data ?? [];
+
+  const signInAgain = useSignInAgain(userId, workspaceId);
+
+  // Stop: no new step starts; a waiting step stops waiting.
+  const stopRun = useMutation({
+    ...cancelRunMutation,
+    onSuccess: (canceled) => {
+      if (!canceled) toast("The run had already ended.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const signInForStep = (key: string) => {
+    // Only the open run's own rows carry `resume_state`.
+    const row = (runSteps.data ?? []).find((candidate) => candidate.node_key === key);
+    const signinId = signinIdOf(row?.resume_state);
+    const signin = signins.find((candidate) => candidate.id === signinId);
+
+    if (signin) signInAgain(signin);
+  };
+
   // When the workflow was opened, for the trigger's "Next" line.
   const [openedAt] = useState(Date.now);
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -286,6 +322,7 @@ function EditorBody({
         items: shownItems,
         nodes: workflow.definition.nodes,
         runs: runRows,
+        signins,
       })
     : null;
 
@@ -497,6 +534,7 @@ function EditorBody({
                           controlsRef={controls}
                           zoomHotkeys={zoomHotkeys()}
                           onStepIntent={preloadStepDetail}
+                          onWaitAction={signInForStep}
                         />
                       </Suspense>
                     </PanelBoundary>
@@ -526,6 +564,12 @@ function EditorBody({
                   onLogViewChange={(logs) => void setParams({ logs })}
                   selectedId={params.step}
                   onSelect={select}
+                  onStop={
+                    runId === null
+                      ? undefined
+                      : () => stopRun.mutate({ id: workflowId, workspaceId, runId })
+                  }
+                  stopping={stopRun.isPending}
                 />
               </div>
             </section>

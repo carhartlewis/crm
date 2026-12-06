@@ -1,14 +1,26 @@
-import { session, type Session, type WebContents } from "electron";
+import { nativeImage, session, type Session, type WebContents } from "electron";
 import { allowsBrowserPermission, browserUserAgent, isBrowsable } from "../security.ts";
 import { Option, Schema } from "effect";
 import { CdpParams } from "./cdp.ts";
 import { createClientHints } from "./client-hints.ts";
 import { lazyDebugger } from "./debugger.ts";
 import type { TabDriver } from "./host.ts";
+import type { Bitmap } from "./screenshot-tiles.ts";
 import { noTrace, type Trace } from "./trace.ts";
 
 const decodeParams = (value: CdpParams) =>
   Option.getOrElse(Schema.decodeUnknownOption(CdpParams)(value), () => ({}));
+
+/**
+ * Decodes one part of a screenshot with Electron's image decoder, so `wideScreenshot` can join
+ * the parts. `toBitmap` gives Skia's pixels: BGRA, alpha premultiplied.
+ */
+export function decodePng(png: Uint8Array): Bitmap {
+  const image = nativeImage.createFromBuffer(Buffer.from(png));
+  const { width, height } = image.getSize();
+
+  return { width, height, bgra: image.toBitmap() };
+}
 
 /**
  * A webview's page as the agent drives it: its debugger, attached only while the agent works in

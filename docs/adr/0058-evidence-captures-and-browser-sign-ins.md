@@ -3,7 +3,8 @@
 **Status:** accepted (2026-12). Amends [0049](0049-native-chat-browser.md): "Cookies don't move
 between them" and the rule that authentication state never leaves the person's partition. Amends
 [0052](0052-browser-agent-steps-and-haiku.md): the browser tool gets a `capture` step. Spec:
-`.scratch/browser-evidence/spec.md`.
+`.scratch/browser-evidence/spec.md`. Amended by [0061](0061-agent-judges-captured-pages.md): the
+agent, not fixed rules in the API, judges what a scheduled capture's page shows.
 
 ## Context
 

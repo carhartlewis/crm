@@ -44,7 +44,8 @@ import type { Actor } from "./record-writes.ts";
  * admins publish or decline; a draft never publishes itself, a drift draft included (spec 9.4).
  * A drift draft (`source = drift`) names the fact it fixes; declining it emits
  * `policy.declined`, which closes the drift task. Publishing supersedes the old
- * version and sets the next review date. A member acknowledges the published versions as a
+ * version and sets the next review date. Unpublishing takes the published version back to
+ * `approved`, so publishing it again keeps its signatures. A member acknowledges the published versions as a
  * `policy_acknowledgement` check on their person.
  */
 
@@ -120,23 +121,13 @@ export interface PoliciesService {
     base: string,
     input: { body: string; revision: number },
   ) => Written;
-  readonly comment: (
-    actor: Actor,
-    policyId: string,
-    input: { id: string; body: string; quote?: string | undefined; parentId?: string | undefined },
-  ) => Written;
-  readonly resolveComment: (
-    actor: Actor,
-    policyId: string,
-    id: string,
-    resolved: boolean,
-  ) => Written;
   readonly getVersion: (
     actor: Actor,
     policyId: string,
     versionId: string,
   ) => Effect.Effect<PolicyVersionDetail, ComplianceError>;
   readonly publish: (actor: Actor, policyId: string, versionId: string) => Written;
+  readonly unpublish: (actor: Actor, policyId: string) => Written;
   readonly decline: (actor: Actor, policyId: string, versionId: string) => Written;
   readonly acknowledge: (actor: Actor, policyId: string) => Written;
 }
@@ -433,47 +424,6 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
         if (current) await copies.where({ policyId, base }).update(values);
         else await copies.create({ policyId, base, ...values });
       }).pipe(Effect.map(txidOf)),
-    comment: (actor, policyId, input) =>
-      write(actor, "comment on policy", async (ctx) => {
-        await policyOf(ctx, policyId);
-        const { workspaceId, userId } = ctx.caller;
-        const comments = ctx.tx.orm.public.PolicyComment;
-        const id = requireId(ID_PREFIXES.policy_comment, input.id, "comment");
-        const body = input.body.trim();
-
-        if (!body) throw invalid("Write a comment.");
-
-        if (await comments.where({ workspaceId, policyId, id, authorId: userId }).first()) return;
-
-        if (
-          input.parentId &&
-          !(await comments
-            .where({ workspaceId, policyId, id: input.parentId, parentId: null })
-            .first())
-        )
-          throw notFound("comment thread");
-        await comments.create({
-          workspaceId,
-          policyId,
-          id,
-          body,
-          parentId: input.parentId ?? null,
-          quote: input.quote ?? null,
-          authorId: userId,
-        });
-      }).pipe(Effect.map(txidOf)),
-    resolveComment: (actor, policyId, id, resolved) =>
-      write(actor, "resolve policy comment", async (ctx) => {
-        const thread = ctx.tx.orm.public.PolicyComment.where({
-          workspaceId: ctx.caller.workspaceId,
-          policyId,
-          id,
-          parentId: null,
-        });
-
-        if (!(await thread.first())) throw notFound("comment thread");
-        await thread.update({ resolved });
-      }).pipe(Effect.map(txidOf)),
     draftVersion: (actor, policyId, input, source = "member") =>
       write(actor, "draft policy version", async (ctx) => {
         const { tx, caller } = ctx;
@@ -601,6 +551,36 @@ export function makePolicies(deps: ComplianceDeps): PoliciesService {
         });
 
         await event({ type: "policy.published", subjectId: policyId, payload: { versionId } });
+      }).pipe(Effect.map(txidOf)),
+
+    unpublish: (actor, policyId) =>
+      write(actor, "unpublish policy", async (ctx) => {
+        const { tx, caller, now, event } = ctx;
+        const policy = await policyOf(ctx, policyId);
+
+        requireDecider(caller, policy.approverUserId);
+
+        const versionId = policy.publishedVersionId;
+
+        if (!versionId) return;
+
+        // Approved, not draft: it waits for no decision, and publishing it again keeps every
+        // signature, which names this version.
+        await tx.orm.public.PolicyVersion.where({ id: versionId }).update({ status: "approved" });
+
+        const pending = await tx.orm.public.PolicyVersion.where({
+          workspaceId: caller.workspaceId,
+          policyId,
+          status: "draft",
+        }).first();
+
+        await tx.orm.public.Policy.where({ id: policyId }).update({
+          status: policy.status === "archived" ? "archived" : pending ? "in_review" : "draft",
+          publishedVersionId: null,
+          updatedAt: now,
+        });
+
+        await event({ type: "policy.unpublished", subjectId: policyId, payload: { versionId } });
       }).pipe(Effect.map(txidOf)),
 
     decline: (actor, policyId, versionId) =>

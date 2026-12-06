@@ -28,7 +28,7 @@ const FIXTURE = {
     triggers: ["member.joined"],
   },
   "check:signals": {
-    version: 3,
+    version: 4,
     triggers: [
       "person.added",
       "person.updated",
@@ -36,6 +36,7 @@ const FIXTURE = {
       "person_check.expired",
       "policy.created",
       "policy.published",
+      "policy.unpublished",
       "policy.archived",
       "policy.review_due",
       "vendor.created",
@@ -87,7 +88,7 @@ const FIXTURE = {
     ],
   },
   "check:tasks": {
-    version: 7,
+    version: 8,
     triggers: [
       "control_signal.changed",
       "evidence.due",
@@ -105,6 +106,7 @@ const FIXTURE = {
       "person_check.expired",
       "policy.review_due",
       "policy.published",
+      "policy.unpublished",
       "policy.archived",
       "policy.drift_detected",
       "policy.drift_resolved",
@@ -130,13 +132,14 @@ const FIXTURE = {
     triggers: ["control_signal.changed", "control_signal.overdue", "control.state_changed"],
   },
   "check:trust-claims": {
-    version: 2,
+    version: 3,
     triggers: [
       "control.state_changed",
       "framework.adopted",
       "framework.archived",
       "framework.reordered",
       "policy.published",
+      "policy.unpublished",
       "policy.updated",
       "policy.archived",
       "vendor.created",
@@ -149,7 +152,7 @@ const FIXTURE = {
     triggers: ["workspace.day_closed", "framework.adopted"],
   },
   "check:policy-drift": {
-    version: 2,
+    version: 3,
     triggers: [
       "vendor.connected",
       "vendor.disconnected",
@@ -157,6 +160,7 @@ const FIXTURE = {
       "vendor.updated",
       "vendor.archived",
       "policy.published",
+      "policy.unpublished",
       "policy.archived",
     ],
   },

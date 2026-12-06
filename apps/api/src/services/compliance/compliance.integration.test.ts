@@ -727,7 +727,7 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     ]);
   });
 
-  test("policy working copies preserve version history and detect concurrent edits; comment threads stay with their policy", async () => {
+  test("policy working copies preserve version history and detect concurrent edits", async () => {
     const id = createId(ID_PREFIXES.policy);
     const base = createId(ID_PREFIXES.policy_version);
     await ok(policies.create(asOwner, { id, name: "Editor fixture" }));
@@ -741,24 +741,6 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(
       await fails(policies.saveWorkingCopy(asMember, id, base, { body: "Stale", revision: 0 })),
     ).toMatchObject({ _tag: "Invalid" });
-    const thread = createId(ID_PREFIXES.policy_comment);
-    await ok(
-      policies.comment(asMember, id, { id: thread, body: "Clarify this", quote: "Original" }),
-    );
-    await ok(
-      policies.comment(asOwner, id, {
-        id: createId(ID_PREFIXES.policy_comment),
-        parentId: thread,
-        body: "Updated",
-      }),
-    );
-    await ok(policies.resolveComment(asMember, id, thread, true));
-    expect(
-      await rows<{ resolved: boolean }>(
-        "SELECT resolved FROM policy_comment WHERE workspace_id=$1 AND id=$2",
-        [thread],
-      ),
-    ).toEqual([{ resolved: true }]);
   });
 
   test("a published policy proves the item its control link names", async () => {
@@ -839,6 +821,60 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
 
     expect(proved.map((proof) => proof.revoked_at === null)).toEqual([false, true]);
     expect(proved[1]?.origin_key).toBe(`signal:${before?.id}:${after?.source_version}`);
+  });
+
+  test("unpublishing fails the signal; publishing the same version again keeps signatures", async () => {
+    const [policy] = await rows<{ id: string; published_version_id: string }>(
+      "SELECT id, published_version_id FROM policy WHERE workspace_id = $1 AND published_version_id IS NOT NULL",
+    );
+
+    const policyId = policy?.id ?? "";
+    const versionId = policy?.published_version_id ?? "";
+
+    await ok(policies.acknowledge(asOwner, policyId));
+
+    expect(await fails(policies.unpublish(asMember, policyId))).toMatchObject({
+      _tag: "Forbidden",
+    });
+
+    await ok(policies.unpublish(asOwner, policyId));
+    await drain();
+
+    expect(
+      await rows<{ status: string; published_version_id: string | null }>(
+        "SELECT status, published_version_id FROM policy WHERE workspace_id = $1 AND id = $2",
+        [policyId],
+      ),
+    ).toEqual([{ status: "draft", published_version_id: null }]);
+    expect(
+      await rows<{ status: string }>(
+        "SELECT status FROM policy_version WHERE workspace_id = $1 AND id = $2",
+        [versionId],
+      ),
+    ).toEqual([{ status: "approved" }]);
+    expect(await signal("policy", "GOV-02", policyId)).toMatchObject({ outcome: "fail" });
+    expect(await events("policy.unpublished")).toEqual([
+      expect.objectContaining({ subject_id: policyId, payload: { versionId } }),
+    ]);
+    expect(await fails(policies.acknowledge(asOwner, policyId))).toMatchObject({
+      _tag: "Invalid",
+    });
+
+    // A second unpublish changes nothing.
+    await ok(policies.unpublish(asOwner, policyId));
+    expect(await events("policy.unpublished")).toHaveLength(1);
+
+    await ok(policies.publish(asOwner, policyId, versionId));
+    await drain();
+
+    expect(await signal("policy", "GOV-02", policyId)).toMatchObject({ outcome: "pass" });
+    expect(
+      await rows<{ status: string }>(
+        `SELECT c.status FROM person_check c JOIN person p ON p.id = c.person_id
+          WHERE c.workspace_id = $1 AND p.user_id = $2 AND c.subject_id = $3`,
+        [owner.userId, versionId],
+      ),
+    ).toEqual([{ status: "passed" }]);
   });
 
   test("the risk writer gives one risk per source when it runs twice", async () => {

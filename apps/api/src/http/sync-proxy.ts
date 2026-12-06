@@ -12,7 +12,6 @@ import {
   PERSON_CHECKS_SYNC_PATH,
   POLICIES_SYNC_PATH,
   POLICY_CONTROLS_SYNC_PATH,
-  POLICY_COMMENTS_SYNC_PATH,
   POLICY_VERSIONS_SYNC_PATH,
   REQUIREMENT_CONTROLS_SYNC_PATH,
   REQUIREMENTS_SYNC_PATH,
@@ -846,7 +845,6 @@ export const COMPLIANCE_SYNCED: readonly SyncedTable[] = [
       "updated_at",
     ],
   },
-  { path: POLICY_COMMENTS_SYNC_PATH, table: "policy_comment" },
   { path: POLICIES_SYNC_PATH, table: "policy" },
   {
     path: POLICY_VERSIONS_SYNC_PATH,

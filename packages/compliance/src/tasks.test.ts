@@ -376,6 +376,21 @@ describe("policy review and vendor review", () => {
     ).toEqual([]);
   });
 
+  test("an unpublished policy closes its review, even one still due", () => {
+    expect(
+      closed(
+        planPolicyReview(
+          {
+            trigger: "unpublished",
+            policy: { ...policy, status: "draft" },
+            workspaceOwnerUserId: null,
+          },
+          now,
+        ),
+      ),
+    ).toEqual(["policy_review:pol_1"]);
+  });
+
   const vendor = {
     id: "vnd_1",
     name: "Acme Cloud",
@@ -434,7 +449,8 @@ describe("planSigninLost (ADR 0058)", () => {
           rule: "signin_lost",
           subjectRef: signinLostRef("bsn_1"),
           title: "Sign in to Google Admin again",
-          closesWhen: "Closes when the browser sign-in is saved again or removed.",
+          closesWhen:
+            "Closes when someone signs in again in Comp AI's browser, or the sign-in is removed.",
           assigneeUserId: "u1",
           dueAt: addDays(lostAt, SIGNIN_LOST_DAYS),
           priority: "high",

@@ -28,6 +28,36 @@ export function liveBrowserCaptureStep(deps: {
   readonly appUrl: string;
   readonly log: (message: string, cause?: unknown) => void;
 }): BrowserCaptureStep {
+  const notifier = makeSigninNotifier({
+    slackUsers: async (workspaceId, userId) => {
+      const { rows } = await deps.pool.query<{ team_id: string; slack_user_id: string }>(
+        `SELECT team_id, slack_user_id FROM slack_member WHERE workspace_id = $1 AND user_id = $2`,
+        [workspaceId, userId],
+      );
+
+      return rows.map((row) => ({ teamId: row.team_id, slackUserId: row.slack_user_id }));
+    },
+    botToken: deps.slack.botToken,
+    post: async (token, slackUserId, text) => {
+      await createSlackApi(token).postToChannel({ channel: slackUserId, text });
+    },
+    kv: deps.kv,
+    appUrl: deps.appUrl,
+    log: deps.log,
+  });
+
+  const notifyLost = notifier.lost;
+
+  /** Touches the sign-in's row, so the owner's app shows its notice again. */
+  const touch = async (signin: { readonly workspaceId: string; readonly id: string }) => {
+    try {
+      await deps.vault.remind(signin.workspaceId, signin.id);
+    } catch (cause) {
+      // A reminder is only a nudge: the task stays, and the step waits either way.
+      deps.log("browser sign-ins: the reminder about a lost sign-in failed", cause);
+    }
+  };
+
   return makeBrowserCaptureStep({
     vault: deps.vault,
     runner: deps.runner,
@@ -54,22 +84,14 @@ export function liveBrowserCaptureStep(deps: {
     now: Date.now,
     // Sign-ins whose site keeps the session to one computer run in their owner's desktop app.
     desktop: pgDesktopJobs(deps.pool),
-    notifyLost: makeSigninNotifier({
-      slackUsers: async (workspaceId, userId) => {
-        const { rows } = await deps.pool.query<{ team_id: string; slack_user_id: string }>(
-          `SELECT team_id, slack_user_id FROM slack_member WHERE workspace_id = $1 AND user_id = $2`,
-          [workspaceId, userId],
-        );
-
-        return rows.map((row) => ({ teamId: row.team_id, slackUserId: row.slack_user_id }));
-      },
-      botToken: deps.slack.botToken,
-      post: async (token, slackUserId, text) => {
-        await createSlackApi(token).postToChannel({ channel: slackUserId, text });
-      },
-      kv: deps.kv,
-      appUrl: deps.appUrl,
-      log: deps.log,
-    }),
+    notifyLost,
+    remindLost: async (signin) => {
+      await touch(signin);
+      await notifyLost(signin);
+    },
+    notifyGaveUp: async (signin, runId) => {
+      await touch(signin);
+      await notifier.gaveUp(signin, runId);
+    },
   });
 }

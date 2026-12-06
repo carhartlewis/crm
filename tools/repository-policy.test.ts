@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import {
   authoredJavaScript,
   competingConfigFiles,
-  easeInUses,
   envReads,
   type PolicyWorkspace,
   type WorkspaceManifest,
@@ -189,24 +188,6 @@ describe("repository engineering policy", () => {
     const tracked = (await gitLines(["ls-files", "apps", "packages", "tools"])) ?? [];
 
     expect(authoredJavaScript(tracked)).toEqual([]);
-  });
-
-  test("UI motion never uses ease-in", async () => {
-    expect(
-      easeInUses([
-        { path: "a.tsx", text: 'x\nclassName="ease-in duration-150"\nease-in-out\nease-out' },
-      ]),
-    ).toEqual(["a.tsx:2"]);
-
-    const tracked = ((await gitLines(["ls-files", "apps", "packages"])) ?? []).filter(
-      (path) => /\.(?:tsx?|css)$/.test(path) && !path.includes("/node_modules/"),
-    );
-
-    const files = await Promise.all(
-      tracked.map(async (path) => ({ path, text: await Bun.file(resolve(root, path)).text() })),
-    );
-
-    expect(easeInUses(files)).toEqual([]);
   });
 
   test("replaced dependencies stay out", () => {

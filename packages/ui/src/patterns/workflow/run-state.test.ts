@@ -54,6 +54,10 @@ describe("runWord", () => {
     expect(runWord("queued", { queuePosition: 2 })).toBe("Queued · #2");
     expect(runWord("queued")).toBe("Queued");
     expect(runWord("waiting", { resumesInMs: 2 * 86_400_000 })).toBe("Resumes in 2d");
+    // What the step waits for says more than its timer.
+    expect(runWord("waiting", { resumesInMs: 86_400_000, waitingFor: "Needs sign-in" })).toBe(
+      "Needs sign-in",
+    );
     expect(runWord("running", { elapsedMs: 12_400 })).toBe("Running · 12s");
     expect(runWord("agent_working", { elapsedMs: 125_000 })).toBe("Working · 2m");
     expect(runWord("each_running", { items: { succeeded: 100, failed: 20, total: 480 } })).toBe(

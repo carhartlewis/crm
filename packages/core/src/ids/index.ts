@@ -58,7 +58,6 @@ export const ID_PREFIXES = {
   person: "psn",
   person_check: "pck",
   policy: "pol",
-  policy_comment: "pcm",
   policy_version: "plv",
   vendor: "vnd",
   vendor_document: "vdc",

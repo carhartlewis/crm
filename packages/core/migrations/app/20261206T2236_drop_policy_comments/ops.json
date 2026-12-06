@@ -1,0 +1,47 @@
+[
+  {
+    "id": "dropTable.policy_comment",
+    "label": "Drop table \"policy_comment\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "policy_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"policy_comment\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"policy_comment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"policy_comment\"",
+        "sql": "DROP TABLE \"public\".\"policy_comment\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"policy_comment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"policy_comment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"policy_comment\""
+        }
+      }
+    ]
+  }
+]

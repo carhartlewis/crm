@@ -3,6 +3,7 @@ import { BrowserSignins } from "../browser-signins.ts";
 import { EvidenceCaptures } from "../evidence-captures.ts";
 import { Postgres } from "../Postgres.ts";
 import { CaptureRuns } from "./capture-runs.ts";
+import { PageJudgePort } from "./page-judge-live.ts";
 import {
   type DesktopCaptures as DesktopCaptureJobs,
   makeDesktopCaptures,
@@ -23,6 +24,7 @@ export class DesktopCaptures extends Context.Service<DesktopCaptures, DesktopCap
 
       return makeDesktopCaptures({
         jobs: pgDesktopJobs(pool),
+        judge: yield* PageJudgePort,
         captures: yield* EvidenceCaptures,
         vault: yield* BrowserSignins,
         runs: yield* CaptureRuns,
@@ -34,6 +36,7 @@ export class DesktopCaptures extends Context.Service<DesktopCaptures, DesktopCap
       EvidenceCaptures.layer,
       BrowserSignins.layer,
       CaptureRuns.layer,
+      PageJudgePort.layer,
     ]),
   );
 }

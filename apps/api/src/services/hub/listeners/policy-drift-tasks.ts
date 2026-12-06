@@ -97,8 +97,9 @@ export async function policyDriftTaskOps(
       return fact ? planFor(scope, event.subjectId, fact, "decided", event.occurredAt) : [];
     }
 
+    case "policy.unpublished":
     case "policy.archived":
-      // An archived policy drifts no more.
+      // An unpublished or archived policy drifts no more.
       return (
         await Promise.all(
           POLICY_FACTS.map((fact) =>

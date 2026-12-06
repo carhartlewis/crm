@@ -2,6 +2,7 @@ import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../../components/badge";
+import { Button } from "../../components/button";
 import { BorderBeam } from "../../components/border-beam";
 import { EntityLogo } from "../../components/entity-logo";
 import { Icon } from "../../components/icon";
@@ -41,6 +42,8 @@ export type StepNodeData = {
   /** Set while the node eases in: its CSS animation delay. */
   reveal?: string;
   onRevealed?: () => void;
+  /** Ends a waiting step's wait, such as by signing in; the button shows `run.waitingFor.action`. */
+  onWaitAction?: () => void;
 };
 
 export type StepNode = Node<StepNodeData, "step">;
@@ -147,6 +150,50 @@ function ErrorLine({ state, run }: { state: NodeRunState; run: StepRunView | und
           {stepErrorText(run.error)}
         </TooltipContent>
       </Tooltip>
+    </div>
+  );
+}
+
+/**
+ * What a waiting step waits for, under the card like an error line, with the action that ends
+ * the wait: "Sign in to google.com again  [Sign in]".
+ */
+function WaitLine({
+  state,
+  run,
+  onAction,
+}: {
+  state: NodeRunState;
+  run: StepRunView | undefined;
+  onAction?: () => void;
+}) {
+  const waiting = run?.waitingFor;
+
+  if (state !== "waiting" || !waiting) return null;
+
+  return (
+    <div
+      className="absolute inset-x-0 top-full z-10 flex items-center gap-2 px-3 pt-1"
+      data-slot="workflow-step-wait"
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-1 text-xs text-foreground">
+        <RunIcon state={state} className="size-3" />
+        <span className="truncate">{waiting.line}</span>
+      </span>
+      {waiting.action && onAction ? (
+        <Button
+          className="nodrag nopan shrink-0"
+          onClick={(event) => {
+            // The click is the button's, not the card's selection.
+            event.stopPropagation();
+            onAction();
+          }}
+          size="xs"
+          variant="outline"
+        >
+          {waiting.action}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -290,6 +337,7 @@ export function StepNodeView({ data, selected }: NodeProps<StepNode>) {
       </BorderBeam>
       {beam && writing ? <WritingPill phase={writing} /> : null}
       <ErrorLine run={run} state={state} />
+      <WaitLine onAction={data.onWaitAction} run={run} state={state} />
     </div>
   );
 }

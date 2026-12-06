@@ -1,17 +1,24 @@
-import type { DesktopCaptureJob, DesktopCaptureResult } from "@comp/core/api";
+import type { DesktopCaptureAnswer, DesktopCaptureJob, DesktopCaptureResult } from "@comp/core/api";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { Option, Schema } from "effect";
 import type { Pool } from "pg";
-import { outcomeOf } from "./browser-runner.ts";
-import type { CaptureRunFailure, CaptureRuns, CaptureStore, SigninVault } from "./contracts.ts";
+import { observedOf } from "./browser-runner.ts";
+import type {
+  CaptureRunFailure,
+  CaptureRuns,
+  CaptureStore,
+  PageJudge,
+  SigninVault,
+} from "./contracts.ts";
+import { judgeObserved } from "./page-judge.ts";
 
 /**
  * Scheduled captures that run in a sign-in owner's desktop app (ADR 0058): for a site that binds
  * its session to the computer that signed in, so Comp AI's own runner can never use it. The
  * browser capture step writes one job per step run; the owner's next device check-in hands the
  * pending ones to the app; the app captures the page in the member's browser partition and posts
- * what it saw. The API judges it with the runner's own rules (`outcomeOf`), stores the capture
- * and wakes the step, which adds the proof as it does for the runner.
+ * what it saw. The API asks the agent to judge the page, as for the runner (ADR 0061), stores
+ * the capture and wakes the step, which adds the proof as it does for the runner.
  */
 
 export type DesktopJobStatus = "pending" | "done" | "failed";
@@ -28,7 +35,7 @@ export interface DesktopJob {
   readonly account: string | null;
   readonly fullPage: boolean;
   readonly status: DesktopJobStatus;
-  readonly failure: Exclude<CaptureRunFailure, "runner_unavailable"> | null;
+  readonly failure: Exclude<CaptureRunFailure, "runner_unavailable" | "judge_unavailable"> | null;
   readonly error: string | null;
   readonly captureId: string | null;
 }
@@ -44,7 +51,9 @@ export interface DesktopJobStore {
   readonly pendingFor: (
     workspaceId: string,
     userId: string,
-  ) => Promise<readonly (DesktopJob & { readonly sites: readonly string[] })[]>;
+  ) => Promise<
+    readonly (DesktopJob & { readonly sites: readonly string[]; readonly label: string })[]
+  >;
   /** Finishes a pending job; false when it was not pending any more. */
   readonly finish: (
     id: string,
@@ -56,6 +65,8 @@ export interface DesktopJobStore {
   readonly memberOf: (workspaceId: string, personId: string) => Promise<string | null>;
   /** A sign-in's sites. */
   readonly sitesOf: (signinId: string) => Promise<readonly string[]>;
+  /** What the job's step captures for: its proof summary, or null. */
+  readonly purposeOf: (runId: string, nodeKey: string) => Promise<string | null>;
 }
 
 /** A stored failure, when it is one of the step's. */
@@ -174,10 +185,10 @@ export function pgDesktopJobs(pool: Pool): DesktopJobStore {
       return rows[0] ? jobOf(rows[0]) : null;
     },
     pendingFor: async (workspaceId, userId) => {
-      const { rows } = await pool.query<JobColumns & { sites: JsonColumn }>(
+      const { rows } = await pool.query<JobColumns & { sites: JsonColumn; label: string }>(
         `SELECT j.id, j.workspace_id, j.signin_id, j.owner_user_id, j.run_id, j.node_key, j.url,
                 j.expect_text, j.account, j.full_page, j.status, j.failure, j.error, j.capture_id,
-                s.sites
+                s.sites, s.label
            FROM desktop_capture_job j
            JOIN browser_signin s ON s.id = j.signin_id
           WHERE j.workspace_id = $1 AND j.owner_user_id = $2 AND j.status = 'pending'
@@ -188,7 +199,10 @@ export function pgDesktopJobs(pool: Pool): DesktopJobStore {
       );
 
       return rows.map((row) =>
-        Object.assign(jobOf(row), { sites: Option.getOrElse(decodeSites(row.sites), () => []) }),
+        Object.assign(jobOf(row), {
+          sites: Option.getOrElse(decodeSites(row.sites), () => []),
+          label: row.label,
+        }),
       );
     },
     finish: async (id, patch) => {
@@ -216,6 +230,19 @@ export function pgDesktopJobs(pool: Pool): DesktopJobStore {
       );
 
       return Option.getOrElse(decodeSites(rows[0]?.sites), () => []);
+    },
+    purposeOf: async (runId, nodeKey) => {
+      const { rows } = await pool.query<{ summary: string | null }>(
+        `SELECT node -> 'browser' ->> 'summary' AS summary
+           FROM workflow_run run
+           JOIN workflow_version version ON version.id = run.version_id
+           CROSS JOIN LATERAL jsonb_array_elements(version.definition -> 'nodes') node
+          WHERE run.id = $1 AND node ->> 'key' = $2
+          LIMIT 1`,
+        [runId, nodeKey],
+      );
+
+      return rows[0]?.summary ?? null;
     },
     memberOf: async (workspaceId, personId) => {
       const { rows } = await pool.query<{ user_id: string | null }>(
@@ -248,6 +275,8 @@ const bytesOf = (base64: string) => {
 
 export function makeDesktopCaptures(deps: {
   readonly jobs: DesktopJobStore;
+  /** The agent's judge of what the page shows (ADR 0061). */
+  readonly judge: PageJudge;
   readonly captures: CaptureStore;
   readonly vault: Pick<SigninVault, "markLost" | "markWorking">;
   readonly runs: Pick<CaptureRuns, "resumeStep">;
@@ -266,36 +295,35 @@ export function makeDesktopCaptures(deps: {
         expect_text: job.expectText,
         account: job.account,
         full_page: job.fullPage,
+        signin_id: job.signinId,
+        signin_label: job.label,
       }));
     },
 
     /**
-     * Takes what the app saw for its member's job, judges it, stores the capture or the failure,
-     * and wakes the step. A second answer for a finished job changes nothing.
+     * Takes what the app saw for its member's job, asks the agent to judge it, and stores the
+     * capture or the failure, and wakes the step. A page that needs a sign-in, or one the agent
+     * could not judge now, keeps the job queued (`retry`). A second answer for a finished job
+     * changes nothing.
      */
     complete: async (
       device: CheckedInDevice,
       jobId: string,
       result: DesktopCaptureResult,
-    ): Promise<DesktopJobStatus> => {
+    ): Promise<DesktopCaptureAnswer> => {
       const userId = await deps.jobs.memberOf(device.workspaceId, device.personId);
       const job = await deps.jobs.get(device.workspaceId, jobId);
 
       if (!job || !userId || job.ownerUserId !== userId) throw new DesktopJobNotFound();
 
-      if (job.status !== "pending") return job.status;
+      if (job.status !== "pending") return { status: job.status };
 
       const sites = await deps.jobs.sitesOf(job.signinId);
 
       const png = result.ok ? bytesOf(result.png) : null;
 
-      const outcome = outcomeOf(
-        {
-          sites,
-          fullPage: job.fullPage,
-          expectText: job.expectText ?? undefined,
-          account: job.account ?? undefined,
-        },
+      const observed = observedOf(
+        { sites, fullPage: job.fullPage },
         JSON.stringify(
           result.ok
             ? {
@@ -310,8 +338,8 @@ export function makeDesktopCaptures(deps: {
                 },
                 userAgent: result.user_agent,
                 textSha256: result.text_sha256,
-                showsExpected: result.shows_expected,
-                showsAccount: result.shows_account,
+                // An app from before ADR 0061 sends no reading: the agent judges the address.
+                reading: result.reading ?? { text: "", labels: "" },
               }
             : result,
         ),
@@ -319,15 +347,35 @@ export function makeDesktopCaptures(deps: {
         null,
       );
 
-      // Signed out on that computer: the sign-in is lost, and the job stays queued, so the next
-      // check-in after the person signs in again captures it.
+      const outcome = observed.ok
+        ? await judgeObserved(
+            deps.judge,
+            {
+              sites,
+              account: job.account ?? undefined,
+              expectText: job.expectText ?? undefined,
+              purpose: (await deps.jobs.purposeOf(job.runId, job.nodeKey)) ?? undefined,
+            },
+            observed.page,
+            observed.ready,
+          )
+        : observed;
+
+      // Signed out on that computer: the sign-in is lost, and the job stays queued, so the app
+      // runs it again, at once when the person signs in.
       if (!outcome.ok && outcome.failure === "signin_lost") {
         await deps.vault.markLost(job.workspaceId, job.signinId);
 
-        return "failed";
+        return { status: "retry", reason: "signin" };
       }
 
-      let finished: Pick<DesktopJob, "status" | "failure" | "error" | "captureId">;
+      // Not judged now: the job stays queued and the app tries again later.
+      if (!outcome.ok && outcome.failure === "judge_unavailable")
+        return { status: "retry", reason: "judge" };
+
+      let finished: Pick<DesktopJob, "failure" | "error" | "captureId"> & {
+        readonly status: "done" | "failed";
+      };
 
       if (outcome.ok) {
         const created = await deps.captures.create({
@@ -347,20 +395,21 @@ export function makeDesktopCaptures(deps: {
       } else {
         finished = {
           status: "failed",
-          failure: outcome.failure === "runner_unavailable" ? "page_failed" : outcome.failure,
+          failure: outcome.failure === "recipe_stale" ? "recipe_stale" : "page_failed",
           error: outcome.message,
           captureId: null,
         };
       }
 
-      if (!(await deps.jobs.finish(job.id, finished))) return job.status;
+      // Another answer finished it first.
+      if (!(await deps.jobs.finish(job.id, finished))) return { status: "failed" };
 
       // A capture that worked shows the sign-in works again.
       if (finished.status === "done") await deps.vault.markWorking(job.workspaceId, job.signinId);
 
       await deps.runs.resumeStep(job.runId, job.nodeKey);
 
-      return finished.status;
+      return { status: finished.status };
     },
   };
 }

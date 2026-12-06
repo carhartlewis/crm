@@ -8,7 +8,7 @@ function setup(options: { readonly token?: string | null; readonly fail?: boolea
   const posts: { token: string; user: string; text: string }[] = [];
   const logs: string[] = [];
 
-  const notify = makeSigninNotifier({
+  const notifier = makeSigninNotifier({
     slackUsers: async () => [{ teamId: "T1", slackUserId: "U1" }],
     botToken: async () => (options.token === undefined ? "xoxb-1" : options.token),
     post: async (token, user, text) => {
@@ -20,7 +20,7 @@ function setup(options: { readonly token?: string | null; readonly fail?: boolea
     log: (message) => logs.push(message),
   });
 
-  return { notify, posts, logs };
+  return { notify: notifier.lost, gaveUp: notifier.gaveUp, posts, logs };
 }
 
 test("messages the owner once per loss window, with the sign-in link", async () => {
@@ -44,4 +44,16 @@ test("sends nothing without an owner or a Slack connection, and never throws", a
   const failing = setup({ fail: true });
   await failing.notify(signin);
   expect(failing.logs).toHaveLength(1);
+});
+
+test("a run that gives up sends one last message, apart from the loss window", async () => {
+  const { notify, gaveUp, posts } = setup();
+
+  await notify(signin);
+  await gaveUp(signin, "wfr_1");
+  await gaveUp(signin, "wfr_1");
+
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.text).toContain("gave up");
+  expect(posts[1]?.text).toContain("Run now");
 });

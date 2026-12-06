@@ -13,6 +13,8 @@ import {
 } from "../../lib/compliance/labels.ts";
 import type { Task } from "../../lib/compliance/rows.ts";
 import type { TaskItem } from "@comp/compliance/tasks";
+import { signinIdOfRef } from "../../lib/signin-tasks.ts";
+import { useOpenSignin } from "../browser-signins/open-signin.ts";
 import {
   isHubTask,
   isKindTask,
@@ -68,7 +70,13 @@ import {
  * is one per kind of work (ADR 0059): it lists the open records it covers, each of which opens
  * its record's sheet, and its due date and priority come from them.
  */
-export default function TaskSheet({ workspaceId }: { userId: string; workspaceId: string }) {
+export default function TaskSheet({
+  userId,
+  workspaceId,
+}: {
+  userId: string;
+  workspaceId: string;
+}) {
   const record = useRecordSheet("task");
   const { rows: tasks, loading } = useTasks(workspaceId);
   const { members, memberOf } = useMembers(workspaceId);
@@ -79,7 +87,7 @@ export default function TaskSheet({ workspaceId }: { userId: string; workspaceId
   const hub = current ? isHubTask(current) : false;
   const grouped = current ? isKindTask(current) : false;
   const items = current && isOpenTask(current) ? taskItems(current) : [];
-  const openItemRecord = useOpenItemRecord(workspaceId);
+  const openItemRecord = useOpenItemRecord(userId, workspaceId);
 
   const menu =
     current && !hub
@@ -358,11 +366,17 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
  * Opens the record a hub task's item is about: its person, vendor, policy, device, pentest
  * record, risk or control, the first it names.
  */
-function useOpenItemRecord(workspaceId: string) {
+function useOpenItemRecord(userId: string, workspaceId: string) {
   const openRecord = useOpenRecord();
   const devices = byId(useDevices(workspaceId).rows);
+  const openSignin = useOpenSignin(userId, workspaceId);
 
   return (item: TaskItem) => {
+    // A sign-in's row opens its chat, where the person signs in again (ADR 0061).
+    const signinId = signinIdOfRef(item.ref);
+
+    if (signinId && openSignin(signinId)) return;
+
     const source = signalRecord(signalSource(item.ref));
     const deviceId = taskDeviceId(item.ref);
 

@@ -279,7 +279,11 @@ function layoutTab(width: number) {
 test("a screenshot of a narrow pane lays the page out at desktop width, then gives the pane back", async () => {
   const { tab, calls } = layoutTab(620);
 
-  await wideScreenshot(tab, { format: "png", captureBeyondViewport: true }, async () => {});
+  await wideScreenshot(
+    tab,
+    { format: "png", captureBeyondViewport: true },
+    { settle: async () => {} },
+  );
 
   expect(calls.map((call) => call.method)).toEqual([
     "Page.getLayoutMetrics",
@@ -300,7 +304,7 @@ test("a screenshot of a narrow pane lays the page out at desktop width, then giv
 test("a pane already as wide as a desktop is captured as it is", async () => {
   const { tab, calls } = layoutTab(1600);
 
-  await wideScreenshot(tab, { format: "png" }, async () => {});
+  await wideScreenshot(tab, { format: "png" }, { settle: async () => {} });
 
   expect(calls.map((call) => call.method)).toEqual([
     "Page.getLayoutMetrics",

@@ -1,6 +1,7 @@
 import chevronDown from "@carbon/icons/es/chevron--down/16.js";
 import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import erase from "@carbon/icons/es/erase/16.js";
+import stop from "@carbon/icons/es/stop--filled/16.js";
 import { cn } from "../../lib/utils";
 import { Button } from "../../components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../../components/collapsible";
@@ -16,7 +17,7 @@ import { SelectField } from "../../components/select-field";
 import { Tabs, TabsList, TabsTrigger } from "../../components/tabs";
 import { WORKFLOW_COPY } from "./copy";
 import { RunIcon, RunMark } from "./run-mark";
-import type { RunDetail } from "./run-state";
+import { isPending, type RunDetail } from "./run-state";
 import { stepErrorText } from "./step-error";
 import type {
   NodeRunState,
@@ -180,6 +181,8 @@ export function WorkflowLogs({
   steps = NO_STEPS,
   selectedId,
   onSelect,
+  onStop,
+  stopping = false,
 }: {
   entries: readonly WorkflowLogEntry[];
   /** The shown run's state, for the header mark. None before the first run. */
@@ -201,6 +204,10 @@ export function WorkflowLogs({
   steps?: readonly WorkflowStepView[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Stops the shown run while it is queued, running or waiting. */
+  onStop?: () => void;
+  /** The stop is on its way. */
+  stopping?: boolean;
 }) {
   const waterfall =
     timeline !== null &&
@@ -219,6 +226,12 @@ export function WorkflowLogs({
       <header className="flex h-11 shrink-0 items-center gap-3 px-4 select-none">
         <h2 className="text-sm font-medium">{WORKFLOW_COPY.logs}</h2>
         {runState ? <RunMark detail={runDetail} state={runState} /> : null}
+        {runState && onStop && isPending(runState) ? (
+          <Button disabled={stopping} onClick={onStop} size="xs" variant="outline">
+            <Icon icon={stop} data-icon="inline-start" />
+            {stopping ? WORKFLOW_COPY.stoppingRun : WORKFLOW_COPY.stopRun}
+          </Button>
+        ) : null}
         <div className="ml-auto flex min-w-0 items-center gap-1">
           {waterfall ? (
             <Tabs onValueChange={(value: WorkflowLogView) => onViewChange(value)} value={view}>

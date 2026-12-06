@@ -813,6 +813,14 @@ export function pgWorkflowStore(pool: Pool, newEventId: () => string): WorkflowS
           [runId],
         );
 
+        // A stopped run's scheduled captures leave the desktop app's queue (ADR 0061).
+        await client.query(
+          `UPDATE desktop_capture_job
+              SET status = 'failed', error = 'The run was stopped.', finished_at = now()
+            WHERE run_id = $1 AND status = 'pending'`,
+          [runId],
+        );
+
         const row = (
           await client.query<{ txid: string }>("SELECT pg_current_xact_id()::xid::text AS txid")
         ).rows[0];

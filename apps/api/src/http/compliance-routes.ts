@@ -166,12 +166,6 @@ const PoliciesHandlers = HttpApiBuilder.group(
       .handle("saveWorkingCopy", ({ params, payload }) =>
         as((who) => policies.saveWorkingCopy(who, params.id, params.base, payload)),
       )
-      .handle("comment", ({ params, payload }) =>
-        as((who) => policies.comment(who, params.id, payload)),
-      )
-      .handle("resolveComment", ({ params, payload }) =>
-        as((who) => policies.resolveComment(who, params.id, params.commentId, payload.resolved)),
-      )
       .handle("draftVersion", ({ params, payload }) =>
         as((who) => policies.draftVersion(who, params.id, payload)),
       )
@@ -181,6 +175,7 @@ const PoliciesHandlers = HttpApiBuilder.group(
       .handle("publish", ({ params, payload }) =>
         as((who) => policies.publish(who, params.id, payload.version_id)),
       )
+      .handle("unpublish", ({ params }) => as((who) => policies.unpublish(who, params.id)))
       .handle("decline", ({ params, payload }) =>
         as((who) => policies.decline(who, params.id, payload.version_id)),
       )

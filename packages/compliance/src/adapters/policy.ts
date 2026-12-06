@@ -82,7 +82,13 @@ export function policySignals(state: PolicyState, now: Date): readonly SignalDra
 
 export const policyAdapter: SignalAdapter<"policy", PolicyState> = {
   kind: "policy",
-  events: ["policy.created", "policy.published", "policy.archived", "policy.review_due"],
+  events: [
+    "policy.created",
+    "policy.published",
+    "policy.unpublished",
+    "policy.archived",
+    "policy.review_due",
+  ],
   sourcesOf: (event) => [event.subjectId],
   links: { by: "source" },
   signals: policySignals,

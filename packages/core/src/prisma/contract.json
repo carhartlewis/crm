@@ -208,10 +208,6 @@
       "model": "Policy",
       "namespace": "public"
     },
-    "policy_comment": {
-      "model": "PolicyComment",
-      "namespace": "public"
-    },
     "policy_control": {
       "model": "PolicyControl",
       "namespace": "public"
@@ -11084,21 +11080,6 @@
                   "namespace": "public"
                 }
               },
-              "comments": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "policyId"
-                  ]
-                },
-                "to": {
-                  "model": "PolicyComment",
-                  "namespace": "public"
-                }
-              },
               "owner": {
                 "cardinality": "N:1",
                 "nullable": true,
@@ -11231,127 +11212,6 @@
               },
               "namespaceId": "public",
               "table": "policy"
-            }
-          },
-          "PolicyComment": {
-            "fields": {
-              "authorId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "body": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "createdAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "parentId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "policyId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "quote": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "resolved": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
-              "workspaceId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "policy": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "policyId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Policy",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "authorId": {
-                  "column": "author_id"
-                },
-                "body": {
-                  "column": "body"
-                },
-                "createdAt": {
-                  "column": "created_at"
-                },
-                "id": {
-                  "column": "id"
-                },
-                "parentId": {
-                  "column": "parent_id"
-                },
-                "policyId": {
-                  "column": "policy_id"
-                },
-                "quote": {
-                  "column": "quote"
-                },
-                "resolved": {
-                  "column": "resolved"
-                },
-                "workspaceId": {
-                  "column": "workspace_id"
-                }
-              },
-              "namespaceId": "public",
-              "table": "policy_comment"
             }
           },
           "PolicyControl": {
@@ -29539,113 +29399,6 @@
                 }
               ]
             },
-            "policy_comment": {
-              "columns": {
-                "author_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "body": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "created_at": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "default": {
-                    "expression": "now()",
-                    "kind": "function"
-                  },
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "parent_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "policy_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "quote": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "resolved": {
-                  "codecId": "pg/bool@1",
-                  "dataType": "pg/bool",
-                  "default": {
-                    "kind": "literal",
-                    "value": false
-                  },
-                  "nullable": false
-                },
-                "workspace_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "policy_comment_policy_id_idx_7bceb98c"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "policy_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "policy_comment"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "policy"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "policy_id"
-                  ],
-                  "name": "policy_comment_policy_id_idx_7bceb98c",
-                  "prefix": "policy_comment_policy_id_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "workspace_id",
-                    "policy_id"
-                  ],
-                  "name": "policy_comment_workspace_id_policy_id_idx_3eae0918",
-                  "prefix": "policy_comment_workspace_id_policy_id_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "id"
-                ]
-              },
-              "uniques": []
-            },
             "policy_control": {
               "columns": {
                 "control_id": {
@@ -36882,7 +36635,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "fcdb9d82187b8d3087cbc29d0a71bef689d191bf53a5d8876dfe4a02e32d69bc"
+    "storageHash": "9a6ec0f757473e0dfd7cb342f76798fec17663536f67908a52b37ec25ea84c8d"
   },
   "execution": {
     "executionHash": "a16d5d2f75cadaecb863afe9ed4dcdd4218b10a6bee3b18f844cd3c8a2019be8",

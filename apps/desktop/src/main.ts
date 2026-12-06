@@ -11,6 +11,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  Notification,
   screen,
   nativeTheme,
   safeStorage,
@@ -71,6 +72,7 @@ import {
 import { createDeviceChecks } from "./device-checks/controller.ts";
 import { API_ROUTES } from "./device-checks/shared/constants.ts";
 import { createCaptureJobRunner, postCaptureResult } from "./native-browser/capture-jobs.ts";
+import { createSigninNotices } from "./native-browser/signin-notices.ts";
 import { windowCapture } from "./native-browser/capture-window.ts";
 import { getCurrentOSVersion, getDeviceInfo } from "./device-checks/device-info.ts";
 import { redeemEnrolment } from "./device-checks/enrolment.ts";
@@ -99,6 +101,7 @@ import {
 import {
   browserSession,
   debuggerDriver,
+  decodePng,
   guardBrowserPage,
   isBrowserPartition,
   isBrowserSession,
@@ -618,6 +621,7 @@ ipcMain.handle(
               stream,
               port,
               version: cdpVersion(),
+              decodePng,
               trace: nativeTrace,
             })
         : null,
@@ -1105,6 +1109,43 @@ const devicePlatform = toDevicePlatform(process.platform);
 const deviceChecksFetch = (url: string, init: RequestInit) =>
   session.fromPartition("device-checks").fetch(url, { ...init, credentials: "omit" });
 
+/** Native notices shown until they are clicked or closed, so they are not collected first. */
+const shownNotices = new Set<Notification>();
+
+/** Sign-ins a scheduled capture waits for: a native notice, and the page's chat on a click. */
+const signinNotices = createSigninNotices({
+  show: ({ title, body, onClick }) => {
+    if (!Notification.isSupported()) return;
+
+    const notice = new Notification({ title, body });
+
+    shownNotices.add(notice);
+    notice.on("click", () => {
+      shownNotices.delete(notice);
+      onClick();
+    });
+    notice.on("close", () => shownNotices.delete(notice));
+    notice.show();
+  },
+  windowFocused: () => Boolean(window?.isFocused()),
+  request: () => {
+    focusWindow();
+
+    const contents = window?.webContents;
+
+    // A page that is still loading takes the request itself when it starts.
+    if (contents && !contents.isLoading() && isAppUrl(contents.getURL(), WEB_URL.origin))
+      contents.send(DESKTOP_IPC.signinRequested);
+  },
+  now: Date.now,
+});
+
+ipcMain.handle(DESKTOP_IPC.takeSigninRequest, (event) => {
+  assertTrustedSender(event);
+
+  return signinNotices.take();
+});
+
 /** Scheduled captures for sign-ins that only work on this computer (ADR 0058). */
 const captureJobs = createCaptureJobRunner({
   capture: windowCapture(async () => {
@@ -1118,6 +1159,26 @@ const captureJobs = createCaptureJobRunner({
     path: API_ROUTES.CAPTURE_JOBS,
   }),
   log: (message) => console.log(`[capture-jobs] ${message}`),
+  onSigninNeeded: signinNotices.needed,
+  // A sign-in in the member's browser runs the jobs that wait for its site at once (ADR 0061).
+  watchCookies: (partition, listener) => {
+    const cookies = session.fromPartition(partition).cookies;
+
+    const changed = (
+      _event: Electron.Event,
+      cookie: Electron.Cookie,
+      _cause: string,
+      removed: boolean,
+    ) => {
+      if (!removed && cookie.domain) listener(cookie.domain);
+    };
+
+    cookies.on("changed", changed);
+
+    return () => {
+      cookies.off("changed", changed);
+    };
+  },
 });
 
 const deviceChecks = deviceChecksEnabled({

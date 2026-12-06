@@ -10,10 +10,40 @@ import type { WorkflowQueueReason, WorkflowRunTimeline, WorkflowTimelineRow } fr
 // band is a fixed width and not to scale: it holds how long the run waited,
 // and the run's own axis restarts at 0s after it.
 
-/** The gaps the axis ticks may take, from 100ms to an hour. */
+const HOUR_MS = 3_600_000;
+
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * The gaps the axis ticks may take, from 100ms to 30 days: a run that waits for a sign-in can
+ * last days, and its axis must still hold at most `MAX_GAPS` labels.
+ */
 const TICK_STEPS_MS = [
-  100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
-  900_000, 1_800_000, 3_600_000,
+  100,
+  200,
+  500,
+  1000,
+  2000,
+  5000,
+  10_000,
+  15_000,
+  30_000,
+  60_000,
+  120_000,
+  300_000,
+  600_000,
+  900_000,
+  1_800_000,
+  HOUR_MS,
+  2 * HOUR_MS,
+  3 * HOUR_MS,
+  6 * HOUR_MS,
+  12 * HOUR_MS,
+  DAY_MS,
+  2 * DAY_MS,
+  7 * DAY_MS,
+  14 * DAY_MS,
+  30 * DAY_MS,
 ];
 
 /** The most gaps between two ticks the axis shows. */
@@ -114,18 +144,34 @@ function parse(value: string | null): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-/** `506ms`, `4.3s` or `1m 5s`: how long a step took. */
+/** Two units, the second left out when it is 0: `2h`, `2h 5m`. */
+const pair = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+  small === 0 ? `${big}${bigUnit}` : `${big}${bigUnit} ${small}${smallUnit}`;
+
+/** `506ms`, `4.3s`, `1m 5s`, `2h 5m` or `1d 3h`: how long a step took. */
 export function formatSpan(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
 
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
 
-  const seconds = Math.round(ms / 1000);
+  if (ms < HOUR_MS) {
+    const seconds = Math.round(ms / 1000);
 
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  }
+
+  if (ms < DAY_MS) {
+    const minutes = Math.floor(ms / 60_000);
+
+    return pair(Math.floor(minutes / 60), "h", minutes % 60, "m");
+  }
+
+  const hours = Math.floor(ms / HOUR_MS);
+
+  return pair(Math.floor(hours / 24), "d", hours % 24, "h");
 }
 
-/** An axis label: `0s`, `2s`, `0.5s`, `1m`, `1m 30s`. */
+/** An axis label: `0s`, `2s`, `0.5s`, `1m`, `1m 30s`, `6h`, `1d 12h`. */
 export function formatTick(ms: number): string {
   if (ms === 0) return "0s";
 
@@ -135,18 +181,29 @@ export function formatTick(ms: number): string {
     return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
   }
 
-  const minutes = Math.floor(ms / 60_000);
-  const rest = Math.round((ms % 60_000) / 1000);
+  if (ms < HOUR_MS) {
+    const minutes = Math.floor(ms / 60_000);
 
-  return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+    return pair(minutes, "m", Math.round((ms % 60_000) / 1000), "s");
+  }
+
+  if (ms < DAY_MS) {
+    const minutes = Math.round(ms / 60_000);
+
+    return pair(Math.floor(minutes / 60), "h", minutes % 60, "m");
+  }
+
+  const hours = Math.round(ms / HOUR_MS);
+
+  return pair(Math.floor(hours / 24), "d", hours % 24, "h");
 }
 
 /** The smallest tick gap that leaves at most `MAX_GAPS` gaps along `axisMs`. */
 export function tickStep(axisMs: number): number {
+  // Past the list, whole 30-day gaps: the axis never draws more than `MAX_GAPS` labels.
   return (
     TICK_STEPS_MS.find((step) => axisMs / step <= MAX_GAPS) ??
-    TICK_STEPS_MS[TICK_STEPS_MS.length - 1] ??
-    1000
+    Math.ceil(axisMs / MAX_GAPS / (30 * DAY_MS)) * 30 * DAY_MS
   );
 }
 
@@ -371,14 +428,19 @@ export function layoutTimeline(timeline: WorkflowRunTimeline, now: number): Time
       row.state === "queued" ||
       row.state === "waiting_slot";
 
+    // A waiting step's last try has an end, but the step goes on until it resumes.
+    const waits = row.state === "waiting" && timeline.running;
+
     // A step with no end of its own ends with the run, or is still going.
-    const end =
-      finished ?? (growing && timeline.running ? edge : (parse(timeline.finishedAt) ?? started));
+    const end = waits
+      ? edge
+      : (finished ??
+        (growing && timeline.running ? edge : (parse(timeline.finishedAt) ?? started)));
 
     const durationMs = Math.max(0, end - started);
 
-    // Only a step with no end of its own, in a run that goes on, follows the clock.
-    const open = finished === null && growing && timeline.running;
+    // Only a step with no end of its own, or one that waits, in a run that goes on, follows the clock.
+    const open = waits || (finished === null && growing && timeline.running);
 
     return {
       row,

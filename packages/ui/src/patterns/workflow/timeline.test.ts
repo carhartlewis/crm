@@ -175,6 +175,50 @@ describe("formatting", () => {
   });
 });
 
+describe("a run that lasts hours or days", () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+
+  it("writes hours and days, not thousands of minutes", () => {
+    expect(formatSpan(1479 * 60_000 + 53_000)).toBe("1d");
+    expect(formatSpan(26 * HOUR + 5 * 60_000)).toBe("1d 2h");
+    expect(formatSpan(2 * HOUR + 5 * 60_000)).toBe("2h 5m");
+    expect(formatSpan(3 * HOUR)).toBe("3h");
+    expect(formatTick(6 * HOUR)).toBe("6h");
+    expect(formatTick(DAY)).toBe("1d");
+    expect(formatTick(DAY + 12 * HOUR)).toBe("1d 12h");
+  });
+
+  it("keeps the axis to six labels or fewer, however long the run", () => {
+    for (const total of [25 * HOUR, 3 * DAY, 20 * DAY, 400 * DAY]) {
+      const step = tickStep(total * 1.1);
+      const ticks = axisTicks(Math.ceil((total * 1.1) / step) * step, step);
+
+      expect(ticks.length).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("grows a waiting step's bar from its last try to now, with what it waits for", () => {
+    const layout = layoutTimeline(
+      {
+        queuedAt: null,
+        queue: null,
+        startedAt: at(0),
+        finishedAt: null,
+        running: true,
+        rows: [{ ...row("capture", "waiting", DAY, DAY + 15), note: "Needs sign-in" }],
+      },
+      T0 + DAY + 40 * 60_000,
+    );
+
+    const bar = layout.bars[0];
+
+    expect(bar).toMatchObject({ mark: "bar", open: true });
+    expect(bar?.row.note).toBe("Needs sign-in");
+    expect(layout.ticks.every((tick) => !tick.label.includes("m"))).toBe(true);
+  });
+});
+
 const queuedRun = (
   queuedMs: number,
   startMs: number | null,

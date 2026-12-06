@@ -9,6 +9,7 @@ import {
   unavailableCaptureRunner,
 } from "./browser-runner.ts";
 import type { CaptureRunner } from "./contracts.ts";
+import { PageJudgePort } from "./page-judge-live.ts";
 
 /**
  * The browser runner as an Effect service (ADR 0058). With the team's sandbox credentials (the
@@ -87,6 +88,7 @@ export class CaptureRunnerPort extends Context.Service<CaptureRunnerPort, Captur
     Effect.gen(function* () {
       const config = yield* RunnerConfig;
       const kv = yield* Kv;
+      const judge = yield* PageJudgePort;
 
       if (
         Option.isNone(config.token) ||
@@ -96,6 +98,7 @@ export class CaptureRunnerPort extends Context.Service<CaptureRunnerPort, Captur
         return unavailableCaptureRunner;
 
       return createSandboxCaptureRunner({
+        judge,
         sdk: vercelRunnerSdk({
           token: Redacted.value(config.token.value),
           teamId: config.teamId.value,
@@ -109,5 +112,5 @@ export class CaptureRunnerPort extends Context.Service<CaptureRunnerPort, Captur
         region: config.region,
       });
     }),
-  ).pipe(Layer.provide(Kv.layer));
+  ).pipe(Layer.provide([Kv.layer, PageJudgePort.layer]));
 }

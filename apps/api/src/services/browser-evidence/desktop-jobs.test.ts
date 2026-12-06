@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { DesktopCaptureResult } from "@comp/core/api";
-import type { CaptureInput } from "./contracts.ts";
+import type { CaptureInput, PageJudgement } from "./contracts.ts";
 import {
   type DesktopJob,
   DesktopJobNotFound,
   type DesktopJobStore,
   makeDesktopCaptures,
 } from "./desktop-jobs.ts";
+import { createFixturePageJudge, judged } from "./page-judge.ts";
 
 const device = { workspaceId: "ws_1", personId: "psn_1" };
 
@@ -41,10 +42,16 @@ const seen = (patch: Partial<Extract<DesktopCaptureResult, { ok: true }>> = {}) 
     text_sha256: null,
     shows_expected: true,
     shows_account: true,
+    reading: { text: "Users", labels: "Google Account: Admin (admin@acme.com)" },
     ...patch,
   }) satisfies DesktopCaptureResult;
 
-function setup(job: DesktopJob = pending, member: string | null = "user_1") {
+function setup(
+  job: DesktopJob = pending,
+  member: string | null = "user_1",
+  judgements: readonly PageJudgement[] = [],
+) {
+  const judge = createFixturePageJudge(judgements);
   const jobs = new Map([[job.id, job]]);
   const captures: CaptureInput[] = [];
   const lost: string[] = [];
@@ -57,7 +64,9 @@ function setup(job: DesktopJob = pending, member: string | null = "user_1") {
     get: async (_ws, id) => jobs.get(id) ?? null,
     pendingFor: async () =>
       [...jobs.values()].flatMap((entry) =>
-        entry.status === "pending" ? [Object.assign({ sites: ["google.com"] }, entry)] : [],
+        entry.status === "pending"
+          ? [Object.assign({ sites: ["google.com"], label: "google.com" }, entry)]
+          : [],
       ),
     finish: async (id, patch) => {
       const current = jobs.get(id);
@@ -71,10 +80,12 @@ function setup(job: DesktopJob = pending, member: string | null = "user_1") {
     retry: async () => undefined,
     memberOf: async () => member,
     sitesOf: async () => ["google.com"],
+    purposeOf: async () => "Users list: browser capture of admin.google.com",
   };
 
   const desktop = makeDesktopCaptures({
     jobs: store,
+    judge,
     captures: {
       create: async (input) => {
         captures.push(input);
@@ -104,10 +115,10 @@ function setup(job: DesktopJob = pending, member: string | null = "user_1") {
     },
   });
 
-  return { desktop, jobs, captures, lost, working, resumed };
+  return { desktop, jobs, captures, lost, working, resumed, judge };
 }
 
-describe("desktop capture jobs (ADR 0058)", () => {
+describe("desktop capture jobs (ADR 0058, 0061)", () => {
   test("the check-in carries the member's pending jobs with their sign-in's sites", async () => {
     const { desktop } = setup();
 
@@ -119,6 +130,8 @@ describe("desktop capture jobs (ADR 0058)", () => {
         expect_text: "Users",
         account: "admin@acme.com",
         full_page: true,
+        signin_id: "bsn_1",
+        signin_label: "google.com",
       },
     ]);
 
@@ -128,7 +141,7 @@ describe("desktop capture jobs (ADR 0058)", () => {
   test("a good page is stored as the step's capture, and the step wakes", async () => {
     const env = setup();
 
-    expect(await env.desktop.complete(device, "dcj_1", seen())).toBe("done");
+    expect(await env.desktop.complete(device, "dcj_1", seen())).toEqual({ status: "done" });
     expect(env.jobs.get("dcj_1")).toMatchObject({ status: "done", captureId: "cap_desktop" });
     expect(env.captures[0]).toMatchObject({
       evidenceId: null,
@@ -140,37 +153,82 @@ describe("desktop capture jobs (ADR 0058)", () => {
     expect(env.working).toEqual(["bsn_1"]);
 
     // The same answer again changes nothing.
-    expect(await env.desktop.complete(device, "dcj_1", seen())).toBe("done");
+    expect(await env.desktop.complete(device, "dcj_1", seen())).toEqual({ status: "done" });
     expect(env.captures).toHaveLength(1);
   });
 
-  test("the API judges the page: a sign-in page loses the sign-in and keeps the job queued", async () => {
-    const lostEnv = setup();
+  test("the agent judges the page with its reading, the step's account and its purpose", async () => {
+    const env = setup();
 
-    expect(
-      await lostEnv.desktop.complete(
-        device,
-        "dcj_1",
-        seen({ url: "https://accounts.google.com/v3/signin/identifier" }),
-      ),
-    ).toBe("failed");
-    // The job stays queued: the check-in after the person signs in again captures it.
-    expect(lostEnv.jobs.get("dcj_1")).toMatchObject({ status: "pending", failure: null });
-    expect(lostEnv.lost).toEqual(["bsn_1"]);
-    expect(lostEnv.resumed).toEqual([]);
+    await env.desktop.complete(device, "dcj_1", seen());
 
-    const stale = setup();
+    expect(env.judge.requests[0]).toEqual({
+      url: "https://admin.google.com/ac/users",
+      title: "Users",
+      sites: ["google.com"],
+      account: "admin@acme.com",
+      purpose: "Users list: browser capture of admin.google.com",
+      expect_text: "Users",
+      reading: { text: "Users", labels: "Google Account: Admin (admin@acme.com)" },
+    });
+  });
 
-    await stale.desktop.complete(device, "dcj_1", seen({ shows_expected: false }));
+  test("a page that needs a sign-in loses the sign-in and keeps the job queued", async () => {
+    for (const verdict of ["signed_out", "verify_identity", "wrong_account"] as const) {
+      const env = setup(pending, "user_1", [judged(verdict)]);
 
-    expect(stale.jobs.get("dcj_1")).toMatchObject({ status: "failed", failure: "recipe_stale" });
+      // oxlint-disable-next-line no-await-in-loop -- one verdict after another.
+      expect(await env.desktop.complete(device, "dcj_1", seen())).toEqual({
+        status: "retry",
+        reason: "signin",
+      });
+      // The job stays queued: the app runs it again, at once when the person signs in.
+      expect(env.jobs.get("dcj_1")).toMatchObject({ status: "pending", failure: null });
+      expect(env.lost).toEqual(["bsn_1"]);
+      expect(env.resumed).toEqual([]);
+    }
+  });
+
+  test("a page the agent could not judge keeps the job queued, and loses no sign-in", async () => {
+    const env = setup(pending, "user_1", [{ kind: "unavailable", message: "No answer." }]);
+
+    expect(await env.desktop.complete(device, "dcj_1", seen())).toEqual({
+      status: "retry",
+      reason: "judge",
+    });
+    expect(env.jobs.get("dcj_1")).toMatchObject({ status: "pending" });
+    expect(env.lost).toEqual([]);
+    expect(env.captures).toEqual([]);
+  });
+
+  test("a changed page and a page that did not open fail the job, and wake the step", async () => {
+    const stale = setup(pending, "user_1", [judged("changed", "The page changed.")]);
+
+    expect(await stale.desktop.complete(device, "dcj_1", seen())).toEqual({ status: "failed" });
+    expect(stale.jobs.get("dcj_1")).toMatchObject({
+      status: "failed",
+      failure: "recipe_stale",
+      error: "The page changed.",
+    });
     expect(stale.lost).toEqual([]);
+    expect(stale.resumed).toEqual(["wfr_1/capture"]);
 
     const broken = setup();
 
     await broken.desktop.complete(device, "dcj_1", { ok: false, stage: "open", error: "timeout" });
 
     expect(broken.jobs.get("dcj_1")).toMatchObject({ status: "failed", failure: "page_failed" });
+    // A page that never opened is not worth a judgement.
+    expect(broken.judge.requests).toEqual([]);
+  });
+
+  test("an app from before the reading is judged from the page's address and title", async () => {
+    const { reading: _, ...old } = seen();
+    const env = setup();
+
+    await env.desktop.complete(device, "dcj_1", old);
+
+    expect(env.judge.requests[0]?.reading).toEqual({ text: "", labels: "" });
   });
 
   test("another member's device, or an unknown job, is not found", async () => {

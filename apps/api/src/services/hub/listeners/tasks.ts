@@ -10,6 +10,7 @@ import {
   planSigninLost,
   planPersonChecks,
   planPolicyReview,
+  type PolicyReviewFacts,
   type TaskOp,
 } from "@comp/compliance/tasks";
 import {
@@ -331,10 +332,18 @@ async function personCheckOps(ctx: ListenerCtx, personId: string) {
   );
 }
 
+/** The policy event each review plan answers. */
+const POLICY_REVIEW_TRIGGERS = {
+  "policy.review_due": "review_due",
+  "policy.published": "published",
+  "policy.unpublished": "unpublished",
+  "policy.archived": "archived",
+} as const satisfies Record<string, PolicyReviewFacts["trigger"]>;
+
 async function policyReviewOps(
   ctx: ListenerCtx,
   policyId: string,
-  trigger: "review_due" | "published" | "archived",
+  trigger: PolicyReviewFacts["trigger"],
 ) {
   const { tx, workspaceId, now } = ctx;
   const policy = await tx.orm.public.Policy.where({ workspaceId, id: policyId }).first();
@@ -496,19 +505,12 @@ async function opsOf(ctx: ListenerCtx, event: HubEvent): Promise<readonly TaskOp
 
     case "policy.review_due":
     case "policy.published":
+    case "policy.unpublished":
     case "policy.archived":
       await lockSubject(ctx, `policy:${event.subjectId}`);
 
       return [
-        ...(await policyReviewOps(
-          ctx,
-          event.subjectId,
-          event.type === "policy.review_due"
-            ? "review_due"
-            : event.type === "policy.published"
-              ? "published"
-              : "archived",
-        )),
+        ...(await policyReviewOps(ctx, event.subjectId, POLICY_REVIEW_TRIGGERS[event.type])),
         ...(await policyDriftTaskOps(ctx, event)),
       ];
     case "policy.drift_detected":
@@ -762,7 +764,7 @@ async function signinLostOps(
 export const tasks: Listener = {
   id: "tasks",
   // 7: one task per kind of work, its records as items (ADR 0059).
-  version: 7,
+  version: 8,
   events: TASK_EVENTS,
   emits: ["task.created", "task.completed", "task.items_changed"],
   daily: true,

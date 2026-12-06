@@ -1,6 +1,7 @@
 import { NATIVE_CDP_PORT } from "@comp/core/browser-relay";
 import { readLines, type RelayStream } from "@comp/core/browser-relay/sockets";
 import { cdpConnection } from "./cdp.ts";
+import type { DecodePng } from "./screenshot-tiles.ts";
 import type { NativeBrowsers } from "./host.ts";
 import { noTrace, traceCdp, type Trace } from "./trace.ts";
 
@@ -14,6 +15,8 @@ export function connectNativeStream(options: {
   stream: RelayStream;
   port: number;
   version: { product: string; userAgent: string };
+  /** Joins the parts of a screenshot larger than the tab's pane (`wideScreenshot`). */
+  decodePng?: DecodePng;
   trace?: Trace;
 }) {
   const { browsers, chat, stream, port, trace = noTrace } = options;
@@ -41,6 +44,7 @@ export function connectNativeStream(options: {
       if (!stream.destroyed) stream.write(`${line}\n`);
     },
     options.version,
+    { decodePng: options.decodePng },
   );
 
   trace("cdp.open", { chat });

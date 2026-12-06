@@ -20,7 +20,7 @@ import { PageShell, PageShellActions } from "@comp/ui/patterns/page-shell";
 import { Separator } from "@comp/ui/components/separator";
 import { WorkspacePageHeader } from "../shell/page-header.tsx";
 import { PolicyDocument } from "./policy-document.tsx";
-import { PolicyComments } from "./policy-comments.tsx";
+import { PublishedDetail } from "./published-detail.tsx";
 import { RunList } from "../workflows/list-record-runs-dialog.tsx";
 
 import { draftPolicyPrompt } from "../../lib/record-agent.ts";
@@ -33,7 +33,7 @@ import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
 import { EntitySection } from "@comp/ui/patterns/entity-sheet";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Suspense, useState } from "react";
+import { Suspense, useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -198,7 +198,6 @@ export default function PolicyWorkspace({
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [editingBase, setEditingBase] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [quote, setQuote] = useState("");
   const [mobilePanel, setMobilePanel] = useState(record.tab === "agent");
 
   const latest =
@@ -221,11 +220,25 @@ export default function PolicyWorkspace({
     enabled: Boolean(version),
   });
 
+  // The version on screen. A new version, such as the agent's edit, replaces it only once its
+  // text has loaded and its document is ready, so the page never blanks to a skeleton.
+  const [loadedId, setLoadedId] = useState(version?.id);
+
+  if (loadedId !== version?.id && (!version || body.data)) setLoadedId(version?.id);
+
+  const shownId = useDeferredValue(loadedId);
+  const shown = mine.find((v) => v.id === shownId) ?? version;
+
+  const shownBody = useQuery({
+    ...policyVersionQuery(record.id, shown?.id ?? ""),
+    enabled: Boolean(shown),
+  });
+
   const tools = observedTools(vendors, connections);
 
   const starter =
-    current?.template_key && version?.revision === 1 && version.status === "draft" && body.data
-      ? workspacePolicyText(body.data.body, (fact) => tools.get(fact) ?? [])
+    current?.template_key && shown?.revision === 1 && shown.status === "draft" && shownBody.data
+      ? workspacePolicyText(shownBody.data.body, (fact) => tools.get(fact) ?? [])
       : null;
 
   const panel = record.tab === "document" || record.tab === "overview" ? "agent" : record.tab;
@@ -292,17 +305,6 @@ export default function PolicyWorkspace({
               workspaceId={workspaceId}
             />
           </div>
-          {panel === "comments" && (
-            <div className="min-h-0 flex-1 flex min-h-0 flex-col">
-              <PolicyComments
-                workspaceId={workspaceId}
-                policyId={current.id}
-                nameOf={nameOf}
-                quote={quote}
-                clear={() => setQuote("")}
-              />
-            </div>
-          )}
           {panel === "workflows" && (
             <div className="min-h-0 flex-1 overflow-auto mx-4">
               <RunList workspaceId={workspaceId} kind="policy" subjectId={current.id} />
@@ -447,7 +449,12 @@ export default function PolicyWorkspace({
                 />
               </DetailRow>
               <DetailRow label="Published">
-                {shortDate(published?.published_at ?? null) ?? "Unpublished"}
+                <PublishedDetail
+                  policy={current}
+                  published={published}
+                  publishable={draft}
+                  canDecide={canDecide}
+                />
               </DetailRow>
               <DetailRow label="Signed">
                 {signed.signed} of {signed.all}
@@ -461,9 +468,9 @@ export default function PolicyWorkspace({
                 onOpenDraft={() => selectVersion(draft?.id ?? null)}
               />
             )}
-            {version && !body.data ? (
-              body.isError ? (
-                <Button variant="outline" onClick={() => void body.refetch()}>
+            {shown && !shownBody.data ? (
+              shownBody.isError ? (
+                <Button variant="outline" onClick={() => void shownBody.refetch()}>
                   Retry loading version
                 </Button>
               ) : (
@@ -472,7 +479,7 @@ export default function PolicyWorkspace({
             ) : (
               <Suspense fallback={<SkeletonLine width="64" />}>
                 <PolicyDocument
-                  key={`${current.id}/${version?.id ?? "new"}`}
+                  key={`${current.id}/${shown?.id ?? "new"}`}
                   menuSlot={actionSlot}
                   menuItems={
                     <>
@@ -488,9 +495,6 @@ export default function PolicyWorkspace({
                           Policy chat
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onClick={() => showPanel("comments")}>
-                        Comments
-                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => showPanel("workflows")}>
                         Workflow runs
                       </DropdownMenuItem>
@@ -509,18 +513,20 @@ export default function PolicyWorkspace({
                   }
                   policy={current}
                   userId={userId}
-                  version={version}
-                  initial={body.data?.body ?? ""}
+                  version={shown}
+                  initial={shownBody.data?.body ?? ""}
                   starter={starter}
-                  historical={Boolean(!editingBase && version && version.id !== latest?.id)}
-                  onEdit={() => setEditingBase(version?.id ?? "new")}
+                  historical={Boolean(
+                    !editingBase && shown && shown.id === version?.id && shown.id !== latest?.id,
+                  )}
+                  onEdit={() => setEditingBase(shown?.id ?? "new")}
                   onClean={() => {
                     if (!newerVersion) setEditingBase(null);
                   }}
                   newerVersion={newerVersion}
                   canDecide={canDecide}
                   onSaved={() => selectVersion(null)}
-                  previous={mine.find((v) => v.revision < (version?.revision ?? 0))}
+                  previous={mine.find((v) => v.revision < (shown?.revision ?? 0))}
                   onUpload={(file) => {
                     const checked = checkFiles([file], 0);
 
@@ -540,10 +546,6 @@ export default function PolicyWorkspace({
                     );
                   }}
                   onDraft={personalize}
-                  onQuote={(text) => {
-                    setQuote(text);
-                    showPanel("comments");
-                  }}
                   onAsk={(text) => {
                     showPanel("agent");
                     chat.ask({

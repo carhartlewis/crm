@@ -35,6 +35,8 @@ import {
   useTasks,
 } from "../compliance/use-compliance.ts";
 import { ControlLink, DueDate, MemberCell, Word } from "../compliance/visuals.tsx";
+import { onlySigninOf } from "../../lib/signin-tasks.ts";
+import { useOpenSignin } from "../browser-signins/open-signin.ts";
 import { memberFacet, RecordTable } from "../records/record-table.tsx";
 
 type Facet = "status" | "assignee" | "source" | "framework" | "priority";
@@ -229,6 +231,16 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
       return task !== undefined && !isKindTask(task);
     });
 
+  // A task that only asks for one sign-in opens its chat, as the native notice does.
+  const openSignin = useOpenSignin(userId, workspaceId);
+
+  const openRow = (id: string) => {
+    const task = tasks.find((row) => row.id === id);
+    const signinId = task ? onlySigninOf(task) : null;
+
+    return signinId !== null && openSignin(signinId);
+  };
+
   const columns = taskColumns({
     memberOf,
     controlsById,
@@ -237,6 +249,7 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
 
   return (
     <RecordTable
+      openRow={openRow}
       blank={{ title: "No tasks yet", description: "Press ⌥⇧T to add one." }}
       bulkActions={(ids) => {
         const own = memberTasks(ids);

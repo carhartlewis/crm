@@ -124,6 +124,8 @@ export interface BrowserCaptureRequest {
   readonly nodeKey: string;
   /** The member the run acts for. */
   readonly actsAs: string | null;
+  /** When the run started, in epoch ms: a step stops waiting for a sign-in after a while. */
+  readonly runStartedAt: number;
   readonly config: NonNullable<WorkflowNode["browser"]>;
 }
 
@@ -141,8 +143,11 @@ export type BrowserCaptureResult =
   | {
       readonly kind: "needs_login";
       readonly signinId: string;
-      /** What it waits for: a new sign-in, or its owner's desktop app. */
-      readonly reason?: "needs_login" | "desktop";
+      /**
+       * What it waits for: a new sign-in, its owner's desktop app, or the agent's judge, which
+       * did not answer (ADR 0061).
+       */
+      readonly reason?: "needs_login" | "desktop" | "judge";
       /** When to look again if no sign-in wakes the step first. */
       readonly recheckAt: number;
       readonly log: string;
@@ -1257,6 +1262,7 @@ export function makeWorkflowEngine(deps: EngineDependencies) {
           runId: context.run.id,
           nodeKey: node.key,
           actsAs: context.run.actsAs,
+          runStartedAt: (context.run.startedAt ?? context.run.createdAt).getTime(),
           config,
         })
       : { kind: "failed", error: "Scheduled browser captures are not set up on this server." };

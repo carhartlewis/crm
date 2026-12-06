@@ -4,6 +4,7 @@ import {
   BROWSER_SIGNIN_RUNNERS,
   BROWSER_SIGNIN_STATUSES,
   BrowserCookies,
+  PageReading,
 } from "../evidence-capture/index.ts";
 import {
   ConnectionStatus,
@@ -2267,23 +2268,6 @@ export class PoliciesApi extends HttpApiGroup.make("policies")
       success: TxId,
       error: ComplianceErrors,
     }),
-    HttpApiEndpoint.post("comment", "/:id/comments", {
-      params: { id: Schema.String },
-      payload: Schema.Struct({
-        id: Schema.String,
-        body: Schema.String.check(Schema.isMaxLength(10000)),
-        quote: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
-        parentId: Schema.optional(Schema.String),
-      }),
-      success: TxId,
-      error: ComplianceErrors,
-    }),
-    HttpApiEndpoint.patch("resolveComment", "/:id/comments/:commentId", {
-      params: { id: Schema.String, commentId: Schema.String },
-      payload: Schema.Struct({ resolved: Schema.Boolean }),
-      success: TxId,
-      error: ComplianceErrors,
-    }),
     HttpApiEndpoint.post("draftVersion", "/:id/versions", {
       params: { id: Schema.String },
       payload: DraftPolicyVersion,
@@ -2299,6 +2283,15 @@ export class PoliciesApi extends HttpApiGroup.make("policies")
     HttpApiEndpoint.post("publish", "/:id/publish", {
       params: { id: Schema.String },
       payload: DecideVersion,
+      success: TxId,
+      error: ComplianceErrors,
+    }),
+    /**
+     * Its approver, owners and admins. Takes the published version back: nobody is asked to sign
+     * it, and publishing that version again keeps its signatures.
+     */
+    HttpApiEndpoint.post("unpublish", "/:id/unpublish", {
+      params: { id: Schema.String },
       success: TxId,
       error: ComplianceErrors,
     }),
@@ -2522,7 +2515,6 @@ export const POLICIES_SYNC_PATH = "/api/shapes/policies";
 
 /** Without `body`. */
 export const POLICY_WORKING_COPY_SYNC_PATH = "/api/shapes/policy-working-copy";
-export const POLICY_COMMENTS_SYNC_PATH = "/api/shapes/policy-comments";
 export const POLICY_VERSIONS_SYNC_PATH = "/api/shapes/policy-versions";
 
 /** Which controls each policy proves. */
@@ -3316,14 +3308,30 @@ export const DesktopCaptureJob = Schema.Struct({
   expect_text: Schema.NullOr(Schema.String),
   account: Schema.NullOr(Schema.String),
   full_page: Schema.Boolean,
+  /** The sign-in it uses, so the app can ask its owner to sign in again (ADR 0061). */
+  signin_id: Schema.optional(Schema.String),
+  signin_label: Schema.optional(Schema.String),
 });
 
 export type DesktopCaptureJob = typeof DesktopCaptureJob.Type;
 
 /**
- * What the desktop app saw for a job: the page as it read it from the browser, the PNG, and
- * whether the page showed the expected text and account. The API judges it, as it judges device
- * checks. The page's text never leaves the computer, only its hash.
+ * The API's answer to a desktop capture result. `retry` keeps the job queued; its `reason` says
+ * why: the page needs a sign-in (`signin`, the app asks its person to sign in) or the agent
+ * could not judge it yet (`judge`).
+ */
+export const DesktopCaptureAnswer = Schema.Struct({
+  status: Schema.Literals(["done", "failed", "retry"]),
+  reason: Schema.optional(Schema.Literals(["signin", "judge"])),
+});
+
+export type DesktopCaptureAnswer = typeof DesktopCaptureAnswer.Type;
+
+/**
+ * What the desktop app saw for a job: the page as it read it from the browser, the PNG, and its
+ * reading (ADR 0061). The API asks the agent to judge the reading and never keeps it; the capture
+ * keeps only the text's hash. `shows_expected` and `shows_account` are what an app without the
+ * reading sent: the judge reads them as hints.
  */
 export const DesktopCaptureResult = Schema.Union([
   Schema.Struct({
@@ -3341,6 +3349,7 @@ export const DesktopCaptureResult = Schema.Union([
     text_sha256: Schema.NullOr(Schema.String),
     shows_expected: Schema.Boolean,
     shows_account: Schema.Boolean,
+    reading: Schema.optional(PageReading),
   }),
   Schema.Struct({
     ok: Schema.Literal(false),
@@ -3407,7 +3416,7 @@ export class DeviceAgentApi extends HttpApiGroup.make("deviceAgent")
     HttpApiEndpoint.post("captureResult", "/capture-jobs/:id", {
       params: { id: Schema.String },
       payload: DesktopCaptureResult,
-      success: Schema.Struct({ status: Schema.Literals(["done", "failed"]) }),
+      success: DesktopCaptureAnswer,
       error: [Invalid, NotFound],
     }).middleware(DeviceAgentAuthentication),
   )

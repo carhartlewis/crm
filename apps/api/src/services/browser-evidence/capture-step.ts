@@ -5,7 +5,8 @@ import type { DesktopJobStore } from "./desktop-jobs.ts";
 
 /**
  * A browser capture step (ADR 0058, spec 6): open the saved sign-in, run the browser runner,
- * store the capture and attach it as proof, all as the member the run acts for. A lost sign-in is
+ * which asks the agent what the page shows (ADR 0061), store the capture and attach it as proof,
+ * all as the member the run acts for. A lost sign-in is
  * marked once (`browser_signin.lost`, which opens the owner's task) and the step waits until the
  * sign-in is saved again. No model runs.
  *
@@ -17,6 +18,15 @@ import type { DesktopJobStore } from "./desktop-jobs.ts";
 
 /** How long a step that waits for a sign-in waits before it looks again by itself. */
 export const SIGNIN_RECHECK_MS = 24 * 3_600_000;
+
+/** How long a step waits when the agent could not judge its page (ADR 0061). */
+export const JUDGE_RECHECK_MS = 15 * 60_000;
+
+/**
+ * How long a run waits for someone to sign in before its step fails (ADR 0061). It is reminded
+ * at each daily look until then; the next scheduled run, or Run now, tries again.
+ */
+export const SIGNIN_WAIT_MAX_MS = 7 * 24 * 3_600_000;
 
 export interface CaptureStepDeps {
   readonly vault: SigninVault;
@@ -35,8 +45,15 @@ export interface CaptureStepDeps {
   readonly now: () => number;
   /** Tells the sign-in's owner it was lost (Slack); never throws. */
   readonly notifyLost?: (signin: OpenedSignin) => Promise<void>;
+  /**
+   * Reminds the owner that a sign-in still needs them, each time a waiting step looks again: the
+   * app shows its notification again, and Slack nudges once per window. Never throws.
+   */
+  readonly remindLost?: (signin: OpenedSignin) => Promise<void>;
+  /** Tells the owner that a run stopped waiting for their sign-in; never throws. */
+  readonly notifyGaveUp?: (signin: OpenedSignin, runId: string) => Promise<void>;
   /** Desktop capture jobs; absent where the API can't hand jobs to desktop apps. */
-  readonly desktop?: Pick<DesktopJobStore, "ensure" | "forStep" | "retry">;
+  readonly desktop?: Pick<DesktopJobStore, "ensure" | "forStep" | "retry" | "finish">;
 }
 
 const message = (cause: unknown, fallback: string) =>
@@ -45,7 +62,14 @@ const message = (cause: unknown, fallback: string) =>
 const time = (iso: string) => iso.slice(11, 19);
 
 export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureStep {
-  return async ({ workspaceId, runId, nodeKey, actsAs, config }): Promise<BrowserCaptureResult> => {
+  return async ({
+    workspaceId,
+    runId,
+    nodeKey,
+    actsAs,
+    runStartedAt,
+    config,
+  }): Promise<BrowserCaptureResult> => {
     if (!actsAs)
       return { kind: "failed", error: "This run acts for nobody, so it cannot add proof." };
 
@@ -66,14 +90,43 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
 
     const waiting = (
       log: string,
-      reason: "needs_login" | "desktop" = "needs_login",
+      reason: "needs_login" | "desktop" | "judge" = "needs_login",
+      recheckMs = SIGNIN_RECHECK_MS,
     ): BrowserCaptureResult => ({
       kind: "needs_login",
       signinId: signin.id,
       reason,
-      recheckAt: deps.now() + SIGNIN_RECHECK_MS,
+      recheckAt: deps.now() + recheckMs,
       log,
     });
+
+    /**
+     * A lost sign-in that nobody restored for `SIGNIN_WAIT_MAX_MS` fails the step, with one last
+     * message to its owner; before that, each look reminds them.
+     */
+    const stillLost = async (log: string, jobId?: string): Promise<BrowserCaptureResult> => {
+      if (deps.now() - runStartedAt >= SIGNIN_WAIT_MAX_MS) {
+        // The desktop app stops trying this step's page too.
+        if (jobId)
+          await deps.desktop?.finish(jobId, {
+            status: "failed",
+            failure: "signin_lost",
+            error: "Nobody signed in again in time.",
+            captureId: null,
+          });
+
+        await deps.notifyGaveUp?.(signin, runId);
+
+        return {
+          kind: "failed",
+          error: `Nobody signed in to "${signin.label}" again within ${SIGNIN_WAIT_MAX_MS / 86_400_000} days, so this run stopped waiting. Sign in to it in Comp AI's browser, then press Run now; the next scheduled run tries again too.`,
+        };
+      }
+
+      await deps.remindLost?.(signin);
+
+      return waiting(log);
+    };
 
     // Every item the page proves gets the same capture as its proof.
     const items = [config.evidenceId, ...(config.alsoEvidenceIds ?? [])];
@@ -147,11 +200,18 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
         fullPage: config.fullPage,
       });
 
-      if (job.status === "pending")
+      if (job.status === "pending") {
+        if (signin.status === "needs_login")
+          return stillLost(
+            `${lead}Waiting for someone to sign in to "${signin.label}" again in Comp AI's browser on its owner's computer. The desktop app captures the page right after.`,
+            job.id,
+          );
+
         return waiting(
           `${lead}Waiting for the desktop app of "${signin.label}"'s owner to capture the page; it does at its next check-in.`,
           "desktop",
         );
+      }
 
       if (job.status === "failed" || !job.captureId)
         return {
@@ -170,7 +230,7 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
     if (signin.runner === "desktop") return onDesktop("");
 
     if (signin.status === "needs_login")
-      return waiting(`Waiting for someone to sign in to "${signin.label}" again.`);
+      return stillLost(`Waiting for someone to sign in to "${signin.label}" again.`);
 
     let host = "";
 
@@ -192,11 +252,26 @@ export function makeBrowserCaptureStep(deps: CaptureStepDeps): BrowserCaptureSte
       cookies: signin.cookies,
       expectText: config.expectText,
       account: config.account,
+      purpose: config.summary,
       fullPage: config.fullPage,
     });
 
     if (!outcome.ok) {
-      if (outcome.failure === "signin_lost" && signin.fresh && deps.desktop) {
+      if (outcome.failure === "judge_unavailable")
+        return waiting(
+          `${outcome.message} The step asks the agent again in ${JUDGE_RECHECK_MS / 60_000} minutes.`,
+          "judge",
+          JUDGE_RECHECK_MS,
+        );
+
+      // Only a plain sign-in page means the site kept the session to the computer that signed
+      // in: "verify it's you" or another account would ask the same on the desktop.
+      if (
+        outcome.failure === "signin_lost" &&
+        (outcome.verdict === undefined || outcome.verdict === "signed_out") &&
+        signin.fresh &&
+        deps.desktop
+      ) {
         await deps.vault.useDesktop(workspaceId, signin.id);
 
         return onDesktop(

@@ -215,6 +215,12 @@ export const EVENTS = {
     label: "When a policy is published",
     payload: { versionId: eventField.id("policy_version") },
   }),
+  "policy.unpublished": defineEvent({
+    subject: "policy",
+    audience: "customer",
+    label: "When a policy is unpublished",
+    payload: { versionId: eventField.id("policy_version") },
+  }),
   "policy.declined": defineEvent({
     subject: "policy",
     audience: "customer",

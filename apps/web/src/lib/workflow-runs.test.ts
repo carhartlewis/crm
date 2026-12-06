@@ -9,6 +9,7 @@ import type {
 } from "./synced-workflows.ts";
 import {
   builtinNode,
+  captureWaitView,
   checkOf,
   checkSummaryText,
   checkTriggerViews,
@@ -23,6 +24,7 @@ import {
   readTrigger,
   runState,
   runView,
+  signinIdOf,
   stepRunState,
   subjectRuns,
   triggerViews,
@@ -641,5 +643,65 @@ describe("a record's workflow runs", () => {
       ["wfr_old", "Post wins"],
       ["wfr_gone", "Untitled workflow"],
     ]);
+  });
+});
+
+describe("what a waiting capture step waits for (ADR 0061)", () => {
+  const signins = [{ id: "bsn_1", label: "google.com" }];
+
+  test("a lost sign-in asks to sign in, with the sign-in's name, not a timer", () => {
+    expect(captureWaitView({ reason: "needs_login", signinId: "bsn_1" }, signins)).toEqual({
+      word: "Needs sign-in",
+      line: "Sign in to google.com again",
+      action: "Sign in",
+    });
+    // A step from before the reason was kept waits for a sign-in too.
+    expect(captureWaitView({ signinId: "bsn_1" }, signins)?.action).toBe("Sign in");
+  });
+
+  test("the desktop app and the agent's judge have no button: nobody needs to act", () => {
+    expect(captureWaitView({ reason: "desktop", signinId: "bsn_1" }, signins)).toMatchObject({
+      word: "Waiting for desktop",
+    });
+    expect(
+      captureWaitView({ reason: "judge", signinId: "bsn_1" }, signins)?.action,
+    ).toBeUndefined();
+  });
+
+  test("any other wait keeps its timer", () => {
+    expect(captureWaitView({ resume: "later" }, signins)).toBeUndefined();
+    expect(captureWaitView(null, signins)).toBeUndefined();
+    expect(signinIdOf({ reason: "needs_login", signinId: "bsn_1" })).toBe("bsn_1");
+    expect(signinIdOf(null)).toBeUndefined();
+  });
+
+  test("the run view puts it on the waiting step only", () => {
+    const view = runView({
+      run: run({ status: "running" }),
+      steps: [
+        {
+          ...step({
+            node_key: "capture",
+            status: "waiting",
+            resume_at: "2026-12-07T21:59:00.000Z",
+          }),
+          resume_state: { reason: "needs_login", signinId: "bsn_1" },
+        },
+      ],
+      nodes: [{ key: "capture", agent: null, each: null, kind: "read" }],
+      signins,
+    });
+
+    expect(view.steps["capture"]).toMatchObject({
+      state: "waiting",
+      waitingFor: { word: "Needs sign-in", action: "Sign in" },
+    });
+  });
+});
+
+describe("a stopped run", () => {
+  test("its waiting step shows as stopped, not as waiting", () => {
+    expect(stepRunState(step({ status: "waiting" }), undefined, "canceled")).toBe("canceled");
+    expect(stepRunState(step({ status: "waiting" }), undefined, "waiting")).toBe("waiting");
   });
 });

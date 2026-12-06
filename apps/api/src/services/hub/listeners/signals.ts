@@ -11,7 +11,7 @@ import { step } from "./run.ts";
  */
 export const signals: Listener = {
   id: "signals",
-  version: 3,
+  version: 4,
   events: ADAPTER_EVENTS,
   emits: ["control_signal.changed"],
   daily: true,

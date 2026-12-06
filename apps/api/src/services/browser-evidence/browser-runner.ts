@@ -3,11 +3,19 @@ import {
   type CaptureFacts,
   decodeCaptureFacts,
   hostInSites,
-  isSignInPage,
+  PageReading,
+  READ_PAGE_SCRIPT,
   reachableSites,
 } from "@comp/core/evidence-capture";
 import { Option, Result, Schema } from "effect";
-import type { CaptureRunInput, CaptureRunner, CaptureRunOutcome } from "./contracts.ts";
+import type {
+  CaptureRunInput,
+  CaptureRunner,
+  CaptureRunOutcome,
+  ObservedPage,
+  PageJudge,
+} from "./contracts.ts";
+import { judgeObserved } from "./page-judge.ts";
 
 /**
  * The browser runner of scheduled captures (ADR 0058, spec 6). One Vercel Sandbox per capture,
@@ -15,7 +23,8 @@ import type { CaptureRunInput, CaptureRunner, CaptureRunOutcome } from "./contra
  * sandbox reaches only the sign-in's sites and the sites their pages need (`reachableSites`), and
  * no host after. The cookies go into the sandbox as a file and never into a log or a command
  * line. The script in the sandbox can only open, wait, read and capture; it returns what it saw,
- * and `outcomeOf` decides here whether that is a capture, a lost sign-in or a changed page.
+ * and the agent's judge decides whether that is a capture, a lost sign-in or a changed page
+ * (ADR 0061).
  */
 
 /** The agent-browser the base installs; the same pin as `@agent-browser/sandbox`. */
@@ -91,10 +100,10 @@ export const RUNNER_PATHS = {
 } as const;
 
 /**
- * The script the sandbox runs. It reads `input.json` (the page, the text to wait for, the account)
- * and `state.json` (the cookies), and writes `result.json`, the PNG and the cookies it ended with.
- * The page's text never leaves the sandbox: only its SHA-256 and whether it shows the expected
- * text and account.
+ * The script the sandbox runs. It reads `input.json` (the page and the text to wait for) and
+ * `state.json` (the cookies), and writes `result.json`, the PNG and the cookies it ended with.
+ * `result.json` carries the page's reading for the agent's judge (ADR 0061) and the SHA-256 of
+ * its whole text; the API keeps only the hash.
  */
 export const CAPTURE_SCRIPT = `import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -139,7 +148,8 @@ try {
   const title = String(browser("get", "title").title || "");
   const page = JSON.parse(String(browser("eval", "JSON.stringify({ w: innerWidth, h: innerHeight, s: devicePixelRatio, ua: navigator.userAgent, text: document.body ? document.body.innerText : '' })").result || "{}"));
   const text = String(page.text || "");
-  const shows = (value) => !value || text.toLowerCase().includes(String(value).toLowerCase());
+  let reading = { text: "", labels: "" };
+  try { reading = JSON.parse(String(browser("eval", ${JSON.stringify(READ_PAGE_SCRIPT)}).result || "{}")); } catch {}
   const capturedAt = new Date().toISOString();
   browser("screenshot", ...(input.fullPage ? ["--full"] : []), paths.png);
   try { browser("state", "save", paths.stateOut); } catch {}
@@ -151,8 +161,7 @@ try {
     viewport: { width: Math.round(page.w || 1440), height: Math.round(page.h || 900), deviceScale: Number(page.s || 1) },
     userAgent: String(page.ua || "").slice(0, 512),
     textSha256: text ? createHash("sha256").update(text).digest("hex") : null,
-    showsExpected: shows(input.expectText),
-    showsAccount: shows(input.account),
+    reading: { text: String(reading.text || ""), labels: String(reading.labels || "") },
   });
 } catch (error) {
   finish({ ok: false, stage: "capture", error: String(error && error.message || error).slice(0, 300) });
@@ -173,8 +182,7 @@ const ScriptResult = Schema.Union([
     }),
     userAgent: Schema.String,
     textSha256: Schema.NullOr(Schema.String),
-    showsExpected: Schema.Boolean,
-    showsAccount: Schema.Boolean,
+    reading: PageReading,
   }),
   Schema.Struct({
     ok: Schema.Literal(false),
@@ -222,17 +230,27 @@ export function cookiesAfter(
   );
 }
 
+/** A run the browser finished, before the agent judged its page. */
+export type ObservedRun =
+  | Extract<CaptureRunOutcome, { ok: false }>
+  | {
+      readonly ok: true;
+      readonly page: ObservedPage;
+      /** The run's outcome if the agent judges the page ready. */
+      readonly ready: Extract<CaptureRunOutcome, { ok: true }>;
+    };
+
 /**
- * What a run was, from what the script saw: a sign-in page or a page off the sign-in's sites, or
- * a page without the expected account, means the sign-in is lost; the right page without the
- * expected text means the page changed.
+ * What a run saw, from the script's result: a page that did not open or did not capture failed;
+ * anything else is a page for the agent to judge (ADR 0061), with the capture it becomes if the
+ * agent says it is ready.
  */
-export function outcomeOf(
-  input: Pick<CaptureRunInput, "sites" | "expectText" | "account" | "fullPage">,
+export function observedOf(
+  input: Pick<CaptureRunInput, "sites" | "fullPage">,
   resultText: string | null,
   png: Uint8Array | null,
   stateText: string | null,
-): CaptureRunOutcome {
+): ObservedRun {
   const decoded = resultText ? decodeScriptResult(resultText) : null;
 
   if (!decoded || Result.isFailure(decoded))
@@ -248,35 +266,6 @@ export function outcomeOf(
         result.stage === "open"
           ? `The page did not open: ${result.error}`
           : `The page could not be captured: ${result.error}`,
-    };
-
-  let host = "";
-
-  try {
-    host = new URL(result.url).hostname;
-  } catch {
-    host = "";
-  }
-
-  if (isSignInPage(result.url) || !hostInSites(host, input.sites))
-    return {
-      ok: false,
-      failure: "signin_lost",
-      message: `The page asked to sign in (${host || "no address"}).`,
-    };
-
-  if (input.account && !result.showsAccount)
-    return {
-      ok: false,
-      failure: "signin_lost",
-      message: `The page does not show ${input.account} as signed in.`,
-    };
-
-  if (input.expectText && !result.showsExpected)
-    return {
-      ok: false,
-      failure: "recipe_stale",
-      message: `The page never showed "${input.expectText}". It may have changed.`,
     };
 
   if (!png || png.byteLength === 0)
@@ -301,9 +290,13 @@ export function outcomeOf(
 
   return {
     ok: true,
-    png,
-    facts: facts.success satisfies CaptureFacts,
-    cookies: cookiesAfter(stateText, input.sites) ?? [],
+    page: { url: result.url, title: result.title, reading: result.reading },
+    ready: {
+      ok: true,
+      png,
+      facts: facts.success satisfies CaptureFacts,
+      cookies: cookiesAfter(stateText, input.sites) ?? [],
+    },
   };
 }
 
@@ -339,6 +332,8 @@ export interface RunnerSdk {
 
 export interface SandboxRunnerConfig {
   readonly sdk: RunnerSdk;
+  /** The agent's judge of what each captured page shows (ADR 0061). */
+  readonly judge: PageJudge;
   /** Where the base snapshot's id lives between runs (Redis). */
   readonly snapshots: {
     readonly get: (name: string) => Promise<string | null>;
@@ -413,6 +408,8 @@ export function createSandboxCaptureRunner(config: SandboxRunnerConfig): Capture
         };
       }
 
+      let observed: ObservedRun;
+
       const sandbox = await config.sdk.create({
         snapshotId,
         timeoutMs: RUN_TIMEOUT_MS,
@@ -429,7 +426,6 @@ export function createSandboxCaptureRunner(config: SandboxRunnerConfig): Capture
               JSON.stringify({
                 url: input.url,
                 expectText: input.expectText ?? null,
-                account: input.account ?? null,
                 fullPage: input.fullPage,
               }),
             ),
@@ -449,7 +445,7 @@ export function createSandboxCaptureRunner(config: SandboxRunnerConfig): Capture
 
         const png = await sandbox.readFile(RUNNER_PATHS.png);
 
-        return outcomeOf(
+        observed = observedOf(
           input,
           text(await sandbox.readFile(RUNNER_PATHS.result)),
           png && png.byteLength <= MAX_PNG_BYTES ? png : null,
@@ -460,6 +456,11 @@ export function createSandboxCaptureRunner(config: SandboxRunnerConfig): Capture
       } finally {
         await sandbox.stop().catch(() => undefined);
       }
+
+      // The sandbox is gone before the agent judges: a slow verdict holds no browser.
+      return observed.ok
+        ? judgeObserved(config.judge, input, observed.page, observed.ready)
+        : observed;
     },
   };
 }

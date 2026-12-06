@@ -1,4 +1,12 @@
-import type { BrowserCookie, CaptureActor, CaptureFacts } from "@comp/core/evidence-capture";
+import type {
+  BrowserCookie,
+  CaptureActor,
+  CaptureFacts,
+  PageJudgeRequest,
+  PageReading,
+  PageVerdict,
+  PageVerdictKind,
+} from "@comp/core/evidence-capture";
 
 /**
  * The seams between the parts of ADR 0058, so each part is built and tested on its own:
@@ -10,6 +18,7 @@ import type { BrowserCookie, CaptureActor, CaptureFacts } from "@comp/core/evide
  * - `CaptureRunner` (`browser-runner.ts`): opens a page with a sign-in's cookies in a sandbox
  *   that reaches only its sites, checks it is ready, and captures it.
  * - `CaptureRuns` (`capture-runs.ts`): resumes the workflow steps that wait for a sign-in.
+ * - `PageJudge` (`page-judge.ts`): asks the agent what a captured page shows (ADR 0061).
  */
 
 export interface CaptureInput {
@@ -72,6 +81,11 @@ export interface SigninVault {
    */
   readonly markLost: (workspaceId: string, signinId: string) => Promise<void>;
   /**
+   * Touches a sign-in that still needs one (`updated_at`), so its owner's app shows its notice
+   * again; nothing for a sign-in that works.
+   */
+  readonly remind: (workspaceId: string, signinId: string) => Promise<void>;
+  /**
    * Moves its captures to its owner's desktop app: its site would not accept the session from
    * another computer.
    */
@@ -85,14 +99,33 @@ export interface SigninVault {
 
 /** Why a run did not capture. */
 export type CaptureRunFailure =
-  /** The page asked to sign in, or showed another account. */
+  /** The agent judged that the page needs a sign-in: signed out, "verify it's you", or another account. */
   | "signin_lost"
-  /** The right site and account, but the expected text never showed: the page changed. */
+  /** The agent judged the page signed in, but not showing what the capture is for. */
   | "recipe_stale"
   /** No sandbox credentials. */
   | "runner_unavailable"
-  /** The page did not load, or the sandbox failed. */
+  /** The agent could not judge the page now; the step tries again later. */
+  | "judge_unavailable"
+  /** The page did not load, the sandbox failed, or the agent judged it an error page. */
   | "page_failed";
+
+/** The agent's answer, or why there is none now. */
+export type PageJudgement =
+  | { readonly kind: "judged"; readonly verdict: PageVerdict }
+  | { readonly kind: "unavailable"; readonly message: string };
+
+export interface PageJudge {
+  /** Never throws: an agent that does not answer is `unavailable`. */
+  readonly judge: (request: PageJudgeRequest) => Promise<PageJudgement>;
+}
+
+/** What a capturer saw on the page, for the judge. Only the PNG and facts are ever stored. */
+export interface ObservedPage {
+  readonly url: string;
+  readonly title: string;
+  readonly reading: PageReading;
+}
 
 export interface CaptureRunInput {
   readonly url: string;
@@ -100,6 +133,8 @@ export interface CaptureRunInput {
   readonly cookies: readonly BrowserCookie[];
   readonly expectText?: string | undefined;
   readonly account?: string | undefined;
+  /** What the page must show, for the judge: the step's proof summary. */
+  readonly purpose?: string | undefined;
   readonly fullPage: boolean;
   readonly signal?: AbortSignal;
 }
@@ -112,7 +147,13 @@ export type CaptureRunOutcome =
       /** The cookies the browser ended with, to seal back. */
       readonly cookies: readonly BrowserCookie[];
     }
-  | { readonly ok: false; readonly failure: CaptureRunFailure; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly failure: CaptureRunFailure;
+      readonly message: string;
+      /** The agent's verdict, when it judged the page. */
+      readonly verdict?: PageVerdictKind;
+    };
 
 export interface CaptureRunner {
   readonly run: (input: CaptureRunInput) => Promise<CaptureRunOutcome>;

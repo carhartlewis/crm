@@ -361,6 +361,9 @@ export function stepRunState(
   switch (status) {
     case "running":
     case "waiting": {
+      // A stopped run's waiting step waits for nothing any more.
+      if (status === "waiting" && runStatus === "canceled") return "canceled";
+
       if (traits?.agent) return "agent_working";
 
       if (traits?.each) return "each_running";
@@ -673,7 +676,57 @@ export function checkSummaryText(output: JsonValue | null | undefined): string |
  * (`workflowRunStepsCollection`), which adds the output and the log.
  */
 export type RunStepSource = WorkflowStepRunRow &
-  Partial<Pick<WorkflowRunStepRow, "output" | "log">>;
+  Partial<Pick<WorkflowRunStepRow, "output" | "log" | "resume_state">>;
+
+/** A saved browser sign-in, as a waiting capture step names it (ADR 0058). */
+export interface WaitSignin {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** What a browser capture step waits for, from its `resume_state` (ADR 0061). */
+const CaptureWait = Schema.Struct({
+  reason: Schema.optional(Schema.Literals(["needs_login", "desktop", "judge"])),
+  signinId: Schema.String,
+});
+
+const decodeCaptureWait = Schema.decodeUnknownOption(CaptureWait);
+
+/** The sign-in a waiting browser capture step waits for, or undefined. */
+export function signinIdOf(resumeState: JsonValue | null | undefined): string | undefined {
+  return Option.getOrUndefined(Option.map(decodeCaptureWait(resumeState), (wait) => wait.signinId));
+}
+
+/**
+ * What a waiting browser capture step waits for, in words, and the action that ends the wait: a
+ * lost sign-in shows "Needs sign-in" and a Sign in button instead of "Resumes in 1d".
+ */
+export function captureWaitView(
+  resumeState: JsonValue | null | undefined,
+  signins: readonly WaitSignin[],
+): StepRunView["waitingFor"] {
+  return Option.match(decodeCaptureWait(resumeState), {
+    onNone: () => undefined,
+    onSome: (wait) => {
+      const label = signins.find((signin) => signin.id === wait.signinId)?.label ?? "the site";
+
+      switch (wait.reason) {
+        case "desktop":
+          return {
+            word: "Waiting for desktop",
+            line: "Your desktop app captures the page at its next check-in",
+          };
+        case "judge":
+          return {
+            word: "Waiting for the agent",
+            line: "The agent could not check the page yet. It tries again soon",
+          };
+        default:
+          return { word: "Needs sign-in", line: `Sign in to ${label} again`, action: "Sign in" };
+      }
+    },
+  });
+}
 
 export interface RunViewInput {
   readonly run: WorkflowRunRow;
@@ -687,6 +740,8 @@ export interface RunViewInput {
   })[];
   /** Every synced run of the workspace, for the queue position. */
   readonly runs?: readonly WorkflowRunRow[];
+  /** The workspace's browser sign-ins, to name what a capture step waits for. */
+  readonly signins?: readonly WaitSignin[];
 }
 
 /** One run as the canvas, logs and timeline read it, each step by its key. */
@@ -724,6 +779,11 @@ export function runView(input: RunViewInput): RunView {
     if (state === "queued" && position) view.queuePosition = position;
 
     if (resumesAt) view.resumesAt = resumesAt;
+
+    const waitingFor =
+      state === "waiting" ? captureWaitView(row?.resume_state, input.signins ?? []) : undefined;
+
+    if (waitingFor) view.waitingFor = waitingFor;
 
     if (error) view.error = error;
 

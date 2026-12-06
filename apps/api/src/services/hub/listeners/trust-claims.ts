@@ -11,13 +11,14 @@ import { step } from "./run.ts";
  */
 export const trustClaims: Listener = {
   id: "trust-claims",
-  version: 2,
+  version: 3,
   events: [
     "control.state_changed",
     "framework.adopted",
     "framework.archived",
     "framework.reordered",
     "policy.published",
+    "policy.unpublished",
     "policy.updated",
     "policy.archived",
     "vendor.created",

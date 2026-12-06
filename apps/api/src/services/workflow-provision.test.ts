@@ -93,7 +93,7 @@ describe("provisioning the checks (ADR 0057)", () => {
 
     expect(
       store.triggerRows().filter((row) => row.workflowId === signals?.id && row.enabled),
-    ).toHaveLength(35);
+    ).toHaveLength(36);
   });
 
   test("a customized check takes the new locked parts and keeps its added steps", async () => {

@@ -17,6 +17,9 @@ export interface EditorLogsProps {
   readonly onLogViewChange: (view: WorkflowLogView) => void;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
+  /** Stops the shown run. */
+  readonly onStop?: (() => void) | undefined;
+  readonly stopping?: boolean;
 }
 
 /**
@@ -34,6 +37,8 @@ export function EditorLogs({
   onLogViewChange,
   selectedId,
   onSelect,
+  onStop,
+  stopping,
 }: EditorLogsProps) {
   const collapsed = usePaneCollapsed("logs");
   // Clear view: lines up to this moment are hidden. Not linkable, so not in the URL.
@@ -69,6 +74,8 @@ export function EditorLogs({
       steps={view.nodes}
       selectedId={selectedId}
       onSelect={onSelect}
+      onStop={onStop}
+      stopping={stopping}
     />
   );
 }

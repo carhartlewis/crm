@@ -263,3 +263,16 @@ export function reachableSites(sites: readonly string[]) {
 
 /** The sign-in page rule the browser shares. */
 export { isSignInPage, SIGN_IN_HOSTS } from "../browser-steps.ts";
+
+export {
+  needsSignin,
+  PAGE_LABELS_MAX,
+  PAGE_TEXT_MAX,
+  PAGE_VERDICTS,
+  PageJudgeRequest,
+  PageReading,
+  pageReadingOf,
+  PageVerdict,
+  type PageVerdictKind,
+  READ_PAGE_SCRIPT,
+} from "./page-judge.ts";

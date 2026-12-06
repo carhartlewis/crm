@@ -493,6 +493,16 @@ export function makeBrowserSignins(deps: BrowserSigninsDeps): BrowserSigninsServ
       if (lost) deps.hub.wake();
     },
 
+    remind: async (workspaceId, signinId) => {
+      await deps.db.transaction((tx) =>
+        tx.orm.public.BrowserSignin.where({
+          workspaceId,
+          id: signinId,
+          status: "needs_login",
+        }).update({ updatedAt: deps.now() }),
+      );
+    },
+
     markWorking: async (workspaceId, signinId) => {
       const { result: restored } = await transactWithTxid(deps.db, async (tx) => {
         const row = await signinRow(tx, workspaceId, signinId);

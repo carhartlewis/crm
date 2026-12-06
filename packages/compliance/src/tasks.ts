@@ -80,7 +80,7 @@ export const TASK_RULES = {
   policy_review: {
     id: "policy_review",
     prefix: "policy_review",
-    events: ["policy.review_due", "policy.published", "policy.archived"],
+    events: ["policy.review_due", "policy.published", "policy.unpublished", "policy.archived"],
     owner: "policy",
   },
   policy_drift: {
@@ -90,6 +90,7 @@ export const TASK_RULES = {
       "policy.drift_detected",
       "policy.drift_resolved",
       "policy.published",
+      "policy.unpublished",
       "policy.declined",
       "policy.archived",
     ],
@@ -512,7 +513,7 @@ export function planPersonChecks(facts: PersonCheckFacts, now: Date): readonly T
 export const POLICY_REVIEW_NOTICE_DAYS = 14;
 
 export interface PolicyReviewFacts {
-  readonly trigger: "review_due" | "published" | "archived";
+  readonly trigger: "review_due" | "published" | "unpublished" | "archived";
   readonly policy: {
     readonly id: string;
     readonly name: string;
@@ -525,7 +526,10 @@ export interface PolicyReviewFacts {
 
 export const policyReviewRef = (policyId: string) => `policy_review:${policyId}`;
 
-/** `policy.review_due` opens a review for the owner; a publish with a new review date closes it. */
+/**
+ * `policy.review_due` opens a review for the owner; a publish with a new review date closes it.
+ * A policy that is not published (unpublished or archived) has nothing to review.
+ */
 export function planPolicyReview(facts: PolicyReviewFacts, now: Date): readonly TaskOp[] {
   const { policy } = facts;
   const subjectRef = policyReviewRef(policy.id);
@@ -533,7 +537,7 @@ export function planPolicyReview(facts: PolicyReviewFacts, now: Date): readonly 
   const due =
     policy.nextReviewAt !== null && addDays(policy.nextReviewAt, -POLICY_REVIEW_NOTICE_DAYS) <= now;
 
-  if (policy.status === "archived" || !due) return [close("policy_review", subjectRef)];
+  if (policy.status !== "published" || !due) return [close("policy_review", subjectRef)];
 
   if (facts.trigger !== "review_due") return [];
 
@@ -804,7 +808,8 @@ export function planSigninLost(facts: SigninLostFacts): readonly TaskOp[] {
         rule: "signin_lost",
         subjectRef,
         title: `Sign in to ${signin.label} again`,
-        closesWhen: "Closes when the browser sign-in is saved again or removed.",
+        closesWhen:
+          "Closes when someone signs in again in Comp AI's browser, or the sign-in is removed.",
         assigneeUserId: signin.ownerUserId ?? facts.workspaceOwnerUserId,
         dueAt: signin.lostAt ? addDays(signin.lostAt, SIGNIN_LOST_DAYS) : null,
         priority: "high",
@@ -929,7 +934,7 @@ const RULE_KINDS: Readonly<
   ],
   signin_lost: [
     "Sign in again for scheduled captures",
-    "Closes when every browser sign-in below is saved again or removed.",
+    "Closes when someone signs in again to every site below, or its sign-in is removed.",
   ],
 };
 

@@ -42,7 +42,8 @@ const BAR_STYLE: Readonly<Record<NodeRunState, string>> = {
   not_run: "",
   queued: "",
   waiting_slot: "",
-  waiting: "bg-muted-foreground/20",
+  // Waiting draws as a hatch (`WAIT_HATCH`): time that passes with no work.
+  waiting: "border border-muted-foreground/30",
   running:
     "bg-foreground/15 after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-foreground",
   agent_working:
@@ -60,6 +61,12 @@ const BAR_STYLE: Readonly<Record<NodeRunState, string>> = {
 const QUEUE_HATCH: CSSProperties = {
   backgroundImage:
     "repeating-linear-gradient(135deg, color-mix(in oklab, var(--muted-foreground) 12%, transparent) 0 4px, transparent 4px 8px)",
+};
+
+/** The waiting bar's hatch, a little stronger than the queue band's. */
+const WAIT_HATCH: CSSProperties = {
+  backgroundImage:
+    "repeating-linear-gradient(135deg, color-mix(in oklab, var(--muted-foreground) 24%, transparent) 0 4px, transparent 4px 8px)",
 };
 
 function percent(value: number): string {
@@ -91,7 +98,10 @@ function barStyle(bar: TimelineBar, axisMs: number, edgeMs: number): BarStyle {
       marginLeft: place.label === "after" ? "8px" : "0px",
       marginRight: place.label === "inside" ? "10px" : place.label === "before" ? "8px" : "0px",
     },
-    text: formatSpan(end - bar.startMs),
+    // A waiting bar says what it waits for: "Needs sign-in · 39m".
+    text: bar.row.note
+      ? `${bar.row.note} · ${formatSpan(end - bar.startMs)}`
+      : formatSpan(end - bar.startMs),
     inside: place.label === "inside",
   };
 }
@@ -319,7 +329,9 @@ export function WorkflowTimeline({
                               if (element) bars.current.set(row.id, element);
                               else bars.current.delete(row.id);
                             }}
-                            style={style.bar}
+                            style={
+                              row.state === "waiting" ? { ...WAIT_HATCH, ...style.bar } : style.bar
+                            }
                           />
                           <span
                             className={cn(

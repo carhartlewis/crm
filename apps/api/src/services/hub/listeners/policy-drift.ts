@@ -17,7 +17,8 @@ import { step, unique } from "./run.ts";
 
 /**
  * `policy-drift` (spec 8.4, 9.4): compares the facts of every published policy with the tools the
- * workspace is seen to use, after any vendor change and when a policy is published or archived.
+ * workspace is seen to use, after any vendor change and when a policy is published, unpublished or
+ * archived.
  * No `prepare` and no agent, so drift is found while the agent is off. Each drift's state is a
  * `policy_drift` row, which only this listener writes: it emits `policy.drift_detected` when a
  * fact starts to drift or drifts from another set of tools
@@ -166,7 +167,7 @@ export async function detectDrift(ctx: ListenerCtx) {
 export const policyDrift: Listener = {
   id: "policy-drift",
   // 2: the drift's state lives in `policy_drift`, and each detection's key counts detections.
-  version: 2,
+  version: 3,
   events: [
     "vendor.connected",
     "vendor.disconnected",
@@ -174,10 +175,11 @@ export const policyDrift: Listener = {
     "vendor.updated",
     "vendor.archived",
     "policy.published",
+    "policy.unpublished",
     "policy.archived",
   ],
   emits: ["policy.drift_detected", "policy.drift_resolved"],
-  // Every vendor change and every published or archived policy of a workspace is one check of
+  // Every vendor change and every published, unpublished or archived policy of a workspace is one check of
   // its policies, in order.
   subject: (event) => event.workspaceId,
   apply: (_events, _prepared, ctx) => step("policy-drift", () => detectDrift(ctx)),

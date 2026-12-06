@@ -77,7 +77,6 @@ export const DeviceAgentHandlers = HttpApiBuilder.group(
             try: () => desktop.complete(device, params.id, payload),
             catch: (cause) => cause,
           }).pipe(
-            Effect.map((status) => ({ status: status === "pending" ? "failed" : status })),
             Effect.catch((cause) =>
               cause instanceof DesktopJobNotFound
                 ? Effect.fail(new NotFound({ message: "No capture job with that id." }))
