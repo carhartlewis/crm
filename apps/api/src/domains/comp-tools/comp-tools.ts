@@ -21,6 +21,7 @@ import { Pentests } from "../pentests/pentests.ts";
 import { Policies } from "../policies/policies.ts";
 import { Risks } from "../risks/risks.ts";
 import { Scans } from "../scans/scans.ts";
+import { Structure } from "../structure/structure.ts";
 import { Tasks } from "../tasks/tasks.ts";
 import { VendorFindings } from "../vendors/vendor-findings.ts";
 import { Vendors } from "../vendors/vendors.ts";
@@ -90,6 +91,7 @@ export class CompTools extends Context.Service<CompTools, CompToolsService>()(
           policies: yield* Policies,
           vendors: yield* Vendors,
           risks: yield* Risks,
+          structure: yield* Structure,
         },
         vendorFindings: { findings: yield* VendorFindings, scans: yield* Scans },
         pentests: yield* Pentests,

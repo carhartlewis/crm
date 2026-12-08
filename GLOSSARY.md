@@ -44,7 +44,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Mount effect**: `useMountEffect`, the only sanctioned effect: subscribing to an external system on mount (ADR 0008).
 
-**Onboarding shell**: The full-window layout for sign-in, setup and route-level states: shader backdrop, app mark, title, content.
+**Onboarding shell**: The full-window layout for sign-in, setup and route-level states: certificate watermark backdrop, app mark, title, content on frosted glass.
 
 **Pinned**: The sidebar group with the workspace's pages (Companies, Contacts, Deals, Workflows), plus the chats a user pinned, in one order per user (the `sidebar` row, ADR 0018). Each user orders it by dragging; ⌥1–⌥9 open the first nine.
 
@@ -94,9 +94,17 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Jev**: The decision model (`typesafe-ai/jev` on the Vercel AI Gateway) that judges each chat message and sent email: sensitive, lasting, which company, already known, or a correction. Thresholds in `@comp/memory/jev` decide what is kept.
 
-**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it (ADR 0018, ADR 0048).
+**Chat**: A conversation with the agent (table `chat`), backed by one eve session. Private to the person who started it, its **starter** (ADR 0018, ADR 0048), until the starter shares it by link (ADR 0066). Only the starter sends, renames, deletes or shares it.
 
-**New chat**: The composer on Overview (`/`), below the framework scores. New chats are private.
+**Shared chat**: A chat whose starter turned on sharing by link (`chat.shared_at` is set). Any member of the chat's workspace can read it; nobody else can. It stays out of the readers' own chat lists. "Private" in the UI means not shared (ADR 0066).
+
+**Share link**: `/chats/<chatId>?workspace=<workspaceId>`. When another workspace is active, opening the link switches the member to the link's workspace first. Copy link also turns sharing on, and reports the link copied only once the chat is shared (ADR 0066).
+
+**Reader**: A member who opens a shared chat that they did not start. A reader sees the messages, the reasoning and the published artifacts, and only the names and states of other tool calls. A reader cannot send, answer prompts or use the agent proxy (ADR 0066).
+
+**Chat kind**: What a chat did, as one stored word: `evidence`, `browser`, `preview`, `research` or `chat`, highest first. It only moves up. Overview shows it on the chat's row (ADR 0064).
+
+**New chat**: The composer on Overview (`/`), pinned to the bottom of the page under Coming up and the chats. New chats are private.
 
 **Folder**: A personal group of chats in the sidebar. Kept in the user's `sidebar` row; teammates never see it.
 
@@ -104,7 +112,11 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Prewarmed session**: An eve session the API creates before the first message and keeps in Redis for 10 minutes, so a new chat answers sooner.
 
-**Agent proxy**: `/api/chats/<chatId>/agent/*`. The only way a browser reaches the agent; it checks that the caller may see the chat (ADR 0018).
+**Agent proxy**: `/api/chats/<chatId>/agent/*`. The only way a browser reaches the agent; only the chat's starter can use it (ADR 0018, ADR 0066). A reader reads the chat's filtered history through `/api/chats/<chatId>/history` instead.
+
+**Agent activity**: What the chat's browser agent is doing now, as the Browser pane shows it: a shot, a navigation, a scroll, a tab change or a wait. The worker sends one start and one end per step (`{t: "activity"}`), the pane keeps only the latest, and `AgentActivity` draws it over the page as a chip and a cue (ADR 0065). Clicks and typing are shown by the agent's cursor instead.
+
+**View hold**: The Browser pane keeps showing the page as it was while a shot widens or grows it, so the person never sees the reflow. The sandbox worker drops frames and the person's mouse input and queues their keys; the desktop app covers the tab with a still. It ends with a still of the page as it is again (ADR 0065).
 
 **Permission mode**: How much the agent may do in a chat without asking: Manual (asks before every change), Auto (asks only before risky calls) or Bypass permissions (runs everything). Picked beside Send (ADR 0019).
 
@@ -144,25 +156,37 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Tab**: One fixed row of the sidebar: Overview, Tasks, People, Policies, Vendors, Risks or Workflows. Tabs do not move.
 
-**Overview**: The page at `/`: framework score cards above the chat composer. It replaces New chat.
+**Overview**: The page at `/`: Coming up (today and the next days with the viewer's open tasks, five days at a time), the chats they started, by day, and the New chat composer at the bottom (ADR 0063).
+
+**Selection bar**: The pill that floats at the bottom of a list while one or more rows are selected: the count, × to clear, and the actions for the selected rows. On Overview it has Add to folder and a "…" menu with Pin, Copy links and Delete. Escape clears the selection (ADR 0066).
 
 **Catalog**: The SCF and STRM reference data in the `scf_*` tables, one set per release. It is the same for every workspace and never syncs to the browser.
 
 **Release**: One import of the catalog, such as `scf-2026.3-strm-2026.3-r1`. Rows never change after publication.
 
-**SCF control**: A control of the catalog, such as `IAC-02`. Signals and links name SCF controls.
+**SCF control**: A control of the catalog, such as `IAC-02`. A workspace's catalog control keeps its SCF id as its code, so signals and links that name it by code name the SCF control.
 
 **Focal document**: A law, standard or framework that STRM maps to SCF controls, named by its FDI, such as `general-aicpa-tsc-2017`.
 
-**Framework**: A focal document (or two, for ISO 27001) that a workspace adopted (table `framework`).
+**Framework**: What a workspace adopted or made (table `framework`): a focal document (or two, for ISO 27001) with source `catalog`, or a custom framework (ADR 0067).
 
-**Requirement**: One element of a focal document, such as `CC6.1`, copied into the workspace (table `requirement`).
+**Requirement**: One element of a framework, such as `CC6.1` (table `requirement`): an element of a focal document copied into the workspace, or a custom requirement that a member or the agent added to any framework. Owners and admins can change, remove and restore it (ADR 0067).
 
-**Requirement link**: One STRM row: a requirement, an SCF control, a relation (Equal, Subset Of, Intersects With) and a strength (table `requirement_control`).
+**Requirement link**: A requirement, a control, a relation (Equal, Subset Of, Intersects With) and a strength from 1 to 10 (table `requirement_control`). A catalog link is one STRM row. A custom link is Equal at strength 10 unless the agent names others (ADR 0067).
 
-**Control**: A workspace's copy of an SCF control in scope (table `control`), with a status, an owner and derived state. Every framework of the workspace shares it.
+**Control**: A workspace's copy of an SCF control in scope, or a custom control (table `control`), with a code, a status, an owner and derived state. Every framework of the workspace shares it. Its code is in `control.scf_id`: the SCF id for a catalog control, a custom code otherwise (ADR 0067).
 
-**Evidence item**: What a control needs as proof, from the SCF evidence request list or an attestation (table `evidence`).
+**Evidence item**: What a control needs as proof (table `evidence`): an item of the SCF evidence request list, an `ATT-<scf id>` attestation, or a custom item such as `E-IAC-C1` (ADR 0067).
+
+**Source** (of a row): Where a framework, requirement, requirement link, control or evidence item comes from: `catalog` (copied from the catalog by adoption) or `custom` (made by a member or the agent). Not the same as a signal source (ADR 0067).
+
+**Custom framework**: A framework with source `custom`, such as a company's own standard or a customer's questionnaire. It has no release and no focal documents, its key is `custom-<slug>` and never changes, and it scores by `leaf`. Restore goes through adopt by key, like a catalog framework (ADR 0067).
+
+**Custom control**: A control with source `custom`, for what SCF does not have. Its code, such as `CUSTOM-1`, never has the shape of an SCF id. Rule adapters never target it; it passes through its status, its proofs and its policy and risk links (ADR 0067).
+
+**Edited**: A catalog requirement, requirement link, control or evidence item that a member or the agent changed (`edited_at`). Adoption, restore and a release move never overwrite it (ADR 0067).
+
+**Removed**: A requirement or requirement link with `removed_at` set. Scope, claims and the score skip it, and adoption never brings it back. Nothing is hard deleted: a restore clears the mark, and the links removed with a requirement come back with it (ADR 0067).
 
 **Proof**: One piece of evidence for an evidence item, from a member, a signal, a workflow or the agent (table `evidence_proof`). Proofs are added or revoked, never edited.
 
@@ -170,7 +194,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Browser sign-in**: The saved session cookies of one account on one site, sealed and opened only by the browser runner, so a scheduled capture can run without the desktop app (table `browser_signin`, ADR 0058). Owners and admins save one from the desktop Browser pane. It is `active`, `needs_login` (its runs wait) or `paused` (its owner left).
 
-**Signal**: One source's state against one SCF control: `pass`, `fail`, `accepted` or `void`, with a severity, a fix-by date and optional proof (table `control_signal`).
+**Signal**: One source's state against one control, by its code: `pass`, `fail`, `accepted` or `void`, with a severity, a fix-by date and optional proof (table `control_signal`).
 
 **Signal source**: A module row that produces signals: a vendor finding, a pentest run or finding, a vendor, a customer requirement, a policy, the risk register, a risk acceptance, a check kind of the workforce or a device check kind.
 
@@ -212,7 +236,7 @@ Shared vocabulary for code, tests, issues and docs. Decisions behind these terms
 
 **Hub task**: A task that a hub listener opens and closes (`producer` `hub:<listener>`). Members can reassign it but cannot complete it.
 
-**Task**: A row of the `task` table: work for a member, made by a member, the agent, a workflow or the hub. The CRM's `activity` tasks leave the app with activity.
+**Task**: A row of the `task` table: work for a member, made by a member, the agent, a workflow or the hub. It can link a record, such as a control, a framework or a requirement. The CRM's `activity` tasks leave the app with activity.
 
 **Person**: Someone who works for the workspace's company (table `person`). A person can be a member or not.
 

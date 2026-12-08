@@ -7,6 +7,7 @@ import {
   activeLinks,
   findingFixBy,
   findingHistory,
+  isLinkTarget,
   isOpenFinding,
   linksBySource,
   openFindingCounts,
@@ -240,6 +241,21 @@ describe("control links (spec 9.1.6)", () => {
     expect(activeLinks(rows, "vendor_finding", "vfd_1").map((row) => row.scf_control_id)).toEqual([
       "VPM-06",
     ]);
+  });
+
+  test("only catalog controls and items are link targets: the API checks links against SCF", () => {
+    const controls = [
+      { scf_id: "IAC-02", source: "catalog" },
+      { scf_id: "CUSTOM-1", source: "custom" },
+    ];
+
+    const items = [
+      { code: "E-IAC-01", source: "catalog" },
+      { code: "E-IAC-C1", source: "custom" },
+    ];
+
+    expect(controls.filter(isLinkTarget)).toEqual([{ scf_id: "IAC-02", source: "catalog" }]);
+    expect(items.filter(isLinkTarget)).toEqual([{ code: "E-IAC-01", source: "catalog" }]);
   });
 
   const iac = { scf_control_id: "IAC-02", evidence_code: "E-IAC-01" };

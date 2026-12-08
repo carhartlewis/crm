@@ -193,8 +193,8 @@ export function VendorLogo({
   return <EntityLogo name={vendor.name} size={size} src={vendor.logo} />;
 }
 
-/** An SCF control id that opens its control's sheet, such as `IAC-02`. */
-export function ControlLink({ id, scfId }: { id: string; scfId: string }) {
+/** A control's code that opens its sheet: an SCF id such as `IAC-02`, or a custom code. */
+export function ControlLink({ id, code }: { id: string; code: string }) {
   const openRecord = useOpenRecord();
 
   return (
@@ -206,7 +206,7 @@ export function ControlLink({ id, scfId }: { id: string; scfId: string }) {
       }}
       type="button"
     >
-      {scfId}
+      {code}
     </button>
   );
 }

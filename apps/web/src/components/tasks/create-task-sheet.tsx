@@ -187,7 +187,7 @@ function TaskForm({
                     value: control.id,
                     label: `${control.scf_id} ${control.name}`,
                   }))}
-                  placeholder="Search by SCF id or name…"
+                  placeholder="Search by code or name…"
                   value={field.state.value || null}
                 />
               </Field>

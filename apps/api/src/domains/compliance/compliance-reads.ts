@@ -14,6 +14,8 @@ import {
 
 export type { ControlFilter } from "./reads/framework-reads-pg.ts";
 
+export type { RequirementsFilter } from "./reads/requirement-reads-pg.ts";
+
 type Store = ComplianceReadsStoreService;
 
 /** The store's reads without `StoreError`. */
@@ -44,6 +46,11 @@ export class ComplianceReads extends Context.Service<ComplianceReads, Compliance
           ...args: Args<"frameworkScore">
         ) {
           return yield* store.frameworkScore(...args);
+        }, dieOnStoreError),
+        requirements: Effect.fn("ComplianceReads.requirements")(function* (
+          ...args: Args<"requirements">
+        ) {
+          return yield* store.requirements(...args);
         }, dieOnStoreError),
         controls: Effect.fn("ComplianceReads.controls")(function* (...args: Args<"controls">) {
           return yield* store.controls(...args);

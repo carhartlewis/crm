@@ -15,6 +15,7 @@ import {
   pointerTargets,
   streamInputs,
   workerUpdate,
+  type BrowserActivity,
   type BrowserCommand,
   type BrowserPointer,
   type BrowserState,
@@ -42,9 +43,19 @@ import {
   isSignInPage,
   readsPage,
   signedIn,
+  stepActivity,
   stepReport,
   type StepResult,
 } from "./steps.ts";
+import {
+  activityCues,
+  followsAgent,
+  tabChange,
+  tabTitle,
+  viewHold,
+  type ActivityEnd,
+  type ActivityOutcome,
+} from "./activity.ts";
 
 type Command = BrowserCommand;
 
@@ -124,6 +135,24 @@ let stillFor = 0;
 let ackedAt = 0;
 let pointerSequence = 0;
 
+/** Someone watches the browser: a pane painted a frame or said so within three seconds. */
+const watched = () => Date.now() - ackedAt <= 3000;
+
+/**
+ * What the agent is doing, for the panes (ADR 0065). Cues go out whether or not anyone watches;
+ * a pane that attaches gets the one running. Ids restart with each worker, so each run has its own.
+ */
+const activity = activityCues({
+  run: randomBytes(6).toString("hex"),
+  send: (cue: BrowserActivity) => send({ t: "activity", activity: cue }),
+});
+
+/** The view held still while a shot changes the page's layout (ADR 0065). */
+const hold = viewHold();
+
+/** The agent session's last tab listing, to tell a new tab from a switch or a close. */
+let agentTabs: Tab[] | undefined;
+
 /** Agent commands queued or running; the background tab refresh waits for them. */
 let agentBusy = 0;
 
@@ -181,24 +210,6 @@ function run(session: string, args: string[], json = true): Promise<string> {
   });
 }
 
-/**
- * agent-browser keeps a tab's title from when it last read it, so a tab that has navigated can
- * still say `about:blank` or its old address. Name such a tab by its site instead.
- */
-function tabTitle(tab: Tab) {
-  if (tab.url === "about:blank") return "New tab";
-
-  const title = tab.title.trim();
-
-  if (title && title !== "about:blank" && !tab.url.includes(title)) return title;
-
-  try {
-    return new URL(tab.url).hostname.replace(/^www\./, "") || tab.url;
-  } catch {
-    return tab.url;
-  }
-}
-
 function viewerTab() {
   return viewerTabs.find((tab) => tab.active)?.targetId;
 }
@@ -252,7 +263,7 @@ async function executeUser(command: Command) {
  * whether the cursor showed.
  */
 async function showPointer(args: readonly string[], lead: boolean) {
-  if (Date.now() - ackedAt > 3000 || !agentTab) return false;
+  if (!watched() || !agentTab) return false;
 
   let shown = false;
 
@@ -397,12 +408,78 @@ function pngWidth(png: Uint8Array) {
   return new DataView(png.buffer, png.byteOffset, png.byteLength).getUint32(16);
 }
 
+/** A step that held the pane's view: the still that shows the page again once it let go. */
+interface HeldStep {
+  still?: Promise<void>;
+}
+
+/** The pane following the agent to a tab, until it shows there. */
+let followed: { readonly tab: string; readonly done: Promise<void> } | undefined;
+
+/** The longest a shot waits for the pane to land on the agent's tab before it starts. */
+const FOLLOW_WAIT_MS = 500;
+
+/**
+ * The pane shows the agent's tab, or is on its way there, so a shot that changes its layout would
+ * show there.
+ */
+const viewOnAgent = () =>
+  !native && viewerReady && (viewerTab() === agentTab || followed?.tab === agentTab);
+
+/**
+ * Gives the pane a moment to land on the tab the agent just moved to, so a shot right after a tab
+ * step holds the new tab's view, not the old one's (ADR 0065).
+ */
+async function viewFollowed() {
+  if (followed) await Promise.race([followed.done.catch(() => undefined), delay(FOLLOW_WAIT_MS)]);
+}
+
+/**
+ * Holds the pane's view still while a shot changes the page's layout, so the person never sees
+ * it widen, grow or snap back (ADR 0065). The release returns the still that shows the page again.
+ */
+function holdView() {
+  const release = hold.begin();
+
+  return () => letViewGo(release());
+}
+
+/** The view moves again: the person's queued keys go through, then a still of the page as it is. */
+function letViewGo(keys: ViewerInput[] | null) {
+  if (!keys) return Promise.resolve();
+
+  for (const key of keys) applyInput(key);
+
+  const still = viewerLane.then(() => takeStill(frameAt, true));
+  viewerLane = still;
+
+  return still;
+}
+
+/**
+ * A step agent-browser runs as it is. A full-page screenshot of the tab the pane shows holds its
+ * view, since the page grows for the shot (ADR 0065).
+ */
+async function plainStep(args: string[], held: HeldStep) {
+  const fullShot = args[0] === "screenshot" && args.includes("--full");
+
+  if (fullShot) await viewFollowed();
+
+  const release = fullShot && viewOnAgent() ? holdView() : undefined;
+
+  try {
+    return (await run(agentSession, args, false)).trim();
+  } finally {
+    if (release) held.still = release();
+  }
+}
+
 /**
  * A `capture` step (ADR 0058): a screenshot from the browser, and the page's address, title,
  * viewport and a hash of its text, read from the browser itself. The answer is one marker line
  * that the browser tool replaces with the capture's id; the agent never sees the file.
  */
-async function captureStep(args: readonly string[]) {
+async function captureStep(args: readonly string[], held: HeldStep) {
   const request = captureRequest(args);
 
   if (!request.ok) throw new CommandFailed(request.message);
@@ -415,31 +492,47 @@ async function captureStep(args: readonly string[]) {
   // layout, without its columns. The desktop app widens a native tab for the shot itself; the
   // sandbox browser is widened here and given back to the pane after.
   const widened = !native && Number(paneSize?.[0] ?? 0) < CAPTURE_WIDTH;
+  const changesLayout = widened || request.fullPage;
 
-  if (widened) await run(agentSession, ["set", "viewport", String(CAPTURE_WIDTH), "900"]);
+  if (changesLayout) await viewFollowed();
 
-  // A list that scrolls inside its own panel grows to its full height for a full-page capture,
-  // so every row is in it; its styles come back right after.
-  if (request.fullPage) await run(agentSession, ["eval", EXPAND_SCROLLERS]).catch(() => undefined);
+  const release = changesLayout && viewOnAgent() ? holdView() : undefined;
+  let shot: z.infer<typeof screenshotResult>;
 
-  const shot = screenshotResult.parse(
-    JSON.parse(
-      // PNG whatever the session's default: the sandbox sets JPEG for the pane's frames.
-      await run(agentSession, [
-        "screenshot",
-        ...(request.fullPage ? ["--full"] : []),
-        "--screenshot-format",
-        "png",
-        path,
-      ]).finally(async () => {
-        if (request.fullPage)
-          await run(agentSession, ["eval", RESTORE_SCROLLERS]).catch(() => undefined);
+  try {
+    if (widened) await run(agentSession, ["set", "viewport", String(CAPTURE_WIDTH), "900"]);
 
-        if (widened && paneSize)
-          await run(agentSession, ["set", "viewport", ...paneSize]).catch(() => undefined);
-      }),
-    ),
-  );
+    // A native pane freezes its view when the capture starts: give it that long before the
+    // page's scrolling panels grow (ADR 0065).
+    if (native && request.fullPage && watched()) await delay(AGENT_CURSOR_LEAD_MS);
+
+    // A list that scrolls inside its own panel grows to its full height for a full-page capture,
+    // so every row is in it; its styles come back right after.
+    if (request.fullPage)
+      await run(agentSession, ["eval", EXPAND_SCROLLERS]).catch(() => undefined);
+
+    shot = screenshotResult.parse(
+      JSON.parse(
+        // PNG whatever the session's default: the sandbox sets JPEG for the pane's frames.
+        await run(agentSession, [
+          "screenshot",
+          ...(request.fullPage ? ["--full"] : []),
+          "--screenshot-format",
+          "png",
+          path,
+        ]).finally(async () => {
+          if (request.fullPage)
+            await run(agentSession, ["eval", RESTORE_SCROLLERS]).catch(() => undefined);
+
+          if (widened && paneSize)
+            await run(agentSession, ["set", "viewport", ...paneSize]).catch(() => undefined);
+        }),
+      ),
+    );
+  } finally {
+    // The page is back at the pane's size: the view moves again.
+    if (release) held.still = release();
+  }
 
   const probe = captureProbe.parse(
     JSON.parse(
@@ -495,46 +588,93 @@ async function executeAgent(command: Command) {
   // A step changed the page and nothing has waited for that to land yet.
   let unsettled = false;
   let failure: "step" | undefined;
+  // A navigation the pane shows loading until a settle says the page landed (ADR 0065).
+  let loading: ActivityEnd | undefined;
 
-  /* oxlint-disable no-await-in-loop -- steps run in order, each on the page the last left */
-  for (const args of steps) {
-    const action = args[0] ?? "";
+  const landed = () => {
+    loading?.("done");
+    loading = undefined;
+  };
 
-    try {
-      // A read right after a change waits for it, or a submit would read the old page.
-      const settled = unsettled && readsPage(args) ? await settle() : true;
+  let page: string | null;
 
-      if (readsPage(args)) unsettled = false;
+  try {
+    /* oxlint-disable no-await-in-loop -- steps run in order, each on the page the last left */
+    for (const args of steps) {
+      const action = args[0] ?? "";
 
-      if (await showPointer(args, !pointed)) pointed = true;
+      try {
+        const reads = readsPage(args);
+        // A read right after a change waits for it, or a submit would read the old page.
+        const settled = unsettled && reads ? await settle() : true;
 
-      const output =
-        action === "capture"
-          ? await captureStep(args.slice(1))
-          : (await run(agentSession, args, false)).trim();
+        if (reads) {
+          unsettled = false;
+          landed();
+        }
 
-      outcomes.push({
-        action,
-        output: settled ? output : `${STILL_LOADING}\n${output}`,
-        failed: false,
-      });
+        // The pane shows what the step does while it runs (ADR 0065). A tab step's cue comes
+        // from the tab listing once it has run, which names the tab.
+        const cue = stepActivity(args);
 
-      if (changesPage(args)) unsettled = true;
-      else if (action === "wait") unsettled = false;
-    } catch (error) {
-      outcomes.push({
-        action,
-        output: error instanceof Error ? error.message : BROWSER_ACTION_FAILED,
-        failed: true,
-      });
-      failure = "step";
-      break;
+        if (cue) landed();
+
+        const end =
+          cue && cue.kind !== "tab" && agentTab
+            ? activity.begin({ ...cue, tab: agentTab })
+            : undefined;
+
+        const held: HeldStep = {};
+        let outcome: ActivityOutcome = "failed";
+        let output: string;
+
+        try {
+          if (await showPointer(args, !pointed)) pointed = true;
+
+          output =
+            action === "capture"
+              ? await captureStep(args.slice(1), held)
+              : await plainStep(args, held);
+          outcome = "done";
+        } finally {
+          // A shot that held the view ends once the still of the page as it is again is queued.
+          if (held.still) await Promise.race([held.still, delay(1500)]);
+
+          if (cue?.kind === "navigate" && outcome === "done") loading = end;
+          else end?.(outcome);
+        }
+
+        // The agent is on another tab now: the pane follows, and later steps point at that tab.
+        if (cue?.kind === "tab") await refreshAgent();
+
+        outcomes.push({
+          action,
+          output: settled ? output : `${STILL_LOADING}\n${output}`,
+          failed: false,
+        });
+
+        if (changesPage(args)) unsettled = true;
+        else if (action === "wait") unsettled = false;
+      } catch (error) {
+        outcomes.push({
+          action,
+          output: error instanceof Error ? error.message : BROWSER_ACTION_FAILED,
+          failed: true,
+        });
+        failure = "step";
+        break;
+      }
     }
-  }
-  /* oxlint-enable no-await-in-loop */
+    /* oxlint-enable no-await-in-loop */
 
-  const page =
-    failure === "step" || (!failure && needsPage(steps)) ? await pageNow(unsettled) : null;
+    page = failure === "step" || (!failure && needsPage(steps)) ? await pageNow(unsettled) : null;
+  } finally {
+    // The page read after the steps waited for a navigation to land; with no read, the call's end
+    // ends it.
+    landed();
+    // Every hold is let go in its own step; one that wasn't must not leave the view frozen.
+    void letViewGo(hold.reset());
+  }
 
   // A page change that lands on a sign-in page: the browser tool waits for the person there.
   const login = steps.some(changesPage) ? await agentSigninPage() : null;
@@ -667,9 +807,13 @@ let stream: WebSocket | undefined;
 let viewerReady = false;
 let following = true;
 
-/** Applies the person's input to the tab they're on, straight through agent-browser's stream. */
+/**
+ * Applies the person's input to the tab they're on, straight through agent-browser's stream. While
+ * the view is held, a press, move or wheel would land on a layout they can't see, so it is
+ * dropped; keys and button releases wait for the hold to end.
+ */
 function applyInput(input: ViewerInput) {
-  if (stream?.readyState !== WebSocket.OPEN) return;
+  if (stream?.readyState !== WebSocket.OPEN || !hold.input(input)) return;
 
   for (const each of streamInputs(input)) stream.send(JSON.stringify(each));
 }
@@ -696,6 +840,14 @@ async function connectViewer() {
 
       if (message.data.type === "tabs") {
         setViewerTabs(message.data.tabs);
+
+        return;
+      }
+
+      // The view is held while a shot changes the layout (ADR 0065): the pane keeps the frame from
+      // before it, and the ack keeps the stream coming for when it ends.
+      if (hold.held()) {
+        socket.send(JSON.stringify({ type: "ack", seq: message.data.seq }));
 
         return;
       }
@@ -755,7 +907,7 @@ async function refreshViewer() {
 async function takeStill(after: number, always = false) {
   const path = "/tmp/comp-browser-still.jpg";
 
-  if (!always && Number(paneSize?.[2] ?? 1) <= 1) return;
+  if (hold.held() || (!always && Number(paneSize?.[2] ?? 1) <= 1)) return;
 
   try {
     await run(viewerSession, [
@@ -805,12 +957,27 @@ function refreshAgent(): Promise<void> {
   agentRefresh = (async () => {
     try {
       const listing = tabResponse.parse(JSON.parse(await run(agentSession, ["tab", "list"])));
-      const next = listing.data.tabs.find((tab) => tab.active)?.targetId;
+      const tabs = listing.data.tabs;
+      const next = tabs.find((tab) => tab.active)?.targetId;
+      const before = agentTabs;
+
+      agentTabs = tabs;
 
       if (native) {
         if (next && next !== agentTab) {
+          const previous = agentTab;
+
           agentTab = next;
           changed = true;
+
+          // The desktop pane moves to the agent's tab itself; the cue names the change.
+          if (previous)
+            activity.begin({
+              kind: "tab",
+              tab: next,
+              from: previous,
+              ...tabChange(previous, next, before, tabs),
+            })("done");
         }
 
         return;
@@ -818,26 +985,49 @@ function refreshAgent(): Promise<void> {
 
       if (!next || (next === agentTab && !following)) return;
       const previous = agentTab;
-      const watching = following || viewerTab() === previous;
+      const watching = followsAgent({ following, viewing: viewerTab(), previous, tabs });
       agentTab = next;
       following = false;
       changed = true;
 
-      viewerLane = viewerLane.then(async () => {
-        await run(viewerSession, ["tab", "keep", "live", next]).catch(() => undefined);
+      // The agent moved to another tab: the pane says so and, when it follows, reveals the new tab
+      // once it shows there (ADR 0065).
+      const end =
+        previous && previous !== next
+          ? activity.begin({
+              kind: "tab",
+              tab: next,
+              from: previous,
+              follow: watching,
+              ...tabChange(previous, next, before, tabs),
+            })
+          : undefined;
 
-        if (previous && previous !== next)
-          await run(viewerSession, ["tab", "keep", "throttled", previous]).catch(() => undefined);
+      if (!watching) end?.("done");
 
-        // Follow the agent to a new tab only when the person was watching it.
-        if (watching && viewerTab() !== next) {
-          await run(viewerSession, ["tab", next]).catch(() => undefined);
-          await refreshViewer();
-          await takeStill(frameAt, true);
+      const follow = async () => {
+        try {
+          await run(viewerSession, ["tab", "keep", "live", next]).catch(() => undefined);
+
+          if (previous && previous !== next)
+            await run(viewerSession, ["tab", "keep", "throttled", previous]).catch(() => undefined);
+
+          // Follow the agent to a new tab only when the person was watching it.
+          if (watching && viewerTab() !== next) {
+            await run(viewerSession, ["tab", next]).catch(() => undefined);
+            await refreshViewer();
+            await takeStill(frameAt, true);
+          }
+        } finally {
+          if (followed?.tab === next) followed = undefined;
+          end?.("done");
         }
+      };
 
-        return undefined;
-      });
+      viewerLane = viewerLane.then(follow);
+
+      // A shot right after this step holds the view from the moment the pane lands here.
+      if (watching) followed = { tab: next, done: viewerLane };
     } catch {
       // The next refresh retries; a native browser that stopped answering is attached again.
       if (native && nativeAttached) {
@@ -847,9 +1037,11 @@ function refreshAgent(): Promise<void> {
     } finally {
       agentRefresh = undefined;
 
+      // A refresh asked for while this one ran reads the tabs again; whoever awaited this one
+      // waits for that too, so a tab step sees the tab it moved to.
       if (refreshAgain) {
         refreshAgain = false;
-        void refreshAgent();
+        await refreshAgent();
       }
     }
   })();
@@ -993,13 +1185,19 @@ function handle(event: MessageEvent) {
       // A native pane shows the browser itself, so the agent's cursor plays.
       ackedAt = Date.now();
       break;
-    default:
-      // A pane started watching: show it the current frame, and let the stream run again.
+    default: {
+      // A pane started watching: show it the current frame and what the agent is doing, and let
+      // the stream run again.
       ackedAt = Date.now();
 
       if (lastFrame) forwardFrame(lastFrame);
 
       if (lastFrame) stream?.send(JSON.stringify({ type: "ack", seq: lastFrame.header.seq }));
+
+      const running = activity.current();
+
+      if (running) send({ t: "activity", activity: running });
+    }
   }
 }
 
@@ -1063,6 +1261,9 @@ while (!revoked) {
     connectAt = now + 3000;
     queueViewer(() => connectViewer().catch(() => undefined));
   }
+
+  // A shot lets the view go in its own step; one held this long lost its release.
+  if (hold.stale()) void letViewGo(hold.reset());
 
   // A settled page on a high-density screen gets a sharp still.
   if (viewerReady && frameAt !== stillFor && now - frameAt > 400) {

@@ -9,10 +9,14 @@ import type { DeviceChecks, PolicyFacts } from "@comp/core/compliance";
 export type Framework = {
   readonly id: string;
   readonly workspace_id: string;
-  readonly release_id: string;
+  /** `catalog` or `custom` (ADR 0067). */
+  readonly source: string;
+  /** Null for a custom framework. */
+  readonly release_id: string | null;
   readonly key: string;
   readonly fdis: readonly string[];
   readonly name: string;
+  readonly description: string | null;
   readonly score_unit: string;
   readonly profiles: readonly string[];
   readonly status: string;
@@ -27,13 +31,19 @@ export type Requirement = {
   readonly id: string;
   readonly workspace_id: string;
   readonly framework_id: string;
-  readonly catalog_id: string;
+  /** `catalog` or `custom` (ADR 0067). */
+  readonly source: string;
+  /** Null for a custom requirement. */
+  readonly catalog_id: string | null;
   readonly code: string;
   readonly name: string | null;
   readonly parent_code: string | null;
   readonly sort: number;
   readonly mapped: boolean;
   readonly scored: boolean;
+  readonly edited_at: string | null;
+  /** Set while the requirement is removed; readers of scope and score skip it. */
+  readonly removed_at: string | null;
 };
 
 export type RequirementControl = {
@@ -42,18 +52,28 @@ export type RequirementControl = {
   readonly control_id: string;
   readonly relationship: string;
   readonly strength: number;
+  /** `catalog` or `custom` (ADR 0067). */
+  readonly source: string;
+  readonly edited_at: string | null;
+  /** Set while the link is removed; readers of scope and score skip it. */
+  readonly removed_at: string | null;
 };
 
 /** Without `description` and `question`, which load through `GET /api/controls/:id`. */
 export type Control = {
   readonly id: string;
   readonly workspace_id: string;
-  readonly release_id: string;
+  /** `catalog` or `custom` (ADR 0067). */
+  readonly source: string;
+  /** Null for a custom control. */
+  readonly release_id: string | null;
+  /** The control's code: an SCF id, or a custom control's code. */
   readonly scf_id: string;
   readonly domain_code: string;
   readonly name: string;
   readonly weight: number;
   readonly cadence: string | null;
+  readonly edited_at: string | null;
   readonly status: string;
   readonly not_applicable_reason: string | null;
   readonly owner_user_id: string | null;
@@ -73,9 +93,12 @@ export type Control = {
 export type Evidence = {
   readonly id: string;
   readonly workspace_id: string;
+  /** `catalog` or `custom` (ADR 0067). */
+  readonly source: string;
   readonly code: string;
   readonly name: string;
   readonly frequency: string;
+  readonly edited_at: string | null;
   readonly owner_user_id: string | null;
   readonly automation_paused_at: string | null;
   readonly not_applicable_reason: string | null;
@@ -149,6 +172,8 @@ export type Task = {
   readonly person_id: string | null;
   readonly vendor_id: string | null;
   readonly policy_id: string | null;
+  readonly framework_id: string | null;
+  readonly requirement_id: string | null;
   readonly created_by_id: string | null;
   readonly completed_at: string | null;
   readonly completed_by_id: string | null;

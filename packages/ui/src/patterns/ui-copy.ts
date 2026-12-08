@@ -67,6 +67,9 @@ export const UI_COPY = {
     `No ${match.noun} match “${match.query}”`,
   noSearchMatchHint: "Make sure that the spelling is correct, or use fewer words.",
   bulkActions: "Actions",
+  selectedCount: (count: number) => `${formatCount(count)} selected`,
+  clearSelection: "Clear selection",
+  selectionActions: "Selection actions",
 
   recordDetails: "Details",
   moreActions: "More actions",

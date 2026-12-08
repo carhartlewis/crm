@@ -23,6 +23,24 @@ const stored = {
   depth: 0,
 };
 
+/** A stored `framework.changed` row, decoded. */
+const frameworkChanged = (key: string, change: string) =>
+  decodeEvent({
+    ...stored,
+    type: "framework.changed",
+    subjectId: "frm_0123456789ABCDEFGHIJKLMN",
+    payload: { key, change },
+  });
+
+/** A stored `control.updated` row, decoded. */
+const controlUpdated = (change: string) =>
+  decodeEvent({
+    ...stored,
+    type: "control.updated",
+    subjectId: "ctl_0123456789ABCDEFGHIJKLMN",
+    payload: { change },
+  });
+
 describe("event catalog", () => {
   test("every event has a subject, a label, an audience and a payload of ids and codes", () => {
     for (const type of EVENT_TYPES) {
@@ -147,6 +165,24 @@ describe("decodeEvent", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  test("a framework structure change names the framework key and what it touched", () => {
+    for (const change of ["details", "requirements", "links"]) {
+      expect(Result.isSuccess(frameworkChanged("custom-acme-standard", change))).toBe(true);
+    }
+
+    expect(Result.isFailure(frameworkChanged("custom-acme-standard", "controls"))).toBe(true);
+    expect(Result.isFailure(frameworkChanged("Acme Standard", "details"))).toBe(true);
+    expect(EVENTS["framework.changed"].audience).toBe("internal");
+  });
+
+  test("a control update may change its definition or its evidence items", () => {
+    for (const change of ["status", "owner", "notes", "definition", "evidence"]) {
+      expect(Result.isSuccess(controlUpdated(change))).toBe(true);
+    }
+
+    expect(Result.isFailure(controlUpdated("weight"))).toBe(true);
   });
 
   test("encodes a payload for the column", () => {

@@ -2,21 +2,31 @@ import { describe, expect, test } from "bun:test";
 import {
   controlsOfFramework,
   frameworksByControl,
+  mappingsOfControl,
   newestReport,
   reportState,
   stateCounts,
 } from "./derive.ts";
 import type { Framework, Requirement, RequirementControl, VendorDocument } from "./rows.ts";
 import { taskSourceLabel } from "./labels.ts";
-import { listedTasks, myOpenTasks, newTask, recordTaskRows, taskItems } from "./tasks.ts";
+import {
+  listedTasks,
+  myOpenTasks,
+  newTask,
+  recordTaskRows,
+  taskFrameworks,
+  taskItems,
+} from "./tasks.ts";
 
 const framework = (id: string, sort: number, status = "active"): Framework => ({
   id,
   workspace_id: "ws",
+  source: "catalog",
   release_id: "rel",
   key: id,
   fdis: [],
   name: id.toUpperCase(),
+  description: null,
   score_unit: "leaf",
   profiles: [],
   status,
@@ -26,10 +36,15 @@ const framework = (id: string, sort: number, status = "active"): Framework => ({
   archived_at: null,
 });
 
-const requirement = (id: string, framework_id: string): Requirement => ({
+const requirement = (
+  id: string,
+  framework_id: string,
+  removed_at: string | null = null,
+): Requirement => ({
   id,
   workspace_id: "ws",
   framework_id,
+  source: "catalog",
   catalog_id: id,
   code: id,
   name: null,
@@ -37,15 +52,26 @@ const requirement = (id: string, framework_id: string): Requirement => ({
   sort: 0,
   mapped: true,
   scored: true,
+  edited_at: null,
+  removed_at,
 });
 
-const link = (requirement_id: string, control_id: string): RequirementControl => ({
+const link = (
+  requirement_id: string,
+  control_id: string,
+  removed_at: string | null = null,
+): RequirementControl => ({
   workspace_id: "ws",
   requirement_id,
   control_id,
   relationship: "intersects_with",
   strength: 5,
+  source: "catalog",
+  edited_at: null,
+  removed_at,
 });
+
+const REMOVED = "2026-12-07T10:00:00Z";
 
 describe("framework joins", () => {
   const frameworks = [framework("iso", 1), framework("soc2", 0), framework("gdpr", 2, "archived")];
@@ -72,6 +98,53 @@ describe("framework joins", () => {
 
   test("a framework's controls come through its requirements", () => {
     expect(controlsOfFramework("iso", requirements, links)).toEqual(new Set(["iac-02", "pes-02"]));
+  });
+
+  // ADR 0067: a removed requirement or link maps nothing, as the API's readers skip it.
+  describe("removed requirements and links", () => {
+    const withRemoved = [
+      ...requirements,
+      requirement("cc9.2", "soc2", REMOVED),
+      requirement("nw-1", "custom"),
+    ];
+
+    const custom = framework("custom", 3);
+
+    const withRemovedLinks = [
+      ...links,
+      link("cc6.1", "pes-02", REMOVED),
+      link("cc9.2", "gov-02", REMOVED),
+      link("nw-1", "custom-1"),
+    ];
+
+    test("a control mapped only by removed links has no framework", () => {
+      const byControl = frameworksByControl([...frameworks, custom], withRemoved, withRemovedLinks);
+
+      expect(byControl.get("pes-02")?.map((row) => row.id)).toEqual(["iso"]);
+      expect(byControl.has("gov-02")).toBe(false);
+      expect(byControl.get("custom-1")?.map((row) => row.id)).toEqual(["custom"]);
+    });
+
+    test("a framework's controls leave out removed links and requirements", () => {
+      expect(controlsOfFramework("soc2", withRemoved, withRemovedLinks)).toEqual(
+        new Set(["iac-02"]),
+      );
+      expect(controlsOfFramework("custom", withRemoved, withRemovedLinks)).toEqual(
+        new Set(["custom-1"]),
+      );
+    });
+
+    test("a control's sheet lists its live mappings of active frameworks only", () => {
+      const all = [...frameworks, custom];
+
+      expect(
+        mappingsOfControl("iac-02", all, withRemoved, withRemovedLinks).map(
+          (row) => `${row.framework.id}:${row.requirement.id}`,
+        ),
+      ).toEqual(["soc2:cc6.1", "iso:a.5.15"]);
+      expect(mappingsOfControl("pes-02", all, withRemoved, withRemovedLinks)).toHaveLength(1);
+      expect(mappingsOfControl("gov-02", all, withRemoved, withRemovedLinks)).toEqual([]);
+    });
   });
 
   test("states count in a fixed order, zero included", () => {
@@ -235,5 +308,42 @@ describe("tasks", () => {
       }),
     ]);
     expect(rows).toHaveLength(2);
+  });
+
+  test("a task's frameworks: the one it links first, then its control's", () => {
+    const soc2 = framework("soc2", 0);
+    const custom = framework("custom", 1);
+    const archived = framework("gdpr", 2, "archived");
+    const frameworksById = new Map([soc2, custom, archived].map((row) => [row.id, row]));
+    const frameworksOf = new Map([["ctl_iac", [soc2, custom]]]);
+
+    const linked = {
+      ...newTask("ws", "me", {
+        title: "Write the NW-2 runbook",
+        description: null,
+        assignee_user_id: null,
+        due_at: null,
+      }),
+      framework_id: "custom",
+      requirement_id: "req_nw2",
+      control_id: "ctl_iac",
+    };
+
+    expect(taskFrameworks(linked, frameworksById, frameworksOf).map((row) => row.id)).toEqual([
+      "custom",
+      "soc2",
+    ]);
+    expect(
+      taskFrameworks(
+        { ...linked, framework_id: "gdpr", control_id: null },
+        frameworksById,
+        frameworksOf,
+      ),
+    ).toEqual([]);
+    expect(
+      taskFrameworks({ ...linked, framework_id: null }, frameworksById, frameworksOf).map(
+        (row) => row.id,
+      ),
+    ).toEqual(["soc2", "custom"]);
   });
 });

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { AlreadyAdopted, Forbidden } from "@comp/core/api";
 import { callKind } from "@comp/core/chat";
-import { Effect, Schema } from "effect";
+import { type Context, Effect, Layer, Schema } from "effect";
+import type { ComplianceService } from "../compliance/compliance.ts";
+import { ComplianceReads } from "../compliance/compliance-reads.ts";
+import { Structure } from "../structure/structure.ts";
+import { Tasks } from "../tasks/tasks.ts";
 import { agentContext } from "./agent-context.ts";
 import { type AgentTool, answer, type ToolArguments, tool } from "./agent-tool.ts";
 import type { CompDirectoryService } from "./comp-directory.ts";
@@ -95,7 +100,16 @@ const compliance: CompToolDeps["compliance"] = {
   policies: present,
   vendors: present,
   risks: present,
+  structure: present,
 };
+
+/** A service with only the methods a test calls: any other dies when called. */
+const mocked = <I, S extends object>(key: Context.Key<I, S>, methods: Layer.PartialEffectful<S>) =>
+  Effect.runSync(
+    Effect.gen(function* () {
+      return yield* key;
+    }).pipe(Effect.provide(Layer.mock(key)(methods))),
+  );
 
 const byName = (tools: readonly AgentTool[], name: string) => {
   const found = tools.find((entry) => entry.tool.name === `comp__${name}`);
@@ -267,6 +281,7 @@ describe("compliance tools (spec 11)", () => {
   const READS = [
     "list_frameworks",
     "get_framework_score",
+    "list_requirements",
     "list_controls",
     "get_control",
     "search_scf",
@@ -282,8 +297,28 @@ describe("compliance tools (spec 11)", () => {
     "get_risk",
   ];
 
+  /** The structure writes, which a workflow's steps never get (ADR 0067). */
+  const STRUCTURE_WRITES = [
+    "create_framework",
+    "update_framework",
+    "add_requirements",
+    "update_requirement",
+    "restore_requirement",
+    "link_controls",
+    "create_control",
+    "update_control_definition",
+    "add_evidence_item",
+    "update_evidence_item",
+    "remove_requirement",
+    "unlink_control",
+    "unlink_evidence",
+  ];
+
   const DESTRUCTIVE = [
     "archive_framework",
+    "remove_requirement",
+    "unlink_control",
+    "unlink_evidence",
     "revoke_evidence_proof",
     "publish_policy",
     "accept_risk",
@@ -332,6 +367,273 @@ describe("compliance tools (spec 11)", () => {
     expect(names).toContain("comp__create_task");
     expect(names).not.toContain("comp__publish_policy");
     expect(names).not.toContain("comp__accept_risk");
+  });
+
+  test("a workflow's steps read a framework's requirements but never change its structure", () => {
+    const names = compTools({ ...base, compliance }, { ...caller, origin: "workflow" }).map(
+      (entry) => entry.tool.name.replace(/^comp__/, ""),
+    );
+
+    expect(names).toContain("list_requirements");
+    expect(names).toContain("adopt_framework");
+
+    for (const name of STRUCTURE_WRITES) expect(names).not.toContain(name);
+
+    const chat = tools.map((entry) => entry.tool.name.replace(/^comp__/, ""));
+
+    for (const name of STRUCTURE_WRITES) expect(chat).toContain(name);
+  });
+
+  describe("structure edits (ADR 0067)", () => {
+    const calls: unknown[] = [];
+
+    const record =
+      <A extends object>(name: string, result: A) =>
+      (...args: readonly unknown[]) =>
+        Effect.sync(() => {
+          calls.push([name, ...args]);
+
+          return { ...result, txid: 7 };
+        });
+
+    const structure = mocked(Structure, {
+      createFramework: record("createFramework", {
+        id: "frm_c",
+        key: "custom-acme-standard",
+        requirement_ids: ["req_1", "req_2"],
+      }),
+      linkControls: record("linkControls", {
+        controls: [{ id: "ctl_1", code: "IAC-02" }],
+      }),
+      createControl: record("createControl", { id: "ctl_c", code: "CUSTOM-1" }),
+      addEvidenceItem: record("addEvidenceItem", { id: "evd_c", code: "E-CUSTOM-C1" }),
+      unlinkEvidence: record("unlinkEvidence", { unlinked: true as const }),
+      removeRequirement: () =>
+        Effect.fail(
+          new Forbidden({ message: "Only owners and admins can change a framework's structure." }),
+        ),
+    });
+
+    const reads = mocked(ComplianceReads, {
+      requirements: (...args) =>
+        Effect.sync(() => {
+          calls.push(["requirements", ...args]);
+
+          return {
+            framework: {
+              id: "frm_c",
+              key: "custom-acme-standard",
+              name: "Acme standard",
+              source: "custom",
+              status: "active",
+            },
+            requirements: [],
+          };
+        }),
+    });
+
+    const tasks = mocked(Tasks, {
+      create: (...args) =>
+        Effect.sync(() => {
+          calls.push(["createTask", ...args]);
+
+          return { txid: 7 };
+        }),
+    });
+
+    const edits = setup({ compliance: { ...compliance, structure, reads, tasks } }).tools;
+    const actor = { userId: "user_ana", activeWorkspaceId: "ws_a" };
+
+    const call = async (name: string, args: ToolArguments) => {
+      calls.length = 0;
+
+      return byName(edits, name).call(args);
+    };
+
+    test("create_framework takes the requirements and their links in one call, as the caller", async () => {
+      const input = {
+        name: "Acme standard",
+        description: "What our customers ask of us.",
+        requirements: [
+          { code: "AC-1", name: "Access", controls: [{ control: "IAC-02" }] },
+          {
+            code: "AC-1.1",
+            parent_code: "AC-1",
+            controls: [{ control: "ctl_c", relationship: "subset_of", strength: 6 }],
+          },
+        ],
+      };
+
+      const result = await call("create_framework", input);
+
+      expect(JSON.parse(text(result))).toEqual({
+        id: "frm_c",
+        key: "custom-acme-standard",
+        requirement_ids: ["req_1", "req_2"],
+      });
+      expect(calls).toEqual([["createFramework", actor, input]]);
+      expect(callKind("comp__create_framework", hints("create_framework"))).toBe("change");
+    });
+
+    test("a link's relationship and strength are checked before the service is called", async () => {
+      calls.length = 0;
+
+      const refused = await Promise.all(
+        [
+          { control: "IAC-02", relationship: "maps_to" },
+          { control: "IAC-02", strength: 11 },
+          { control_id: "ctl_1" },
+        ].map((link) =>
+          byName(edits, "link_controls").call({ requirement_id: "req_1", controls: [link] }),
+        ),
+      );
+
+      expect(refused.map((result) => result.isError)).toEqual([true, true, true]);
+      expect(calls).toEqual([]);
+
+      const schema = JSON.stringify(byName(edits, "link_controls").tool.inputSchema);
+
+      expect(schema).toContain(JSON.stringify(["equal", "subset_of", "intersects_with"]));
+      expect(schema).not.toContain("$ref");
+    });
+
+    test("link_controls answers each linked control's id and code", async () => {
+      const result = await call("link_controls", {
+        requirement_id: "req_1",
+        controls: [{ control: "IAC-02" }],
+      });
+
+      expect(JSON.parse(text(result))).toEqual({ controls: [{ id: "ctl_1", code: "IAC-02" }] });
+      expect(calls).toEqual([["linkControls", actor, "req_1", [{ control: "IAC-02" }]]]);
+    });
+
+    test("a custom control and its evidence item answer their ids and codes", async () => {
+      const control = await call("create_control", {
+        name: "Customer data deletion",
+        description: "Customer data is deleted within 30 days of a request.",
+        cadence: "quarterly",
+      });
+
+      expect(JSON.parse(text(control))).toEqual({ id: "ctl_c", code: "CUSTOM-1" });
+
+      const item = await call("add_evidence_item", {
+        control_ids: ["ctl_c"],
+        name: "Deletion log",
+        frequency: "quarterly",
+      });
+
+      expect(JSON.parse(text(item))).toEqual({ id: "evd_c", code: "E-CUSTOM-C1" });
+      expect(calls).toEqual([
+        [
+          "addEvidenceItem",
+          actor,
+          { control_ids: ["ctl_c"], name: "Deletion log", frequency: "quarterly" },
+        ],
+      ]);
+      expect(
+        (await call("add_evidence_item", { control_ids: ["ctl_c"], name: "x", frequency: "daily" }))
+          .isError,
+      ).toBe(true);
+    });
+
+    test("a member's removal is refused with who can do it", async () => {
+      const refused = await call("remove_requirement", { id: "req_1" });
+
+      expect(refused.isError).toBe(true);
+      expect(text(refused)).toBe("Only owners and admins can change a framework's structure.");
+      expect(callKind("comp__remove_requirement", hints("remove_requirement"))).toBe("risky");
+    });
+
+    test("unlink_evidence passes the item and the control", async () => {
+      const result = await call("unlink_evidence", { evidence_id: "evd_c", control_id: "ctl_c" });
+
+      expect(JSON.parse(text(result))).toEqual({ unlinked: true });
+      expect(calls).toEqual([["unlinkEvidence", actor, "evd_c", "ctl_c"]]);
+    });
+
+    test("list_requirements reads a framework by key, removed ones only when asked", async () => {
+      await call("list_requirements", { framework: "custom-acme-standard" });
+
+      expect(calls).toEqual([
+        ["requirements", actor, { framework: "custom-acme-standard", includeRemoved: undefined }],
+      ]);
+
+      await call("list_requirements", { framework: "soc2", include_removed: true });
+
+      expect(calls).toEqual([["requirements", actor, { framework: "soc2", includeRemoved: true }]]);
+    });
+
+    test("create_task links a framework and a requirement", async () => {
+      const result = await call("create_task", {
+        title: "Collect the deletion log",
+        framework_id: "frm_c",
+        requirement_id: "req_1",
+      });
+
+      const { id } = JSON.parse(text(result));
+
+      expect(id).toStartWith("tsk_");
+      expect(calls).toEqual([
+        [
+          "createTask",
+          actor,
+          { title: "Collect the deletion log", framework_id: "frm_c", requirement_id: "req_1", id },
+          "agent",
+        ],
+      ]);
+    });
+  });
+
+  describe("SOC 2 profiles", () => {
+    const calls: string[] = [];
+
+    const frameworks: ComplianceService = {
+      supported: () => Effect.succeed([]),
+      adopt: () =>
+        Effect.fail(new AlreadyAdopted({ message: "This framework is adopted already." })),
+      order: () => Effect.succeed({ txid: 1 }),
+      updateProfiles: (_actor, id, profiles) =>
+        Effect.sync(() => {
+          calls.push(`profiles ${id} ${profiles.join(",")}`);
+
+          return { txid: 1 };
+        }),
+      archive: (_actor, id) =>
+        Effect.sync(() => {
+          calls.push(`archive ${id}`);
+
+          return { txid: 1 };
+        }),
+    };
+
+    const soc2 = setup({ compliance: { ...compliance, compliance: frameworks } }).tools;
+
+    test("change on the adopted framework, without archiving it", async () => {
+      const result = await byName(soc2, "update_framework_profiles").call({
+        id: "frm_1",
+        profiles: ["security", "availability", "confidentiality"],
+      });
+
+      expect(JSON.parse(text(result))).toEqual({
+        profiles: ["security", "availability", "confidentiality"],
+      });
+      expect(calls).toEqual(["profiles frm_1 security,availability,confidentiality"]);
+      expect(callKind("comp__update_framework_profiles", hints("update_framework_profiles"))).toBe(
+        "change",
+      );
+    });
+
+    test("adopting SOC 2 again is refused with the way to change its profiles", async () => {
+      const refused = await byName(soc2, "adopt_framework").call({
+        key: "soc2",
+        profiles: ["availability"],
+      });
+
+      expect(refused.isError).toBe(true);
+      expect(text(refused)).toContain("This framework is adopted already.");
+      expect(text(refused)).toContain("comp__update_framework_profiles");
+      expect(text(refused)).toContain("current profiles");
+    });
   });
 });
 

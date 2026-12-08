@@ -7,9 +7,13 @@ import {
   acceptanceExpiresAt,
   acceptanceExpiryProblem,
   COMPLIANCE_SETS,
+  customEvidenceCode,
+  customFrameworkKey,
+  isCustomControlCode,
   isHubProducer,
   isOneOf,
   latestAcceptanceDay,
+  nextCustomControlCode,
   TaskProducer,
 } from "./index.ts";
 
@@ -54,6 +58,59 @@ describe("compliance value sets", () => {
 
     expect(isHubProducer("hub:tasks")).toBe(true);
     expect(isHubProducer("member")).toBe(false);
+  });
+});
+
+describe("custom structure codes (ADR 0067)", () => {
+  test("a custom control code never has the shape of an SCF id", () => {
+    for (const code of ["CUSTOM-1", "ACME-SEC-01", "HR.ONBOARD", "A1", "IAC_02", "ACME-01.X"]) {
+      expect(isCustomControlCode(code)).toBe(true);
+    }
+
+    for (const code of ["IAC-02", "GOV-04.2", "HRS-08.2.1", "AAT-10"]) {
+      expect(isCustomControlCode(code)).toBe(false);
+    }
+
+    // Lowercase, spaces, a leading mark, one character, and more than 32.
+    for (const code of ["custom-1", "MY CODE", "-ACME", "A", "A".repeat(33)]) {
+      expect(isCustomControlCode(code)).toBe(false);
+    }
+  });
+
+  test("generated control codes count up past the highest one held", () => {
+    expect(nextCustomControlCode([])).toBe("CUSTOM-1");
+    expect(nextCustomControlCode(["IAC-02", "CUSTOM-1", "CUSTOM-7", "CUSTOM-X", "CUSTOM-07"])).toBe(
+      "CUSTOM-8",
+    );
+    expect(isCustomControlCode(nextCustomControlCode(["CUSTOM-41"]))).toBe(true);
+  });
+
+  test("a custom framework key is custom- and a slug, numbered on a collision", () => {
+    expect(customFrameworkKey("Acme Security Standard", [])).toBe("custom-acme-security-standard");
+    expect(customFrameworkKey("  Données — Privé! ", [])).toBe("custom-donnees-prive");
+    expect(customFrameworkKey("日本語", [])).toBe("custom-framework");
+    expect(customFrameworkKey("Vendor Q", ["soc2", "custom-vendor-q"])).toBe("custom-vendor-q-2");
+    expect(customFrameworkKey("Vendor Q", ["custom-vendor-q", "custom-vendor-q-2"])).toBe(
+      "custom-vendor-q-3",
+    );
+    expect(customFrameworkKey("x".repeat(80), []).length).toBeLessThanOrEqual(55);
+  });
+
+  test("custom framework keys fit the event key pattern", () => {
+    const eventKey = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+    for (const name of ["ISO 27001 (internal)", "--", "A  B", `${"ab-".repeat(30)}c`]) {
+      expect(customFrameworkKey(name, [])).toMatch(eventKey);
+      expect(customFrameworkKey(name, [customFrameworkKey(name, [])])).toMatch(eventKey);
+    }
+  });
+
+  test("custom evidence codes count per domain and never look like an ERL code", () => {
+    expect(customEvidenceCode("IAC", [])).toBe("E-IAC-C1");
+    expect(customEvidenceCode("IAC", ["E-IAC-13", "E-IAC-C1", "E-IAC-C4", "E-GOV-C9"])).toBe(
+      "E-IAC-C5",
+    );
+    expect(customEvidenceCode("CUSTOM", ["E-IAC-C2"])).toBe("E-CUSTOM-C1");
   });
 });
 

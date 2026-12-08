@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { pinKey } from "@comp/core/chat";
-import { forgetChat, moveToFolder, pinAt, recentChats, togglePin } from "./sidebar-layout.ts";
+import {
+  forgetChats,
+  moveAllToFolder,
+  moveToFolder,
+  pinAll,
+  pinAt,
+  recentChats,
+  togglePin,
+  withStoredRow,
+} from "./sidebar-layout.ts";
 
 const chat = () => createId(ID_PREFIXES.chat);
 const folder = () => createId(ID_PREFIXES.folder);
@@ -48,13 +57,13 @@ describe("sidebar layout", () => {
     const renewals = folder();
 
     expect(
-      forgetChat(
+      forgetChats(
         {
           pinned: [`chat:${id}`],
           folders: [{ id: renewals, name: "Renewals", chatIds: [id] }],
           recent: [id],
         },
-        id,
+        [id],
       ),
     ).toEqual({
       pinned: [],
@@ -108,5 +117,103 @@ describe("sidebar layout", () => {
     const layout = { pinned: [], folders: [], recent: ["b", "a", "c"] };
 
     expect(recentChats(chats, layout, "me").map((item) => item.id)).toEqual(["new", "b", "a", "c"]);
+  });
+
+  test("bulk Pin pins the unpinned chats at the end and never unpins one", () => {
+    const pinned = pinKey("chat", "a");
+    const order = [pinKey("chat", "x"), pinned];
+
+    expect(pinAll(order, [pinKey("chat", "b"), pinned, pinKey("chat", "c")])).toEqual([
+      "chat:x",
+      "chat:a",
+      "chat:b",
+      "chat:c",
+    ]);
+    expect(pinAll(order, [pinned])).toEqual(order);
+  });
+
+  test("several chats move into one folder together, out of any other, at the top", () => {
+    const renewals = folder();
+    const later = folder();
+
+    const folders = [
+      { id: renewals, name: "Renewals", chatIds: ["a", "keep"] },
+      { id: later, name: "Later", chatIds: ["old", "b"] },
+    ];
+
+    expect(moveAllToFolder(folders, ["a", "b", "c"], later)).toEqual([
+      { id: renewals, name: "Renewals", chatIds: ["keep"] },
+      { id: later, name: "Later", chatIds: ["a", "b", "c", "old"] },
+    ]);
+    expect(moveAllToFolder(folders, ["a", "b"], null)).toEqual([
+      { id: renewals, name: "Renewals", chatIds: ["keep"] },
+      { id: later, name: "Later", chatIds: ["old"] },
+    ]);
+  });
+
+  test("deleted chats leave Pinned, their folders and Recents in one edit; others stay", () => {
+    const renewals = folder();
+
+    expect(
+      forgetChats(
+        {
+          pinned: ["chat:a", "page:tasks", "chat:keep"],
+          folders: [{ id: renewals, name: "Renewals", chatIds: ["b", "keep"] }],
+          recent: ["a", "keep", "b"],
+        },
+        ["a", "b"],
+      ),
+    ).toEqual({
+      pinned: ["page:tasks", "chat:keep"],
+      folders: [{ id: renewals, name: "Renewals", chatIds: ["keep"] }],
+      recent: ["keep"],
+    });
+  });
+});
+
+/** A sidebar sync that holds `stored` and becomes ready when `sync` runs. */
+function fakeSync<Row>(stored: Row[] = []) {
+  let ready = false;
+  const loaded = Promise.withResolvers<void>();
+
+  return {
+    values: () => stored,
+    isReady: () => ready,
+    preload: () => loaded.promise,
+    sync: (synced?: Row) => {
+      if (synced) stored.push(synced);
+
+      ready = true;
+      loaded.resolve();
+    },
+  };
+}
+
+describe("an edit to the sidebar layout", () => {
+  test("waits for the stored row before the sync is ready, so it never saves from an empty layout", async () => {
+    const source = fakeSync<string>();
+    const seen: (string | undefined)[] = [];
+    const edit = withStoredRow(source, (stored) => seen.push(stored));
+
+    // Overview's snapshot drew the chats, but the sidebar row hasn't synced yet.
+    expect(seen).toEqual([]);
+
+    source.sync("stored row");
+    await edit;
+
+    expect(seen).toEqual(["stored row"]);
+  });
+
+  test("runs at once with the row, or with none once the sync is ready and none is stored", async () => {
+    const seen: (string | undefined)[] = [];
+
+    await withStoredRow(fakeSync(["stored row"]), (stored) => seen.push(stored));
+
+    const empty = fakeSync<string>();
+
+    empty.sync();
+    await withStoredRow(empty, (stored) => seen.push(stored));
+
+    expect(seen).toEqual(["stored row", undefined]);
   });
 });

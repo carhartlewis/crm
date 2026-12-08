@@ -37,16 +37,22 @@ import { ThinkingIndicator } from "@comp/ui/patterns/dot-matrix";
 import { Button, buttonVariants } from "@comp/ui/components/button";
 import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { chatAgentBase, type ChatHistory } from "@comp/core/api";
-import type { EveMessage, EveMessagePart, SessionStreamEvent } from "eve/client";
+import {
+  conversationOf,
+  type EveMessage,
+  type EveMessagePart,
+  type SessionStreamEvent,
+} from "eve/client";
 import type { PermissionMode } from "@comp/core/chat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { activeTurn } from "eve/events";
 import { useEveAgent } from "eve/react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChatMark } from "../brand.tsx";
 import { branchOf, chatKeys, followUpMode, takeFirstMessage } from "../../lib/chat-api.ts";
+import { waitsOnStarter } from "../../lib/reader-turn.ts";
 import {
   type Attachment,
   messageContent,
@@ -69,6 +75,7 @@ import {
   turnRecords,
 } from "../../lib/turn-records.ts";
 import { ConnectedComposer } from "./connected-composer.tsx";
+import { copyText } from "../../lib/clipboard.ts";
 
 import {
   messageBlocks,
@@ -139,6 +146,8 @@ export function latestQuestions(messages: readonly EveMessage[]): WaitingQuestio
 }
 
 export interface ChatViewProps {
+  /** The starter's chat: live, with the composer (a reader's is `ReadOnlyChatViewProps`). */
+  readonly readOnly?: false;
   readonly context?: ComposerContext | undefined;
   readonly workspaceId: string;
   readonly chatId: string;
@@ -166,10 +175,128 @@ export interface ChatSkill {
 const NO_SKILLS: readonly ChatSkill[] = [];
 
 /**
- * One chat: the saved events render at once, then the live stream follows from their cursor
- * through the agent proxy (ADR 0018). Remount it (`key`) for another chat.
+ * A chat shared by link, as a member who didn't start it reads it (ADR 0066): its saved events
+ * only, which the page reads again every few seconds. The API filters them for readers.
  */
-export function ChatView({
+export interface ReadOnlyChatViewProps {
+  readonly readOnly: true;
+  readonly workspaceId: string;
+  readonly history: ChatHistory;
+  /** Who started the chat, for "Waiting for …" while a turn waits on their answer. */
+  readonly starterName?: string | null | undefined;
+}
+
+/**
+ * One chat: the saved events render at once, then the live stream follows from their cursor
+ * through the agent proxy (ADR 0018). Remount it (`key`) for another chat. A reader's view
+ * (`readOnly`) renders the saved events alone: no composer, prompts, browser or relay, and no
+ * connection to the agent, which the API keeps for the starter.
+ */
+export function ChatView(props: ChatViewProps | ReadOnlyChatViewProps) {
+  return props.readOnly ? <ReadOnlyChatView {...props} /> : <LiveChatView {...props} />;
+}
+
+function ReadOnlyChatView({ workspaceId, history, starterName }: ReadOnlyChatViewProps) {
+  const workspace = useWorkspaces(workspaceId).find((row) => row.id === workspaceId);
+
+  // eve's own projection of a complete read, as `useEveAgent` makes from `initialEvents`, but
+  // offline: a reader never opens the agent stream.
+  // SAFETY: the API passes eve's stream events through, filtered for readers (`ChatHistory`).
+  const events = history.events as readonly SessionStreamEvent[];
+  const conversation = useMemo(() => conversationOf(events), [events]);
+
+  const turnId = activeTurn(conversation.view)?.turnId;
+
+  return (
+    <ArtifactPane readOnly brand={workspace} messages={conversation.messages}>
+      <ChatRecordsProvider workspaceId={workspaceId}>
+        <ReadOnlyTranscript
+          workspace={workspace}
+          messages={conversation.messages}
+          turnId={turnId}
+          waitingFor={
+            turnId !== undefined && waitsOnStarter(events, turnId)
+              ? (starterName ?? "the person who started it")
+              : undefined
+          }
+        />
+      </ChatRecordsProvider>
+    </ArtifactPane>
+  );
+}
+
+const IGNORE_ANSWER = () => undefined;
+
+/**
+ * A reader's transcript: the messages, each with Copy only, and what the agent is doing while the
+ * starter's turn runs (`turnId`), or who it waits on (`waitingFor`). Nothing in it sends, answers
+ * or retries.
+ */
+export function ReadOnlyTranscript({
+  workspace,
+  messages,
+  turnId,
+  waitingFor,
+}: {
+  workspace?: WorkflowBrand | undefined;
+  messages: readonly EveMessage[];
+  /** The turn still running, if any. */
+  turnId?: string | undefined;
+  /** The running turn waits on this person's answer or approval, not on the agent. */
+  waitingFor?: string | undefined;
+}) {
+  const earlier = earlierRecords(messages.map(toolCalls));
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Conversation className="min-h-0 flex-1">
+        <ConversationContent className="mx-auto w-full max-w-3xl">
+          {messages.length === 0 ? (
+            <ConversationEmptyState
+              icon={<ChatMark />}
+              title="Nothing here yet"
+              description="The conversation shows here once it starts."
+            />
+          ) : (
+            messages.map((message, index) => {
+              const text = messageText(displayMessage(message));
+
+              return (
+                <PanelBoundary key={message.id} resetKey={message.id} what="this message">
+                  <ChatMessage
+                    workspace={workspace}
+                    message={message}
+                    earlier={earlier[index]}
+                    onAnswer={IGNORE_ANSWER}
+                    onAsk={IGNORE_ANSWER}
+                    actions={{
+                      copy: text ? () => void copyText(text) : undefined,
+                      retry: undefined,
+                      edit: undefined,
+                      branch: undefined,
+                    }}
+                  />
+                </PanelBoundary>
+              );
+            })
+          )}
+        </ConversationContent>
+        <ConversationScrollButton />
+      </Conversation>
+      {turnId !== undefined && (
+        <div className="mx-auto flex w-full max-w-3xl flex-col px-4 pb-4">
+          {waitingFor === undefined ? (
+            <ThinkingIndicator label={activityLabel(messages, turnId)} />
+          ) : (
+            <p className="text-muted-foreground text-sm">Waiting for {waitingFor}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LiveChatView({
   context,
   workspaceId,
   chatId,
@@ -589,15 +716,6 @@ export interface MessageActionsSpec {
   readonly retry: (() => void) | undefined;
   readonly edit: (() => void) | undefined;
   readonly branch: (() => void) | undefined;
-}
-
-export async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success("Copied");
-  } catch {
-    toast.error("Couldn't copy that");
-  }
 }
 
 type WorkflowBrand = { name: string; logo: string | null };

@@ -37,6 +37,85 @@ export const browserPointer = z.object({
 
 export type BrowserPointer = z.infer<typeof browserPointer>;
 
+/**
+ * What the agent is doing in the browser, so the pane can show it (ADR 0065): a shot (a screenshot
+ * or an evidence capture), a navigation, a scroll, a tab change or a wait. The worker sends a
+ * `start` when a step begins and an `end` with the same `id` when it finishes. Panes keep only the
+ * latest, and a start with no end clears after `ttlMs`.
+ */
+export const browserActivity = z.object({
+  /** The worker's boot id: ids restart with each worker. */
+  run: z.string().max(32),
+  /** One per cue, strictly increasing within a run; a start and its end share it. */
+  id: z.number().int().nonnegative(),
+  phase: z.enum(["start", "end"]),
+  kind: z.enum(["shot", "navigate", "scroll", "tab", "wait"]),
+  /** The tab it plays on; for a tab change, the tab the agent moved to. */
+  tab: z.string().max(200),
+  /** For a tab change, the agent's previous tab. */
+  from: z.string().max(200).optional(),
+  /** The chip's words, such as "Capturing evidence". */
+  label: z.string().max(160),
+  /** A shot of the whole scroll height, not just the viewport. */
+  fullPage: z.boolean().optional(),
+  /** A shot saved as evidence (ADR 0058). */
+  evidence: z.boolean().optional(),
+  op: z.enum(["new", "switch", "close"]).optional(),
+  /** For a tab change, the sandbox pane follows the agent to its new tab. */
+  follow: z.boolean().optional(),
+  /** For a scroll, the way the page moves. */
+  direction: z.enum(["up", "down", "left", "right"]).optional(),
+  /** For an end, whether the step worked. */
+  outcome: z.enum(["done", "failed"]).optional(),
+  ttlMs: z.number().int().min(200).max(120_000),
+  /** The worker's clock, as in `FrameHeader.at`. */
+  at: z.number(),
+});
+
+export type BrowserActivity = z.infer<typeof browserActivity>;
+
+/** How long a started activity shows with no end before the pane drops it. */
+export const ACTIVITY_TTL_MS = {
+  shot: 60_000,
+  navigate: 20_000,
+  scroll: 1500,
+  tab: 5000,
+  wait: 35_000,
+} as const satisfies Record<BrowserActivity["kind"], number>;
+
+/** The least time an activity's chip stays on screen, so a fast step still reads. */
+export const ACTIVITY_MIN_CHIP_MS = 600;
+
+/** A start this soon after a chip's end keeps the chip and swaps its words. */
+export const ACTIVITY_MERGE_MS = 300;
+
+/** A wait's chip shows only after this long, so a fast wait shows nothing. */
+export const ACTIVITY_WAIT_DELAY_MS = 400;
+
+/**
+ * How long a shot takes to draw its selection: the page dims for 120 ms, then the selection drags
+ * open for 600 ms. A shot's end waits for it, so the capture never lands mid-drag.
+ */
+export const ACTIVITY_DRAG_MS = 720;
+
+/** A screenshot this soon after the last shot ended skips the drag. */
+export const ACTIVITY_DRAG_GAP_MS = 3000;
+
+/** How long a done shot's words ("Screenshot taken", "Saved as evidence") show. */
+export const ACTIVITY_SHOT_DONE_MS = 1800;
+
+/**
+ * How long a done shot's thumbnail shows, sliding in and out, whatever the agent does next. It
+ * comes once the shot's selection has dragged open.
+ */
+export const ACTIVITY_THUMBNAIL_MS = 2400;
+
+/** How long a failed shot's words show. */
+export const ACTIVITY_CONFIRM_MS = 1200;
+
+/** How long a followed tab change waits for a frame of its tab before the pane reveals it. */
+export const ACTIVITY_PAINT_FALLBACK_MS = 600;
+
 /** Everything about the browser but its pixels. */
 export const browserState = z.object({
   connected: z.boolean(),
@@ -155,7 +234,7 @@ export const viewerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("config"), maxFps: z.number().int().min(0).max(STREAM_MAX_FPS) }),
   /** The page settled: replace the streamed frame with a sharp still. */
   z.object({ t: z.literal("still") }),
-  /** A native pane is showing the browser, so the agent's cursor plays (ADR 0049). */
+  /** A pane is showing the browser, so the agent's cursor plays (ADR 0049, ADR 0065). */
   z.object({ t: z.literal("watching") }),
 ]);
 
@@ -165,6 +244,7 @@ export type ViewerMessage = z.infer<typeof viewerMessage>;
 export const viewerUpdate = z.discriminatedUnion("t", [
   z.object({ t: z.literal("state"), state: browserState }),
   z.object({ t: z.literal("pointer"), pointer: browserPointer }),
+  z.object({ t: z.literal("activity"), activity: browserActivity }),
 ]);
 
 export type ViewerUpdate = z.infer<typeof viewerUpdate>;
@@ -195,6 +275,7 @@ export const workerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("state"), state: browserState }),
   z.object({ t: z.literal("result"), result: commandResult }),
   z.object({ t: z.literal("pointer"), pointer: browserPointer }),
+  z.object({ t: z.literal("activity"), activity: browserActivity }),
 ]);
 
 export type WorkerMessage = z.infer<typeof workerMessage>;

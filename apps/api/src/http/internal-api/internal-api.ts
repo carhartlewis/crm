@@ -16,7 +16,7 @@ import { SlackApi } from "./slack-api.ts";
  * `HttpApi` per caller, so each route layer needs only its own services.
  */
 
-/** The agents' memory, context, chat titles and captures, and the workflow engine's hooks. */
+/** The agents' memory, context, chat titles and kinds, captures, and the workflow hooks. */
 export class InternalAgentApi extends HttpApi.make("internalAgent")
   .add(AgentMemoryApi)
   .add(AgentContextApi)

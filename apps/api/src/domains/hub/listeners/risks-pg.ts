@@ -23,9 +23,14 @@ export const readControl = (tx: DbTx, workspaceId: string, id: string) =>
     tx.orm.public.Control.where({ workspaceId, id }).first(),
   );
 
-/** The control's first SCF risk that the catalog marks likely. */
-export const likelyRisk = (tx: DbTx, releaseId: string, scfId: string) =>
+/**
+ * The control's first SCF risk that the catalog marks likely; null for a custom control, which has
+ * no release (ADR 0067).
+ */
+export const likelyRisk = (tx: DbTx, releaseId: string | null, scfId: string) =>
   storeCall("hub.risks.likelyRisk", async () => {
+    if (releaseId === null) return null;
+
     const rows = await tx.query(
       tx.raw.sql`SELECT risk_id FROM scf_control_risk
         WHERE release_id = ${releaseId} AND control_id = ${scfId} AND likelihood = 'likely'

@@ -38,10 +38,16 @@ export interface RequirementRow {
 }
 
 /** The source code of a catalog requirement: its source id, else the middle of its id. */
-const sourceCode = (requirement: CatalogRequirement) =>
+const sourceCode = (requirement: Pick<CatalogRequirement, "id" | "frameworkId" | "sourceId">) =>
   requirement.sourceId ??
   requirement.id.slice(requirement.frameworkId.length + 1).split(":")[0] ??
   "";
+
+/** The code adoption gives a catalog requirement, such as `CC6.1` or `A.5.15`. */
+export const catalogCodeOf = (
+  framework: SupportedFramework,
+  requirement: Pick<CatalogRequirement, "id" | "frameworkId" | "sourceId">,
+) => displayCode(framework, requirement.frameworkId, sourceCode(requirement));
 
 /** Rows apart for each focal document of a framework, so ISO 27001 lists before Annex A. */
 const DOCUMENT_SORT = 1_000_000;
@@ -82,7 +88,7 @@ export function requirementRows(
 
       rows.push({
         catalogId: requirement.id,
-        code: displayCode(framework, fdi, code),
+        code: catalogCodeOf(framework, requirement),
         name: requirement.name,
         text: requirement.text,
         parentCode: parent === null ? null : displayCode(framework, fdi, parent),

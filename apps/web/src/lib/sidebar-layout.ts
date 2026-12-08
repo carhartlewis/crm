@@ -10,6 +10,14 @@ export function togglePin(order: readonly PinKey[], key: PinKey): PinKey[] {
   return order.includes(key) ? order.filter((item) => item !== key) : [...order, key];
 }
 
+/**
+ * Pins every key that isn't pinned yet, at the end in the order given. Never unpins: a bulk Pin on
+ * a mixed selection leaves the pinned ones where they are.
+ */
+export function pinAll(order: readonly PinKey[], keys: readonly PinKey[]): PinKey[] {
+  return [...new Set([...order, ...keys])];
+}
+
 /** Pins `key` at `index` in the order (moving it there if it is already pinned). */
 export function pinAt(order: readonly PinKey[], key: PinKey, index: number): PinKey[] {
   const at = order.slice(0, index).filter((item) => item === key).length;
@@ -35,6 +43,24 @@ export function moveToFolder(
   });
 }
 
+/**
+ * Puts several chats in a folder at once (taking each out of any other), at the top in the order
+ * given, or in none with `null`.
+ */
+export function moveAllToFolder(
+  folders: readonly Folder[],
+  chatIds: readonly string[],
+  folderId: string | null,
+): Folder[] {
+  const moving = new Set(chatIds);
+
+  return folders.map((folder) => {
+    const without = folder.chatIds.filter((id) => !moving.has(id));
+
+    return { ...folder, chatIds: folder.id === folderId ? [...moving, ...without] : without };
+  });
+}
+
 export function addFolder(folders: readonly Folder[], folder: Folder): Folder[] {
   return [...folders, folder];
 }
@@ -53,15 +79,43 @@ export function folderOf(folders: readonly Folder[], chatId: string) {
   return folders.find((folder) => folder.chatIds.includes(chatId));
 }
 
-/** Drops a deleted chat from Pinned and every folder. */
-export function forgetChat(layout: SidebarLayout, chatId: string): SidebarLayout {
-  const key = pinKey("chat", chatId);
+/** Drops several deleted chats from Pinned, every folder and the Recents order, in one edit. */
+export function forgetChats(layout: SidebarLayout, chatIds: readonly string[]): SidebarLayout {
+  const gone = new Set(chatIds);
+  const keys = new Set(chatIds.map((id) => pinKey("chat", id)));
 
   return {
-    pinned: layout.pinned.filter((item) => item !== key),
-    folders: moveToFolder(layout.folders, chatId, null),
-    recent: layout.recent.filter((id) => id !== chatId),
+    pinned: layout.pinned.filter((item) => !keys.has(item)),
+    folders: moveAllToFolder(layout.folders, chatIds, null),
+    recent: layout.recent.filter((id) => !gone.has(id)),
   };
+}
+
+/** The sidebar collection as `withStoredRow` reads it. */
+export interface LayoutSource<Row> {
+  readonly values: () => Iterable<Row>;
+  readonly isReady: () => boolean;
+  readonly preload: () => Promise<void>;
+}
+
+/**
+ * Runs `apply` with the user's stored row once it is known: at once when the row is there or the
+ * sync is ready (no row then means none is stored), and otherwise when the sync is ready. An edit
+ * made from an empty layout before then would replace the stored folders and Recents on save.
+ */
+export function withStoredRow<Row>(
+  source: LayoutSource<Row>,
+  apply: (row: Row | undefined) => void,
+): Promise<void> {
+  const known = () => apply([...source.values()][0]);
+
+  if ([...source.values()].length > 0 || source.isReady()) {
+    known();
+
+    return Promise.resolve();
+  }
+
+  return source.preload().then(known);
 }
 
 export interface RecentChat {

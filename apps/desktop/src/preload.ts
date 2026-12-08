@@ -14,6 +14,7 @@ import {
   type NativeChat,
 } from "@comp/core/desktop";
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { isJpegDataUrl, isNativeHold } from "./native-browser/hold.ts";
 
 const platform = (): DesktopBridge["platform"] =>
   process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
@@ -112,6 +113,24 @@ const nativeBrowser: NativeBrowserBridge = {
   clearCookies: (partition) => ipcRenderer.invoke(DESKTOP_IPC.nativeClearCookies, partition),
   saveSignin: (chat, tab, code, site) =>
     ipcRenderer.invoke(DESKTOP_IPC.nativeSaveSignin, chat, tab, code, site),
+  onHold(listener) {
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the IPC boundary; isNativeHold parses it.
+    const handler = (_event: IpcRendererEvent, hold: unknown) => {
+      if (isNativeHold(hold)) listener(hold);
+    };
+
+    ipcRenderer.on(DESKTOP_IPC.nativeHold, handler);
+
+    return () => {
+      ipcRenderer.off(DESKTOP_IPC.nativeHold, handler);
+    };
+  },
+  held: (token) => ipcRenderer.invoke(DESKTOP_IPC.nativeHeld, token),
+  async freeze(chat, tab) {
+    const image: unknown = await ipcRenderer.invoke(DESKTOP_IPC.nativeFreeze, chat, tab);
+
+    return isJpegDataUrl(image) ? image : null;
+  },
 };
 
 function isDeviceAccount(value: unknown): value is DeviceChecksState["account"] {

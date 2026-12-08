@@ -15,6 +15,7 @@ import { draftPolicyVersionTool } from "../policies/policies-tools.ts";
 import type { RisksService } from "../risks/risks.ts";
 import type { VendorsService } from "../vendors/vendors.ts";
 import type { ComplianceService } from "./compliance.ts";
+import { type StructureToolDeps, structureRemovalTools } from "./compliance-tools-structure.ts";
 import {
   done,
   Id,
@@ -27,11 +28,12 @@ import {
 } from "./compliance-tools-schemas.ts";
 
 /**
- * The compliance writes on policies, vendors and risks, and the destructive ones (spec 11). A
- * workflow's steps never get `publish_policy` or `accept_risk`.
+ * The compliance writes on policies, vendors and risks, and the destructive ones (spec 11), with
+ * the structure removals (ADR 0067). A workflow's steps never get `publish_policy`, `accept_risk`
+ * or a structure edit.
  */
 
-export interface RecordToolDeps {
+export interface RecordToolDeps extends StructureToolDeps {
   readonly compliance: ComplianceService;
   readonly evidence: EvidenceService;
   readonly people: PeopleService;
@@ -40,10 +42,9 @@ export interface RecordToolDeps {
   readonly risks: RisksService;
 }
 
-export function complianceRecordTools(
-  deps: RecordToolDeps,
-  { actor, fromWorkflow }: ToolContext,
-): AgentTool[] {
+export function complianceRecordTools(deps: RecordToolDeps, context: ToolContext): AgentTool[] {
+  const { actor, fromWorkflow } = context;
+
   const writes: AgentTool[] = [
     tool(
       {
@@ -165,6 +166,7 @@ export function complianceRecordTools(
       },
       (input) => done(deps.compliance.archive(actor, input.id), { archived: true }),
     ),
+    ...structureRemovalTools(deps, context),
     tool(
       {
         name: "revoke_evidence_proof",

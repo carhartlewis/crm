@@ -59,7 +59,8 @@ export default function ArtifactViewer({
   page: number;
   onPage: (p: number) => void;
   onClose: () => void;
-  onComment: (quote: string, page: number) => void;
+  /** Asks the agent about the selection; absent for a reader, who can't (ADR 0066). */
+  onComment?: ((quote: string, page: number) => void) | undefined;
   tabs: ReactNode;
   controls: ReactNode;
 }) {
@@ -95,8 +96,8 @@ export default function ArtifactViewer({
   useHotkeys("alt+left", () => go(current - 1), { preventDefault: true }, [current, count, onPage]);
   useHotkeys(
     "alt+m",
-    () => onComment(quote, quote ? (selectedPage.current ?? current) : current),
-    { preventDefault: true },
+    () => onComment?.(quote, quote ? (selectedPage.current ?? current) : current),
+    { preventDefault: true, enabled: onComment !== undefined },
     [onComment, quote, current],
   );
   useMountEffect(() => {
@@ -182,7 +183,7 @@ export default function ArtifactViewer({
         html={preview.html}
         onQuote={setQuote}
         onClose={onClose}
-        onComment={(text) => onComment(text, current)}
+        onComment={onComment && ((text) => onComment(text, current))}
       />
     ) : preview.type.startsWith("image/") ? (
       <img src={preview.url} alt={artifact.title} className="mx-auto max-w-full" />
@@ -204,7 +205,7 @@ export default function ArtifactViewer({
     <>
       <header className="flex h-10 shrink-0 items-center gap-1 border-b bg-muted/30 px-2 select-none">
         {tabs}
-        {quote && (
+        {quote && onComment && (
           <Button
             variant="ghost"
             size="icon-sm"

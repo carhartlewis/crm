@@ -147,12 +147,14 @@ const controlFacts = (
             .select("riskId", "expiresAt", "revokedAt")
             .all();
 
-    // Of these controls, those that a requirement of an active framework links.
+    // Of these controls, those that a live requirement of an active framework links, by a live
+    // link (ADR 0067).
     const inScope = await tx.query(
       tx.raw.sql`SELECT DISTINCT rc.control_id FROM requirement_control rc
           JOIN requirement r ON r.id = rc.requirement_id
           JOIN framework f ON f.id = r.framework_id
          WHERE rc.workspace_id = ${workspaceId} AND f.status = 'active'
+           AND rc.removed_at IS NULL AND r.removed_at IS NULL
            AND rc.control_id IN (SELECT jsonb_array_elements_text(${json(controlIds)}::jsonb))`
         .returnsRow({ control_id: TEXT })
         .build(),

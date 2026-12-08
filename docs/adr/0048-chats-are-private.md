@@ -3,7 +3,9 @@
 **Status:** accepted (2026-11). Completes the follow-up in
 [0034](0034-remove-spaces-from-the-app.md). Supersedes what remained of
 [0018](0018-chats-spaces-and-folders.md) (shared chats in spaces) and
-[0020](0020-space-membership.md) (space membership).
+[0020](0020-space-membership.md) (space membership). Amended by
+[0066](0066-chats-can-be-shared-read-only-by-link.md): the starter can share a chat read-only by
+link with the members of its workspace.
 
 ## Context
 

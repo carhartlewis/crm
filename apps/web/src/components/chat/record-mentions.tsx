@@ -64,8 +64,9 @@ const KIND_ICONS = {
 
 /**
  * A record a chat names (`:vendor[Slack]{record="ven_…"}`): its chip, with its avatar, logo or
- * kind's icon, opening its sheet over the chat. A record that is gone, or of another kind than
- * the mention says, shows its name as text.
+ * kind's icon, opening its sheet over the chat, labelled as the record asks (an evidence item by
+ * its name, not its code) or else as the chat wrote it. A record that is gone, or of another kind
+ * than the mention says, shows its name as text.
  */
 export function RecordMentionChip({
   kind,
@@ -86,7 +87,7 @@ export function RecordMentionChip({
   return (
     <RecordChip
       icon={record.mark ? <RecordMarkView mark={record.mark} size="xs" /> : <Icon />}
-      label={label}
+      label={record.label ?? label}
       onOpen={() => void openRecords(record.sheets)}
     />
   );

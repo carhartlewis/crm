@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CUSTOM_FRAMEWORK_KEY } from "@comp/core/compliance";
 import {
   displayCode,
   FRAMEWORKS,
@@ -22,6 +23,8 @@ describe("supported frameworks", () => {
     ]);
     expect(frameworkByKey("pci")).toBeUndefined();
     expect(keys.every((key) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key))).toBe(true);
+    // A custom framework's key never collides with a catalog one (ADR 0067).
+    expect(keys.some((key) => CUSTOM_FRAMEWORK_KEY.test(key))).toBe(false);
   });
 
   test("a SOC 2 code belongs to the profile of its prefix, PI1 before P", () => {

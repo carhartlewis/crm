@@ -73,7 +73,7 @@ const FIXTURE = {
     triggers: ["control_signal.changed"],
   },
   "check:control-state": {
-    version: 1,
+    version: 2,
     triggers: [
       "evidence_proof.added",
       "evidence_proof.revoked",
@@ -85,6 +85,7 @@ const FIXTURE = {
       "control.updated",
       "framework.adopted",
       "framework.archived",
+      "framework.changed",
     ],
   },
   "check:tasks": {
@@ -132,12 +133,13 @@ const FIXTURE = {
     triggers: ["control_signal.changed", "control_signal.overdue", "control.state_changed"],
   },
   "check:trust-claims": {
-    version: 3,
+    version: 4,
     triggers: [
       "control.state_changed",
       "framework.adopted",
       "framework.archived",
       "framework.reordered",
+      "framework.changed",
       "policy.published",
       "policy.unpublished",
       "policy.updated",
@@ -148,8 +150,8 @@ const FIXTURE = {
     ],
   },
   "check:score-history": {
-    version: 1,
-    triggers: ["workspace.day_closed", "framework.adopted"],
+    version: 2,
+    triggers: ["workspace.day_closed", "framework.adopted", "framework.changed"],
   },
   "check:policy-drift": {
     version: 3,

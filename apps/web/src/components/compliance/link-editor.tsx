@@ -5,6 +5,7 @@ import { carbonIcon } from "@comp/ui/components/icon";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  isLinkTarget,
   type LinkEntry,
   withEvidence,
   withoutLink,
@@ -48,7 +49,8 @@ const linkedByText = (link: SourceControlLink) =>
  * A source's control links (spec 9.1.6), for a finding or a customer requirement: each SCF
  * control with who linked it and the evidence item a fix proves, a remove, and Edit links to add
  * or drop workspace controls. A member's link wins over Comp AI's, and a removed link never
- * comes back on its own.
+ * comes back on its own. Links target SCF controls and items only, so custom ones (ADR 0067) are
+ * not offered.
  */
 export function LinkEditor({
   workspaceId,
@@ -70,9 +72,12 @@ export function LinkEditor({
 }) {
   const write = useLinkWrite(workspaceId, sourceKind, sourceId);
   const byScfId = new Map(controls.map((control) => [control.scf_id, control]));
-  const pickable = pickableControls(controls);
+  const pickable = pickableControls(controls).filter(isLinkTarget);
   const pickableIds = new Set(pickable.map((control) => control.scf_id));
-  const evidenceById = new Map(evidence.map((item) => [item.id, item]));
+
+  const evidenceById = new Map(
+    evidence.flatMap((item) => (isLinkTarget(item) ? [[item.id, item] as const] : [])),
+  );
 
   const evidenceOptions = (control: Control | undefined) =>
     control
@@ -100,7 +105,7 @@ export function LinkEditor({
               <li className="flex min-w-0 items-center gap-3" key={link.scf_control_id}>
                 <span className="flex min-w-0 flex-1 items-center gap-2">
                   {control ? (
-                    <ControlLink id={control.id} scfId={control.scf_id} />
+                    <ControlLink code={control.scf_id} id={control.id} />
                   ) : (
                     <span className="shrink-0 font-mono text-xs tabular-nums select-text">
                       {link.scf_control_id}
@@ -175,7 +180,7 @@ export function LinkPicker({
   controls: readonly Control[];
 }) {
   const write = useLinkWrite(workspaceId, sourceKind, sourceId);
-  const pickable = pickableControls(controls);
+  const pickable = pickableControls(controls).filter(isLinkTarget);
   const pickableIds = new Set(pickable.map((control) => control.scf_id));
 
   return (

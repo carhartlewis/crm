@@ -21,6 +21,7 @@ import {
   isMyOpenTask,
   isOpenTask,
   listedTasks,
+  taskFrameworks,
   taskItems,
   tasksCollection,
 } from "../../lib/compliance/tasks.ts";
@@ -85,11 +86,11 @@ const PRIORITY_ORDER = ["urgent", "high", "normal", "low"];
 function taskColumns({
   memberOf,
   controlsById,
-  taskFrameworks,
+  frameworksOfTask,
 }: {
   readonly memberOf: (id: string | null) => Member | null;
   readonly controlsById: ReadonlyMap<string, Control>;
-  readonly taskFrameworks: (task: Task) => readonly Framework[];
+  readonly frameworksOfTask: (task: Task) => readonly Framework[];
 }): DataTableColumn<Task, Column>[] {
   return [
     {
@@ -145,7 +146,7 @@ function taskColumns({
       cell: (row) => {
         const control = row.control_id ? controlsById.get(row.control_id) : undefined;
 
-        return control ? <ControlLink id={control.id} scfId={control.scf_id} /> : <EmptyCellDash />;
+        return control ? <ControlLink code={control.scf_id} id={control.id} /> : <EmptyCellDash />;
       },
     },
     {
@@ -154,7 +155,7 @@ function taskColumns({
       header: "Frameworks",
       cell: (row) => (
         <TextCell>
-          {taskFrameworks(row)
+          {frameworksOfTask(row)
             .map((framework) => framework.name)
             .join(", ") || null}
         </TextCell>
@@ -183,24 +184,12 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
   const { members, memberOf, nameOf } = useMembers(workspaceId);
 
   const controlsById = byId(controls);
+  const frameworksById = byId(frameworks);
   const frameworksOf = frameworksByControl(frameworks, requirements, links);
 
-  // A hub task's frameworks are its records' frameworks.
-  const taskFrameworks = (task: Task): readonly Framework[] => {
-    const controlIds = isKindTask(task)
-      ? taskItems(task).flatMap((item) => (item.control_id ? [item.control_id] : []))
-      : task.control_id
-        ? [task.control_id]
-        : [];
-
-    return [
-      ...new Map(
-        controlIds
-          .flatMap((id) => frameworksOf.get(id) ?? [])
-          .map((framework) => [framework.id, framework]),
-      ).values(),
-    ];
-  };
+  // The task's own framework, then its control's (a hub task's: its records' controls').
+  const frameworksOfTask = (task: Task): readonly Framework[] =>
+    taskFrameworks(task, frameworksById, frameworksOf);
 
   // Edits change every chosen row at once; a refusal rolls them all back.
   const update = useMutation({
@@ -244,7 +233,7 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
   const columns = taskColumns({
     memberOf,
     controlsById,
-    taskFrameworks,
+    frameworksOfTask,
   });
 
   return (
@@ -269,7 +258,7 @@ export function TasksTable({ userId, workspaceId }: { userId: string; workspaceI
         status: (row) => (row.archived_at ? "archived" : row.status),
         assignee: (row) => row.assignee_user_id ?? "none",
         source: (row) => taskSourceLabel(row.producer, row.subject_ref),
-        framework: (row) => taskFrameworks(row).map((framework) => framework.id),
+        framework: (row) => frameworksOfTask(row).map((framework) => framework.id),
         priority: (row) => row.priority,
       }}
       facets={[

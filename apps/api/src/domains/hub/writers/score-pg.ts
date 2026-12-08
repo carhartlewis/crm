@@ -20,10 +20,11 @@ import type { WriteScope } from "./emit-pg.ts";
  * the same `scoreFramework` the browser runs on synced rows. A second write that day replaces it.
  */
 
-/** A framework's score from rows read in a transaction. */
+/** A framework's score from rows read in a transaction; removed rows do not count (ADR 0067). */
 export const frameworkScoreIn = (tx: DbTx, workspaceId: string, frameworkId: string) =>
   storeCall("hub.frameworkScore", async () => {
     const requirements = await tx.orm.public.Requirement.where({ workspaceId, frameworkId })
+      .where((row) => row.removedAt.isNull())
       .select("id", "scored", "mapped")
       .all();
 
@@ -34,6 +35,7 @@ export const frameworkScoreIn = (tx: DbTx, workspaceId: string, frameworkId: str
         ? []
         : await tx.orm.public.RequirementControl.where({ workspaceId })
             .where((row) => row.requirementId.in(requirementIds))
+            .where((row) => row.removedAt.isNull())
             .select("requirementId", "controlId", "relationship", "strength")
             .all();
 

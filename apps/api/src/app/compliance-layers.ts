@@ -21,6 +21,8 @@ import { PoliciesStore } from "../domains/policies/policies-store.ts";
 import { Policies } from "../domains/policies/policies.ts";
 import { RisksStore } from "../domains/risks/risks-store.ts";
 import { Risks } from "../domains/risks/risks.ts";
+import { StructureStore } from "../domains/structure/structure-store.ts";
+import { Structure } from "../domains/structure/structure.ts";
 import { TasksStore } from "../domains/tasks/tasks-store.ts";
 import { Tasks } from "../domains/tasks/tasks.ts";
 import { TrustCenterStore } from "../domains/trust-center/trust-center-store.ts";
@@ -43,6 +45,7 @@ const ComplianceStoresLayer = Layer.mergeAll(
   PeopleStore.layer,
   PoliciesStore.layer,
   RisksStore.layer,
+  StructureStore.layer,
   TasksStore.layer,
   TrustCenterStore.layer,
   DevicesStore.layer,
@@ -57,6 +60,7 @@ export const ComplianceServicesLayer = Layer.mergeAll(
   People.layer,
   Policies.layer,
   Risks.layer,
+  Structure.layer,
   Tasks.layer,
   TrustCenter.layer,
   Devices.layer,

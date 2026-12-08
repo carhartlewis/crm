@@ -47,10 +47,17 @@ export const badMode = () =>
   new Invalid({ message: "Choose Plan, Manual, Auto or Bypass permissions" });
 
 /**
- * Who sees a chat (ADR 0048): only the person who started it. The chat shape uses the same rule
- * (`chatsSync`).
+ * Who uses a chat (ADR 0048): only the person who started it sends to it, changes it, attaches
+ * files and reaches its browser. The chat shape uses the same rule (`chatsSync`).
  */
 export const canSee = (chat: ChatRow, userId: string) => chat.createdById === userId;
+
+/**
+ * Who reads a chat (ADR 0066): its starter, and while it is shared by link, any member of its
+ * workspace (callers check the workspace). Readers read its summary and history, nothing else.
+ */
+export const canRead = (chat: ChatRow, userId: string) =>
+  canSee(chat, userId) || (chat.sharedAt !== undefined && chat.sharedAt !== null);
 
 export const decodeCachedHistory = Schema.decodeUnknownOption(
   Schema.fromJsonString(

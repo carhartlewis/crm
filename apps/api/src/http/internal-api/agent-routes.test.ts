@@ -136,6 +136,26 @@ const FakeCaptures = Layer.succeed(EvidenceCaptures, {
 
 const settled: unknown[] = [];
 
+/** The chats the agent's routes see: Alice in `ws1`, and the token's `user_1` in `ws_1`. */
+const chatStore = createMemoryChatStore(["ws1:alice", "ws_1:user_1"]);
+
+/** A chat started by `userId`, with the eve session `sessionId`. */
+const addChat = (id: string, sessionId: string, workspaceId = "ws1", userId = "alice") =>
+  Effect.runPromise(
+    chatStore.store.transact((tx) =>
+      tx.insertChat({
+        id,
+        workspaceId,
+        createdById: userId,
+        title: "Hi",
+        sessionId,
+        permissionMode: "manual",
+      }),
+    ),
+  );
+
+const kindOf = (id: string) => chatStore.rows().chats.get(id)?.kind ?? "chat";
+
 const FakeEngine = Layer.succeed(WorkflowEngine, {
   available: true,
   startRun: () => unused,
@@ -212,7 +232,7 @@ const app = HttpRouter.toWebHandler(
       ),
       Chats.layer.pipe(
         Layer.provide([
-          Layer.succeed(ChatsStore, createMemoryChatStore(["ws1:alice"]).store),
+          Layer.succeed(ChatsStore, chatStore.store),
           Layer.succeed(ChatAgent, null),
           Layer.succeed(ChatsJev, null),
           Layer.succeed(Kv, createMemoryKv()),
@@ -358,6 +378,63 @@ describe("agent context", () => {
   });
 });
 
+describe("chat activity", () => {
+  test("the turn's tools raise the chat's kind; nothing lowers it", async () => {
+    await addChat("cht_activity", "ses_activity");
+
+    const research = await call("POST", "/api/agent/chats/activity", alice, {
+      sessionId: "ses_activity",
+      tools: ["web_search", "bash"],
+    });
+
+    expect(research.status).toBe(204);
+    expect(research.headers.get("cache-control")).toBe("no-store");
+    expect(kindOf("cht_activity")).toBe("research");
+
+    await call("POST", "/api/agent/chats/activity", alice, {
+      sessionId: "ses_activity",
+      tools: ["browser"],
+    });
+    await call("POST", "/api/agent/chats/activity", alice, {
+      sessionId: "ses_activity",
+      tools: ["web_search"],
+    });
+
+    expect(kindOf("cht_activity")).toBe("browser");
+  });
+
+  test("answers Not found for a chat the caller doesn't see, as the title does", async () => {
+    await addChat("cht_bobs", "ses_bobs", "ws1", "bob");
+
+    const stranger = await call("POST", "/api/agent/chats/activity", alice, {
+      sessionId: "ses_bobs",
+      tools: ["browser"],
+    });
+
+    expect(stranger.status).toBe(404);
+    expect(stranger.headers.get("vary")).toBe("Cookie");
+    expect(await stranger.json()).toEqual({ _tag: "NotFound", message: expect.any(String) });
+    expect(kindOf("cht_bobs")).toBe("chat");
+  });
+
+  test("refuses a body that is too long or of the wrong shape", async () => {
+    const bodies = [
+      { sessionId: "ses_activity", tools: Array.from({ length: 201 }, () => "web_search") },
+      { sessionId: "ses_activity", tools: ["x".repeat(201)] },
+      { sessionId: "ses_activity", tools: "browser" },
+    ];
+
+    const responses = await Promise.all(
+      bodies.map((body) => call("POST", "/api/agent/chats/activity", alice, body)),
+    );
+
+    expect(responses.map((response) => response.status)).toEqual([400, 400, 400]);
+    expect(await Promise.all(responses.map((response) => response.json()))).toEqual(
+      bodies.map(() => ({ message: "Invalid request" })),
+    );
+  });
+});
+
 describe("workflow settle and step tool", () => {
   const session: McpPrincipal = { ...alice, agentOrigin: "workflow" };
   const settle = { runId: "wfr_1", nodeKey: "research", sessionId: "ses_1", outcome: "done" };
@@ -452,6 +529,19 @@ describe("POST /api/agent/evidence/captures", () => {
         facts,
       },
     ]);
+  });
+
+  test("a capture made in a chat makes it an evidence chat; a stranger's id changes nothing", async () => {
+    await addChat("cht_capture", "ses_capture", "ws_1", "user_1");
+    await addChat("cht_other", "ses_other", "ws1", "alice");
+
+    const body = { png: Uint8Array.from([1, 2, 3]).toBase64(), facts };
+
+    expect((await upload({ ...body, origin_id: "ses_capture" })).status).toBe(200);
+    expect((await upload({ ...body, origin_id: "ses_other" })).status).toBe(200);
+
+    expect(kindOf("cht_capture")).toBe("evidence");
+    expect(kindOf("cht_other")).toBe("chat");
   });
 
   test("refuses a body without facts or with bad facts", async () => {

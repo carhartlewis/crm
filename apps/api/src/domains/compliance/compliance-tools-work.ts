@@ -9,7 +9,7 @@ import {
   TASK_STATUSES,
 } from "@comp/core/compliance";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { type AgentTool, run, tool } from "../comp-tools/agent-tool.ts";
 import type { ControlsService } from "../controls/controls.ts";
 import type { EvidenceService } from "../evidence/evidence.ts";
@@ -17,10 +17,14 @@ import type { PeopleService } from "../people/people.ts";
 import type { TasksService } from "../tasks/tasks.ts";
 import type { ComplianceService } from "./compliance.ts";
 import { done, Id, Member, Optional, Time, type ToolContext } from "./compliance-tools-schemas.ts";
+import { type StructureToolDeps, structureWorkTools } from "./compliance-tools-structure.ts";
 
-/** The compliance writes on frameworks, controls, evidence, tasks and people (spec 11). */
+/**
+ * The compliance writes on frameworks, controls, evidence, tasks and people (spec 11), with the
+ * structure edits that only add or change (ADR 0067).
+ */
 
-export interface WorkToolDeps {
+export interface WorkToolDeps extends StructureToolDeps {
   readonly compliance: ComplianceService;
   readonly controls: ControlsService;
   readonly evidence: EvidenceService;
@@ -28,24 +32,52 @@ export interface WorkToolDeps {
   readonly people: PeopleService;
 }
 
-export function complianceWorkTools(
-  deps: WorkToolDeps,
-  { actor, origin }: ToolContext,
-): AgentTool[] {
+export function complianceWorkTools(deps: WorkToolDeps, context: ToolContext): AgentTool[] {
+  const { actor, origin } = context;
+
   return [
     tool(
       {
         name: "adopt_framework",
         description:
-          "Adopt a framework by key (soc2, iso27001, hipaa-security, gdpr), or restore an archived one. SOC 2 takes profiles beside security. Owners and admins only.",
+          "Adopt a framework by key (soc2, iso27001, hipaa-security, gdpr), or restore an archived one, catalog or custom (custom-…), by its key from comp__list_frameworks; a restore keeps every edit. SOC 2 takes profiles beside security. To change an adopted SOC 2's profiles, use comp__update_framework_profiles. Owners and admins only.",
         readOnly: false,
         input: Schema.Struct({
           key: Schema.String,
           profiles: Schema.optional(Schema.Array(Schema.Literals(SOC2_PROFILES))),
         }),
       },
-      (input) => run(deps.compliance.adopt(actor, input)),
+      (input) =>
+        run(
+          deps.compliance.adopt(actor, input).pipe(
+            Effect.catchTag("AlreadyAdopted", (error) =>
+              Effect.fail({
+                message: `${error.message} To change SOC 2's profiles, call comp__update_framework_profiles with its id and its current profiles from comp__list_frameworks plus or minus the change; never archive it to adopt it again.`,
+              }),
+            ),
+          ),
+        ),
     ),
+    tool(
+      {
+        name: "update_framework_profiles",
+        description:
+          "Set an adopted SOC 2's profiles (trust services criteria) and rescore it. Pass the whole set it should cover: a profile left out stops counting. Security always stays. Owners and admins only.",
+        readOnly: false,
+        input: Schema.Struct({
+          id: Id("A framework id, such as frm_…, from comp__list_frameworks."),
+          profiles: Schema.Array(Schema.Literals(SOC2_PROFILES)),
+        }),
+      },
+      ({ id, profiles }) =>
+        done(deps.compliance.updateProfiles(actor, id, profiles), {
+          // What the framework covers now, so a profile the call left out is not dropped unseen.
+          profiles: SOC2_PROFILES.filter(
+            (profile) => profile === "security" || profiles.includes(profile),
+          ),
+        }),
+    ),
+    ...structureWorkTools(deps, context),
     tool(
       {
         name: "update_control",
@@ -105,7 +137,7 @@ export function complianceWorkTools(
       {
         name: "create_task",
         description:
-          "Create a task, optionally linked to a control, evidence item, risk, person, vendor or policy.",
+          "Create a task, optionally linked to a framework or one of its requirements, a control, evidence item, risk, person, vendor or policy. A requirement alone links its framework too.",
         readOnly: false,
         input: Schema.Struct({
           title: Schema.String,
@@ -113,6 +145,10 @@ export function complianceWorkTools(
           priority: Schema.optional(Schema.Literals(TASK_PRIORITIES)),
           assignee_user_id: Member,
           due_at: Time("When it is due."),
+          framework_id: Schema.optional(Id("A framework id (frm_…) from comp__list_frameworks.")),
+          requirement_id: Schema.optional(
+            Id("A requirement id (req_…) from comp__list_requirements."),
+          ),
           control_id: Schema.optional(Schema.String),
           evidence_id: Schema.optional(Schema.String),
           risk_id: Schema.optional(Schema.String),

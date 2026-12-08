@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@comp/ui/patterns/confirm-dialog";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { copyText } from "../../lib/clipboard.ts";
 import { roleArnError } from "../../lib/compliance/connection-rules.ts";
 import { completeConnectMutation } from "../../lib/compliance/vendor-connections.ts";
 
@@ -82,10 +83,10 @@ function AwsRoleDialog({
   });
 
   const copyScript = () =>
-    void navigator.clipboard
-      .writeText(start.cloudshell_script)
-      .then(() => toast("Script copied"))
-      .catch(() => toast.error("The script couldn't be copied"));
+    void copyText(start.cloudshell_script, {
+      done: "Script copied",
+      failed: "The script couldn't be copied",
+    });
 
   return (
     <form.Subscribe selector={(state) => state.isSubmitting}>

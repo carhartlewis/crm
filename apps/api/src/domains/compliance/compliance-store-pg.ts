@@ -1,9 +1,4 @@
-import {
-  frameworkByKey,
-  scoredRequirementIds,
-  type Soc2Profile,
-  type SupportedFramework,
-} from "@comp/compliance/frameworks";
+import { frameworkByKey } from "@comp/compliance/frameworks";
 import { Soc2Profile as Soc2ProfileSchema } from "@comp/core/compliance";
 import { DEDUPE_KEYS } from "@comp/core/events";
 import { ID_PREFIXES } from "@comp/core/ids";
@@ -15,6 +10,7 @@ import { invalid, notFound, requireManager } from "./context.ts";
 import { type ComplianceDeps, complianceRead, complianceWrite } from "./context-pg.ts";
 import { copyFramework } from "./copy-framework-pg.ts";
 import { provisionFrameworkRecords } from "./framework-records-pg.ts";
+import { rescoreFramework } from "./rescore-pg.ts";
 
 /**
  * The Postgres adapter of `ComplianceStore` (spec 6.6): adoption copies the framework's
@@ -33,33 +29,6 @@ async function newestRelease(tx: DbTx) {
     .first();
 }
 
-/** Rewrites `requirement.scored` for a SOC 2 framework's profiles (spec 6.6, Profiles). */
-async function rescore(
-  tx: DbTx,
-  workspaceId: string,
-  frameworkId: string,
-  framework: SupportedFramework,
-  profiles: readonly Soc2Profile[],
-) {
-  const rows = await tx.orm.public.Requirement.where({ workspaceId, frameworkId })
-    .select("id", "code", "mapped")
-    .all();
-
-  const scored = scoredRequirementIds(
-    framework,
-    rows.map((row) => ({ id: row.id, code: row.code, parentId: null, mapped: row.mapped })),
-    profiles,
-  );
-
-  await tx.execute(
-    tx.raw
-      .sql`UPDATE requirement SET scored = id IN (SELECT jsonb_array_elements_text(${json([...scored])}::jsonb))
-      WHERE workspace_id = ${workspaceId} AND framework_id = ${frameworkId}`
-      .affectedCount()
-      .build(),
-  );
-}
-
 export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService {
   const write = complianceWrite(deps);
   const read = complianceRead(deps);
@@ -71,14 +40,6 @@ export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService 
       write(actor, "adopt framework", async ({ tx, caller, now, event, run }) => {
         requireManager(caller, "adopt frameworks");
 
-        const framework = frameworkByKey(input.key);
-
-        if (!framework) throw invalid("That framework is not supported.");
-
-        const picked = adoptedProfiles(framework, input.profiles);
-
-        if (picked === null) throw invalid("Only SOC 2 takes profiles.");
-
         const { workspaceId } = caller;
 
         await tx.execute(
@@ -86,6 +47,47 @@ export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService 
             .affectedCount()
             .build(),
         );
+
+        const framework = frameworkByKey(input.key);
+
+        // A custom framework is restored by its key; nothing is copied (ADR 0067).
+        if (!framework) {
+          const custom = await tx.orm.public.Framework.where({
+            workspaceId,
+            key: input.key,
+            source: "custom",
+          }).first();
+
+          if (!custom) throw invalid("That framework is not supported.");
+
+          if (input.profiles && input.profiles.length > 0) {
+            throw invalid("Only SOC 2 takes profiles.");
+          }
+
+          if (custom.status === "active") return { kind: "already" as const };
+
+          await tx.orm.public.Framework.where({ id: custom.id }).update({
+            status: "active",
+            archivedAt: null,
+            adoptedAt: now,
+            adoptedById: caller.userId,
+          });
+
+          await rescoreFramework(tx, workspaceId, custom.id);
+
+          await event({
+            type: "framework.adopted",
+            subjectId: custom.id,
+            payload: { key: custom.key },
+            dedupeKey: DEDUPE_KEYS.adopt(custom.id, now),
+          });
+
+          return { kind: "adopted" as const, id: custom.id };
+        }
+
+        const picked = adoptedProfiles(framework, input.profiles);
+
+        if (picked === null) throw invalid("Only SOC 2 takes profiles.");
 
         const existing = await tx.orm.public.Framework.where({
           workspaceId,
@@ -147,6 +149,8 @@ export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService 
           framework,
           profiles,
         });
+
+        await rescoreFramework(tx, workspaceId, id);
 
         await provisionFrameworkRecords(
           { tx, caller, now, event, run },
@@ -214,6 +218,10 @@ export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService 
 
         if (!row) throw notFound("framework");
 
+        if (row.status !== "active") {
+          throw invalid("This framework is archived. Adopt it again to restore it.");
+        }
+
         const framework = frameworkByKey(row.key);
 
         if (!framework?.profiles) throw invalid("Only SOC 2 takes profiles.");
@@ -221,7 +229,7 @@ export function pgComplianceStore(deps: ComplianceDeps): ComplianceStoreService 
         const picked = adoptedProfiles(framework, profiles) ?? [];
 
         await tx.orm.public.Framework.where({ id }).update({ profiles: [...picked] });
-        await rescore(tx, caller.workspaceId, id, framework, picked);
+        await rescoreFramework(tx, caller.workspaceId, id);
       }),
 
     archive: (actor, id) =>

@@ -817,11 +817,18 @@ model Chat {
   // `deal`, and its id. Null for a chat started anywhere else.
   recordKind    String?    @map("record_kind")
   recordId      String?    @map("record_id")
+  // What the chat did, for its row on Overview (ADR 0064): `evidence`, `browser`, `preview`,
+  // `research` or `chat`. It only moves up that ranking, never down.
+  kind          String     @default("chat") @map("kind")
+  // When the starter shared the chat by link (ADR 0066): members of its workspace may read it.
+  // Null keeps it private to its starter (ADR 0048).
+  sharedAt      DateTime?  @map("shared_at")
 
   @@index([workspaceId])
   @@index([recordId])
   // A person's chats in a workspace: the chat shape, and their permission mode for all of them.
   @@index([workspaceId, createdById])
+  @@check(expression: sql`kind IN ('chat', 'research', 'preview', 'browser', 'evidence')`, name: "chat_kind")
   @@map("chat")
 }
 
@@ -1852,37 +1859,46 @@ model ScfRequirementControl {
 
 // ─── Frameworks, requirements and controls (spec 5.2) ─────────────────────────────────────────
 
-// A framework a workspace adopted: a copy of one or two focal documents of a release.
+// A framework a workspace adopted: a copy of one or two focal documents of a release, or a
+// custom framework a member or the agent made (ADR 0067).
 
 model Framework {
   // `createId(ID_PREFIXES.framework)`.
-  id          String     @id
-  workspaceId String     @map("workspace_id")
-  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
-  releaseId   String     @map("release_id")
-  release     ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-  // The product key in `@comp/compliance/frameworks`, such as `soc2`.
+  id          String      @id
+  workspaceId String      @map("workspace_id")
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // `catalog` (adopted) or `custom` (ADR 0067).
+  source      String      @default("catalog")
+  // Always set for a catalog framework; null for a custom one.
+  releaseId   String?     @map("release_id")
+  release     ScfRelease? @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  // The product key in `@comp/compliance/frameworks`, such as `soc2`, or `custom-<slug>` for a
+  // custom framework (`customFrameworkKey`). It never changes.
   key         String
-  // The FDIs it copies.
+  // The FDIs it copies; empty for a custom framework.
   fdis        String[]
   name        String
-  // `leaf` or `criterion` (spec 7.3).
-  scoreUnit   String     @map("score_unit")
+  // What the framework covers, written by a member or the agent; null until one does.
+  description String?
+  // `leaf` or `criterion` (spec 7.3). A custom framework scores by `leaf`.
+  scoreUnit   String      @map("score_unit")
   // SOC 2 trust services criteria in scope; always holds `security`. Empty for other frameworks.
-  profiles    String[]   @default([])
+  profiles    String[]    @default([])
   // `active` or `archived`. Archived rows stay, so adopting again restores them.
-  status      String     @default("active")
-  sort        Int        @default(0)
-  adoptedById String?    @map("adopted_by_id")
-  adoptedBy   User?      @relation("FrameworkAdoptedBy", fields: [adoptedById], references: [id], onDelete: SetNull)
-  adoptedAt   DateTime   @map("adopted_at")
-  archivedAt  DateTime?  @map("archived_at")
+  status      String      @default("active")
+  sort        Int         @default(0)
+  adoptedById String?     @map("adopted_by_id")
+  adoptedBy   User?       @relation("FrameworkAdoptedBy", fields: [adoptedById], references: [id], onDelete: SetNull)
+  adoptedAt   DateTime    @map("adopted_at")
+  archivedAt  DateTime?   @map("archived_at")
 
   @@unique([workspaceId, key])
+  @@check(expression: sql`(source = 'catalog') = (release_id IS NOT NULL)`, name: "framework_source_release")
   @@map("framework")
 }
 
-// One element of a focal document, copied into the workspace.
+// One element of a focal document, copied into the workspace, or a custom requirement a member or
+// the agent added to any framework (ADR 0067).
 
 model Requirement {
   // `createId(ID_PREFIXES.requirement)`.
@@ -1891,21 +1907,32 @@ model Requirement {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   frameworkId String    @map("framework_id")
   framework   Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade, index: false)
-  // `scf_requirement.id` in the framework's release.
-  catalogId   String    @map("catalog_id")
-  // The display code, such as `CC6.1` or `A.5.15`.
+  // `catalog` (adopted) or `custom` (ADR 0067).
+  source      String    @default("catalog")
+  // `scf_requirement.id` in the framework's release; null for a custom requirement.
+  catalogId   String?   @map("catalog_id")
+  // The display code, such as `CC6.1` or `A.5.15`. A custom code is unique among the live
+  // requirements of its framework (checked by the service).
   code        String
   name        String?
   // Never synced: read through `GET /api/requirements/:id`.
   text        String?
   parentCode  String?   @map("parent_code")
   sort        Int
-  // False when the catalog has no real link for it ("No SCF control").
+  // True when the requirement is live and has a live link; false shows "No control".
   mapped      Boolean
   // Counts in the score (spec 7.3).
   scored      Boolean
+  // When a member or the agent changed `code`, `name`, `text` or `parent_code`. Adoption never
+  // overwrites an edited row.
+  editedAt    DateTime? @map("edited_at")
+  // Removed rows stay, so a restore brings them back; readers of scope, claims and score skip
+  // them, and adoption never brings them back.
+  removedAt   DateTime? @map("removed_at")
 
+  // Nulls are distinct, so custom requirements never collide.
   @@unique([frameworkId, catalogId])
+  @@check(expression: sql`(source = 'catalog') = (catalog_id IS NOT NULL)`, name: "requirement_source_catalog")
   @@map("requirement")
 }
 
@@ -1920,73 +1947,100 @@ model RequirementControl {
   control       Control     @relation(fields: [controlId], references: [id], onDelete: Cascade)
   // `equal`, `subset_of` or `intersects_with`.
   relationship  String
-  // 1 to 10, after the clamps of spec 6.3.
+  // 1 to 10, after the clamps of spec 6.3. A custom link defaults to 10.
   strength      Int(storage: int2)
+  // `catalog` (an STRM row copied by adoption) or `custom` (ADR 0067).
+  source        String      @default("catalog")
+  // When a member or the agent changed the relationship or strength of a catalog link.
+  // Adoption never overwrites an edited link.
+  editedAt      DateTime?   @map("edited_at")
+  // Removed links stay; readers of scope, claims and score skip them.
+  removedAt     DateTime?   @map("removed_at")
 
   @@id([requirementId, controlId])
+  @@check(expression: sql`strength BETWEEN 1 AND 10`, name: "requirement_control_strength")
   @@map("requirement_control")
 }
 
-// A workspace's copy of an SCF control in scope, shared by every framework of the workspace.
-// Members write `status`, `owner_user_id` and `notes`; the hub's `ControlStateWriter` alone
-// writes the derived columns (spec 5.6, 7.0).
+// A workspace's copy of an SCF control in scope, or a custom control (ADR 0067), shared by every
+// framework of the workspace. Members write `status`, `owner_user_id` and `notes`; owners and
+// admins change the definition; the hub's `ControlStateWriter` alone writes the derived columns
+// (spec 5.6, 7.0).
 
 model Control {
   // `createId(ID_PREFIXES.control)`.
-  id                  String     @id
-  workspaceId         String     @map("workspace_id")
-  workspace           Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
-  releaseId           String     @map("release_id")
-  release             ScfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-  // Such as `IAC-02`.
-  scfId               String     @map("scf_id")
-  domainCode          String     @map("domain_code")
+  id                  String      @id
+  workspaceId         String      @map("workspace_id")
+  workspace           Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  // `catalog` (copied by adoption) or `custom` (ADR 0067).
+  source              String      @default("catalog")
+  // Always set for a catalog control; null for a custom one.
+  releaseId           String?     @map("release_id")
+  release             ScfRelease? @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  // The control's code: the SCF id, such as `IAC-02`, or a custom code that never has the shape
+  // of an SCF id (`isCustomControlCode`). Signals and source links key on it.
+  scfId               String      @map("scf_id")
+  // An SCF domain code, or `CUSTOM`.
+  domainCode          String      @map("domain_code")
   name                String
   // Never synced: read through `GET /api/controls/:id`.
   description         String
   question            String?
+  // 1 to 10; a custom control defaults to 5.
   weight              Int
   cadence             String?
+  // When a member or the agent changed `name`, `description`, `question`, `weight` or `cadence`
+  // of a catalog control. Adoption never overwrites an edited row.
+  editedAt            DateTime?   @map("edited_at")
   // `not_started`, `in_progress`, `implemented`, `inherited` or `not_applicable`.
-  status              String     @default("not_started")
-  notApplicableReason String?    @map("not_applicable_reason")
-  ownerUserId         String?    @map("owner_user_id")
-  owner               User?      @relation("ControlOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  status              String      @default("not_started")
+  notApplicableReason String?     @map("not_applicable_reason")
+  ownerUserId         String?     @map("owner_user_id")
+  owner               User?       @relation("ControlOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   notes               String?
   // The hub's columns (spec 7.0).
-  inScope             Boolean    @default(false) @map("in_scope")
+  inScope             Boolean     @default(false) @map("in_scope")
   // `passing`, `failing`, `incomplete`, `accepted` or `not_applicable`.
-  state               String     @default("incomplete")
+  state               String      @default("incomplete")
   // `current`, `due_soon`, `incomplete` or `none`.
-  evidenceStatus      String     @default("none") @map("evidence_status")
-  evidenceDueAt       DateTime?  @map("evidence_due_at")
-  openSignals         Int        @default(0) @map("open_signals")
-  blockingSignals     Int        @default(0) @map("blocking_signals")
-  acceptedUntil       DateTime?  @map("accepted_until")
-  stateChangedAt      DateTime?  @map("state_changed_at")
-  createdAt           DateTime   @default(now()) @map("created_at")
-  updatedAt           DateTime   @default(now()) @onUpdate(now()) @map("updated_at")
+  evidenceStatus      String      @default("none") @map("evidence_status")
+  evidenceDueAt       DateTime?   @map("evidence_due_at")
+  openSignals         Int         @default(0) @map("open_signals")
+  blockingSignals     Int         @default(0) @map("blocking_signals")
+  acceptedUntil       DateTime?   @map("accepted_until")
+  stateChangedAt      DateTime?   @map("state_changed_at")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @default(now()) @onUpdate(now()) @map("updated_at")
 
   @@unique([workspaceId, scfId])
+  @@check(expression: sql`weight BETWEEN 1 AND 10`, name: "control_weight")
+  @@check(expression: sql`(source = 'catalog') = (release_id IS NOT NULL)`, name: "control_source_release")
   @@map("control")
 }
 
 // ─── Evidence (spec 5.2) ──────────────────────────────────────────────────────────────────────
 
-// What a control needs as proof: an SCF evidence request item, or an `ATT-<scf id>` attestation.
+// What a control needs as proof: an SCF evidence request item, an `ATT-<scf id>` attestation, or a
+// custom item a member or the agent added (ADR 0067).
 
 model Evidence {
   // `createId(ID_PREFIXES.evidence)`.
   id                  String    @id
   workspaceId         String    @map("workspace_id")
   workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
-  // Such as `E-AST-13`, or `ATT-<scf id>`.
+  // `catalog` (copied by adoption) or `custom` (ADR 0067).
+  source              String    @default("catalog")
+  // Such as `E-AST-13`, `ATT-<scf id>`, or `E-<domain>-C<n>` for a custom item
+  // (`customEvidenceCode`).
   code                String
   name                String
   // Never synced.
   description         String?
   // `once`, `monthly`, `quarterly`, `semi_annual` or `yearly`.
   frequency           String
+  // When a member or the agent changed `name`, `description` or `frequency` of a catalog item.
+  // Adoption never overwrites an edited row.
+  editedAt            DateTime? @map("edited_at")
   ownerUserId         String?   @map("owner_user_id")
   owner               User?     @relation("EvidenceOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   automationPausedAt  DateTime? @map("automation_paused_at")
@@ -2237,51 +2291,56 @@ model SourceControlLink {
 
 model Task {
   // `createId(ID_PREFIXES.task)`.
-  id             String     @id
-  workspaceId    String     @map("workspace_id")
-  workspace      Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
+  id             String       @id
+  workspaceId    String       @map("workspace_id")
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade, index: false)
   title          String
   description    String?
   // `open`, `in_progress`, `done` or `canceled`.
-  status         String     @default("open")
+  status         String       @default("open")
   // `urgent`, `high`, `normal` or `low`.
-  priority       String     @default("normal")
-  assigneeUserId String?    @map("assignee_user_id")
-  assignee       User?      @relation("TaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
-  dueAt          DateTime?  @map("due_at")
+  priority       String       @default("normal")
+  assigneeUserId String?      @map("assignee_user_id")
+  assignee       User?        @relation("TaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  dueAt          DateTime?    @map("due_at")
   // `member`, `agent`, `workflow` or `hub:<listener>`.
-  producer       String     @default("member")
+  producer       String       @default("member")
   // A rule prefix and ids for hub tasks, such as `evidence:<id>`; null for member tasks.
-  subjectRef     String?    @map("subject_ref")
+  subjectRef     String?      @map("subject_ref")
   // Shown on the sheet: what closes a hub task.
-  closesWhen     String?    @map("closes_when")
+  closesWhen     String?      @map("closes_when")
   // A hub task's open records (ADR 0059): one per subject of its rule, with its own title,
   // assignee, due date and links (`TaskItem` in `@comp/compliance/tasks`). Empty for member tasks.
   items          Json(storage: jsonb) @default(json`[]`)
   // The items the agent's title and description were written for; null while the fixed text
   // shows. Only `TaskWriter` writes it.
-  wordsBasis     String?    @map("words_basis")
-  controlId      String?    @map("control_id")
-  control        Control?   @relation(fields: [controlId], references: [id], onDelete: SetNull)
-  evidenceId     String?    @map("evidence_id")
-  evidence       Evidence?  @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
-  riskId         String?    @map("risk_id")
-  risk           Risk?      @relation(fields: [riskId], references: [id], onDelete: SetNull)
-  personId       String?    @map("person_id")
-  person         Person?    @relation(fields: [personId], references: [id], onDelete: SetNull)
-  vendorId       String?    @map("vendor_id")
-  vendor         Vendor?    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  policyId       String?    @map("policy_id")
-  policy         Policy?    @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  wordsBasis     String?      @map("words_basis")
+  controlId      String?      @map("control_id")
+  control        Control?     @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  evidenceId     String?      @map("evidence_id")
+  evidence       Evidence?    @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
+  riskId         String?      @map("risk_id")
+  risk           Risk?        @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  personId       String?      @map("person_id")
+  person         Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+  vendorId       String?      @map("vendor_id")
+  vendor         Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  policyId       String?      @map("policy_id")
+  policy         Policy?      @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  // A framework or one of its requirements the task is about (ADR 0067).
+  frameworkId    String?      @map("framework_id")
+  framework      Framework?   @relation(fields: [frameworkId], references: [id], onDelete: SetNull)
+  requirementId  String?      @map("requirement_id")
+  requirement    Requirement? @relation(fields: [requirementId], references: [id], onDelete: SetNull)
   // Null for the hub.
-  createdById    String?    @map("created_by_id")
-  createdBy      User?      @relation("TaskAuthor", fields: [createdById], references: [id], onDelete: SetNull)
-  completedAt    DateTime?  @map("completed_at")
-  completedById  String?    @map("completed_by_id")
-  completedBy    User?      @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
-  archivedAt     DateTime?  @map("archived_at")
-  createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt      DateTime   @default(now()) @onUpdate(now()) @map("updated_at")
+  createdById    String?      @map("created_by_id")
+  createdBy      User?        @relation("TaskAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  completedAt    DateTime?    @map("completed_at")
+  completedById  String?      @map("completed_by_id")
+  completedBy    User?        @relation("TaskCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  archivedAt     DateTime?    @map("archived_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @default(now()) @onUpdate(now()) @map("updated_at")
 
   @@index([workspaceId, createdAt, id])
   // One task per rule and subject (spec 8.4.1); member tasks have no subject.

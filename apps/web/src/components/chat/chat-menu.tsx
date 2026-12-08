@@ -11,21 +11,23 @@ import {
   DropdownMenuTrigger,
 } from "@comp/ui/components/dropdown-menu";
 import { carbonIcon } from "@comp/ui/components/icon";
-import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { toast } from "sonner";
-import { type Chat, deleteChatMutation } from "../../lib/chats.ts";
-import { useShownPathname } from "../../lib/shown-path.ts";
+import { isShared } from "../../lib/chat-link.ts";
+import type { Chat } from "../../lib/chats.ts";
 import { folderOf } from "../../lib/sidebar-layout.ts";
+import { useShareChats } from "./share-menu.tsx";
 import type { ChatsApi } from "./use-chats.ts";
 
 export const MenuIcon = carbonIcon(overflowMenuHorizontal);
 
-/** What the menu asks its owner to open: dialogs live outside the menu so it can close first. */
+/**
+ * What the menu asks its owner to open: dialogs live outside the menu so it can close first
+ * (ChatDialogs renders them).
+ */
 export type ChatMenuRequest =
   | { readonly kind: "rename"; readonly chat: Chat }
-  | { readonly kind: "new-folder"; readonly chat: Chat };
+  | { readonly kind: "new-folder"; readonly chat: Chat }
+  | { readonly kind: "delete"; readonly chat: Chat };
 
 export interface ChatMenuProps {
   readonly chat: Chat;
@@ -36,21 +38,15 @@ export interface ChatMenuProps {
   readonly onRequest: (request: ChatMenuRequest) => void;
 }
 
-/** A chat's `…` menu: pin, folder, rename, delete (ADR 0018 says who may do what). */
+/**
+ * A chat's `…` menu: pin, folder, rename, share, delete (ADR 0018 says who may do what; ADR 0066
+ * lets the starter share by link). Delete asks first, in a dialog its owner opens.
+ */
 export function ChatMenu({ chat, api, userId, workspaceId, trigger, onRequest }: ChatMenuProps) {
-  const navigate = useNavigate();
-
-  const open = useShownPathname() === `/chats/${chat.id}`;
-
   const pinned = api.layout.pinned.includes(pinKey("chat", chat.id));
   const folder = folderOf(api.layout.folders, chat.id);
   const mine = chat.created_by_id === userId;
-
-  const remove = useMutation({
-    ...deleteChatMutation,
-    onSuccess: () => api.forgetChat(chat.id),
-    onError: (error) => toast.error(error.message),
-  });
+  const share = useShareChats(workspaceId);
 
   return (
     <DropdownMenu>
@@ -87,16 +83,20 @@ export function ChatMenu({ chat, api, userId, workspaceId, trigger, onRequest }:
         </DropdownMenuItem>
         {mine && (
           <>
+            <DropdownMenuItem onClick={() => void share.copyLinks([chat])}>
+              Copy link
+            </DropdownMenuItem>
+            {isShared(chat) && (
+              <DropdownMenuItem onClick={() => share.setShared([chat], false)}>
+                Stop sharing
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => {
-                if (open) void navigate({ to: "/" });
-
-                remove.mutate({ workspaceId, id: chat.id });
-              }}
+              onClick={() => onRequest({ kind: "delete", chat })}
             >
-              Delete
+              Delete…
             </DropdownMenuItem>
           </>
         )}

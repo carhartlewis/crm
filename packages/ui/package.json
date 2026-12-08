@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./components/*": "./src/components/*.tsx",
+    "./components/agent-activity-view": "./src/components/agent-activity-view.ts",
     "./components/markdown": "./src/components/markdown.tsx",
     "./components/ai-elements/conversation": "./src/components/ai-elements/conversation.tsx",
     "./components/ai-elements/message": "./src/components/ai-elements/message.tsx",
@@ -43,6 +44,7 @@
     "./patterns/data-table/use-table-selection": "./src/patterns/data-table/use-table-selection.ts",
     "./patterns/entity-sheet": "./src/patterns/entity-sheet.tsx",
     "./patterns/empty-cell": "./src/patterns/empty-cell.tsx",
+    "./patterns/floating-selection-bar": "./src/patterns/floating-selection-bar.tsx",
     "./patterns/formatted-date": "./src/patterns/formatted-date.tsx",
     "./patterns/page-shell": "./src/patterns/page-shell.tsx",
     "./patterns/question-card": "./src/patterns/question-card.tsx",
@@ -101,7 +103,6 @@
     "@carbon/icons": "11.92.0",
     "@fontsource-variable/geist": "5.3.0",
     "@leeoniya/ufuzzy": "1.0.19",
-    "@paper-design/shaders-react": "0.0.82",
     "@pierre/highlights": "0.5.1",
     "@pierre/words": "0.3.0",
     "@supermemory/memory-graph": "0.3.0",

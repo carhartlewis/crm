@@ -1,7 +1,9 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { desktopBridge, type NativeTab } from "@comp/core/desktop";
 import { AgentCursor } from "@comp/ui/components/agent-cursor";
+import { cn } from "@comp/ui/lib/utils";
 import { isWebview, nativeBrowsers, tabLayout } from "../../lib/native-browser.ts";
+import { PaneActivity } from "./pane-activity.tsx";
 
 /**
  * Electron reads `allowpopups` at attach, and React drops `true` for unknown attributes: the
@@ -115,6 +117,9 @@ function HostedTab({ chat, partition, tab }: { chat: string; partition: string; 
           className="absolute top-0 left-0 flex bg-white"
           style={{ transformOrigin: "top left" }}
         />
+        <TabHoldStill chat={chat} tab={tab} />
+        <TabActivity chat={chat} tab={tab} />
+        {/* After the activity, so the agent's pointer draws over its chip. */}
         <TabCursor chat={chat} tab={tab} />
       </div>
     </div>
@@ -123,11 +128,96 @@ function HostedTab({ chat, partition, tab }: { chat: string; partition: string; 
 
 const noPointer = () => () => undefined;
 
-/** The agent's cursor over its own tab while it has control and the pane shows that tab. */
-function TabCursor({ chat, tab }: { chat: string; tab: NativeTab }) {
-  const slot = useSyncExternalStore(nativeBrowsers.slots.subscribe, () =>
+const useSlot = (chat: string) =>
+  useSyncExternalStore(nativeBrowsers.slots.subscribe, () =>
     nativeBrowsers.slots.snapshot().get(chat),
   );
+
+/**
+ * The tab's page as it showed, over its webview while a screenshot lays the page out at desktop
+ * width (ADR 0065). It is the same picture as the page, so it shows at once and only fades when
+ * the page is back. It takes the person's clicks meanwhile: the page under it has moved.
+ */
+function TabHoldStill({ chat, tab }: { chat: string; tab: NativeTab }) {
+  const hold = useSyncExternalStore(nativeBrowsers.holds.subscribe, () =>
+    nativeBrowsers.holds.get(chat, tab.id),
+  );
+
+  if (!hold) return null;
+
+  return <HoldImage key={hold.id} id={hold.id} image={hold.image} ending={hold.ending} />;
+}
+
+function HoldImage({ id, image, ending }: { id: string; image: string; ending: boolean }) {
+  // Main goes on once the still is drawn, so the page never reflows in sight.
+  const drawn = useCallback(
+    (node: HTMLImageElement | null) => {
+      if (!node) return;
+
+      void node
+        .decode()
+        .catch(() => undefined)
+        .then(() => requestAnimationFrame(() => nativeBrowsers.holds.ready(id)));
+    },
+    [id],
+  );
+
+  return (
+    <img
+      ref={drawn}
+      src={image}
+      alt=""
+      draggable={false}
+      data-native-hold
+      className={cn(
+        "absolute inset-0 size-full cursor-progress select-none transition-opacity duration-180 ease-fade",
+        ending && "opacity-0",
+      )}
+    />
+  );
+}
+
+/** What the agent is doing (ADR 0065), over the tab while the pane shows it. */
+function TabActivity({ chat, tab }: { chat: string; tab: NativeTab }) {
+  const slot = useSlot(chat);
+
+  const activity = useSyncExternalStore(
+    slot?.activity?.subscribeActivity ?? noPointer,
+    () => slot?.activity?.activitySnapshot() ?? null,
+  );
+
+  const preview = useSyncExternalStore(nativeBrowsers.previews.subscribe, () =>
+    nativeBrowsers.previews.get(chat),
+  );
+
+  const thumbnail = useSyncExternalStore(
+    slot?.activity?.subscribeActivity ?? noPointer,
+    () => slot?.activity?.thumbnailSnapshot?.() ?? null,
+  );
+
+  const rect = useSyncExternalStore(nativeBrowsers.rects.subscribe, () =>
+    nativeBrowsers.rects.get(chat),
+  );
+
+  if (!slot || slot.tab !== tab.id) return null;
+
+  return (
+    <PaneActivity
+      activity={activity}
+      shownTab={tab.id}
+      // The slot hides the cursor only while the agent waits for the person to sign in.
+      waitingForSignin={!slot.cursor}
+      agentTab={tab.agent ? tab.id : undefined}
+      thumbnail={thumbnail}
+      preview={preview}
+      size={rect && tabLayout("shown", slot, rect, rect).css}
+    />
+  );
+}
+
+/** The agent's cursor over its own tab while it has control and the pane shows that tab. */
+function TabCursor({ chat, tab }: { chat: string; tab: NativeTab }) {
+  const slot = useSlot(chat);
 
   const rect = useSyncExternalStore(nativeBrowsers.rects.subscribe, () =>
     nativeBrowsers.rects.get(chat),
@@ -149,6 +239,7 @@ function TabCursor({ chat, tab }: { chat: string; tab: NativeTab }) {
       y={Math.min(1, Math.max(0, pointer.y / css.height))}
       phase={pointer.phase}
       sequence={pointer.sequence}
+      gone={pointer.gone}
     />
   );
 }

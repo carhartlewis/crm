@@ -1148,6 +1148,13 @@
                   "kind": "scalar"
                 }
               },
+              "kind": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "lastMessageAt": {
                 "nullable": false,
                 "type": {
@@ -1184,6 +1191,16 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                }
+              },
+              "sharedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
                 }
               },
               "title": {
@@ -1259,6 +1276,9 @@
                 "id": {
                   "column": "id"
                 },
+                "kind": {
+                  "column": "kind"
+                },
                 "lastMessageAt": {
                   "column": "last_message_at"
                 },
@@ -1273,6 +1293,9 @@
                 },
                 "sessionId": {
                   "column": "session_id"
+                },
+                "sharedAt": {
+                  "column": "shared_at"
                 },
                 "title": {
                   "column": "title"
@@ -2897,6 +2920,16 @@
                   "kind": "scalar"
                 }
               },
+              "editedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "evidenceDueAt": {
                 "nullable": true,
                 "type": {
@@ -2971,13 +3004,20 @@
                 }
               },
               "releaseId": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
               "scfId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -3052,7 +3092,7 @@
               },
               "release": {
                 "cardinality": "N:1",
-                "nullable": false,
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "releaseId"
@@ -3103,6 +3143,9 @@
                 "domainCode": {
                   "column": "domain_code"
                 },
+                "editedAt": {
+                  "column": "edited_at"
+                },
                 "evidenceDueAt": {
                   "column": "evidence_due_at"
                 },
@@ -3138,6 +3181,9 @@
                 },
                 "scfId": {
                   "column": "scf_id"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "state": {
                   "column": "state"
@@ -4931,6 +4977,16 @@
                   "kind": "scalar"
                 }
               },
+              "editedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "frequency": {
                 "nullable": false,
                 "type": {
@@ -4961,6 +5017,13 @@
               },
               "ownerUserId": {
                 "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -5049,6 +5112,9 @@
                 "description": {
                   "column": "description"
                 },
+                "editedAt": {
+                  "column": "edited_at"
+                },
                 "frequency": {
                   "column": "frequency"
                 },
@@ -5063,6 +5129,9 @@
                 },
                 "ownerUserId": {
                   "column": "owner_user_id"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "status": {
                   "column": "status"
@@ -6373,6 +6442,13 @@
                   }
                 }
               },
+              "description": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "fdis": {
                 "many": {
                   "elementNullable": false
@@ -6415,7 +6491,7 @@
                 }
               },
               "releaseId": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -6432,6 +6508,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -6469,7 +6552,7 @@
               },
               "release": {
                 "cardinality": "N:1",
-                "nullable": false,
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "releaseId"
@@ -6511,6 +6594,9 @@
                 "archivedAt": {
                   "column": "archived_at"
                 },
+                "description": {
+                  "column": "description"
+                },
                 "fdis": {
                   "column": "fdis"
                 },
@@ -6534,6 +6620,9 @@
                 },
                 "sort": {
                   "column": "sort"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "status": {
                   "column": "status"
@@ -11743,7 +11832,7 @@
           "Requirement": {
             "fields": {
               "catalogId": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -11754,6 +11843,16 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                }
+              },
+              "editedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
                 }
               },
               "frameworkId": {
@@ -11791,6 +11890,16 @@
                   "kind": "scalar"
                 }
               },
+              "removedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "scored": {
                 "nullable": false,
                 "type": {
@@ -11802,6 +11911,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -11862,6 +11978,9 @@
                 "code": {
                   "column": "code"
                 },
+                "editedAt": {
+                  "column": "edited_at"
+                },
                 "frameworkId": {
                   "column": "framework_id"
                 },
@@ -11877,11 +11996,17 @@
                 "parentCode": {
                   "column": "parent_code"
                 },
+                "removedAt": {
+                  "column": "removed_at"
+                },
                 "scored": {
                   "column": "scored"
                 },
                 "sort": {
                   "column": "sort"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "text": {
                   "column": "text"
@@ -11903,6 +12028,16 @@
                   "kind": "scalar"
                 }
               },
+              "editedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "relationship": {
                 "nullable": false,
                 "type": {
@@ -11910,7 +12045,24 @@
                   "kind": "scalar"
                 }
               },
+              "removedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "requirementId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -11987,11 +12139,20 @@
                 "controlId": {
                   "column": "control_id"
                 },
+                "editedAt": {
+                  "column": "edited_at"
+                },
                 "relationship": {
                   "column": "relationship"
                 },
+                "removedAt": {
+                  "column": "removed_at"
+                },
                 "requirementId": {
                   "column": "requirement_id"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "strength": {
                   "column": "strength"
@@ -14946,6 +15107,13 @@
                   "kind": "scalar"
                 }
               },
+              "frameworkId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -14983,6 +15151,13 @@
               },
               "producer": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "requirementId": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -15129,6 +15304,22 @@
                   "namespace": "public"
                 }
               },
+              "framework": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "frameworkId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Framework",
+                  "namespace": "public"
+                }
+              },
               "person": {
                 "cardinality": "N:1",
                 "nullable": true,
@@ -15158,6 +15349,22 @@
                 },
                 "to": {
                   "model": "Policy",
+                  "namespace": "public"
+                }
+              },
+              "requirement": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "requirementId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Requirement",
                   "namespace": "public"
                 }
               },
@@ -15245,6 +15452,9 @@
                 "evidenceId": {
                   "column": "evidence_id"
                 },
+                "frameworkId": {
+                  "column": "framework_id"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -15262,6 +15472,9 @@
                 },
                 "producer": {
                   "column": "producer"
+                },
+                "requirementId": {
+                  "column": "requirement_id"
                 },
                 "riskId": {
                   "column": "risk_id"
@@ -20761,6 +20974,13 @@
               "uniques": []
             },
             "chat": {
+              "checks": [
+                {
+                  "expression": "kind IN ('chat', 'research', 'preview', 'browser', 'evidence')",
+                  "name": "chat_kind_b299644b",
+                  "prefix": "chat_kind"
+                }
+              ],
               "columns": {
                 "auto_title": {
                   "codecId": "pg/bool@1",
@@ -20787,6 +21007,15 @@
                 "id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": false
+                },
+                "kind": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "chat"
+                  },
                   "nullable": false
                 },
                 "last_message_at": {
@@ -20820,6 +21049,14 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "shared_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "title": {
                   "codecId": "pg/text@1",
@@ -22163,6 +22400,18 @@
               "uniques": []
             },
             "control": {
+              "checks": [
+                {
+                  "expression": "(source = 'catalog') = (release_id IS NOT NULL)",
+                  "name": "control_source_release_f0dff45c",
+                  "prefix": "control_source_release"
+                },
+                {
+                  "expression": "weight BETWEEN 1 AND 10",
+                  "name": "control_weight_175f364e",
+                  "prefix": "control_weight"
+                }
+              ],
               "columns": {
                 "accepted_until": {
                   "codecId": "pg/timestamptz-date@1",
@@ -22207,6 +22456,14 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "edited_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "evidence_due_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -22276,11 +22533,20 @@
                 "release_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "scf_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "catalog"
+                  },
                   "nullable": false
                 },
                 "state": {
@@ -23968,6 +24234,14 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "edited_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "frequency": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -23992,6 +24266,15 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "catalog"
+                  },
+                  "nullable": false
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -25204,6 +25487,11 @@
                   "expression": "array_position(\"profiles\", NULL) IS NULL",
                   "name": "framework_profiles_elem_not_null_4ef0567b",
                   "prefix": "framework_profiles_elem_not_null"
+                },
+                {
+                  "expression": "(source = 'catalog') = (release_id IS NOT NULL)",
+                  "name": "framework_source_release_f0dff45c",
+                  "prefix": "framework_source_release"
                 }
               ],
               "columns": {
@@ -25227,6 +25515,11 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "description": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "fdis": {
                   "codecId": "pg/text@1",
@@ -25266,7 +25559,7 @@
                 "release_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "score_unit": {
                   "codecId": "pg/text@1",
@@ -25279,6 +25572,15 @@
                   "default": {
                     "kind": "literal",
                     "value": 0
+                  },
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "catalog"
                   },
                   "nullable": false
                 },
@@ -29898,16 +30200,31 @@
               "uniques": []
             },
             "requirement": {
+              "checks": [
+                {
+                  "expression": "(source = 'catalog') = (catalog_id IS NOT NULL)",
+                  "name": "requirement_source_catalog_3278033b",
+                  "prefix": "requirement_source_catalog"
+                }
+              ],
               "columns": {
                 "catalog_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "code": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "edited_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "framework_id": {
                   "codecId": "pg/text@1",
@@ -29934,6 +30251,14 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "removed_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "scored": {
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
@@ -29942,6 +30267,15 @@
                 "sort": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "catalog"
+                  },
                   "nullable": false
                 },
                 "text": {
@@ -30019,20 +30353,52 @@
               ]
             },
             "requirement_control": {
+              "checks": [
+                {
+                  "expression": "strength BETWEEN 1 AND 10",
+                  "name": "requirement_control_strength_0989eb94",
+                  "prefix": "requirement_control_strength"
+                }
+              ],
               "columns": {
                 "control_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "edited_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "relationship": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "removed_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "requirement_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "catalog"
+                  },
                   "nullable": false
                 },
                 "strength": {
@@ -32664,6 +33030,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "framework_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -32705,6 +33076,11 @@
                     "value": "member"
                   },
                   "nullable": false
+                },
+                "requirement_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "risk_id": {
                   "codecId": "pg/text@1",
@@ -32918,6 +33294,46 @@
                 },
                 {
                   "index": {
+                    "name": "task_framework_id_idx_4eaa2fa7"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "framework_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "task"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "framework"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "task_requirement_id_idx_f9044c84"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "requirement_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "task"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "requirement"
+                  }
+                },
+                {
+                  "index": {
                     "name": "task_created_by_id_idx_2b1d9a03"
                   },
                   "onDelete": "setNull",
@@ -33000,6 +33416,14 @@
                 },
                 {
                   "columns": [
+                    "framework_id"
+                  ],
+                  "name": "task_framework_id_idx_4eaa2fa7",
+                  "prefix": "task_framework_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "person_id"
                   ],
                   "name": "task_person_id_idx_a46b3a83",
@@ -33012,6 +33436,14 @@
                   ],
                   "name": "task_policy_id_idx_7bceb98c",
                   "prefix": "task_policy_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "requirement_id"
+                  ],
+                  "name": "task_requirement_id_idx_f9044c84",
+                  "prefix": "task_requirement_id_idx",
                   "unique": false
                 },
                 {
@@ -36635,7 +37067,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9a6ec0f757473e0dfd7cb342f76798fec17663536f67908a52b37ec25ea84c8d"
+    "storageHash": "7d573b2d2e4905ffaafd6d3294bc79429f8bb23fb7ddc2d2bfb766594d4b5f2d"
   },
   "execution": {
     "executionHash": "a16d5d2f75cadaecb863afe9ed4dcdd4218b10a6bee3b18f844cd3c8a2019be8",

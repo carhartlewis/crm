@@ -18,7 +18,7 @@ import {
   parseSidebarLayout,
 } from "@comp/core/chat";
 import { isChatRecordKind, isRecordOfKind } from "@comp/core/records";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 import { dieOnStoreError, type StoreError } from "../../platform/failures.ts";
 import type { ChatsDeps } from "./chats-access.ts";
 import {
@@ -177,6 +177,23 @@ export function chatsWrites(
     return { txid };
   }, dieOnStoreError);
 
+  /**
+   * Shares the chat by link with the members of its workspace, or makes it private again
+   * (ADR 0066). Only its starter does; anyone else gets Not found.
+   */
+  const share = Effect.fn("Chats.share")(function* (actor: ChatActor, id: string, shared: boolean) {
+    const sharedAt = shared ? yield* DateTime.nowAsDate : null;
+
+    const { txid } = yield* write(actor, (workspaceId, tx) =>
+      Effect.gen(function* () {
+        yield* ownChat(actor, workspaceId, tx, id);
+        yield* tx.updateChat(id, { sharedAt });
+      }),
+    );
+
+    return { txid };
+  }, dieOnStoreError);
+
   const remove = Effect.fn("Chats.remove")(function* (actor: ChatActor, id: string) {
     const { result: sessionId, txid } = yield* write(actor, (workspaceId, tx) =>
       Effect.gen(function* () {
@@ -245,5 +262,5 @@ export function chatsWrites(
     return { txid };
   }, dieOnStoreError);
 
-  return { create, update, remove, titleFromAgent, saveSidebar };
+  return { create, update, share, remove, titleFromAgent, saveSidebar };
 }

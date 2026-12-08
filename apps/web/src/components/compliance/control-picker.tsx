@@ -20,15 +20,15 @@ const CheckIcon = carbonIcon(checkmark16);
 /** At most this many controls list while searching; the rest are a narrower query away. */
 const LIMIT = 50;
 
-/** The controls a framework maps, the ones a picker offers, by SCF id. */
+/** The controls a framework maps, the ones a picker offers, by code. */
 export const pickableControls = (controls: readonly Control[]) =>
   controls
     .filter((control) => control.in_scope)
     .toSorted((left, right) => left.scf_id.localeCompare(right.scf_id));
 
 /**
- * Picks controls by SCF id or name from a searchable list (a policy's or a risk's controls).
- * Ranked as ⌘K ranks, so `IAC-02` and "identity" both find it.
+ * Picks controls by code (an SCF id or a custom control's code) or name from a searchable list
+ * (a policy's or a risk's controls). Ranked as ⌘K ranks, so `IAC-02` and "identity" both find it.
  */
 export function ControlPicker({
   label,
@@ -97,7 +97,7 @@ export function ControlPicker({
         <Command shouldFilter={false}>
           <CommandInput
             onValueChange={setQuery}
-            placeholder="Search by SCF id or name…"
+            placeholder="Search by code or name…"
             value={query}
           />
           <CommandList>

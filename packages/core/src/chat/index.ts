@@ -361,3 +361,16 @@ export {
   type ComposerFramework,
   type ComposerContext,
 } from "./recommendations.ts";
+
+export {
+  CHAT_KIND_TOOL_NAME_MAX,
+  CHAT_KIND_TOOLS_MAX,
+  CHAT_KINDS,
+  type ChatKind,
+  chatKindOfTools,
+  chatKindRank,
+  chatKindsBelow,
+  DEFAULT_CHAT_KIND,
+  higherChatKind,
+  isChatKind,
+} from "./kind.ts";

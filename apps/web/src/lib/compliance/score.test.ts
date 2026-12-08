@@ -6,6 +6,7 @@ import {
   requirementScore,
   type ScoredControl,
   type ScoredLink,
+  type ScoredRequirement,
 } from "./score.ts";
 
 const control = (
@@ -21,7 +22,10 @@ const link = (
   control_id: string,
   strength: number,
   relationship = "intersects_with",
-): ScoredLink => ({ requirement_id, control_id, strength, relationship });
+  removed_at: string | null = null,
+): ScoredLink => ({ requirement_id, control_id, strength, relationship, removed_at });
+
+const REMOVED = "2026-12-07T10:00:00Z";
 
 const byId = (controls: readonly ScoredControl[]) => new Map(controls.map((row) => [row.id, row]));
 
@@ -116,12 +120,12 @@ describe("requirementScore", () => {
   });
 });
 
-const requirement = (id: string, mapped = true, scored = true) => ({
-  id,
-  framework_id: "frm",
-  mapped,
-  scored,
-});
+const requirement = (
+  id: string,
+  mapped = true,
+  scored = true,
+  removed_at: string | null = null,
+): ScoredRequirement => ({ id, framework_id: "frm", mapped, scored, removed_at });
 
 describe("frameworkScore", () => {
   test("weights requirements, and stays at 99 or under while one is not met", () => {
@@ -170,5 +174,49 @@ describe("frameworkScore", () => {
     expect(
       frameworkScore([requirement("r1"), requirement("r2", false, false)], links, controls),
     ).toEqual({ percent: null, met: 0, scored: 0, unmapped: 1 });
+  });
+
+  // ADR 0067: removed rows leave the score, as the API's frameworkScoreIn skips them.
+  test("a removed link counts for nothing, and the index leaves it out", () => {
+    const controls = byId([control("a", 10, "implemented"), control("b", 10, "not_started")]);
+
+    const links = [
+      link("r1", "a", 10, "equal"),
+      link("r1", "b", 10, "equal", REMOVED),
+      link("r2", "b", 10, "equal", REMOVED),
+    ];
+
+    const index = linksByRequirement(links);
+
+    expect(index.get("r1")?.map((row) => row.control_id)).toEqual(["a"]);
+    expect(index.has("r2")).toBe(false);
+    // Read directly, the removed link to a control not started still leaves the requirement met.
+    expect(requirementScore(links.slice(0, 2), controls)).toMatchObject({ score: 1, met: true });
+  });
+
+  test("a removed requirement leaves the score and the unmapped count", () => {
+    const controls = byId([control("a", 10, "implemented"), control("b", 10, "not_started")]);
+    const links = linksByRequirement([link("r1", "a", 10, "equal"), link("r2", "b", 10, "equal")]);
+
+    expect(
+      frameworkScore(
+        [
+          requirement("r1"),
+          requirement("r2", false, false, REMOVED),
+          requirement("r3", false, false, REMOVED),
+        ],
+        links,
+        controls,
+      ),
+    ).toEqual({ percent: 100, met: 1, scored: 1, unmapped: 0 });
+  });
+
+  test('a custom requirement with no live link is unmapped: "No control"', () => {
+    const controls = byId([control("CUSTOM-1", 5, "implemented")]);
+    const links = linksByRequirement([link("nw-1", "CUSTOM-1", 10, "equal")]);
+
+    expect(
+      frameworkScore([requirement("nw-1"), requirement("nw-2", false, false)], links, controls),
+    ).toEqual({ percent: 100, met: 1, scored: 1, unmapped: 1 });
   });
 });

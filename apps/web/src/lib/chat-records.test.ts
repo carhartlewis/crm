@@ -32,8 +32,21 @@ describe("chatRecords", () => {
       evidenceControls: [],
     });
 
-    expect(records.map((record) => [record.kind, record.names])).toEqual([
-      ["control", ["IAC-08 (Role Membership)", "IAC-08 Role Membership", "IAC-08"]],
+    expect(records.map((record) => [record.kind, record.names, record.label])).toEqual([
+      ["control", ["IAC-08 (Role Membership)", "IAC-08 Role Membership", "IAC-08"], undefined],
+    ]);
+  });
+
+  test("a custom control goes by its code, as an SCF control goes by its id (ADR 0067)", () => {
+    const records = chatRecords({
+      hits: [hit("control", "ctl_2", "NW-SEG-1 Role Membership")],
+      controls: [control("ctl_2", "NW-SEG-1", true)],
+      evidence: [],
+      evidenceControls: [],
+    });
+
+    expect(records.map((record) => record.names)).toEqual([
+      ["NW-SEG-1 (Role Membership)", "NW-SEG-1 Role Membership", "NW-SEG-1"],
     ]);
   });
 
@@ -54,9 +67,28 @@ describe("chatRecords", () => {
     expect(records[0]?.sheets).toEqual([{ kind: "control", id: "ctl_in", tab: "evidence" }]);
     expect(mentionableRecords(records).map((record) => record.name)).toEqual([
       "E-IAC-08 (User list)",
+      "User list (E-IAC-08)",
+      "E-IAC-08: User list",
+      "E-IAC-08 — User list",
+      "E-IAC-08 – User list",
+      "E-IAC-08 - User list",
       "E-IAC-08 User list",
       "E-IAC-08",
       "User list",
     ]);
+  });
+
+  test("an evidence chip shows the item's name, even where the chat wrote its code", () => {
+    const records = chatRecords({
+      hits: [],
+      controls: [control("ctl_in", "IAC-08", true)],
+      evidence: [item],
+      evidenceControls: [{ workspace_id: "ws", evidence_id: "evd_1", control_id: "ctl_in" }],
+    });
+
+    expect(records[0]?.label).toBe("User list");
+    expect(new Set(mentionableRecords(records).map((record) => record.label))).toEqual(
+      new Set(["User list"]),
+    );
   });
 });

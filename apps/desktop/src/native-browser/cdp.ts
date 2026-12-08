@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Option, Schema } from "effect";
+import { NATIVE_HOLD_WAIT_MS } from "./hold.ts";
 import { type DecodePng, joinTiles, type Rect, screenshotTiles } from "./screenshot-tiles.ts";
 
 /** One tab of a chat's native browser, as the CDP relay drives it: a webview's debugger. */
@@ -151,9 +152,47 @@ export interface ScreenshotOptions {
    * window, or Chrome), but not for a webview (`screenshotTiles`).
    */
   readonly decodePng?: DecodePng | undefined;
+  /**
+   * Holds the person's view of the tab still while the page lays out at the capture width, and
+   * resolves with the release (ADR 0065). The shot waits for it at most `NATIVE_HOLD_WAIT_MS`.
+   */
+  readonly hold?: ((tabId: string) => Promise<() => void>) | undefined;
 }
 
 const settleAtCaptureWidth = () => new Promise<void>((done) => setTimeout(done, CAPTURE_SETTLE_MS));
+
+/**
+ * Holds the person's view of `tabId` and returns its release. It waits for the hold at most
+ * `NATIVE_HOLD_WAIT_MS`; a hold that comes later is released as soon as it comes, if the shot is
+ * done by then. A hold that fails holds nothing.
+ */
+async function heldView(hold: ScreenshotOptions["hold"], tabId: string) {
+  if (!hold) return () => undefined;
+
+  let release: (() => void) | undefined;
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const held = (async () => {
+    const answer = await hold(tabId).catch(() => () => undefined);
+
+    if (done) answer();
+    else release = answer;
+  })();
+
+  await Promise.race([
+    held,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, NATIVE_HOLD_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+
+  return () => {
+    done = true;
+    release?.();
+  };
+}
 
 /**
  * Captures `area` through the tab's debugger in parts no larger than `view`, the size the tab
@@ -211,13 +250,16 @@ async function capturedInParts(
  * that each fit the pane, and the parts are joined (`capturedInParts`). A pane at least
  * `CAPTURE_WIDTH` wide keeps the shot the driver asked for, in parts when it is taller than the
  * pane.
+ *
+ * While the layout is at the capture width, the person's view of the tab is held still
+ * (`options.hold`, ADR 0065): they see the page as it was, not the reflow and the snap back.
  */
 export async function wideScreenshot(
   tab: BrowserTab,
   params: CdpParams,
   options: ScreenshotOptions = {},
 ) {
-  const { settle = settleAtCaptureWidth, decodePng } = options;
+  const { settle = settleAtCaptureWidth, decodePng, hold } = options;
   const before = await layoutOf(tab);
 
   if (!before) return tab.send("Page.captureScreenshot", params);
@@ -246,15 +288,15 @@ export async function wideScreenshot(
   }
 
   const height = Math.max(Math.round(view.height), CAPTURE_MIN_HEIGHT);
-
-  await tab.send("Emulation.setDeviceMetricsOverride", {
-    width: CAPTURE_WIDTH,
-    height,
-    deviceScaleFactor: 0,
-    mobile: false,
-  });
+  const release = await heldView(hold, tab.id);
 
   try {
+    await tab.send("Emulation.setDeviceMetricsOverride", {
+      width: CAPTURE_WIDTH,
+      height,
+      deviceScaleFactor: 0,
+      mobile: false,
+    });
     await settle();
 
     const after = await layoutOf(tab);
@@ -269,6 +311,7 @@ export async function wideScreenshot(
     );
   } finally {
     await tab.send("Emulation.clearDeviceMetricsOverride", undefined).catch(() => undefined);
+    release();
   }
 }
 
@@ -283,7 +326,7 @@ export function cdpConnection(
   tabs: BrowserTabs,
   send: (message: string) => void,
   version: { product: string; userAgent: string },
-  options: { decodePng?: DecodePng | undefined } = {},
+  options: Pick<ScreenshotOptions, "decodePng" | "hold"> = {},
 ) {
   const sessions = new Map<string, { tab: BrowserTab; stop: () => void }>();
   let discovering = false;
@@ -449,7 +492,10 @@ export function cdpConnection(
 
       const result =
         method === "Page.captureScreenshot"
-          ? await wideScreenshot(session.tab, params, { decodePng: options.decodePng })
+          ? await wideScreenshot(session.tab, params, {
+              decodePng: options.decodePng,
+              hold: options.hold,
+            })
           : await session.tab.send(method, params);
 
       reply({ id, result, sessionId });

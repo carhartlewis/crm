@@ -52,6 +52,8 @@ class FakeSocket extends EventTarget {
 /** Stand-ins for eve stream events. */
 interface FakeEvent {
   readonly type: string;
+  readonly data?: object;
+  readonly meta?: object;
 }
 
 /** A failed agent call. */
@@ -306,6 +308,273 @@ describe("who sees and changes a chat", () => {
     expect(rows().chats.get(id)).toMatchObject({ title: "Q4 pipeline" });
     expect(await outcome(chats.remove(alice, id))).toBe("Success");
     expect(calls).toContain("end ses_1");
+  });
+});
+
+/** Alice's chat, where Carol is a member of both workspaces with the other one active. */
+async function sharedSetup() {
+  const memory = createMemoryChatStore(
+    ["ws_a:alice:owner", "ws_a:bob", "ws_b:mallory", "ws_a:carol", "ws_b:carol"],
+    { alice: "Alice Adams" },
+  );
+
+  const eve = fakeAgent();
+  const kv = createMemoryKv();
+  const chats = await build({ store: memory.store, agent: eve.agent, kv });
+  const id = chatId();
+
+  await run(chats.create(alice, { id, title: "Pipeline" }));
+
+  return { ...memory, ...eve, kv, chats, id };
+}
+
+const post = () => new Request("http://api.test/x", { method: "POST", body: "{}" });
+
+/** Where an event sits in line 1 of a session's stream. */
+const lineOne = (index: number) => ({
+  position: { line: 1, index },
+  at: "2026-12-07T09:00:00Z",
+});
+
+describe("a chat shared by link (ADR 0066)", () => {
+  const carolInB = person("carol", "ws_b");
+
+  test("a private chat is its starter's alone; shared, every member of its workspace reads it", async () => {
+    const { chats, rows, id } = await sharedSetup();
+
+    expect(await run(chats.summary(alice, id))).toEqual({
+      id,
+      title: "Pipeline",
+      kind: "chat",
+      recordKind: null,
+      recordId: null,
+      createdById: "alice",
+      starterName: "Alice Adams",
+      sharedAt: null,
+      readOnly: false,
+    });
+    expect(await outcome(chats.summary(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.history(bob, id))).toBe("NotFound");
+
+    expect(await run(chats.share(alice, id, true))).toEqual({ txid: expect.any(Number) });
+    expect(rows().chats.get(id)?.sharedAt).toBeInstanceOf(Date);
+
+    const read = await run(chats.summary(bob, id));
+
+    expect(read).toMatchObject({
+      id,
+      title: "Pipeline",
+      starterName: "Alice Adams",
+      readOnly: true,
+    });
+    expect(read.sharedAt).toBe(rows().chats.get(id)?.sharedAt?.toISOString() ?? "missing");
+    expect(await outcome(chats.history(bob, id))).toBe("Success");
+    expect((await run(chats.summary(alice, id))).readOnly).toBe(false);
+
+    // Another workspace's member, and a member whose active workspace is another, get Not found.
+    expect(await outcome(chats.summary(mallory, id))).toBe("NotFound");
+    expect(await outcome(chats.history(mallory, id))).toBe("NotFound");
+    expect(await outcome(chats.summary(carolInB, id))).toBe("NotFound");
+    expect(await outcome(chats.history(carolInB, id))).toBe("NotFound");
+    // Someone in no workspace learns nothing either.
+    expect(await outcome(chats.history(person("erin"), id))).toBe("NoActiveWorkspace");
+  });
+
+  test("only the starter shares or unshares; unsharing ends reading", async () => {
+    const { chats, rows, id } = await sharedSetup();
+
+    expect(await outcome(chats.share(bob, id, true))).toBe("NotFound");
+    expect(rows().chats.get(id)?.sharedAt ?? null).toBeNull();
+
+    await run(chats.share(alice, id, true));
+
+    expect(await outcome(chats.share(bob, id, false))).toBe("NotFound");
+    expect(await outcome(chats.share(mallory, id, false))).toBe("NotFound");
+    expect(rows().chats.get(id)?.sharedAt).toBeInstanceOf(Date);
+
+    await run(chats.share(alice, id, false));
+
+    expect(rows().chats.get(id)?.sharedAt).toBeNull();
+    expect(await outcome(chats.history(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.summary(bob, id))).toBe("NotFound");
+    expect(await run(chats.summary(alice, id))).toMatchObject({ sharedAt: null, readOnly: false });
+  });
+
+  test("a shared chat stops opening for readers when its starter leaves the workspace", async () => {
+    const { chats, removeMember, id } = await sharedSetup();
+
+    await run(chats.share(alice, id, true));
+
+    expect(await outcome(chats.history(bob, id))).toBe("Success");
+
+    removeMember("ws_a", "alice");
+
+    expect(await outcome(chats.history(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.summary(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.history(carolInB, id))).toBe("NotFound");
+  });
+
+  test("sharing takes the time from the clock", async () => {
+    const { chats, rows, id } = await sharedSetup();
+    const clock = ManagedRuntime.make(TestClock.layer());
+
+    await clock.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 7, 9, 30));
+        yield* chats.share(alice, id, true);
+      }),
+    );
+    await clock.dispose();
+
+    expect(rows().chats.get(id)?.sharedAt?.toISOString()).toBe("2026-12-07T09:30:00.000Z");
+  });
+
+  test("a reader only reads: sending, controls, the browser, files and changes stay the starter's", async () => {
+    const { chats, calls, id } = await sharedSetup();
+    const text = new TextEncoder().encode("notes").toBase64();
+
+    await run(chats.share(alice, id, true));
+    calls.length = 0;
+
+    const sends = [
+      "/eve/v1/session/ses_1",
+      "/eve/v1/session/ses_1/cancel",
+      "/eve/v1/session/ses_1/compact",
+      "/eve/v1/session/ses_1/clear",
+    ].map((path) => outcome(chats.forward(bob, id, path, post())));
+
+    const reads = [
+      "/eve/v1/session/ses_1/stream",
+      "/eve/v1/browser/ses_1/stream",
+      "/eve/v1/browser/ses_1/action",
+      "/eve/v1/browser/ses_1/relay/up",
+      "/eve/v1/browser/ses_1/relay/down",
+    ].map((path) => outcome(chats.forward(bob, id, path, get())));
+
+    // The agent proxy stays the starter's: a reader's live stream too (they re-read the history).
+    expect(await Promise.all([...sends, ...reads])).toEqual(Array(9).fill("NotFound"));
+
+    expect(await outcome(chats.relayTicket(bob, id, "/eve/v1/browser/ses_1/relay/ws"))).toBe(
+      "NotFound",
+    );
+    expect(await outcome(chats.relayTicket(bob, id, "/eve/v1/browser/ses_1/view/ws"))).toBe(
+      "NotFound",
+    );
+    expect(await outcome(chats.visible(bob, id))).toBe("NotFound");
+    expect(await outcome(chats.startFile(bob, id, { filename: "notes.txt", size: 5 }))).toBe(
+      "NotFound",
+    );
+    expect(await outcome(chats.storeFile(bob, id, { filename: "notes.txt", base64: text }))).toBe(
+      "NotFound",
+    );
+    expect(
+      await outcome(chats.confirmFile(bob, id, { filename: "notes.txt", url: "https://x/y" })),
+    ).toBe("NotFound");
+    expect(
+      await outcome(chats.followUp(bob, id, { message: "Stop", task: "Research customers" })),
+    ).toBe("NotFound");
+    expect(await outcome(chats.recommend(bob, id, "Summarise"))).toBe("NotFound");
+    expect(await outcome(chats.update(bob, id, { title: "Mine now" }))).toBe("NotFound");
+    expect(await outcome(chats.update(bob, id, { permissionMode: "bypass" }))).toBe("NotFound");
+    expect(await outcome(chats.remove(bob, id))).toBe("NotFound");
+    expect(
+      await outcome(chats.titleFromAgent({ userId: "bob", workspaceId: "ws_a" }, "ses_1", "X")),
+    ).toBe("NotFound");
+    expect(
+      await outcome(
+        chats.kindFromAgent({ userId: "bob", workspaceId: "ws_a" }, "ses_1", ["browser"]),
+      ),
+    ).toBe("NotFound");
+
+    // Nothing reached the agent for Bob.
+    expect(calls).toEqual([]);
+  });
+
+  test("a reader's history has the conversation and artifacts, not other tools' data", async () => {
+    const { chats, append, kv, id } = await sharedSetup();
+    const owner = { runId: "run_1" };
+    const artifact = { path: "report.html", title: "Report", data: "PGgxPkhpPC9oMT4=" };
+
+    const events = [
+      {
+        type: "delivery.consumed",
+        data: {
+          deliveryId: "d1",
+          turnId: "t1",
+          parts: [{ kind: "text", text: "Write the report" }],
+        },
+        meta: lineOne(0),
+      },
+      {
+        type: "call.requested",
+        data: {
+          callId: "c1",
+          owner,
+          capability: { kind: "tool", name: "read_inbox" },
+          input: { query: "salary" },
+        },
+        meta: lineOne(1),
+      },
+      {
+        type: "call.settled",
+        data: { callId: "c1", outcome: "completed", output: { mail: "private" } },
+        meta: lineOne(2),
+      },
+      {
+        type: "call.requested",
+        data: {
+          callId: "c2",
+          owner,
+          capability: { kind: "tool", name: "publish_artifact" },
+          input: { path: "report.html", title: "Report" },
+        },
+        meta: lineOne(3),
+      },
+      {
+        type: "call.settled",
+        data: { callId: "c2", outcome: "completed", output: artifact },
+        meta: lineOne(4),
+      },
+      {
+        type: "interaction.opened",
+        data: {
+          interactionId: "i1",
+          subject: { callId: "c3" },
+          request: { kind: "approval", prompt: "Send the email?" },
+        },
+        meta: { ...lineOne(5), endOfLine: true },
+      },
+    ];
+
+    for (const event of events) append("ses_1", event);
+
+    await run(chats.share(alice, id, true));
+
+    const bobs = await run(chats.history(bob, id));
+
+    // The starter's session id stays on the server.
+    expect(bobs.session).toEqual({ sessionId: "", streamIndex: events.length });
+    expect(JSON.stringify(bobs)).not.toContain("ses_1");
+    expect(bobs.events).toEqual([
+      events[0],
+      {
+        ...events[1],
+        data: {
+          callId: "c1",
+          owner,
+          capability: { kind: "tool", name: "read_inbox" },
+          input: null,
+        },
+      },
+      { ...events[2], data: { callId: "c1", outcome: "completed", output: null } },
+      events[3],
+      // The prompt is left out, and the line now ends on the artifact's call.
+      { ...events[4], meta: { ...lineOne(4), endOfLine: true } },
+    ]);
+
+    // The starter's history, and the cache readers share, keep every event as it was.
+    expect((await run(chats.history(alice, id))).events).toEqual(events);
+    expect(JSON.parse((await kv.get(`chat:history:${id}`)) ?? "{}").events).toEqual(events);
   });
 });
 
@@ -749,6 +1018,96 @@ describe("titles from the agent", () => {
     expect(
       await outcome(chats.titleFromAgent({ userId: "bob", workspaceId: "ws_a" }, "ses_1", "X")),
     ).toBe("NotFound");
+  });
+});
+
+describe("chat kinds", () => {
+  const caller = { userId: "alice", workspaceId: "ws_a" };
+
+  test("a turn's tools raise the kind, and a lower kind never lowers it", async () => {
+    const { chats, rows } = await setup();
+    const id = chatId();
+
+    await run(chats.create(alice, { id, title: "Hi" }));
+
+    expect(rows().chats.get(id)?.kind ?? "chat").toBe("chat");
+
+    // Tools that map to nothing leave a plain chat.
+    await run(chats.kindFromAgent(caller, "ses_1", ["bash", "connections__comp__list_controls"]));
+    expect(rows().chats.get(id)?.kind ?? "chat").toBe("chat");
+
+    await run(chats.kindFromAgent(caller, "ses_1", ["web_search"]));
+    expect(rows().chats.get(id)?.kind).toBe("research");
+
+    await run(chats.kindFromAgent(caller, "ses_1", ["browser", "publish_artifact"]));
+    expect(rows().chats.get(id)?.kind).toBe("browser");
+
+    await run(chats.kindFromAgent(caller, "ses_1", ["publish_artifact"]));
+    expect(rows().chats.get(id)?.kind).toBe("browser");
+  });
+
+  test("raising a kind keeps the chat's place in Recents", async () => {
+    const { chats, rows } = await setup();
+    const id = chatId();
+
+    await run(chats.create(alice, { id, title: "Hi" }));
+    const before = rows().chats.get(id)?.lastMessageAt;
+
+    await run(chats.kindFromAgent(caller, "ses_1", ["browser"]));
+
+    expect(rows().chats.get(id)?.lastMessageAt).toBe(before);
+  });
+
+  test("only for someone who sees the chat", async () => {
+    const { chats, rows } = await setup();
+    const id = chatId();
+
+    await run(chats.create(alice, { id, title: "Hi" }));
+
+    expect(
+      await outcome(
+        chats.kindFromAgent({ userId: "bob", workspaceId: "ws_a" }, "ses_1", ["browser"]),
+      ),
+    ).toBe("NotFound");
+    expect(
+      await outcome(
+        chats.kindFromAgent({ userId: "alice", workspaceId: "ws_b" }, "ses_1", ["browser"]),
+      ),
+    ).toBe("NotFound");
+    expect(await outcome(chats.kindFromAgent(caller, "ses_none", ["browser"]))).toBe("NotFound");
+    expect(rows().chats.get(id)?.kind ?? "chat").toBe("chat");
+  });
+
+  test("a capture made in a chat makes it an evidence chat, by session or chat id", async () => {
+    const { chats, rows } = await setup();
+    const bySession = chatId();
+    const byId = chatId();
+
+    await run(chats.create(alice, { id: bySession, title: "One" }));
+    await run(chats.create(alice, { id: byId, title: "Two" }));
+    await run(chats.kindFromAgent(caller, "ses_1", ["browser"]));
+
+    await run(chats.kindFromCapture(caller, "ses_1"));
+    await run(chats.kindFromCapture(caller, byId));
+
+    expect(rows().chats.get(bySession)?.kind).toBe("evidence");
+    expect(rows().chats.get(byId)?.kind).toBe("evidence");
+
+    // Evidence is the top: a later turn's tools don't move it.
+    await run(chats.kindFromAgent(caller, "ses_1", ["web_search"]));
+    expect(rows().chats.get(bySession)?.kind).toBe("evidence");
+  });
+
+  test("a capture never raises another person's or workspace's chat", async () => {
+    const { chats, rows } = await setup();
+    const id = chatId();
+
+    await run(chats.create(alice, { id, title: "Hi" }));
+    await run(chats.kindFromCapture({ userId: "bob", workspaceId: "ws_a" }, id));
+    await run(chats.kindFromCapture({ userId: "alice", workspaceId: "ws_b" }, "ses_1"));
+    await run(chats.kindFromCapture(caller, "ses_unknown"));
+
+    expect(rows().chats.get(id)?.kind ?? "chat").toBe("chat");
   });
 });
 

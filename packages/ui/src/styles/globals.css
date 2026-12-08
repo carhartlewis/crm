@@ -894,10 +894,20 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
 }
 
 /* AgentCursor (@comp/ui/components/agent-cursor): a click's ripple bursts out and fades; the
-   pointer dims 700 ms after the agent last pointed. Reduced motion keeps the fades only. */
+   pointer dims 700 ms after the agent last pointed, and fades out once the page moves under it
+   (a navigation, scroll, tab change or screenshot). Reduced motion keeps the fades only. */
 @theme {
   --animate-cursor-ripple: comp-cursor-ripple 450ms var(--ease-out) both;
   --animate-cursor-rest: comp-cursor-rest 200ms var(--ease-out) 700ms both;
+  --animate-cursor-gone: comp-cursor-gone 150ms var(--ease-fade) forwards;
+  /* A pointer back after the page moved appears at its target, fading in. */
+  --animate-cursor-back: comp-fade 150ms var(--ease-fade) both;
+}
+
+@keyframes comp-cursor-gone {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes comp-cursor-ripple {
@@ -922,6 +932,270 @@ body[data-sidebar-resizing] [data-slot="tooltip-content"] {
   .animate-cursor-ripple {
     animation-name: comp-fade;
     animation-direction: reverse;
+  }
+}
+
+/* AgentActivity (@comp/ui/components/agent-activity) and the agent's tab in the browser strip
+   (ADR 0065). A chip names the step; a shot dims the page, drags a selection open with a crosshair,
+   flashes and slides in a thumbnail; a scroll flashes the edge new content enters from. The load
+   bar and the follow veil are transitions, so an early end retargets from where they are. The
+   load bar's 1500 ms (PAGE_SETTLE_MS) is the documented exception to the 300 ms rule. */
+@theme {
+  --animate-activity-chip-in: comp-activity-chip-in 180ms var(--ease-out) both;
+  /* A wait's chip: a wait that settles within 400 ms shows nothing. */
+  --animate-activity-chip-in-late: comp-activity-chip-in 180ms var(--ease-out) 400ms both;
+  /* A chip's words swapping, and a repeat shot's marquee, which fades in instead of dragging. */
+  --animate-activity-swap: comp-fade 120ms var(--ease-fade) both;
+  /* What enters in place of movement under reduced motion. */
+  --animate-activity-in: comp-fade 150ms var(--ease-fade) both;
+  --animate-activity-out: comp-activity-out 150ms var(--ease-fade) forwards;
+  /* A shot (ADR 0065), the way a screenshot tool takes one: the page dims for 120 ms, then a
+     clear selection drags open for 600 ms (ACTIVITY_DRAG_MS in all) while the crosshair rides its
+     corner and the page's size counts up. */
+  --animate-activity-scrim:
+    comp-fade 120ms var(--ease-fade) both, comp-activity-hole 600ms var(--ease-in-out) 120ms both;
+  --animate-activity-scrim-full:
+    comp-fade 120ms var(--ease-fade) both,
+    comp-activity-hole-full 600ms var(--ease-in-out) 120ms both;
+  --animate-activity-marquee: comp-activity-marquee 600ms var(--ease-in-out) 120ms both;
+  --animate-activity-marquee-cursor:
+    comp-fade 120ms var(--ease-fade) both,
+    comp-activity-marquee-cursor 600ms var(--ease-in-out) 120ms both,
+    comp-activity-out 150ms var(--ease-fade) 720ms forwards;
+  --animate-activity-count: comp-activity-count 600ms var(--ease-in-out) 120ms both;
+  /* Once the capture lands the screen flashes, then the dim and the selection leave. */
+  --animate-activity-shutter: comp-activity-shutter 320ms var(--ease-fade) both;
+  --animate-activity-shot-out: comp-activity-out 220ms var(--ease-fade) 200ms forwards;
+  /* The thumbnail slides in at the bottom left and out again before its 2400 ms
+     (ACTIVITY_THUMBNAIL_MS) are up, whatever the agent does next. */
+  --animate-activity-thumbnail:
+    comp-activity-thumbnail-in 380ms var(--ease-out) both,
+    comp-activity-thumbnail-out 260ms var(--ease-in-out) 2100ms forwards;
+  --animate-activity-thumbnail-fade:
+    comp-fade 150ms var(--ease-fade) both, comp-activity-out 150ms var(--ease-fade) 2200ms forwards;
+  --animate-activity-edge: comp-activity-edge 450ms var(--ease-fade) both;
+  --animate-activity-tab-pulse: comp-activity-tab-pulse 400ms var(--ease-out);
+}
+
+@keyframes comp-activity-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+@keyframes comp-activity-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The selection's border reveals from its top-left corner as it drags open. The clip reaches 4px
+   past the box, so the corner handles stay whole. */
+@keyframes comp-activity-marquee {
+  from {
+    clip-path: inset(-4px 100% 100% -4px);
+  }
+
+  to {
+    clip-path: inset(-4px);
+  }
+}
+
+/* The dim has a hole the size of the selection (6px inside the page), cut with the even-odd rule;
+   it grows from the top-left corner. A full-page shot's hole runs off the bottom. */
+[data-slot="agent-activity-scrim"] {
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    6px 6px,
+    calc(100% - 6px) 6px,
+    calc(100% - 6px) calc(100% - 6px),
+    6px calc(100% - 6px),
+    6px 6px
+  );
+}
+
+[data-slot="agent-activity-scrim"][data-full-page] {
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    6px 6px,
+    calc(100% - 6px) 6px,
+    calc(100% - 6px) calc(100% + 2px),
+    6px calc(100% + 2px),
+    6px 6px
+  );
+}
+
+@keyframes comp-activity-hole {
+  from {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      6px 6px,
+      6px 6px,
+      6px 6px,
+      6px 6px,
+      6px 6px
+    );
+  }
+}
+
+@keyframes comp-activity-hole-full {
+  from {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      6px 6px,
+      6px 6px,
+      6px 6px,
+      6px 6px,
+      6px 6px
+    );
+  }
+}
+
+/* The crosshair's centre rides the selection's corner, from 6px inside the top left to 6px
+   inside the bottom right. */
+@keyframes comp-activity-marquee-cursor {
+  from {
+    transform: translate3d(6px, 6px, 0);
+  }
+
+  to {
+    transform: translate3d(calc(100cqw - 6px), calc(100cqh - 6px), 0);
+  }
+}
+
+/* The selection's size counts up from 0 to the page's, in whole pixels. */
+@property --activity-w {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --activity-h {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+[data-slot="agent-activity-size"][data-count]::before {
+  counter-reset: activity-w var(--activity-w) activity-h var(--activity-h);
+  content: counter(activity-w) " × " counter(activity-h);
+}
+
+@keyframes comp-activity-count {
+  from {
+    --activity-w: 0;
+    --activity-h: 0;
+  }
+}
+
+@keyframes comp-activity-shutter {
+  0% {
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.7;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes comp-activity-thumbnail-in {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(-100% - 12px), 0, 0) scale(0.96);
+  }
+}
+
+@keyframes comp-activity-thumbnail-out {
+  to {
+    opacity: 0;
+    transform: translate3d(calc(-100% - 12px), 0, 0);
+  }
+}
+
+@keyframes comp-activity-edge {
+  0% {
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes comp-activity-tab-pulse {
+  from {
+    box-shadow: 0 0 0 0 var(--color-ring);
+  }
+
+  to {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@keyframes comp-activity-tab-fade {
+  from {
+    background-color: var(--color-accent);
+  }
+}
+
+/* AgentActivity already leaves out the drag, the crosshair and the flash under reduced motion;
+   this covers the first paint, before it reads the preference. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-activity-chip-in,
+  .animate-activity-chip-in-late,
+  .animate-activity-marquee,
+  .animate-activity-scrim,
+  .animate-activity-scrim-full {
+    animation: comp-fade 150ms var(--ease-fade) both;
+  }
+
+  .animate-activity-shot-out {
+    animation-name: comp-activity-out;
+    animation-delay: 0ms;
+  }
+
+  .animate-activity-thumbnail {
+    animation:
+      comp-fade 150ms var(--ease-fade) both,
+      comp-activity-out 150ms var(--ease-fade) 2200ms forwards;
+  }
+
+  .animate-activity-marquee-cursor,
+  .animate-activity-shutter {
+    visibility: hidden;
+  }
+
+  .animate-activity-tab-pulse {
+    animation: comp-activity-tab-fade 200ms var(--ease-fade);
   }
 }
 

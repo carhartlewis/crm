@@ -44,6 +44,117 @@ export const Relationship = Schema.Literals(RELATIONSHIPS);
 
 export type Relationship = typeof Relationship.Type;
 
+/**
+ * Where a framework, requirement, requirement link, control or evidence item comes from (ADR
+ * 0067): `catalog` rows come from the SCF catalog through adoption, `custom` rows from a member or
+ * the agent.
+ */
+export const SOURCES = ["catalog", "custom"] as const;
+export const Source = Schema.Literals(SOURCES);
+
+export type Source = typeof Source.Type;
+
+/** A custom link's relationship and strength when the caller names none (ADR 0067). */
+export const CUSTOM_LINK_DEFAULTS = { relationship: "equal", strength: 10 } as const;
+
+/** A custom control's weight when the caller names none. */
+export const CUSTOM_CONTROL_WEIGHT = 5;
+
+/** A custom control's domain when the caller names no SCF domain. */
+export const CUSTOM_DOMAIN = "CUSTOM";
+
+/** How often a control is checked, as the SCF catalog names it; a control may have none. */
+export const CONTROL_CADENCES = ["annual", "semi_annual", "quarterly"] as const;
+export const ControlCadence = Schema.Literals(CONTROL_CADENCES);
+
+export type ControlCadence = typeof ControlCadence.Type;
+
+/** An SCF control id, such as `IAC-02` or `GOV-04.2`. */
+export const SCF_CONTROL_ID = /^[A-Z]{3,4}-[0-9]{2}(?:\.[0-9]+)*$/;
+
+/** What a custom control's code may hold: 2 to 32 capitals, digits, `.`, `_` or `-`. */
+export const CUSTOM_CONTROL_CODE = /^[A-Z0-9][A-Z0-9._-]{1,31}$/;
+
+/**
+ * Whether a code can name a custom control: it fits `CUSTOM_CONTROL_CODE` and never has the shape
+ * of an SCF id, so a later catalog release cannot take it. The service also checks that no release
+ * has it as an SCF id.
+ */
+export function isCustomControlCode(code: string) {
+  return CUSTOM_CONTROL_CODE.test(code) && !SCF_CONTROL_ID.test(code);
+}
+
+const GENERATED_CONTROL_CODE = /^CUSTOM-([1-9][0-9]*)$/;
+
+/** The next generated custom control code, `CUSTOM-<n>`, after the codes a workspace holds. */
+export function nextCustomControlCode(taken: Iterable<string>) {
+  let last = 0;
+
+  for (const code of taken) {
+    const match = GENERATED_CONTROL_CODE.exec(code);
+
+    if (match?.[1]) last = Math.max(last, Number(match[1]));
+  }
+
+  return `CUSTOM-${last + 1}`;
+}
+
+/** A custom framework's key: `custom-` and a slug of its name (ADR 0067). */
+export const CUSTOM_FRAMEWORK_KEY = /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const SLUG_LENGTH = 48;
+
+/** A lowercase slug of a name, of at most 48 characters; `framework` when nothing is left. */
+function slugOf(name: string) {
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, SLUG_LENGTH)
+    .replace(/-+$/, "");
+
+  return slug || "framework";
+}
+
+/**
+ * A new custom framework's key: `custom-<slug of its name>`, with `-2`, `-3` … when a key the
+ * workspace holds has it. It fits the event key pattern, never collides with a catalog key, and
+ * never changes after creation.
+ */
+export function customFrameworkKey(name: string, taken: Iterable<string>) {
+  const keys = new Set(taken);
+  const base = `custom-${slugOf(name)}`;
+
+  if (!keys.has(base)) return base;
+
+  let n = 2;
+
+  while (keys.has(`${base}-${n}`)) n += 1;
+
+  return `${base}-${n}`;
+}
+
+/** A custom evidence item's code: `E-<domain>-C<n>`, which no ERL code has. */
+export const CUSTOM_EVIDENCE_CODE = /^E-([A-Z]+)-C([1-9][0-9]*)$/;
+
+/**
+ * The next custom evidence code for a domain, such as `E-IAC-C1`, after the codes a workspace
+ * holds. The domain is that of the item's first control.
+ */
+export function customEvidenceCode(domain: string, taken: Iterable<string>) {
+  let last = 0;
+
+  for (const code of taken) {
+    const match = CUSTOM_EVIDENCE_CODE.exec(code);
+
+    if (match?.[1] === domain && match[2]) last = Math.max(last, Number(match[2]));
+  }
+
+  return `E-${domain}-C${last + 1}`;
+}
+
 /** What a member says about a control. */
 export const CONTROL_STATUSES = [
   "not_started",
@@ -706,12 +817,17 @@ export function isOneOf<const L extends readonly string[]>(
 export const COMPLIANCE_SETS = {
   "framework.status": literals(FRAMEWORK_STATUSES),
   "framework.score_unit": literals(SCORE_UNITS),
+  "framework.source": literals(SOURCES),
+  "requirement.source": literals(SOURCES),
   "requirement_control.relationship": literals(RELATIONSHIPS),
+  "requirement_control.source": literals(SOURCES),
+  "control.source": literals(SOURCES),
   "control.status": literals(CONTROL_STATUSES),
   "control.state": literals(CONTROL_STATES),
   "control.evidence_status": literals(CONTROL_EVIDENCE_STATUSES),
   "evidence.status": literals(EVIDENCE_STATUSES),
   "evidence.frequency": literals(EVIDENCE_FREQUENCIES),
+  "evidence.source": literals(SOURCES),
   "evidence_proof.origin_kind": literals(PROOF_ORIGINS),
   "control_signal.outcome": literals(SIGNAL_OUTCOMES),
   "control_signal.severity": literals(SEVERITIES),

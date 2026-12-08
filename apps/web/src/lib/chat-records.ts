@@ -9,13 +9,16 @@ import type { MentionableRecord, RecordMention } from "./reply-markdown.ts";
 /**
  * The workspace's records a chat names as chips: the records ⌘K finds (less pentest runs, whose
  * labels are generic) plus evidence items. Each has the names a chat writes it by (a control's
- * SCF id, an evidence item's code or name), its mark, and the sheets its chip opens. Read from
+ * code, an evidence item's code or name), its mark, and the sheets its chip opens. An evidence
+ * item's chip shows its name however the chat wrote it: a person doesn't know the codes. Read from
  * synced rows, so naming a record never sends a request. Pure, so tested.
  */
 export interface ChatRecord {
   readonly kind: RecordMention;
   readonly id: string;
   readonly names: readonly string[];
+  /** What its chip shows in place of the chat's words for it, if anything. */
+  readonly label?: string;
   readonly mark: RecordMark | null;
   readonly sheets: readonly RecordEntry[];
 }
@@ -34,16 +37,21 @@ const MENTION_OF = {
   device: "device",
 } as const satisfies { readonly [K in RecordHit["kind"]]: RecordMention | null };
 
-/** How a chat writes a control: its SCF id, alone or before its name. */
+/** How a chat writes a control: its code (an SCF id or a custom code), alone or before its name. */
 const controlNames = (control: Pick<Control, "scf_id" | "name">) => [
   `${control.scf_id} (${control.name})`,
   `${control.scf_id} ${control.name}`,
   control.scf_id,
 ];
 
-/** How a chat writes an evidence item: its code, its name, or both. */
+/** How a chat writes an evidence item: its code, its name, or both, in either order. */
 const evidenceNames = (item: Pick<Evidence, "code" | "name">) => [
   `${item.code} (${item.name})`,
+  `${item.name} (${item.code})`,
+  `${item.code}: ${item.name}`,
+  `${item.code} — ${item.name}`,
+  `${item.code} – ${item.name}`,
+  `${item.code} - ${item.name}`,
   `${item.code} ${item.name}`,
   item.code,
   item.name,
@@ -92,6 +100,7 @@ export function chatRecords(rows: {
             kind: "evidence",
             id: item.id,
             names: evidenceNames(item),
+            label: item.name,
             mark: null,
             sheets: [{ kind: "control", id: controlId, tab: "evidence" }],
           },
@@ -105,7 +114,7 @@ export function chatRecords(rows: {
 /** Each record once per name, as the reply's name matcher takes them. */
 export const mentionableRecords = (records: readonly ChatRecord[]): MentionableRecord[] =>
   records.flatMap((record) =>
-    record.names.map((name) => ({ kind: record.kind, id: record.id, name })),
+    record.names.map((name) => ({ kind: record.kind, id: record.id, name, label: record.label })),
   );
 
 /** A live query's rows, empty until the first arrive. */

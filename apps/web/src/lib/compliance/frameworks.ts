@@ -49,7 +49,8 @@ export const controlsCollection = syncedRecords<Control>({
   name: "controls",
   syncPath: CONTROLS_SYNC_PATH,
   writePath: "/api/controls",
-  // Controls come from adoption only: nothing in the app inserts one.
+  // Adoption and the agent's structure tools add controls (ADR 0067): nothing in the app
+  // inserts one.
   createBody: (row) => ({ id: row.id }),
   patchBody: (changes) => patchOf(changes, CONTROL_EDITABLE),
 });
@@ -89,20 +90,25 @@ export const controlDetailQuery = (id: string) =>
     staleTime: 5 * 60_000,
   });
 
-/** A requirement's text, which its shape leaves out. */
+/**
+ * A requirement's text, which its shape leaves out. Owners, admins and the agent can change it
+ * (ADR 0067), so it goes stale like any other read instead of being kept forever.
+ */
 export const requirementDetailQuery = (id: string) =>
   queryOptions({
     queryKey: ["requirements", id, "detail"],
     queryFn: () =>
       request<typeof RequirementDetail.Type>(`/api/requirements/${encodeURIComponent(id)}`),
-    staleTime: Number.POSITIVE_INFINITY,
   });
 
 interface FrameworkWrite {
   readonly collection: FrameworksCollection;
 }
 
-/** Adopts a framework, or restores an archived one, and waits for its row to sync. */
+/**
+ * Adopts a framework, or restores an archived one by its key (a catalog or a custom framework),
+ * and waits for its row to sync.
+ */
 export const adoptFrameworkMutation = mutationOptions({
   mutationKey: ["frameworks", "adopt"],
   mutationFn: async (args: FrameworkWrite & { key: string; profiles?: readonly Soc2Profile[] }) => {

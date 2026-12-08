@@ -73,6 +73,31 @@ export interface NativeChat {
 /** A chat key main accepts: `<chatId>:<sessionId>`. */
 export const NATIVE_CHAT_KEY = /^[A-Za-z0-9_-]{1,128}:[A-Za-z0-9_-]{1,128}$/;
 
+/** A tab id main gives a native browser's tab. */
+export const NATIVE_TAB_ID = /^[A-F0-9]{32}$/;
+
+/**
+ * A still of a tab's page that the web app shows over its webview while a screenshot lays the
+ * page out at desktop width (ADR 0065), so the person never sees it reflow. Main sends `start`
+ * with a JPEG data URL taken before the layout changes, waits briefly for `held(token)`, and
+ * sends `end` with the same token once the page is back at the pane's size.
+ */
+export type NativeHold =
+  | {
+      readonly chat: string;
+      readonly tab: string;
+      readonly phase: "start";
+      readonly token: string;
+      /** The page as it showed, as `data:image/jpeg;base64,…`. */
+      readonly image: string;
+    }
+  | {
+      readonly chat: string;
+      readonly tab: string;
+      readonly phase: "end";
+      readonly token: string;
+    };
+
 /**
  * A chat's native browser (ADR 0049). Main owns the tab list: the agent (over CDP) and the person
  * (through this bridge) open and close tabs there, and the web app mounts one `<webview>` per tab
@@ -101,6 +126,19 @@ export interface NativeBrowserBridge {
     code: string,
     site: string,
   ) => Promise<{ readonly id: string; readonly txid: number }>;
+  /**
+   * Calls `listener` with each hold main starts or ends on a tab (ADR 0065); returns the
+   * unsubscribe. Absent in builds before it was added.
+   */
+  readonly onHold?: (listener: (hold: NativeHold) => void) => () => void;
+  /** Tells main the hold's still is showing, so the screenshot may change the layout. */
+  readonly held?: (token: string) => Promise<void>;
+  /**
+   * A still of a tab's page as it shows now, as a JPEG data URL, for the web app to show over the
+   * webview before an evidence capture expands the page (ADR 0065). Null when main has none, such
+   * as when the window is hidden or minimised.
+   */
+  readonly freeze?: (chat: string, tab: string) => Promise<string | null>;
 }
 
 /** A chat's key in the native browser bridge. */
@@ -285,6 +323,9 @@ export const DESKTOP_IPC = {
   nativeRegisterTab: "browser:native:register",
   nativeClearCookies: "browser:native:clear-cookies",
   nativeSaveSignin: "browser:native:save-signin",
+  nativeHold: "browser:native:hold",
+  nativeHeld: "browser:native:held",
+  nativeFreeze: "browser:native:freeze",
   deviceChecksAccount: "device-checks:account",
   deviceChecksCodeRequest: "device-checks:code-request",
   deviceChecksEnrol: "device-checks:enrol",

@@ -24,6 +24,12 @@ export const ChatsHandlers = HttpApiBuilder.group(CompApi, "chats", (handlers) =
       .handle("remove", ({ params }) =>
         Effect.flatMap(chatActor, (who) => chats.remove(who, params.id)),
       )
+      .handle("summary", ({ params }) =>
+        Effect.flatMap(chatActor, (who) => chats.summary(who, params.id)),
+      )
+      .handle("share", ({ params, payload }) =>
+        Effect.flatMap(chatActor, (who) => chats.share(who, params.id, payload.shared)),
+      )
       .handle("history", ({ params }) =>
         Effect.flatMap(chatActor, (who) => chats.history(who, params.id)),
       )

@@ -115,7 +115,7 @@ function WorkspaceSetup({ onSubmit, onCancel }: WorkspaceFormProps) {
 
         if (!advancing) void form.handleSubmit();
       }}
-      className="flex w-full max-w-md flex-col gap-5 text-left"
+      className="flex min-h-0 w-full max-w-md flex-col gap-5 text-left"
     >
       {question && (
         <div aria-live="polite" className="flex flex-col gap-1">
@@ -173,7 +173,7 @@ function WorkspaceSetup({ onSubmit, onCancel }: WorkspaceFormProps) {
         </form.Field>
       </FieldGroup>
       {question && (
-        <FieldSet key={question.id} aria-labelledby="workspace-question">
+        <FieldSet key={question.id} aria-labelledby="workspace-question" className="min-h-0">
           {selfAnswer && user && (
             <Button
               type="button"
@@ -214,7 +214,7 @@ function WorkspaceSetup({ onSubmit, onCancel }: WorkspaceFormProps) {
               onChange={(e) => updateAnswer(e.target.value)}
             />
           ) : (
-            <div className="max-h-64 divide-y overflow-y-auto overscroll-contain rounded-xl border bg-card/80">
+            <div className="max-h-64 min-h-0 divide-y overflow-y-auto overscroll-contain rounded-xl border bg-card/80">
               {question.choices.map((choice) => {
                 const selected = Array.isArray(answer) ? answer : [];
 
@@ -253,7 +253,7 @@ function WorkspaceSetup({ onSubmit, onCancel }: WorkspaceFormProps) {
           )}
         </FieldSet>
       )}
-      <div className="flex flex-col gap-2">
+      <div className="flex shrink-0 flex-col gap-2">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(submitting) => (
             <Button
@@ -272,20 +272,25 @@ function WorkspaceSetup({ onSubmit, onCancel }: WorkspaceFormProps) {
             </Button>
           )}
         </form.Subscribe>
-        {question && (
-          <Button
-            size="hero"
-            type="button"
-            variant="secondary"
-            onClick={() => void setStep(setupQuestions[index - 1]?.id ?? null)}
-          >
-            Back
-          </Button>
-        )}
-        {onCancel && (
-          <Button size="hero" type="button" variant="secondary" onClick={onCancel}>
-            Cancel
-          </Button>
+        {/* Back and Cancel share one row, in equal columns, to keep the form short. */}
+        {(question || onCancel) && (
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            {question && (
+              <Button
+                size="hero"
+                type="button"
+                variant="secondary"
+                onClick={() => void setStep(setupQuestions[index - 1]?.id ?? null)}
+              >
+                Back
+              </Button>
+            )}
+            {onCancel && (
+              <Button size="hero" type="button" variant="secondary" onClick={onCancel}>
+                Cancel
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </form>

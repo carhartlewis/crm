@@ -169,16 +169,23 @@ export function BrowserActivityPreview({
   );
 }
 
+/**
+ * The chat beside its open artifact or browser. `readOnly`, for a reader of a shared chat (ADR
+ * 0066), keeps opening, paging, zooming and downloading artifacts, but nothing that asks the
+ * agent: no Comment in chat, no Alt+M, and no artifact handed to a composer.
+ */
 export function ArtifactPane({
   brand,
   browserSession,
   allowBrowser = false,
+  readOnly = false,
   messages,
   children,
 }: {
   brand?: { name: string; logo: string | null } | undefined;
   allowBrowser?: boolean;
   browserSession?: BrowserSession;
+  readOnly?: boolean;
   messages: readonly EveMessage[];
   children: ReactNode;
 }) {
@@ -239,7 +246,7 @@ export function ArtifactPane({
   }
 
   return (
-    <ArtifactContext.Provider value={context}>
+    <ArtifactContext.Provider value={readOnly ? null : context}>
       <div className="@container/split flex min-h-0 min-w-0 flex-1">
         <div
           className={
@@ -317,7 +324,7 @@ export function ArtifactPane({
                         onClose={() =>
                           void set({ artifact: null, artifactPage: null, expanded: null })
                         }
-                        onComment={comment}
+                        onComment={readOnly ? undefined : comment}
                         tabs={
                           <>
                             <div

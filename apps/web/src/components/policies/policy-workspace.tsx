@@ -658,8 +658,8 @@ function policyControlColumns({
 }): readonly EntityTableColumn<PolicyControl>[] {
   return [
     {
-      id: "scf",
-      header: "SCF id",
+      id: "code",
+      header: "Code",
       width: "20%",
       cell: (row) => (
         <span className="font-mono text-xs tabular-nums">

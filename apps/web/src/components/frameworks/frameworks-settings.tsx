@@ -36,9 +36,10 @@ type ProfilePicker =
   | { readonly kind: "edit"; readonly framework: Framework };
 
 /**
- * Settings → Frameworks (spec 4.9): the supported frameworks, each with Add; adopted ones with
- * their score, Archive and a grip to reorder (the order Overview shows); archived ones with
- * Restore. Owners and admins change them; members see the list.
+ * Settings → Frameworks (spec 4.9): the supported frameworks, each with Add; adopted ones, catalog
+ * and custom (ADR 0067), with their score, Archive and a grip to reorder (the order Overview
+ * shows); archived ones with Restore, which adopts them again by key. Owners and admins change
+ * them; members see the list.
  */
 export function FrameworksSettings({
   userId,
@@ -58,10 +59,7 @@ export function FrameworksSettings({
 
   const adopt = useMutation({
     ...adoptFrameworkMutation,
-    onSuccess: (_, { key }) => {
-      setPicker(null);
-      toast.success(`${supported.find((entry) => entry.key === key)?.name ?? "Framework"} added`);
-    },
+    onSuccess: () => setPicker(null),
     onError,
   });
 
@@ -96,6 +94,13 @@ export function FrameworksSettings({
       })(list),
     [collection, saveOrder],
   );
+
+  // A catalog framework is added by its key; an archived one, catalog or custom, is restored by
+  // its key too.
+  const adoptByKey = (
+    args: { readonly key: string; readonly profiles?: readonly Soc2Profile[] },
+    done: string,
+  ) => adopt.mutate({ collection, ...args }, { onSuccess: () => toast.success(done) });
 
   const archived = all.filter((framework) => framework.status === "archived");
   const available = frameworkChoices(supported, all);
@@ -134,6 +139,7 @@ export function FrameworksSettings({
                     >
                       <span className="truncate font-medium">{framework.name}</span>
                       <span className="truncate text-muted-foreground tabular-nums">
+                        {framework.source === "custom" ? "Custom · " : ""}
                         {score.percent === null
                           ? "No applicable requirements"
                           : `${score.percent}% · ${score.met} of ${score.scored} met`}
@@ -181,7 +187,7 @@ export function FrameworksSettings({
                         onClick={() =>
                           entry.profiles
                             ? setPicker({ kind: "adopt", key: entry.key, name: entry.name })
-                            : adopt.mutate({ collection, key: entry.key })
+                            : adoptByKey({ key: entry.key }, `${entry.name} added`)
                         }
                         size="sm"
                         variant="outline"
@@ -211,7 +217,9 @@ export function FrameworksSettings({
                     {canManage ? (
                       <Button
                         loading={adopt.isPending && adopt.variables?.key === framework.key}
-                        onClick={() => adopt.mutate({ collection, key: framework.key })}
+                        onClick={() =>
+                          adoptByKey({ key: framework.key }, `${framework.name} restored`)
+                        }
                         size="sm"
                         variant="outline"
                       >
@@ -238,7 +246,7 @@ export function FrameworksSettings({
           onCancel={() => setPicker(null)}
           onSave={(chosen) =>
             picker.kind === "adopt"
-              ? adopt.mutate({ collection, key: picker.key, profiles: chosen })
+              ? adoptByKey({ key: picker.key, profiles: chosen }, `${picker.name} added`)
               : profiles.mutate({ collection, id: picker.framework.id, profiles: chosen })
           }
           pending={adopt.isPending || profiles.isPending}

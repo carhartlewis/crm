@@ -58,8 +58,9 @@ export function catalogReads(deps: ComplianceDeps) {
                 .all()
         ).filter((item) => inDomains(item.code));
 
-        // What the catalog says each request item must show, for a list cut to a few domains.
-        const releaseId = controls[0]?.releaseId;
+        // What the catalog says each request item must show, for a list cut to a few domains. A
+        // custom control has no release (ADR 0067).
+        const releaseId = controls.find((control) => control.releaseId !== null)?.releaseId;
         const codes = items.flatMap((item) => (item.code.startsWith("E-") ? [item.code] : []));
 
         const requests =
@@ -86,11 +87,13 @@ export function catalogReads(deps: ComplianceDeps) {
     /** The SCF domains of the workspace's catalog release, code to name. */
     scfDomains: (actor: Actor) =>
       read(actor, "list SCF domains", async ({ tx, caller }) => {
+        // A custom control has no release (ADR 0067).
         const control = await tx.orm.public.Control.where({ workspaceId: caller.workspaceId })
+          .where((row) => row.releaseId.isNotNull())
           .select("releaseId")
           .first();
 
-        if (!control) return new Map<string, string>();
+        if (!control?.releaseId) return new Map<string, string>();
 
         const domains = await tx.orm.public.ScfDomain.where({ releaseId: control.releaseId })
           .select("code", "name")
@@ -139,10 +142,12 @@ export function catalogReads(deps: ComplianceDeps) {
           .select("sourceKind", "sourceId", "outcome", "severity", "fixBy", "proofSummary")
           .all();
 
+        // The live requirements that link it by a live link (ADR 0067).
         const requirementLinks = await tx.orm.public.RequirementControl.where({
           workspaceId,
           controlId: control.id,
         })
+          .where((row) => row.removedAt.isNull())
           .select("requirementId")
           .all();
 
@@ -151,6 +156,7 @@ export function catalogReads(deps: ComplianceDeps) {
             ? []
             : await tx.orm.public.Requirement.where({ workspaceId })
                 .where((row) => row.id.in(requirementLinks.map((link) => link.requirementId)))
+                .where((row) => row.removedAt.isNull())
                 .select("id", "frameworkId", "code")
                 .all();
 

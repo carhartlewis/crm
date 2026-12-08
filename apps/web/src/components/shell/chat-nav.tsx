@@ -3,7 +3,7 @@ import chevronRight from "@carbon/icons/es/chevron--right/16.js";
 import folderIcon from "@carbon/icons/es/folder/16.js";
 import pinGlyph from "@carbon/icons/es/pin/16.js";
 import pinFilled from "@carbon/icons/es/pin--filled/16.js";
-import { chatTitleError, folderNameError, parsePinKey, pinKey } from "@comp/core/chat";
+import { parsePinKey, pinKey } from "@comp/core/chat";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,16 +20,15 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
 } from "@comp/ui/components/sidebar";
-import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
-import { type Chat, updateChatMutation } from "../../lib/chats.ts";
+import type { Chat } from "../../lib/chats.ts";
 import { haptic } from "../../lib/haptics.ts";
 import { useShownPathname } from "../../lib/shown-path.ts";
 import { ariaKeyShortcuts, pinnedChatShortcut } from "../../lib/shortcuts.ts";
 import { folderOf, moveToFolder, pinAt, recentChats } from "../../lib/sidebar-layout.ts";
-import { type ChatMenuRequest, MenuIcon } from "../chat/chat-menu.tsx";
-import { NameDialog } from "../chat/name-dialog.tsx";
+import { type ChatDialog, ChatDialogs } from "../chat/chat-dialogs.tsx";
+import { MenuIcon } from "../chat/chat-menu.tsx";
 import { type ChatsApi, editLayoutAt, reorderPinnedAt, useChats } from "../chat/use-chats.ts";
 import { NavSection } from "./nav-section.tsx";
 import { chatDragDrop } from "./chat-drag.ts";
@@ -40,11 +39,6 @@ const ChevronIcon = carbonIcon(chevronRight);
 const FolderIcon = carbonIcon(folderIcon);
 const PinIcon = carbonIcon(pinGlyph);
 const PinnedIcon = carbonIcon(pinFilled);
-
-type Dialog =
-  | ChatMenuRequest
-  | { readonly kind: "new-folder-empty" }
-  | { readonly kind: "rename-folder"; readonly id: string; readonly name: string };
 
 interface NavProps {
   readonly userId: string;
@@ -57,7 +51,7 @@ interface NavProps {
  */
 export default function ChatNav({ userId, workspaceId }: NavProps) {
   const api = useChats(workspaceId, userId);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<ChatDialog | null>(null);
   const pathname = useShownPathname();
 
   const rowProps = { api, userId, workspaceId, pathname, onRequest: setDialog };
@@ -113,7 +107,7 @@ export default function ChatNav({ userId, workspaceId }: NavProps) {
 interface RowProps extends NavProps {
   readonly api: ChatsApi;
   readonly pathname: string;
-  readonly onRequest: (dialog: Dialog) => void;
+  readonly onRequest: (dialog: ChatDialog) => void;
 }
 
 /**
@@ -344,64 +338,4 @@ function ChatRow({ chat, shortcutIndex, pinIndex, ...props }: ChatRowProps) {
       </SidebarMenuAction>
     </SidebarMenuItem>
   );
-}
-
-/** The name dialogs the sidebar opens: rename a chat or a folder; make a folder. */
-function ChatDialogs({
-  dialog,
-  api,
-  workspaceId,
-  onClose,
-}: {
-  dialog: Dialog;
-  api: ChatsApi;
-  workspaceId: string;
-  onClose: () => void;
-}) {
-  const updateChat = useMutation(updateChatMutation);
-  const common = { onClose };
-
-  switch (dialog.kind) {
-    case "rename":
-      return (
-        <NameDialog
-          {...common}
-          title="Rename chat"
-          label="Title"
-          action="Rename"
-          initial={dialog.chat.title}
-          validate={chatTitleError}
-          onSave={(title) => updateChat.mutateAsync({ workspaceId, id: dialog.chat.id, title })}
-        />
-      );
-    case "new-folder":
-    case "new-folder-empty":
-      return (
-        <NameDialog
-          {...common}
-          title="New folder"
-          description="Folders are yours: teammates don't see them."
-          label="Name"
-          action="Create folder"
-          validate={folderNameError}
-          onSave={async (name) => {
-            api.addFolder(name, dialog.kind === "new-folder" ? dialog.chat.id : undefined);
-          }}
-        />
-      );
-    case "rename-folder":
-      return (
-        <NameDialog
-          {...common}
-          title="Rename folder"
-          label="Name"
-          action="Rename"
-          initial={dialog.name}
-          validate={folderNameError}
-          onSave={async (name) => api.renameFolder(dialog.id, name)}
-        />
-      );
-    default:
-      return null;
-  }
 }

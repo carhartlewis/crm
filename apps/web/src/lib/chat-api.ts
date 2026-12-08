@@ -1,6 +1,6 @@
 import type { ComposerContext } from "@comp/core/chat";
 import type { Attachment } from "./attachments.ts";
-import type { ChatHistory } from "@comp/core/api";
+import type { ChatHistory, ChatSummary } from "@comp/core/api";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { request, send } from "./api-fetch.ts";
 
@@ -12,6 +12,8 @@ export const chatKeys = {
   all: ["chats"] as const,
   history: (userId: string, chatId: string) =>
     [...chatKeys.all, userId, chatId, "history"] as const,
+  summary: (userId: string, chatId: string) =>
+    [...chatKeys.all, userId, chatId, "summary"] as const,
 };
 
 /**
@@ -25,6 +27,20 @@ export const chatHistoryQuery = (userId: string, chatId: string) =>
     queryFn: () => request<ChatHistory>(`/api/chats/${encodeURIComponent(chatId)}/history`),
     staleTime: 0,
   });
+
+/**
+ * A chat's title, starter and share state, for the starter or a reader of a chat shared by link
+ * (ADR 0066). A reader's chat is not in their synced chats, so their chat page reads this.
+ */
+export const chatSummaryQuery = (userId: string, chatId: string) =>
+  queryOptions({
+    queryKey: chatKeys.summary(userId, chatId),
+    queryFn: () => request<ChatSummary>(`/api/chats/${encodeURIComponent(chatId)}`),
+    staleTime: 0,
+  });
+
+/** How often a reader's page reads a shared chat again: readers never follow the live stream. */
+export const READER_REFRESH_MS = 10_000;
 
 /**
  * A brand-new chat has nothing to load: seed its history so the route renders without a round

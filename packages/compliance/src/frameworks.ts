@@ -300,7 +300,7 @@ export interface ScoredInput {
  * (SOC 2): a criterion, not a point of focus, whose profile is in `profiles`.
  */
 export function scoredRequirementIds(
-  framework: SupportedFramework,
+  framework: Pick<SupportedFramework, "scoreUnit">,
   requirements: readonly ScoredInput[],
   profiles: readonly Soc2Profile[] = [],
 ) {

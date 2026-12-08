@@ -1,6 +1,9 @@
 # 0047: The Browser pane streams over WebSockets with one frame in flight
 
-**Status:** accepted (2026-11).
+**Status:** accepted (2026-11). Superseded in part by
+[0065](0065-the-pane-shows-what-the-agent-does.md): while a shot holds the view, the worker acks
+frames no pane saw and drops the person's mouse and wheel input; the sandbox pane says it
+watches, as a native pane does; activity messages share the socket.
 
 ## Context
 

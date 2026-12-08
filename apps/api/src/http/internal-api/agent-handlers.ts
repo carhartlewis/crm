@@ -50,7 +50,7 @@ export const AgentMemoryHandlers = HttpApiBuilder.group(
   }),
 );
 
-/** The member's skills and context, and chat titles, for the agent (ADR 0018). */
+/** The member's skills and context, and chat titles and kinds, for the agent (ADR 0018, 0064). */
 export const AgentContextHandlers = HttpApiBuilder.group(
   InternalAgentApi,
   "agentContext",
@@ -72,6 +72,11 @@ export const AgentContextHandlers = HttpApiBuilder.group(
         Effect.flatMap(AgentCaller, (caller) =>
           chats.titleFromAgent(caller, payload.sessionId, payload.title),
         ),
+      )
+      .handle("chatActivity", ({ payload }) =>
+        Effect.flatMap(AgentCaller, (caller) =>
+          chats.kindFromAgent(caller, payload.sessionId, payload.tools),
+        ),
       );
   }),
 );
@@ -86,6 +91,7 @@ export const AgentCapturesHandlers = HttpApiBuilder.group(
   "agentCaptures",
   Effect.fn(function* (handlers) {
     const captures = yield* EvidenceCaptures;
+    const chats = yield* Chats;
 
     return handlers.handle("upload", ({ payload }) =>
       Effect.gen(function* () {
@@ -124,6 +130,17 @@ export const AgentCapturesHandlers = HttpApiBuilder.group(
               ),
             ),
           );
+
+        // A capture made in a chat makes it an evidence chat (ADR 0064). The capture is stored
+        // already, so a failure here only logs.
+        if (payload.origin_id)
+          yield* chats
+            .kindFromCapture(caller, payload.origin_id)
+            .pipe(
+              Effect.catchDefect((cause) =>
+                Effect.logWarning("chats: raising a chat's kind after a capture failed", cause),
+              ),
+            );
 
         return {
           id: created.id,

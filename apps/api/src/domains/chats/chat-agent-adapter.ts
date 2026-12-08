@@ -31,11 +31,12 @@ export function eveChatAgent(agentUrl: URL, secret: string): ChatAgentService {
       ),
 
     readEvents: (caller, sessionId, startIndex) =>
-      agentCall("agent.readEvents", async () => {
+      agentCall("agent.readEvents", async (signal) => {
         const session = clientFor(caller).sessions.attach(sessionId, { streamIndex: startIndex });
         const events: unknown[] = [];
 
-        for await (const event of session.stream({ follow: false })) events.push(event);
+        // An interrupted read (a timeout, a closed request) stops the stream, not only the wait.
+        for await (const event of session.stream({ follow: false, signal })) events.push(event);
 
         return { events, streamIndex: session.state.streamIndex };
       }),

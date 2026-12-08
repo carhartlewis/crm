@@ -1,4 +1,10 @@
-import { decodeStoredLayout, type Folder, type PinKey, type SidebarLayout } from "@comp/core/chat";
+import {
+  decodeStoredLayout,
+  type Folder,
+  type PinKey,
+  pinKey,
+  type SidebarLayout,
+} from "@comp/core/chat";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
 import { useLiveQuery } from "@tanstack/react-db";
@@ -22,11 +28,14 @@ import {
 } from "../../lib/pinned-order.ts";
 import {
   addFolder,
-  forgetChat,
+  forgetChats,
+  moveAllToFolder,
   moveToFolder,
+  pinAll,
   removeFolder,
   renameFolder,
   togglePin,
+  withStoredRow,
 } from "../../lib/sidebar-layout.ts";
 
 /**
@@ -43,7 +52,8 @@ function layoutOf(row: SidebarRow | undefined, fallback: readonly PinKey[]): Sid
 
 /**
  * Edits the sidebar layout, reading the current row and order at the moment of the edit: drag
- * handlers stay the same function across renders.
+ * handlers stay the same function across renders. Before the row has synced, the edit waits for
+ * it (`withStoredRow`): saved from an empty layout, it would replace the stored folders and Recents.
  */
 export function editLayoutAt(
   workspaceId: string,
@@ -51,15 +61,17 @@ export function editLayoutAt(
   edit: (layout: SidebarLayout) => SidebarLayout,
 ) {
   const collection = sidebarCollection(workspaceId);
-  const row = [...collection.values()][0];
-  const layout = layoutOf(row, readPinnedOrder(userId));
-  const next = edit(layout);
 
-  writePinnedOrder(userId, next.pinned);
-  saveLayout(collection, row, { workspaceId, userId }, next).catch((error: Error) => {
-    writePinnedOrder(userId, layout.pinned);
-    toast.error(error.message);
-  });
+  withStoredRow(collection, (row) => {
+    const layout = layoutOf(row, readPinnedOrder(userId));
+    const next = edit(layout);
+
+    writePinnedOrder(userId, next.pinned);
+    saveLayout(collection, row, { workspaceId, userId }, next).catch((error: Error) => {
+      writePinnedOrder(userId, layout.pinned);
+      toast.error(error.message);
+    });
+  }).catch((error: Error) => toast.error(error.message));
 }
 
 /** Moves a pinned item (a reorder drag). */
@@ -149,25 +161,48 @@ export function useChats(workspaceId: string, userId: string) {
 
   return {
     chats: chatRows,
+    /** Whether the chats are synced: until then `chats` is the device's last copy. */
+    ready: chats.isReady,
     chatById: (id: string) => byId.get(id),
     layout,
     togglePin: (key: PinKey) => save({ ...layout, pinned: togglePin(layout.pinned, key) }),
 
     moveToFolder: (chatId: string, folderId: string | null) =>
       save({ ...layout, folders: moveToFolder(layout.folders, chatId, folderId) }),
-    /** Makes a folder, optionally with a chat in it, and returns its id. */
-    addFolder: (name: string, chatId?: string) => {
+    /** Makes a folder, optionally with chats in it, and returns its id. One save. */
+    addFolder: (name: string, chatIds: readonly string[] = []) => {
       const folder: Folder = { id: createId(ID_PREFIXES.folder), name, chatIds: [] };
-      const folders = addFolder(layout.folders, folder);
 
-      save({ ...layout, folders: chatId ? moveToFolder(folders, chatId, folder.id) : folders });
+      editLayoutAt(workspaceId, userId, (current) => ({
+        ...current,
+        folders: moveAllToFolder(addFolder(current.folders, folder), chatIds, folder.id),
+      }));
 
       return folder.id;
     },
     renameFolder: (id: string, name: string) =>
       save({ ...layout, folders: renameFolder(layout.folders, id, name) }),
     removeFolder: (id: string) => save({ ...layout, folders: removeFolder(layout.folders, id) }),
-    forgetChat: (chatId: string) => save(forgetChat(layout, chatId)),
+
+    // Edits for several chats at once (Overview's selection). Each is one save, made from the
+    // layout as it is when called, so an edit after an awaited delete never undoes a newer one.
+    /** Pins every chat not pinned yet; never unpins. */
+    pinChats: (chatIds: readonly string[]) =>
+      editLayoutAt(workspaceId, userId, (current) => ({
+        ...current,
+        pinned: pinAll(
+          current.pinned,
+          chatIds.map((id) => pinKey("chat", id)),
+        ),
+      })),
+    moveChatsToFolder: (chatIds: readonly string[], folderId: string | null) =>
+      editLayoutAt(workspaceId, userId, (current) => ({
+        ...current,
+        folders: moveAllToFolder(current.folders, chatIds, folderId),
+      })),
+    /** Drops deleted chats from Pinned, folders and Recents. */
+    forgetChats: (chatIds: readonly string[]) =>
+      editLayoutAt(workspaceId, userId, (current) => forgetChats(current, chatIds)),
   };
 }
 

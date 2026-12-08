@@ -6,9 +6,13 @@ import type { ComplianceDeps } from "./context-pg.ts";
 
 const json = <T>(value: T) => JSON.stringify(value);
 
+const TEXT = "pg/text@1";
+const BOOL = "pg/bool@1";
+
 /**
  * Steps 2 to 5 of adoption (spec 6.6): requirements, controls, links and evidence, upserted on
- * their natural keys, so a restore keeps every member edit.
+ * their natural keys, so a restore keeps every member edit. Adoption never overwrites an edited
+ * or custom row and never brings back a removed requirement or link (ADR 0067).
  */
 export async function copyFramework(
   tx: DbTx,
@@ -47,6 +51,8 @@ export async function copyFramework(
       })),
     );
 
+    // An edited requirement keeps its text; `removed_at` and `source` never change here.
+    // `rescoreFramework` sets `mapped` and `scored` after the copy.
     await tx.execute(
       tx.raw.sql`INSERT INTO requirement (id, workspace_id, framework_id, catalog_id, code, name,
           "text", parent_code, sort, mapped, scored)
@@ -57,7 +63,8 @@ export async function copyFramework(
                parent_code text, sort int, mapped boolean, scored boolean)
         ON CONFLICT (framework_id, catalog_id) DO UPDATE SET code = EXCLUDED.code,
           name = EXCLUDED.name, "text" = EXCLUDED."text", parent_code = EXCLUDED.parent_code,
-          sort = EXCLUDED.sort, mapped = EXCLUDED.mapped, scored = EXCLUDED.scored`
+          sort = EXCLUDED.sort
+        WHERE requirement.edited_at IS NULL`
         .affectedCount()
         .build(),
     );
@@ -73,18 +80,62 @@ export async function copyFramework(
           .select("controlId")
           .all();
 
-  const scfIds = [...new Set(links.map((link) => link.controlId))];
+  const copied = await copyCatalogControls(tx, deps, {
+    workspaceId,
+    releaseId,
+    scfIds: [...new Set(links.map((link) => link.controlId))],
+  });
 
-  const scfControls =
-    scfIds.length === 0
-      ? []
-      : await tx.orm.public.ScfControl.where({ releaseId })
-          .where((row) => row.id.in(scfIds))
-          .select("id", "domainCode", "name", "description", "question", "weight", "cadence")
-          .all();
+  // A removed requirement gets no links; a removed or edited link stays as it is.
+  await tx.execute(
+    tx.raw.sql`INSERT INTO requirement_control (workspace_id, requirement_id, control_id,
+        relationship, strength)
+      SELECT ${workspaceId}, r.id, c.id, src.relationship, src.strength
+        FROM scf_requirement_control src
+        JOIN requirement r ON r.framework_id = ${frameworkId} AND r.catalog_id = src.requirement_id
+        JOIN control c ON c.workspace_id = ${workspaceId} AND c.scf_id = src.control_id
+       WHERE src.release_id = ${releaseId} AND r.removed_at IS NULL
+      ON CONFLICT (requirement_id, control_id) DO UPDATE SET
+        relationship = EXCLUDED.relationship, strength = EXCLUDED.strength
+      WHERE requirement_control.edited_at IS NULL AND requirement_control.removed_at IS NULL
+        AND requirement_control.source = 'catalog'`
+      .affectedCount()
+      .build(),
+  );
+
+  return copied;
+}
+
+/**
+ * Copies SCF controls of a release into a workspace with their evidence items: each ERL item that
+ * names one of them, and an `ATT-<scf id>` item for a control with no ERL item (spec 6.6). An
+ * edited or custom control or item keeps its text. A control and an item are linked only when
+ * this copy creates one of them, so an evidence link a member removed stays removed. Adoption
+ * and linking an SCF control that the workspace does not hold yet (ADR 0067) both use it.
+ */
+export async function copyCatalogControls(
+  tx: DbTx,
+  deps: Pick<ComplianceDeps, "newId">,
+  input: {
+    readonly workspaceId: string;
+    readonly releaseId: string;
+    readonly scfIds: readonly string[];
+  },
+) {
+  const { workspaceId, releaseId, scfIds } = input;
+
+  if (scfIds.length === 0) return { items: [], controls: [] };
+
+  const scfControls = await tx.orm.public.ScfControl.where({ releaseId })
+    .where((row) => row.id.in([...scfIds]))
+    .select("id", "domainCode", "name", "description", "question", "weight", "cadence")
+    .all();
+
+  const newControls = new Set<string>();
 
   if (scfControls.length > 0) {
-    // An existing control keeps its status, owner and notes; the catalog text follows the release.
+    // An existing control keeps its status, owner and notes; the catalog text follows the release
+    // unless a member edited it.
     const rows = json(
       scfControls.map((control) => ({
         id: deps.newId(ID_PREFIXES.control),
@@ -100,7 +151,7 @@ export async function copyFramework(
       })),
     );
 
-    await tx.execute(
+    const written = await tx.query(
       tx.raw.sql`INSERT INTO control (id, workspace_id, release_id, scf_id, domain_code, name,
           description, question, weight, cadence, created_at, updated_at)
         SELECT r.id, r.workspace_id, r.release_id, r.scf_id, r.domain_code, r.name,
@@ -111,41 +162,25 @@ export async function copyFramework(
         ON CONFLICT (workspace_id, scf_id) DO UPDATE SET release_id = EXCLUDED.release_id,
           domain_code = EXCLUDED.domain_code, name = EXCLUDED.name,
           description = EXCLUDED.description, question = EXCLUDED.question,
-          weight = EXCLUDED.weight, cadence = EXCLUDED.cadence, updated_at = now()`
-        .affectedCount()
+          weight = EXCLUDED.weight, cadence = EXCLUDED.cadence, updated_at = now()
+        WHERE control.edited_at IS NULL AND control.source = 'catalog'
+        RETURNING id, (xmax = 0) AS inserted`
+        .returnsRow({ id: TEXT, inserted: BOOL })
         .build(),
     );
+
+    for (const row of written) if (row.inserted) newControls.add(row.id);
   }
 
-  await tx.execute(
-    tx.raw.sql`INSERT INTO requirement_control (workspace_id, requirement_id, control_id,
-        relationship, strength)
-      SELECT ${workspaceId}, r.id, c.id, src.relationship, src.strength
-        FROM scf_requirement_control src
-        JOIN requirement r ON r.framework_id = ${frameworkId} AND r.catalog_id = src.requirement_id
-        JOIN control c ON c.workspace_id = ${workspaceId} AND c.scf_id = src.control_id
-       WHERE src.release_id = ${releaseId}
-      ON CONFLICT (requirement_id, control_id) DO UPDATE SET
-        relationship = EXCLUDED.relationship, strength = EXCLUDED.strength`
-      .affectedCount()
-      .build(),
-  );
+  const controls: AdoptedControl[] = await tx.orm.public.Control.where({ workspaceId })
+    .where((row) => row.scfId.in([...scfIds]))
+    .select("id", "scfId", "name", "description", "question", "cadence")
+    .all();
 
-  const controls: AdoptedControl[] =
-    scfIds.length === 0
-      ? []
-      : await tx.orm.public.Control.where({ workspaceId })
-          .where((row) => row.scfId.in(scfIds))
-          .select("id", "scfId", "name", "description", "question", "cadence")
-          .all();
-
-  const erlLinks =
-    scfIds.length === 0
-      ? []
-      : await tx.orm.public.ScfEvidenceRequestControl.where({ releaseId })
-          .where((row) => row.controlId.in(scfIds))
-          .select("erlId", "controlId")
-          .all();
+  const erlLinks = await tx.orm.public.ScfEvidenceRequestControl.where({ releaseId })
+    .where((row) => row.controlId.in([...scfIds]))
+    .select("erlId", "controlId")
+    .all();
 
   const erlIds = [...new Set(erlLinks.map((link) => link.erlId))];
 
@@ -178,8 +213,9 @@ export async function copyFramework(
     })),
   );
 
-  // An existing item keeps its owner, pause and not-applicable reason, and the shorter frequency.
-  await tx.execute(
+  // An existing item keeps its owner, pause and not-applicable reason, and the shorter frequency;
+  // an edited or custom item keeps its text too.
+  const writtenItems = await tx.query(
     tx.raw.sql`INSERT INTO evidence (id, workspace_id, code, name, description, frequency,
         created_at, updated_at)
       SELECT r.id, r.workspace_id, r.code, r.name, r.description, r.frequency, now(), now()
@@ -190,14 +226,20 @@ export async function copyFramework(
         frequency = CASE
           WHEN (${ranks}::jsonb ->> EXCLUDED.frequency)::int < (${ranks}::jsonb ->> evidence.frequency)::int
           THEN EXCLUDED.frequency ELSE evidence.frequency END,
-        updated_at = now()`
-      .affectedCount()
+        updated_at = now()
+      WHERE evidence.edited_at IS NULL AND evidence.source = 'catalog'
+      RETURNING code, (xmax = 0) AS inserted`
+      .returnsRow({ code: TEXT, inserted: BOOL })
       .build(),
   );
 
+  const newItems = new Set([...writtenItems].flatMap((row) => (row.inserted ? [row.code] : [])));
+
   const pairs = json(
     items.flatMap((item) =>
-      item.controlIds.map((controlId) => ({ code: item.code, control_id: controlId })),
+      item.controlIds
+        .filter((controlId) => newItems.has(item.code) || newControls.has(controlId))
+        .map((controlId) => ({ code: item.code, control_id: controlId })),
     ),
   );
 

@@ -74,6 +74,41 @@ async function links(tx: DbTx, workspaceId: string, input: LinkedRecords) {
       (id) => orm.Policy.where({ workspaceId, id }).first(),
       "policy",
     ),
+    ...(await frameworkLinks(tx, workspaceId, input)),
+  };
+}
+
+/**
+ * A task's framework and requirement (ADR 0067): each must be in the workspace, and a requirement
+ * must belong to the framework named with it. A requirement alone ties the task to its framework
+ * too.
+ */
+async function frameworkLinks(
+  tx: DbTx,
+  workspaceId: string,
+  input: Pick<LinkedRecords, "framework_id" | "requirement_id">,
+) {
+  const orm = tx.orm.public;
+
+  const frameworkId = await linked(
+    input.framework_id,
+    (id) => orm.Framework.where({ workspaceId, id }).first(),
+    "framework",
+  );
+
+  const requirement = input.requirement_id
+    ? await orm.Requirement.where({ workspaceId, id: input.requirement_id }).first()
+    : null;
+
+  if (input.requirement_id && !requirement) throw notFound("requirement");
+
+  if (requirement && frameworkId && requirement.frameworkId !== frameworkId) {
+    throw invalid("That requirement belongs to another framework.");
+  }
+
+  return {
+    frameworkId: frameworkId ?? requirement?.frameworkId ?? null,
+    requirementId: requirement?.id ?? null,
   };
 }
 
@@ -144,6 +179,30 @@ export function pgTasksStore(deps: ComplianceDeps): TasksStoreService {
 
         const status = input.status ?? task.status;
         const completing = status === "done" && task.status !== "done";
+
+        // A requirement left out stays while the framework does; a framework left out follows a
+        // requirement given, else stays.
+        const keepsRequirement =
+          input.framework_id === undefined || input.framework_id === task.frameworkId;
+
+        const framework =
+          input.framework_id === undefined && input.requirement_id === undefined
+            ? { frameworkId: task.frameworkId, requirementId: task.requirementId }
+            : await frameworkLinks(tx, workspaceId, {
+                framework_id:
+                  input.framework_id !== undefined
+                    ? input.framework_id
+                    : input.requirement_id
+                      ? undefined
+                      : task.frameworkId,
+                requirement_id:
+                  input.requirement_id === undefined
+                    ? keepsRequirement
+                      ? task.requirementId
+                      : null
+                    : input.requirement_id,
+              });
+
         const closed = status === "done" || status === "canceled";
 
         await tx.orm.public.Task.where({ id }).update({
@@ -171,6 +230,7 @@ export function pgTasksStore(deps: ComplianceDeps): TasksStoreService {
               : input.archived
                 ? (task.archivedAt ?? now)
                 : null,
+          ...framework,
           updatedAt: now,
         });
 

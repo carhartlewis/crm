@@ -45,6 +45,7 @@ const targetOf = Effect.fnUntraced(function* (tx: DbTx, event: HubEvent) {
       return { controlIds: [event.subjectId] } satisfies Target;
     case "framework.adopted":
     case "framework.archived":
+    case "framework.changed":
       return {
         controlIds: yield* frameworkControls(tx, workspaceId, event.subjectId),
       } satisfies Target;
@@ -55,7 +56,7 @@ const targetOf = Effect.fnUntraced(function* (tx: DbTx, event: HubEvent) {
 
 export const controlState: Listener = {
   id: "control-state",
-  version: 1,
+  version: 2,
   events: [
     "evidence_proof.added",
     "evidence_proof.revoked",
@@ -67,6 +68,7 @@ export const controlState: Listener = {
     "control.updated",
     "framework.adopted",
     "framework.archived",
+    "framework.changed",
   ],
   emits: ["control.state_changed"],
   daily: true,

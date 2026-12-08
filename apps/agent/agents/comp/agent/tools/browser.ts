@@ -6,6 +6,7 @@ import {
   BROWSER_MAX_STEPS,
   SIGNIN_MARKER,
   SIGNIN_WAIT_MS,
+  callLabel,
 } from "@comp/core/browser-steps";
 import { ensureBrowser } from "../../../../shared/browser/runtime.ts";
 import { CAPTURE_MAX_BYTES } from "@comp/core/evidence-capture";
@@ -130,6 +131,8 @@ async function waitThroughSignin(answer: string, ctx: BrowserToolContext) {
 export default defineTool({
   description,
   inputSchema,
+  // The chat names the call in the words the Browser pane shows for its first step (ADR 0065).
+  label: { start: ({ steps }) => callLabel(steps.map(({ action, args }) => [action, ...args])) },
   approval: ({ session, toolInput }) => {
     const caller = compCaller(session.auth.current);
 

@@ -1,12 +1,11 @@
 import { useCallback, useMemo } from "react";
+import { watchWhileVisible } from "../../lib/browser-watching.ts";
 import {
   nativeBrowsers,
+  type ActivitySource,
   type NativeDisplay,
   type PointerSource,
 } from "../../lib/native-browser.ts";
-
-/** How often a shown native page tells the worker someone watches, so the agent's cursor plays. */
-const WATCHING_MS = 2000;
 
 /**
  * The Browser pane's page in native mode (ADR 0049): an empty slot. The root host lays the shown
@@ -19,6 +18,8 @@ export function NativePage({
   cursor,
   display,
   pointer,
+  activity,
+  reveal,
   onWatching,
 }: {
   chat: string;
@@ -27,11 +28,14 @@ export function NativePage({
   cursor: boolean;
   display: NativeDisplay;
   pointer: PointerSource;
+  activity: ActivitySource;
+  /** Counts the pane's follows of the agent to another tab, so the host fades that tab in. */
+  reveal: number;
   onWatching: () => void;
 }) {
   const slot = useMemo(
-    () => ({ tab, interactive, cursor, display, pointer }),
-    [tab, interactive, cursor, display, pointer],
+    () => ({ tab, interactive, cursor, display, pointer, activity, reveal }),
+    [tab, interactive, cursor, display, pointer, activity, reveal],
   );
 
   const attach = useCallback(
@@ -56,15 +60,10 @@ export function NativePage({
       document.addEventListener("scroll", measure, true);
       measure();
 
-      const watch = () => {
-        if (!document.hidden) onWatching();
-      };
-
-      watch();
-      const watching = setInterval(watch, WATCHING_MS);
+      const stopWatching = watchWhileVisible(onWatching);
 
       return () => {
-        clearInterval(watching);
+        stopWatching();
         cancelAnimationFrame(frame);
         observer.disconnect();
         globalThis.removeEventListener("resize", measure);

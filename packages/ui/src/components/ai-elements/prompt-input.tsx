@@ -10,6 +10,7 @@ import { cn } from "../../lib/utils";
 import {
   Children,
   Fragment,
+  useState,
   type ComponentProps,
   type FormEvent,
   type HTMLAttributes,
@@ -47,22 +48,28 @@ export type PromptInputProps = Omit<HTMLAttributes<HTMLFormElement>, "onSubmit">
    * (`value` on `PromptInputTextarea`) is the caller's to clear. Run the send through a mutation.
    */
   onSubmit: (message: PromptInputMessage, event: FormEvent<HTMLFormElement>) => void;
-  /** Opt in to an animated border. */
+  /** Keep the border beam running, as while the agent replies. It always runs while the composer has focus. */
   beam?: boolean;
+  /** The agent is thinking or working: the beam runs wider and pulses. */
+  busy?: boolean;
   menu?: ReactNode;
 };
 
+/**
+ * The chat composer: a form around an input group, wrapped in the house `BorderBeam`. The beam runs
+ * while the composer has focus (or `beam` is set), so it stays calm at rest. Enter sends and
+ * Shift+Enter adds a line (see `PromptInputTextarea`).
+ */
 function PromptInput({
   className,
   onSubmit,
   beam = false,
+  busy = false,
   menu,
   children,
   ...props
 }: PromptInputProps) {
-  const input = (
-    <InputGroup className="overflow-hidden rounded-xl bg-background">{children}</InputGroup>
-  );
+  const [focused, setFocused] = useState(false);
 
   return (
     <form
@@ -82,7 +89,16 @@ function PromptInput({
       {...props}
     >
       {menu}
-      {beam ? <BorderBeam active>{input}</BorderBeam> : input}
+      <BorderBeam
+        active={beam || busy || focused}
+        busy={busy}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}
+      >
+        <InputGroup className="overflow-hidden rounded-xl bg-background">{children}</InputGroup>
+      </BorderBeam>
     </form>
   );
 }

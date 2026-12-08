@@ -4,7 +4,7 @@ import { isHubProducer } from "@comp/core/compliance";
 import { createId, ID_PREFIXES } from "@comp/core/ids";
 import { mutationOptions } from "@tanstack/react-query";
 import { syncedRecords } from "../synced-records.ts";
-import type { Task } from "./rows.ts";
+import type { Framework, Task } from "./rows.ts";
 import { archivedFlag, patchOf } from "./write.ts";
 
 /** The columns a member changes (`UpdateTask`). */
@@ -80,6 +80,34 @@ export function isMyOpenTask(task: Task, userId: string) {
 /** The viewer's open tasks: the Tasks tab's count (spec 4.2). */
 export function myOpenTasks(tasks: readonly Task[], userId: string) {
   return listedTasks(tasks).filter((task) => isMyOpenTask(task, userId)).length;
+}
+
+/**
+ * The active frameworks a task is about, for the Tasks list's column and filter: the framework it
+ * links (set with its requirement too, ADR 0067) first, then the frameworks that map its control,
+ * or a kind task's records' controls. `frameworksOf` is `frameworksByControl`.
+ */
+export function taskFrameworks(
+  task: Pick<Task, "producer" | "subject_ref" | "items" | "control_id" | "framework_id">,
+  frameworksById: ReadonlyMap<string, Framework>,
+  frameworksOf: ReadonlyMap<string, readonly Framework[]>,
+): readonly Framework[] {
+  const linked = task.framework_id ? frameworksById.get(task.framework_id) : undefined;
+
+  const controlIds = isKindTask(task)
+    ? taskItems(task).flatMap((item) => (item.control_id ? [item.control_id] : []))
+    : task.control_id
+      ? [task.control_id]
+      : [];
+
+  return [
+    ...new Map(
+      [
+        ...(linked?.status === "active" ? [linked] : []),
+        ...controlIds.flatMap((id) => frameworksOf.get(id) ?? []),
+      ].map((framework) => [framework.id, framework]),
+    ).values(),
+  ];
 }
 
 /** A row of a record's Tasks tab: a member task, or one open record of a kind task. */
@@ -179,6 +207,8 @@ export function newTask(workspaceId: string, userId: string, input: TaskInput): 
     person_id: input.person_id ?? null,
     vendor_id: input.vendor_id ?? null,
     policy_id: input.policy_id ?? null,
+    framework_id: null,
+    requirement_id: null,
     created_by_id: userId,
     completed_at: null,
     completed_by_id: null,

@@ -19,6 +19,9 @@ export interface LinkedRecords {
   readonly person_id?: string | null | undefined;
   readonly vendor_id?: string | null | undefined;
   readonly policy_id?: string | null | undefined;
+  /** A framework or one of its requirements the task is about (ADR 0067). */
+  readonly framework_id?: string | null | undefined;
+  readonly requirement_id?: string | null | undefined;
 }
 
 export interface CreateTaskInput extends LinkedRecords {
@@ -38,6 +41,9 @@ export interface UpdateTaskInput {
   readonly assignee_user_id?: string | null | undefined;
   readonly due_at?: string | null | undefined;
   readonly archived?: boolean | undefined;
+  /** Ties the task to a framework or one of its requirements; null unties it. */
+  readonly framework_id?: string | null | undefined;
+  readonly requirement_id?: string | null | undefined;
 }
 
 type Written = Effect.Effect<{ readonly txid: number }, ComplianceError>;

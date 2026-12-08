@@ -1,4 +1,5 @@
 /** The Postgres adapter of `ChatsStore` (ADR 0062): ORM writes plus the txid in one transaction. */
+import { chatKindsBelow } from "@comp/core/chat";
 import type { Db } from "@comp/core/db";
 import { DateTime, Effect } from "effect";
 import { storeCall } from "../../platform/failures.ts";
@@ -96,6 +97,12 @@ export function prismaChatsStore(db: Db): ChatsStoreService {
     chat: (id) => storeCall("chats.chat", () => chats.where({ id }).first()),
     chatBySession: (sessionId) =>
       storeCall("chats.chatBySession", () => chats.where({ sessionId }).first()),
+    userName: (userId) =>
+      storeCall(
+        "chats.userName",
+        async () =>
+          (await db.orm.public.User.where({ id: userId }).select("name").first())?.name ?? null,
+      ),
     setAutoTitle: (id, title) =>
       timed(
         "chats.setAutoTitle",
@@ -110,6 +117,19 @@ export function prismaChatsStore(db: Db): ChatsStoreService {
     touch: (id) =>
       timed("chats.touch", async (now) => {
         await chats.where({ id }).update({ lastMessageAt: now, updatedAt: now });
+      }),
+    // One statement, so two raises at once can't lower each other's kind.
+    raiseKind: (id, kind) =>
+      storeCall("chats.raiseKind", async () => {
+        const { affectedRows } = await db.execute(
+          db.raw.sql`UPDATE chat SET kind = ${kind}, updated_at = now()
+            WHERE id = ${id}
+              AND kind IN (SELECT json_array_elements_text(${JSON.stringify(chatKindsBelow(kind))}::json))`
+            .affectedCount()
+            .build(),
+        );
+
+        return affectedRows > 0;
       }),
   };
 }

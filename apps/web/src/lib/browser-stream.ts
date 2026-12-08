@@ -5,11 +5,14 @@ import {
   coalesceInput,
   decodeFrame,
   viewerUpdate,
+  type BrowserActivity,
   type BrowserPointer,
   type BrowserState,
   type ViewerInput,
   type ViewerMessage,
 } from "@comp/core/browser-stream";
+import type { AgentShotPreview } from "@comp/ui/components/agent-activity-view";
+import { createActivityTracker } from "./browser-activity.ts";
 import type { FramePainter } from "./browser-painter.ts";
 
 /** The part of a WebSocket the stream uses. */
@@ -28,7 +31,28 @@ export interface BrowserStreamOptions {
   /** Runs `flush` before the next paint. */
   schedule(flush: () => void): void;
   setTimer(run: () => void, ms: number): ReturnType<typeof setTimeout>;
+  /** The pane's clock for activity timing; `performance.now()` when left out. */
+  now?(): number;
+  /** Makes and frees the image URLs of shot thumbnails; object URLs when left out. */
+  previewUrls?: PreviewUrls;
 }
+
+/** Image URLs for a shot's thumbnail, made from a frame's JPEG. */
+export interface PreviewUrls {
+  create(jpeg: Uint8Array): string;
+  revoke(url: string): void;
+}
+
+const objectUrls: PreviewUrls = {
+  create: (jpeg) => URL.createObjectURL(new Blob([jpeg.slice()], { type: "image/jpeg" })),
+  revoke: (url) => URL.revokeObjectURL(url),
+};
+
+/** The agent's pointer, and whether a step since moved the page from under it (ADR 0065). */
+export type PanePointer = BrowserPointer & { gone?: boolean };
+
+/** Kinds that change what is under the agent's cursor, so a cue of one fades it. */
+const MOVES_PAGE = new Set<BrowserActivity["kind"]>(["shot", "navigate", "scroll", "tab"]);
 
 const defaultOptions: BrowserStreamOptions = {
   async ticket(base) {
@@ -68,12 +92,68 @@ const FINAL_CODES = new Set([4401, 4404]);
  */
 export function createBrowserStream(base: string, options: BrowserStreamOptions = defaultOptions) {
   let state: BrowserState | null = null;
-  let pointer: BrowserPointer | null = null;
+  let pointer: PanePointer | null = null;
   /** The tab picked in the pane before the browser confirms it. */
   let shownTab: string | undefined;
-  const lastFrames = new Map<string, Uint8Array>();
+  /** The last frame of each tab, and when the worker captured it. */
+  const lastFrames = new Map<string, { jpeg: Uint8Array; at: number }>();
   const stateListeners = new Set<() => void>();
   const pointerListeners = new Set<() => void>();
+  const activityListeners = new Set<() => void>();
+  const previewUrls = options.previewUrls ?? objectUrls;
+  /** Each shot's page as it started, by activity key: the current shot's and the thumbnail's. */
+  const previews = new Map<string, string>();
+  /** The preview the thumbnail shows, kept as one object until it changes. */
+  let preview: AgentShotPreview | null = null;
+
+  const activity = createActivityTracker(
+    {
+      now: options.now ?? (() => performance.now()),
+      setTimer(run, ms) {
+        const timer = options.setTimer(run, ms);
+
+        return () => clearTimeout(timer);
+      },
+    },
+    () => {
+      keepPreview();
+      emit(activityListeners);
+    },
+  );
+
+  /**
+   * A shot keeps the frame its tab showed when it started, which is what it captured (a held
+   * page shows that frame throughout), for the thumbnail it slides in once done. The image lives
+   * as long as the shot's cue or its thumbnail, whichever is later.
+   */
+  function keepPreview() {
+    const view = activity.snapshot();
+    const shot = view?.kind === "shot" ? view : undefined;
+    const thumbnail = activity.thumbnailSnapshot();
+    const coming = activity.thumbnailShot();
+    const frame = shot && !previews.has(shot.key) ? lastFrames.get(shot.tab) : undefined;
+
+    if (shot && frame) previews.set(shot.key, previewUrls.create(frame.jpeg));
+
+    for (const [key, url] of previews)
+      if (key !== shot?.key && key !== coming) {
+        previewUrls.revoke(url);
+        previews.delete(key);
+      }
+
+    const url = thumbnail && previews.get(thumbnail.key);
+
+    if (!thumbnail || !url) preview = null;
+    else if (preview?.key !== thumbnail.key || preview.url !== url)
+      preview = { key: thumbnail.key, url };
+  }
+
+  function dropPreviews() {
+    for (const url of previews.values()) previewUrls.revoke(url);
+    previews.clear();
+    preview = null;
+  }
+
   let painter: FramePainter | null = null;
   let socket: StreamSocket | null = null;
   let stopped = false;
@@ -99,18 +179,42 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
     return shownTab ?? state?.tabs.find((tab) => tab.active)?.id;
   }
 
+  /** Draws a tab's last frame, if the pane has one, and tells the activity once it is drawn. */
+  function paintCached(target: FramePainter | null, tab: string | undefined) {
+    const frame = tab ? lastFrames.get(tab) : undefined;
+
+    if (!target || !tab || !frame) return;
+
+    target.paint(frame.jpeg, () => activity.painted(tab, frame.at));
+  }
+
   function receiveFrame(bytes: Uint8Array) {
     const frame = decodeFrame(bytes);
 
     if (!frame) return;
 
-    const ack = () => send({ t: "ack", seq: frame.header.seq });
+    const { seq, tab, at } = frame.header;
+    const ack = () => send({ t: "ack", seq });
 
-    lastFrames.set(frame.header.tab, frame.jpeg);
+    lastFrames.set(tab, { jpeg: frame.jpeg, at });
 
     // A frame of another tab (the pane just switched) is kept for later, not drawn.
-    if (painter && frame.header.tab === visibleTab()) painter.paint(frame.jpeg, ack);
+    if (painter && tab === visibleTab())
+      painter.paint(frame.jpeg, () => {
+        ack();
+        activity.painted(tab, at);
+      });
     else ack();
+  }
+
+  function receiveActivity(next: BrowserActivity) {
+    if (!activity.receive(next) || next.phase !== "start" || !MOVES_PAGE.has(next.kind)) return;
+
+    // The page moved from under the agent's cursor, so its last target no longer points at anything.
+    if (pointer && !pointer.gone && (next.tab === pointer.tab || next.from === pointer.tab)) {
+      pointer = { ...pointer, gone: true };
+      emit(pointerListeners);
+    }
   }
 
   function receiveText(text: string) {
@@ -131,8 +235,18 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
       return;
     }
 
+    if (update.data.t === "activity") {
+      receiveActivity(update.data.activity);
+
+      return;
+    }
+
     const next = update.data.state;
+    const before = state?.tabs.find((tab) => tab.active)?.id;
     const active = next.tabs.find((tab) => tab.active)?.id;
+    // The browser moved to another tab on its own (it followed the agent): draw the new tab's
+    // last frame at once rather than leave the old page up until a live frame comes.
+    const followed = shownTab === undefined && active !== before;
 
     // The browser caught up with the pane's pick.
     if (shownTab && active === shownTab) shownTab = undefined;
@@ -141,6 +255,10 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
       if (!next.tabs.some((each) => each.id === tab)) lastFrames.delete(tab);
 
     state = next;
+
+    if (followed) paintCached(painter, active);
+
+    activity.tabs(next.tabs.map((tab) => tab.id));
     emit(stateListeners);
   }
 
@@ -164,6 +282,8 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
 
       opened.addEventListener("open", () => {
         failures = 0;
+        // The worker sends its current activity to each new socket, so the old one is dropped.
+        activity.reset();
 
         if (maxFps !== STREAM_MAX_FPS) send({ t: "config", maxFps });
       });
@@ -201,6 +321,7 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
   function end() {
     stopped = true;
     state = null;
+    activity.reset();
     emit(stateListeners);
   }
 
@@ -244,34 +365,37 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
 
       return () => pointerListeners.delete(listener);
     },
+    /** What the agent is doing, as the overlay draws it (ADR 0065); null when nothing shows. */
+    activitySnapshot: () => activity.snapshot(),
+    /** The last done shot's thumbnail while it shows, under the activity's listeners. */
+    thumbnailSnapshot: () => activity.thumbnailSnapshot(),
+    /** The shot whose thumbnail is coming or showing. */
+    thumbnailShot: () => activity.thumbnailShot(),
+    /** The thumbnail's image; it changes with the activity, under its listeners. */
+    previewSnapshot: () => preview,
+    subscribeActivity(listener: () => void) {
+      activityListeners.add(listener);
+
+      return () => activityListeners.delete(listener);
+    },
     /** The tab the pane shows, the pick included. */
     visibleTab,
     /** Shows a tab at once from its last frame, before the browser switches to it. */
     showTab(tab: string) {
       shownTab = tab;
-      const frame = lastFrames.get(tab);
-
-      if (frame) painter?.paint(frame);
-
+      paintCached(painter, tab);
       emit(stateListeners);
     },
     /** The pick failed: show the browser's tab again. */
     revertTab() {
       shownTab = undefined;
-      const tab = visibleTab();
-      const frame = tab ? lastFrames.get(tab) : undefined;
-
-      if (frame) painter?.paint(frame);
-
+      paintCached(painter, visibleTab());
       emit(stateListeners);
     },
     /** Frames go to this painter until the returned function is called. */
     attach(next: FramePainter) {
       painter = next;
-      const tab = visibleTab();
-      const frame = tab ? lastFrames.get(tab) : undefined;
-
-      if (frame) next.paint(frame);
+      paintCached(next, visibleTab());
 
       return () => {
         if (painter === next) painter = null;
@@ -303,7 +427,7 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
         settle = options.setTimer(() => send({ t: "still" }), STREAM_SETTLE_MS);
       }
     },
-    /** A native pane shows the browser itself: the agent's cursor plays while it says so. */
+    /** A pane is showing the browser: the agent's cursor plays while it says so. */
     watching() {
       send({ t: "watching" });
     },
@@ -323,6 +447,8 @@ export function createBrowserStream(base: string, options: BrowserStreamOptions 
       socket?.close(1000, "closed");
       socket = null;
       lastFrames.clear();
+      activity.reset();
+      dropPreviews();
     },
   };
 

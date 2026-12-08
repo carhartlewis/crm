@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   decodeFrame,
   encodeFrame,
+  type BrowserActivity,
   type BrowserCommand,
   type BrowserState,
   type CommandResult,
@@ -170,4 +171,57 @@ test("a pane that never acks stops getting frames, and another pane keeps its ow
 
   expect(stuck.frames()).toEqual([1]);
   expect(live.frames()).toEqual([1, 2]);
+});
+
+test("a worker's activity reaches every pane unchanged and isn't stored; a bad one is dropped", async () => {
+  const bus = createMemoryBus();
+  const { store } = memoryStore();
+  const writes: BrowserState[] = [];
+
+  const workerServer = workerSocketServer(peer().peer, {
+    session: "s",
+    bus,
+    store: {
+      ...store,
+      async writeState(next) {
+        writes.push(next);
+
+        return store.writeState(next);
+      },
+    },
+  });
+
+  await workerServer.start();
+
+  const first = peer();
+  const second = peer();
+  await viewerSocketServer(first.peer, { session: "s", bus, store }).start();
+  await viewerSocketServer(second.peer, { session: "s", bus, store }).start();
+
+  const activity: BrowserActivity = {
+    run: "abc123",
+    id: 3,
+    phase: "start",
+    kind: "shot",
+    tab: "T1",
+    label: "Capturing the whole page as evidence",
+    fullPage: true,
+    evidence: true,
+    ttlMs: 60_000,
+    at: 10,
+  };
+
+  await workerServer.message(JSON.stringify({ t: "activity", activity }));
+  await workerServer.message(
+    JSON.stringify({ t: "activity", activity: { ...activity, kind: "drag" } }),
+  );
+  await workerServer.message(
+    JSON.stringify({ t: "activity", activity: { ...activity, label: "x".repeat(161) } }),
+  );
+  await tick();
+
+  expect(first.json()).toEqual([{ t: "activity", activity }]);
+  expect(second.json()).toEqual([{ t: "activity", activity }]);
+  expect(writes).toEqual([]);
+  expect(await store.readState()).toBeNull();
 });

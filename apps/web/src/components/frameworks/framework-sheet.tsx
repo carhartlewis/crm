@@ -5,7 +5,7 @@ import { SkeletonLine } from "@comp/ui/patterns/skeleton-lines";
 import { EntityHeader, EntitySection, EntitySheet } from "@comp/ui/patterns/entity-sheet";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { controlsOfFramework, stateCounts } from "../../lib/compliance/derive.ts";
+import { controlsOfFramework, isLive, stateCounts } from "../../lib/compliance/derive.ts";
 import { requirementDetailQuery } from "../../lib/compliance/frameworks.ts";
 import {
   CONTROL_STATE_LABELS,
@@ -34,9 +34,9 @@ import {
 import { ControlState, Word } from "../compliance/visuals.tsx";
 import { useFrameworkScores } from "./use-scores.ts";
 
-/** A requirement's place in the score: met, not met, not applicable or no SCF control. */
+/** A requirement's place in the score: met, not met, not applicable or no control. */
 function requirementState(requirement: Requirement, score: ReturnType<typeof requirementScore>) {
-  if (!requirement.mapped) return "No SCF control";
+  if (!requirement.mapped) return "No control";
 
   if (score.score === null) return "Not applicable";
 
@@ -47,7 +47,8 @@ function requirementState(requirement: Requirement, score: ReturnType<typeof req
 
 /**
  * A framework's sheet (`?sheet=framework:<id>`), mounted once in the shell (spec 4.9): its
- * score, its requirements with their scores, and its controls.
+ * score, its requirements with their scores, and its controls. Removed requirements and links
+ * are left out, as the score leaves them out (ADR 0067).
  */
 export default function FrameworkSheet({ workspaceId }: { userId: string; workspaceId: string }) {
   const record = useRecordSheet("framework");
@@ -67,7 +68,7 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
 
   const mine = framework
     ? requirements
-        .filter((requirement) => requirement.framework_id === framework.id)
+        .filter((requirement) => requirement.framework_id === framework.id && isLive(requirement))
         .toSorted((left, right) => left.sort - right.sort)
     : [];
 
@@ -128,7 +129,7 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
                 value: score ? `${score.met} of ${score.scored}` : "—",
               },
               { kind: "count", label: "Controls", value: String(myControls.length) },
-              { kind: "count", label: "No SCF control", value: String(score?.unmapped ?? 0) },
+              { kind: "count", label: "No control", value: String(score?.unmapped ?? 0) },
             ]
           : []
       }
@@ -139,6 +140,13 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
           label: "Overview",
           content: framework ? (
             <>
+              {framework.description ? (
+                <EntitySection label="Description">
+                  <p className="whitespace-pre-wrap text-pretty leading-5 select-text">
+                    {framework.description}
+                  </p>
+                </EntitySection>
+              ) : null}
               <EntitySection label="Controls by state">
                 <dl className="grid grid-cols-2 gap-x-8 gap-y-2 group-data-[mode=sheet]/adaptive-sheet:grid-cols-5">
                   {[...counts].map(([state, count]) => (
@@ -226,7 +234,7 @@ export default function FrameworkSheet({ workspaceId }: { userId: string; worksp
   );
 }
 
-/** A framework's or a requirement's controls: SCF id, name, state and status. */
+/** A framework's or a requirement's controls: code, name, state and status. */
 export function ControlList({
   controls,
   onOpen,
@@ -248,8 +256,8 @@ export function ControlList({
 }
 
 /**
- * One requirement: its text (loaded on demand: the shape leaves it out), and its controls with
- * their relations. A requirement with no text shows its code and name only.
+ * One requirement: its text (loaded on demand: the shape leaves it out), and the controls of its
+ * live links with their relations. A requirement with no text shows its code and name only.
  */
 function RequirementPanel({
   requirement,
@@ -280,30 +288,34 @@ function RequirementPanel({
       ) : detail.data?.text ? (
         <p className="whitespace-pre-wrap text-pretty leading-5 select-text">{detail.data.text}</p>
       ) : null}
-      <ul className="flex flex-col gap-1">
-        {links.map((link) => {
-          const control = controlsById.get(link.control_id);
+      {links.length === 0 ? (
+        <p className="text-muted-foreground">No control.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {links.map((link) => {
+            const control = controlsById.get(link.control_id);
 
-          return control ? (
-            <li className="flex min-w-0 items-center gap-3" key={link.control_id}>
-              <button
-                className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none pointer-fine:hover:underline focus-visible:underline"
-                onClick={() => onOpenControl(control.id)}
-                type="button"
-              >
-                <span className="shrink-0 font-mono text-xs tabular-nums">{control.scf_id}</span>
-                <span className="truncate">{control.name}</span>
-              </button>
-              <span className="shrink-0 text-muted-foreground">
-                {labelOf(RELATIONSHIP_LABELS, link.relationship)}
-              </span>
-              <span className="shrink-0">
-                <ControlState state={control.state} />
-              </span>
-            </li>
-          ) : null;
-        })}
-      </ul>
+            return control ? (
+              <li className="flex min-w-0 items-center gap-3" key={link.control_id}>
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none pointer-fine:hover:underline focus-visible:underline"
+                  onClick={() => onOpenControl(control.id)}
+                  type="button"
+                >
+                  <span className="shrink-0 font-mono text-xs tabular-nums">{control.scf_id}</span>
+                  <span className="truncate">{control.name}</span>
+                </button>
+                <span className="shrink-0 text-muted-foreground">
+                  {labelOf(RELATIONSHIP_LABELS, link.relationship)}
+                </span>
+                <span className="shrink-0">
+                  <ControlState state={control.state} />
+                </span>
+              </li>
+            ) : null;
+          })}
+        </ul>
+      )}
     </EntitySection>
   );
 }
@@ -349,12 +361,12 @@ function requirementScoreColumns({
   ];
 }
 
-/** Controls: SCF id, name, state and status. */
+/** Controls: code (an SCF id or a custom control's code), name, state and status. */
 function controlColumns(): readonly EntityTableColumn<Control>[] {
   return [
     {
-      id: "scf",
-      header: "SCF id",
+      id: "code",
+      header: "Code",
       width: "18%",
       cell: (row) => <span className="font-mono text-xs tabular-nums">{row.scf_id}</span>,
     },

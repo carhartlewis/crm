@@ -20,9 +20,11 @@ const policyLink = (
 const item = (code: string, overrides: Partial<Evidence> = {}): Evidence => ({
   id: `evd_${code}`,
   workspace_id: "ws",
+  source: "catalog",
   code,
   name: code,
   frequency: "yearly",
+  edited_at: null,
   owner_user_id: null,
   automation_paused_at: null,
   not_applicable_reason: null,
@@ -179,6 +181,13 @@ describe("Settings → Frameworks", () => {
         "iso42001",
       ]),
     );
+    expect(keys).toHaveLength(FRAMEWORKS.length - 1);
+  });
+
+  test("a custom framework takes no catalog choice away (ADR 0067)", () => {
+    const keys = frameworkChoices(FRAMEWORKS, [{ key: "custom-acme-standard" }, { key: "gdpr" }]);
+
+    expect(keys.map((entry) => entry.key)).not.toContain("gdpr");
     expect(keys).toHaveLength(FRAMEWORKS.length - 1);
   });
 });

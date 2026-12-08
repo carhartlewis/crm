@@ -21,6 +21,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FileViewer, type ViewedFile } from "../files/file-viewer.tsx";
 import {
   connectionStat,
   connectionsOfVendor,
@@ -142,6 +143,7 @@ export default function VendorSheet({
   const current = vendors.find((row) => row.id === record.id);
   const { set } = useSave<Vendor>(vendorsCollection(workspaceId), current?.id ?? null);
   const [uploading, setUploading] = useState(false);
+  const [viewing, setViewing] = useState<ViewedFile | null>(null);
   const agent = useRecordChat({ kind: "vendor", recordId: record.id ?? "", userId, workspaceId });
 
   const decide = useMutation({
@@ -395,18 +397,27 @@ export default function VendorSheet({
             label: "Documents",
             count: myDocuments.length,
             content: current ? (
-              <SheetList
-                actions={<EntityAction onClick={() => setUploading(true)}>Upload</EntityAction>}
-                columns={documentColumns({
-                  onScope: (id, value) =>
-                    updateDocument.mutate({ workspaceId, id, scopeCoversService: value }),
-                })}
-                empty="No reports yet. Upload a SOC 2 or ISO 27001 report."
-                getRowId={(row) => row.id}
-                label="Documents"
-                rows={myDocuments}
-                summary={counted(myDocuments.length, "document")}
-              />
+              <>
+                <SheetList
+                  actions={<EntityAction onClick={() => setUploading(true)}>Upload</EntityAction>}
+                  columns={documentColumns({
+                    onOpen: (row) =>
+                      setViewing({
+                        url: documentFileUrl(row.id),
+                        title: labelOf(DOCUMENT_KIND_LABELS, row.kind),
+                      }),
+                    onScope: (id, value) =>
+                      updateDocument.mutate({ workspaceId, id, scopeCoversService: value }),
+                  })}
+                  empty="No reports yet. Upload a SOC 2 or ISO 27001 report."
+                  getRowId={(row) => row.id}
+                  label="Documents"
+                  rows={myDocuments}
+                  summary={counted(myDocuments.length, "document")}
+                />
+                {/* Inside the vendor sheet, so the viewer nests over it and Escape closes only the viewer. */}
+                {viewing ? <FileViewer file={viewing} onClose={() => setViewing(null)} /> : null}
+              </>
             ) : null,
           },
           ...(findingsTab
@@ -600,8 +611,10 @@ function UploadDialog({
  * 27001 certificate whether its scope covers the service (a member's answer stays).
  */
 function documentColumns({
+  onOpen,
   onScope,
 }: {
+  readonly onOpen: (row: VendorDocument) => void;
   readonly onScope: (id: string, value: string) => void;
 }): readonly EntityTableColumn<VendorDocument>[] {
   return [
@@ -610,14 +623,13 @@ function documentColumns({
       header: "Report",
       width: "26%",
       cell: (row) => (
-        <a
-          className="truncate pointer-fine:hover:underline"
-          href={documentFileUrl(row.id)}
-          rel="noreferrer"
-          target="_blank"
+        <button
+          className="max-w-full truncate text-left outline-none pointer-fine:hover:underline focus-visible:underline"
+          onClick={() => onOpen(row)}
+          type="button"
         >
           {labelOf(DOCUMENT_KIND_LABELS, row.kind)}
-        </a>
+        </button>
       ),
     },
     {

@@ -25,6 +25,8 @@ type TaskRow = {
   readonly vendorId: string | null;
   readonly riskId: string | null;
   readonly evidenceId: string | null;
+  readonly frameworkId: string | null;
+  readonly requirementId: string | null;
   readonly items: unknown;
 };
 
@@ -48,6 +50,8 @@ interface TaskOut {
   readonly vendor_id: string | null;
   readonly risk_id: string | null;
   readonly evidence_id: string | null;
+  readonly framework_id: string | null;
+  readonly requirement_id: string | null;
   readonly items: readonly TaskItem[];
 }
 
@@ -68,6 +72,8 @@ function taskOut(row: TaskRow): TaskOut {
     vendor_id: row.vendorId,
     risk_id: row.riskId,
     evidence_id: row.evidenceId,
+    framework_id: row.frameworkId,
+    requirement_id: row.requirementId,
     items: itemsOfValue(row.items),
   };
 }
@@ -208,6 +214,17 @@ export function recordReads(deps: ComplianceDeps) {
                 .select("id", "scfId")
                 .all();
 
+        // A person knows an evidence item by its name, not its code: the agent names it so.
+        const codes = links.flatMap((link) => (link.evidenceCode ? [link.evidenceCode] : []));
+
+        const evidence =
+          codes.length === 0
+            ? []
+            : await tx.orm.public.Evidence.where({ workspaceId })
+                .where((row) => row.code.in(codes))
+                .select("code", "name")
+                .all();
+
         return {
           id: policy.id,
           name: policy.name,
@@ -243,6 +260,7 @@ export function recordReads(deps: ComplianceDeps) {
             control_id: link.controlId,
             scf_id: controls.find((control) => control.id === link.controlId)?.scfId ?? null,
             evidence_code: link.evidenceCode,
+            evidence_name: evidence.find((item) => item.code === link.evidenceCode)?.name ?? null,
           })),
         };
       }),

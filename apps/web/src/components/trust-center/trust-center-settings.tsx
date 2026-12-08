@@ -258,7 +258,7 @@ function ClaimList({ rows }: { rows: readonly ClaimRow[] }) {
       {rows.map((row) => (
         <li className="flex h-8 min-w-0 items-center gap-3" key={row.claim.id}>
           <span className="flex w-20 shrink-0">
-            {row.control ? <ControlLink id={row.control.id} scfId={row.control.scf_id} /> : null}
+            {row.control ? <ControlLink code={row.control.scf_id} id={row.control.id} /> : null}
           </span>
           <span className="min-w-0 flex-1 truncate select-text">{row.control?.name ?? ""}</span>
           <ClaimStateMark row={row} />

@@ -38,10 +38,12 @@ import {
   useControls,
   useDevices,
   useEvidence,
+  useFrameworks,
   useMembers,
   usePentestFindings,
   usePentestRuns,
   usePolicies,
+  useRequirements,
   useRisks,
   useTaskLinks,
   useTasks,
@@ -277,7 +279,10 @@ export default function TaskSheet({
   );
 }
 
-/** The records a task is about: its control, evidence item, risk, source record and device. */
+/**
+ * The records a task is about: its control, evidence item, framework or requirement (ADR 0067),
+ * risk, source record and device. A requirement opens its framework's Requirements tab.
+ */
 function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const openRecord = useOpenRecord();
   const controls = byId(useControls(workspaceId).rows);
@@ -288,10 +293,13 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
   const pentestRuns = byId(usePentestRuns(workspaceId).rows);
   const pentestFindings = byId(usePentestFindings(workspaceId).rows);
   const devices = byId(useDevices(workspaceId).rows);
+  const frameworks = byId(useFrameworks(workspaceId).rows);
+  const requirements = byId(useRequirements(workspaceId).rows);
   const source = signalRecord(signalSource(task.subject_ref));
 
   const control = task.control_id ? controls.get(task.control_id) : undefined;
   const item = task.evidence_id ? evidence.get(task.evidence_id) : undefined;
+  const requirement = task.requirement_id ? requirements.get(task.requirement_id) : undefined;
 
   const named = (
     label: string,
@@ -323,6 +331,16 @@ function TaskLinks({ task, workspaceId }: { task: Task; workspaceId: string }) {
         ]
       : []),
     ...(item ? [{ label: "Evidence", name: `${item.code} ${item.name}` }] : []),
+    ...named("Framework", "framework", task.framework_id, (id) => frameworks.get(id)?.name),
+    ...(requirement
+      ? [
+          {
+            label: "Requirement",
+            name: `${requirement.code}${requirement.name ? ` ${requirement.name}` : ""}`,
+            open: () => void openRecord("framework", requirement.framework_id, "requirements"),
+          },
+        ]
+      : []),
     ...named("Risk", "risk", task.risk_id, (id) => risks.get(id)?.title),
     ...chips,
     ...named("Policy", "policy", task.policy_id, (id) => policies.get(id)?.name),

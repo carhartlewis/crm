@@ -54,7 +54,7 @@ export function claimState(
 /**
  * The claims per framework: every active framework, and an archived one while the site still
  * shows it (its claims are lost). Lost claims first, then shown, eligible and the rest, each by
- * SCF id.
+ * control code.
  */
 export function frameworkClaims(rows: {
   readonly frameworks: readonly Framework[];

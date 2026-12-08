@@ -14,6 +14,8 @@ import {
 import worker from "./worker.ts?raw";
 // oxlint-disable-next-line import/default -- Standalone sources copied into the sandbox.
 import proxySource from "./relay-proxy.ts?raw";
+// oxlint-disable-next-line import/default -- Standalone sources copied into the sandbox.
+import activitySource from "./activity.ts?raw";
 import {
   wireSource,
   socketsSource,
@@ -27,6 +29,7 @@ import { desktopRelay, type DesktopRelay } from "./relay.ts";
 const workerFiles = {
   "browser/worker.ts": worker,
   "browser/relay-proxy.ts": proxySource,
+  "browser/activity.ts": activitySource,
   "browser/wire.ts": wireSource,
   "browser/sockets.ts": socketsSource,
   "browser/link.ts": linkSource,

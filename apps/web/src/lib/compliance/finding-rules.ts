@@ -167,6 +167,12 @@ export interface LinkEntry {
   readonly evidence_code: string | null;
 }
 
+/**
+ * Whether a control or an evidence item can be a link's target: only catalog rows. The API checks
+ * every link against the SCF catalog, so a custom control or item (ADR 0067) is never offered.
+ */
+export const isLinkTarget = (row: { readonly source: string }) => row.source === "catalog";
+
 /** A source's active links (not removed by a member), by SCF id. */
 export function activeLinks(
   links: readonly SourceControlLink[],

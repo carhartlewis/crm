@@ -18,13 +18,13 @@ import { toast } from "sonner";
 import { ChatMark } from "../brand.tsx";
 import {
   ChatMessage,
-  copyText,
   latestQuestions,
   QuestionPrompt,
   waitingApprovals,
 } from "../chat/chat-view.tsx";
 import { Composer } from "../chat/composer.tsx";
 import { messageText, stepDetail, stepLabel, activityLabel } from "../chat/tool-steps.ts";
+import { copyText } from "../../lib/clipboard.ts";
 import { workflowKeys } from "../../lib/workflows.ts";
 import { writingStore } from "../../lib/workflow-writing.ts";
 

@@ -19,6 +19,7 @@ import { pgWorkflowStore } from "../workflows/workflow-store-pg.ts";
 import type { ComplianceDeps } from "./context-pg.ts";
 import { createMemoryComplianceFiles } from "./files-adapter.ts";
 import { dropFixtures, seedCatalog, seedWorkspace } from "./fixtures-pg.ts";
+import { pgComplianceReadsStore } from "./compliance-reads-store-pg.ts";
 import { complianceServices } from "./testing.ts";
 import { holdOutbox, makeTestHub } from "../hub/testing.ts";
 
@@ -753,6 +754,22 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
         controls: [{ control_id: gov?.id ?? "", evidence_code: "E-GOV-01.16" }],
       }),
     );
+
+    // The agent reads the item's name with its code, so it never names the item by its code.
+    const [item] = await rows<{ name: string }>(
+      "SELECT name FROM evidence WHERE workspace_id = $1 AND code = $2",
+      ["E-GOV-01.16"],
+    );
+
+    expect((await ok(pgComplianceReadsStore(deps).policy(asMember, policyId))).controls).toEqual([
+      {
+        control_id: gov?.id ?? "",
+        scf_id: "GOV-02",
+        evidence_code: "E-GOV-01.16",
+        evidence_name: item?.name ?? "",
+      },
+    ]);
+
     await ok(
       policies.draftVersion(asMember, policyId, { id: versionId, body: "# Access\n\nRules." }),
     );
@@ -1171,5 +1188,44 @@ describe.skipIf(!infra)("the phase 1 domain on Postgres", () => {
     expect(scored.map((row) => row.code)).toContain("A1.2");
     expect((await events("framework.adopted")).length).toBe(2);
     expect((await rows("SELECT 1 FROM framework WHERE workspace_id = $1")).length).toBe(1);
+  });
+
+  test("SOC 2's profiles change on the active row, which is never archived", async () => {
+    const scoredCodes = async () =>
+      (
+        await rows<{ code: string }>(
+          "SELECT code FROM requirement WHERE workspace_id = $1 AND scored ORDER BY sort",
+        )
+      ).map((row) => row.code);
+
+    expect(await fails(compliance.updateProfiles(asMember, frameworkId, []))).toMatchObject({
+      _tag: "Forbidden",
+    });
+
+    await ok(compliance.updateProfiles(asOwner, frameworkId, []));
+
+    expect(await scoredCodes()).not.toContain("A1.2");
+
+    await ok(compliance.updateProfiles(asOwner, frameworkId, ["availability"]));
+
+    expect(await scoredCodes()).toContain("A1.2");
+    expect(
+      await rows("SELECT status, profiles, archived_at FROM framework WHERE workspace_id = $1"),
+    ).toEqual([{ status: "active", profiles: ["security", "availability"], archived_at: null }]);
+    expect((await events("framework.archived")).length).toBe(1);
+  });
+
+  test("an archived SOC 2's profiles are refused; adopting it again restores it", async () => {
+    await ok(compliance.archive(asOwner, frameworkId));
+
+    expect(await fails(compliance.updateProfiles(asOwner, frameworkId, []))).toMatchObject({
+      _tag: "Invalid",
+      message: "This framework is archived. Adopt it again to restore it.",
+    });
+    expect(await rows("SELECT status, profiles FROM framework WHERE workspace_id = $1")).toEqual([
+      { status: "archived", profiles: ["security", "availability"] },
+    ]);
+
+    await ok(compliance.adopt(asOwner, { key: "soc2" }));
   });
 });

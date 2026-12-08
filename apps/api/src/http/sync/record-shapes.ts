@@ -155,8 +155,9 @@ export function memoryFactsSync(workspaceId: string): SyncSpec {
 }
 
 /**
- * The chats a user may see in one workspace: the ones they started (ADR 0048). `session_id` stays
- * on the server: only the agent proxy needs it.
+ * The chats a user may see in one workspace: the ones they started (ADR 0048). Chats teammates
+ * shared with them are never in it (ADR 0066): the chat page reads those one at a time, so the
+ * shape stays served by its index. `session_id` stays on the server: only the agent proxy needs it.
  */
 export function chatsSync(workspaceId: string, userId: string): SyncSpec {
   return {
@@ -174,6 +175,8 @@ export function chatsSync(workspaceId: string, userId: string): SyncSpec {
       "permission_mode",
       "record_kind",
       "record_id",
+      "kind",
+      "shared_at",
     ],
   };
 }

@@ -192,16 +192,37 @@ All icons exist in `@carbon/icons` 11.92.0 as `@carbon/icons/es/<name>/16.js`.
 
 ### 4.3 Overview
 
-`/` keeps `NewChatForm` (`routes/_authed/_workspace/index.lazy.tsx`). It shows no framework cards: framework scores show on the framework sheet and Settings → Frameworks.
+`/` (`routes/_authed/_workspace/index.lazy.tsx`) shows the viewer's coming tasks, their chats by day, and `NewChatForm`'s composer (ADR 0063). Chat rows have actions and a selection bar (ADR 0066). It shows no framework cards: framework scores show on the framework sheet and Settings → Frameworks.
 
 ```
-              What's on your mind?
-        [ composer ........................ ]
+Coming up                                        [<] [>]
+┌────────────────────────────────────────────────────────┐
+│  7  December •   ▍ Publish and approve policies        │
+│     Mon            Overdue · Dec 3 · Policy · 3 records │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│  8  December     ▍ Review the vendor list              │
+│     Tue            9:00 AM · Member                     │
+└────────────────────────────────────────────────────────┘
+Chats
+Fri, Dec 4
+    [□] Access review for Q4                          12:15 PM
+        Vendor
+[✓] [□] Vendor list review          [Private ⌄] (…)          (hovered, selected)
+        Browser · Vendor
+         ( 1 selected  ×   Add to folder ⌄   … )   (selection bar, over the composer)
+        [ composer ........................ ]   (sticks to the bottom)
 ```
 
-- **Data before render.** The route loader prewarms the chat and starts the `framework` collection through a dynamic import, for the composer's framework list.
-- **Motion.** The title has `animate-enter` and the composer `enter-delay-1`.
-- **Copy.** The title stays "What's on your mind?". The line under it is "Ask about your controls, evidence, vendors or risks."
+- **Coming up** (`components/overview/coming-up.tsx`). The viewer's open listed tasks with a due date (`isMyOpenTask`), by local due day: today, then only the days that have tasks, however far away, five days at a time (`myDatedTasks`, then `comingUp`, in `lib/overview.ts`). A kind task is one row, at its own `due_at`. `<` and `>` move by five days and show only when there is more than one page; each is disabled at its end. The first page always starts with today ("No tasks due today" when empty) and puts overdue tasks first in today's row with a destructive bar. The quiet line is the due time (not for the 23:59 default), or "Overdue" and the due day; then the source; then "N records" for a kind task. A row is a button that opens the task sheet.
+- **Chats.** The chats the viewer started, by the local day of their last message, newest first (`chatDays`). A row links to `/chats/$chatId`: an icon in a 32 px square, the title, a subtitle and the time. The icon and subtitle come from the chat's kind (ADR 0064, `chatSubject`): "Evidence", "Browser", "Preview" or "Research", with the record's kind after it when the chat has a record, such as "Browser · Vendor". A chat of kind `chat` shows its record's kind, such as "Vendor", or "Chat". With no chats: "Your chats show here." Chats that teammates shared with the viewer do not show here; the viewer opens them from their share links.
+- **Row controls** (ADR 0066). The checkbox, the visibility chip and the "…" button are siblings of the row's `<Link>`, never inside it. A checkbox at the left of the icon shows on row hover or focus, and shows on every row while any row is selected. At the right, on hover or focus, the visibility chip and the round "…" button replace the time. The time shows when the row is not hovered. A selected row has `bg-muted`.
+- **Visibility chip.** "Private" with a lock icon, or "Shared" with a link icon, then a chevron. It opens a small menu: Private, Shared by link ("Workspace members with the link can read it") and Copy link. Private and Shared by link call `PUT /api/chats/:id/share` with `{ shared }` and wait for the txid. Copy link copies `/chats/<chatId>?workspace=<workspaceId>` at once and shares the chat when it is private; its toast waits for the share, and says the link won't open for others when the share fails.
+- **Row menu.** The "…" button opens `ChatMenu`: Pin or Unpin, Move to folder, Rename…, Copy link, Stop sharing (only when shared) and Delete…. Rename… and New folder… open the shared chat dialogs (`components/chat/chat-dialogs.tsx`). Delete… asks first with `ConfirmDialog`.
+- **Selection bar.** While one or more rows are selected, a `rounded-full` pill floats at the bottom centre, over the composer. It is a pattern in `packages/ui/src/patterns/`, with its copy in `ui-copy.ts`. It holds a count badge ("N selected"), × to clear the selection, Add to folder (a dropdown of the existing folders and New folder…) and a "…" menu with Pin, Copy links and Delete…. Escape clears the selection. With `prefers-reduced-motion`, the bar shows and hides without movement.
+- **Bulk actions.** Pin, Add to folder and Delete never loop single-chat calls, because each call reads the same old layout and the last write wins. Pin pins every selected chat and never unpins one. Add to folder moves every selected chat in one layout save. Copy links copies all the links, one per line, at once and shares each selected chat that is private; its toast waits for the shares, and a failed share keeps the selection and says the links won't open for others. Delete… asks first with `ConfirmDialog`, then deletes all selected chats in one TanStack DB transaction (`chatsCollection(ws).delete(ids)`), removes them from the sidebar layout in one layout save, and clears the selection. The multi-chat layout helpers are pure functions in `lib/sidebar-layout.ts`, exposed on `useChats`.
+- **Composer.** `ConnectedComposer` with the hint "Ask about your controls, evidence, vendors or risks." It sticks to the bottom of the scrolling page, over a fade, and keeps its draft, frameworks, permission mode and prewarm.
+- **Data before render.** The route loader prewarms the chat and starts the `chat`, `task` and `framework` collections through dynamic imports. "Now" comes from `useMinuteClock`.
+- **Motion.** The heading has `animate-enter`, the card `enter-delay-1`, the chats `enter-delay-2` and the composer `enter-delay-3`.
 
 ### 4.4 Tasks (`/tasks`)
 
@@ -258,11 +279,11 @@ Every vendor is one kind of record. AWS, Google Workspace, GitHub, Okta and T3 C
 
 ### 4.9 Frameworks and controls
 
-- **Settings → Frameworks** (`/settings/frameworks`, `SettingsPage`). It lists the supported frameworks (section 6.5), each with **Add** for owners and admins. Adopted frameworks show their score, **Archive** and a drag handle for order. Archived frameworks show **Restore** (6.6).
+- **Settings → Frameworks** (`/settings/frameworks`, `SettingsPage`). It lists the supported frameworks (section 6.5), each with **Add** for owners and admins. Adopted frameworks show their score, **Archive** and a drag handle for order. Archived frameworks show **Restore** (6.6). Custom frameworks show in Your frameworks with a "Custom ·" prefix, and Restore adopts them by key (ADR 0067).
 - **SOC 2 profiles.** **Add** for SOC 2 opens a profile picker: Security (always on and locked), Availability, Confidentiality, Processing integrity and Privacy. Security alone is the default. An adopted SOC 2 row shows its profiles and an **Edit profiles** action for owners and admins.
-- **Framework sheet** (`framework`, tabs: overview, requirements, controls). Overview: the score, "met of scored", controls by state, and the "No SCF control" count. Requirements: a `DataTable` of requirements with code, name, score and state. A row opens a requirement panel with the requirement text, its controls and their relations. Controls: the framework's controls.
+- **Framework sheet** (`framework`, tabs: overview, requirements, controls). Overview: the score, "met of scored", controls by state, the "No control" count, and the framework's description when it has one. Requirements: a `DataTable` of requirements with code, name, score and state. A row opens a requirement panel with the requirement text, its controls and their relations, or "No control." Controls: the framework's controls, with a "Code" column. Removed requirements and links never show (ADR 0067).
 - **Requirement text.** SOC 2 shows the full AICPA text of each criterion, and of each point of focus under its criterion (6.1). A requirement with `text = null` (6.3) shows its code and name only. The app shows no notice, attribution or message next to catalog text.
-- **Control sheet** (`control`, tabs: overview, evidence, findings, frameworks, tasks, agent). Overview: SCF id, name, description (loaded through `GET /api/controls/:id`), status, owner, weight, cadence and state. Evidence: each evidence item with its proofs; **Add proof** uploads a file or writes an attestation. Findings: the control's signals with source, outcome, severity and fix-by. Frameworks: each requirement that maps the control, with its relation.
+- **Control sheet** (`control`, tabs: overview, evidence, findings, frameworks, tasks, agent). Overview: code (the SCF id, or a custom control's code), name, description (loaded through `GET /api/controls/:id`), status, owner, weight, cadence and state. Evidence: each evidence item with its proofs; **Add proof** uploads a file or writes an attestation. Findings: the control's signals with source, outcome, severity and fix-by. Frameworks: each requirement that maps the control, with its relation.
 - **Control state** shows as an icon and a word, never a hue: Passing (`checkmark--outline`), Failing (`warning`), Incomplete (`incomplete`), Accepted (`task--complete`), Not applicable (`subtract--alt`).
 - **⌘K.** An SCF id in the palette, such as `IAC-02`, opens that control's sheet when the control is in scope.
 
@@ -377,13 +398,18 @@ scf_requirement_control     @@id(release_id, requirement_id, control_id)   about
 
 **Frameworks, requirements and controls**
 
+A row with `source = catalog` is copied from the catalog by adoption. A row with `source = custom` comes from a member or the agent (ADR 0067). `edited_at` marks a catalog row that a member or the agent changed, and `removed_at` marks a removed requirement or link. Adoption never overwrites an edited row and never brings back a removed one (6.6).
+
 ```
 framework                   prefix frm
-  id, workspace_id, release_id
-  key                 product key from @comp/compliance/frameworks, such as 'soc2'
-  fdis                text[]: the FDIs it copies ('general-iso-27001-2022', 'general-iso-27002-2022')
+  id, workspace_id
+  source              catalog | custom
+  release_id          null for a custom framework (CHECK: set exactly when source = catalog)
+  key                 product key from @comp/compliance/frameworks, such as 'soc2', or 'custom-<slug>' (never changes)
+  fdis                text[]: the FDIs it copies ('general-iso-27001-2022', 'general-iso-27002-2022'); empty for a custom framework
   name
-  score_unit          leaf | criterion
+  description         null until a member or the agent writes one
+  score_unit          leaf | criterion; a custom framework is leaf
   profiles            text[]: SOC 2 trust services criteria in scope; always holds 'security'; empty for other frameworks
   status              active | archived
   sort                int
@@ -392,24 +418,34 @@ framework                   prefix frm
 
 requirement                 prefix req
   id, workspace_id, framework_id
-  catalog_id          scf_requirement.id
-  code                display code ('CC6.1', 'A.5.15')
+  source              catalog | custom
+  catalog_id          scf_requirement.id; null for a custom requirement (CHECK: set exactly when source = catalog)
+  code                display code ('CC6.1', 'A.5.15'); a new or changed code is unique among the framework's live requirements (service check)
   name, text
   parent_code
   sort
-  mapped              bool
+  mapped              bool: live, with at least one live link (rescoreFramework, 7.3)
   scored              bool: counts in the score (section 7.3)
-  unique (framework_id, catalog_id)
+  edited_at           a member or the agent changed code, name, text or parent_code
+  removed_at          removed; its live links are removed with the same time
+  unique (framework_id, catalog_id)   nulls are distinct
 
 requirement_control         @@id(requirement_id, control_id); exemption
   workspace_id, requirement_id, control_id
-  relationship, strength (after clamp, section 6.3)
+  relationship, strength (after clamp, section 6.3; CHECK 1 to 10; a custom link defaults to equal, 10)
+  source              catalog | custom
+  edited_at           a member or the agent changed the relationship or strength of a catalog link
+  removed_at          unlinked
 
 control                     prefix ctl
-  id, workspace_id, release_id
-  scf_id              'IAC-02'
-  domain_code, name, description, question
-  weight, cadence
+  id, workspace_id
+  source              catalog | custom
+  release_id          null for a custom control (CHECK: set exactly when source = catalog)
+  scf_id              the control's code: 'IAC-02', or a custom code such as 'CUSTOM-1' that never has the shape of an SCF id
+  domain_code         an SCF domain code, or 'CUSTOM'
+  name, description, question
+  weight, cadence     weight CHECK 1 to 10; a custom control defaults to 5
+  edited_at           a member or the agent changed name, description, question, weight or cadence of a catalog control
   status              not_started | in_progress | implemented | inherited | not_applicable   (member)
   not_applicable_reason
   owner_user_id       null fk user                                                           (member)
@@ -431,9 +467,11 @@ control                     prefix ctl
 ```
 evidence                    prefix evd
   id, workspace_id
-  code                'E-AST-13', or 'ATT-<scf id>' for an attestation item
+  source              catalog | custom
+  code                'E-AST-13', 'ATT-<scf id>' for an attestation item, or 'E-<domain>-C<n>' for a custom item
   name, description
   frequency           once | monthly | quarterly | semi_annual | yearly
+  edited_at           a member or the agent changed name, description or frequency of a catalog item
   owner_user_id
   automation_paused_at                                    (member)
   not_applicable_reason                                   (member)
@@ -443,6 +481,7 @@ evidence                    prefix evd
 
 evidence_control            @@id(evidence_id, control_id); exemption
   workspace_id, evidence_id, control_id
+                      an unlink deletes the row; adoption links an item and a control only when its copy created one of them (6.6)
 
 evidence_proof              prefix prf
   id, workspace_id, evidence_id
@@ -509,6 +548,7 @@ task                        prefix tsk
   subject_ref         a rule prefix and ids for hub tasks (8.4.1); null for member tasks
   closes_when         text shown on the sheet
   control_id, evidence_id, risk_id, person_id, vendor_id, policy_id   (all null fk)
+  framework_id, requirement_id   (null fk, ADR 0067); a requirement alone sets its framework
   created_by_id       null for the hub
   completed_at, completed_by_id, archived_at
   created_at, updated_at
@@ -845,8 +885,9 @@ Port comp-neo's `packages/frameworks/src/import` (generator) and `src/importer` 
 ### 6.4 Versions
 
 - A release id names the SCF version, the STRM version and a revision: `scf-2026.3-strm-2026.3-r1`. A fix to the importer that changes rows makes a new revision.
-- A workspace pins one release per framework (`framework.release_id`) and one per control (`control.release_id`). Adoption uses the newest published release.
-- A later job moves a workspace to a new release. It must map old ids through `scf_control_alias`, never by name. 2026.3 renumbered 1,457 controls, and 700 legacy ids now name a different control.
+- A workspace pins one release per catalog framework (`framework.release_id`) and one per catalog control (`control.release_id`). Adoption uses the newest published release. A custom framework or control has no release (ADR 0067).
+- The hub's catalog release (`workspaceRelease`, for Jev candidates and vendor-finding links) is the release of the newest active catalog framework. Custom frameworks never count.
+- A later job moves a workspace to a new release. It must map old ids through `scf_control_alias`, never by name. 2026.3 renumbered 1,457 controls, and 700 legacy ids now name a different control. Like adoption, it must never overwrite an edited row or bring back a removed one (6.6).
 
 ### 6.5 Frameworks that ship first
 
@@ -896,22 +937,29 @@ Phase 1 counts (from the 2026.3 files; "mapped" means at least one real link):
 
 To add one, write a `FRAMEWORKS` entry and a test of its parent code rule (CMMC ids look like `ACL2.-3.1.1`; ISO uses `4.2(a)`).
 
+A workspace can also hold **custom frameworks** that are not `FRAMEWORKS` entries. The agent creates them with `comp__create_framework` (ADR 0067, section 11). They have no release and no focal documents, a key `custom-<slug>`, and the `leaf` score unit.
+
 ### 6.6 Adoption
 
 `Compliance.adoptFramework(workspaceId, key, profiles?)` (owners and admins) runs in one `transactWithTxid` and takes the workspace advisory lock:
 
 1. Insert `framework` (`frm_…`, `status = active`, `sort` = last). For SOC 2, `profiles` is the picked set plus `security`. For other frameworks, it is empty.
-2. Copy each `scf_requirement` of its FDIs into `requirement`, with the display code (`codePrefix`), `parent_code` from the framework's code rule, and `scored` from the score unit. For SOC 2, a criterion whose code prefix is not in `profiles` gets `scored = false`. The prefixes are `CC` (security), `A1` (availability), `C1` (confidentiality), `PI1` (processing integrity) and `P` (privacy). Test `PI1` before `P`.
-3. Upsert a `control` row for each SCF control that a link reaches (`unique (workspace_id, scf_id)`). An existing row keeps its status, owner and notes. Never overwrite member edits, as comp-neo's `copyFrameworks` does not.
-4. Insert the `requirement_control` rows.
-5. Upsert `evidence` rows: the ERL items of each control (`scf_evidence_request_control`), and one `ATT-<scf id>` attestation item for a control with no ERL item, built from the control question. Frequency follows the shortest cadence of its controls: annual → `yearly`, semi-annual → `semi_annual`, quarterly → `quarterly`.
-6. Emit `framework.adopted` (`dedupe_key` `adopt:<frameworkId>:<adoptedAt>`).
+2. Copy each `scf_requirement` of its FDIs into `requirement`, with the display code (`codePrefix`) and `parent_code` from the framework's code rule. The upsert updates only a row with no `edited_at`, and never changes `removed_at` or `source`.
+3. Upsert a `control` row for each SCF control that a link reaches (`unique (workspace_id, scf_id)`). An existing row keeps its status, owner and notes. Never overwrite member edits, as comp-neo's `copyFrameworks` does not. The upsert updates only a catalog row with no `edited_at`, so adopting another framework that maps the same control keeps its edits.
+4. Insert the `requirement_control` rows, except for removed requirements. The upsert updates only a catalog link with no `edited_at` and no `removed_at`, so an unlink stays.
+5. Upsert `evidence` rows: the ERL items of each control (`scf_evidence_request_control`), and one `ATT-<scf id>` attestation item for a control with no ERL item, built from the control question. Frequency follows the shortest cadence of its controls: annual → `yearly`, semi-annual → `semi_annual`, quarterly → `quarterly`. The upsert updates only a catalog item with no `edited_at`. An `evidence_control` row is added only when this copy created the item or the control, because an unlink deletes that row and must stay. Steps 3 and 5 are one function, `copyCatalogControls`, which `comp__link_controls` also uses to pull in an SCF control.
+6. Run `rescoreFramework`, which sets `mapped` and `scored` for every requirement (7.3). For SOC 2, a criterion whose code prefix is not in `profiles` gets `scored = false`. The prefixes are `CC` (security), `A1` (availability), `C1` (confidentiality), `PI1` (processing integrity) and `P` (privacy). Test `PI1` before `P`.
+7. Emit `framework.adopted` (`dedupe_key` `adopt:<frameworkId>:<adoptedAt>`).
 
 Archive sets `status = archived` and `archived_at`, and emits `framework.archived`. Rows stay. `control-state` sets `in_scope = false` on controls that no active framework maps.
 
-**Restore.** `adoptFramework` on a key that has an archived row restores that row. It does not insert a new one, because of `unique (workspace_id, key)`. It sets `status = active`, `archived_at = null` and a new `adopted_at`. It then runs steps 2 to 5 against the newest published release: it upserts requirements, controls, links and evidence, and it keeps member edits. Step 6 emits `framework.adopted` with the new `adopted_at` in the dedupe key. Adopt on an active key fails with `AlreadyAdopted`.
+**Restore.** `adoptFramework` on a key that has an archived row restores that row. It does not insert a new one, because of `unique (workspace_id, key)`. It sets `status = active`, `archived_at = null` and a new `adopted_at`. It then runs steps 2 to 6 against the newest published release: it upserts requirements, controls, links and evidence, and it keeps edits and removals. Step 7 emits `framework.adopted` with the new `adopted_at` in the dedupe key. Adopt on an active key fails with `AlreadyAdopted`.
 
-**Profiles.** `PATCH /api/frameworks/:id { profiles }` (owners and admins, SOC 2 only) sets `profiles` and recomputes `scored` in one transaction. It emits no event: the score reads `scored` in render, and the next `framework_score_day` row shows the change.
+A custom framework is restored the same way, by its `custom-<slug>` key: adopt sets it active, copies nothing, rescores it and emits `framework.adopted`.
+
+**Profiles.** `PATCH /api/frameworks/:id { profiles }` (owners and admins, SOC 2 only) sets `profiles` and runs `rescoreFramework` in one transaction. It emits no event: the score reads `scored` in render, and the next `framework_score_day` row shows the change.
+
+**Structure edits** (ADR 0067). Owners and admins change a framework's structure through the `Structure` service (`apps/api/src/domains/structure/`), which the agent's tools call (section 11). It creates custom frameworks, controls and evidence items; adds, changes, removes and restores requirements on any framework; links and unlinks controls; and changes catalog controls and evidence items in place. Each write runs `requireManager`, records its event in the same transaction (8.2), locks the controls it touches, runs `rescoreFramework` and then `recomputeControls` as a library call (5.6). Nothing is hard deleted: removing a requirement marks it and its live links with the same `removed_at`, and a restore clears both. A write to an archived framework fails. The details are in `.scratch/custom-frameworks/spec.md`.
 
 ## 7. Score
 
@@ -947,7 +995,7 @@ Archive sets `status = archived` and `archived_at`, and emits `framework.archive
 | `open_signals` | Signals with `outcome = fail` for the workspace and `scf_id` |
 | `blocking_signals` | Of those, signals with severity `high` or `critical` and `fix_by` at or before now. An `accepted` signal is never open and never blocks. |
 | `accepted_until` | The latest `expires_at` of an acceptance that is not revoked and not expired, on a risk that `risk_control` links to the control; null when there is none |
-| `in_scope` | A `requirement_control` row of an active framework links the control |
+| `in_scope` | A live `requirement_control` row of a live requirement of an active framework links the control. Removed links and removed requirements never count (ADR 0067) |
 
 **`control.state`** (first row that matches). The status credit is the credit of 7.1 before the `blocking_signals` cap.
 
@@ -979,7 +1027,7 @@ An accepted signal never blocks (7.0), so an acceptance removes the cap. The con
 
 ### 7.2 Requirement score
 
-For requirement `r`, take each link to a control that is not `not_applicable`. Each link has the factor `k = strength × weight_c`.
+For requirement `r`, take each live link (no `removed_at`) to a control that is not `not_applicable`. Each link has the factor `k = strength × weight_c`.
 
 ```
 S_r = Σ k · s_c / Σ k
@@ -990,7 +1038,9 @@ S_r = Σ k · s_c / Σ k
 
 ### 7.3 Framework score
 
-The scored set is the framework's requirements with `scored = true`, `mapped = true`, and not "not applicable". For a `leaf` framework, `scored` is true for a mapped requirement that is not the parent of another mapped requirement. For SOC 2 (`criterion`), it is true for criteria (codes without `-POF`) in the chosen profiles (6.6).
+The scored set is the framework's requirements with `scored = true`, `mapped = true`, and not "not applicable". For a `leaf` framework, `scored` is true for a mapped requirement that is not the parent of another mapped requirement. For SOC 2 (`criterion`), it is true for criteria (codes without `-POF`) in the chosen profiles (6.6). A custom framework scores by `leaf`.
+
+`rescoreFramework` (`apps/api/src/domains/compliance/rescore-pg.ts`) sets both columns after adoption, a profile change and every structure edit (ADR 0067). `mapped` is true when the requirement is live and has at least one live link. A removed requirement has `mapped = false` and `scored = false`. `scored` comes from `scoredRequirementIds` over the live requirements, with each parent found by `parent_code` among them. The score itself skips removed requirements and removed links: a removed link earns nothing, and a removed requirement counts neither in the score nor as unmapped. `frameworkScoreIn`, `weakest`, the web score and the framework sheet all apply this rule.
 
 ```
 w_r = max(weight_c) over r's applicable links
@@ -1000,7 +1050,7 @@ percent = round(100 · F), but at most 99 while any scored requirement is not me
 
 When the scored set is empty, `F` and `percent` are null. The card then shows "No applicable requirements", not 0% and not 100% (4.3). This occurs when every requirement is unmapped or not applicable, for example after members mark every control of the framework not applicable. `framework_score_day` stores `percent = null` for that day.
 
-The card shows `percent` and "met of scored". Requirements with `mapped = false` show as "No SCF control" and do not count.
+The card shows `percent` and "met of scored". Requirements with `mapped = false` show as "No control" and do not count.
 
 ### 7.4 Worked examples
 
@@ -1114,10 +1164,11 @@ export type EventType = keyof typeof EVENTS;
 
 | Event | Subject | Payload | Emitted by | Listeners |
 |---|---|---|---|---|
-| `framework.adopted` | framework | `{ key }` | `Compliance.adoptFramework` | `control-state`, `score-history`, `trust-claims` |
+| `framework.adopted` | framework | `{ key }` | `Compliance.adoptFramework`, `Structure.createFramework` | `control-state`, `score-history`, `trust-claims` |
 | `framework.archived` | framework | `{ key }` | `Compliance.archiveFramework` | `control-state`, `trust-claims` |
 | `framework.reordered` | framework | `{ key }` | `Compliance.order`, for each framework that moved | `trust-claims` |
-| `control.updated` | control | `{ change: status \| owner \| notes }` | `Controls.update` | `control-state`, `tasks` |
+| `framework.changed` (internal, ADR 0067) | framework | `{ key, change: details \| requirements \| links }` | `Structure` writes to a framework's details, requirements or links | `control-state`, `score-history`, `trust-claims` |
+| `control.updated` | control | `{ change: status \| owner \| notes \| definition \| evidence }` | `Controls.update`; `Structure` writes to a control's definition (`definition`) or its evidence items (`evidence`) | `control-state`, `tasks` |
 | `control.state_changed` | control | `{ from, to }` | `control-state` (listener) | `risks`, `trust-claims`; workflows |
 | `evidence_proof.added` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.addProof`, `EvidenceWriter` | `control-state`, `tasks` |
 | `evidence_proof.revoked` | evidence_proof | `{ evidenceId, originKind }` | `Evidence.revokeProof`, `EvidenceWriter` | `control-state` |
@@ -1174,7 +1225,7 @@ export type EventType = keyof typeof EVENTS;
 | `device.stale` | device | `{}` | clock (7 days without a check-in) | `signals`, `tasks` |
 | `trust_center.claim_lost` | trust_claim | `{ frameworkId }` | `trust-claims` | workflows |
 
-Customer events (shown in the workflow trigger picker): `framework.*`, `control.state_changed`, `task.*`, `person.*`, `policy.*`, `vendor.*`, `vendor_document.analyzed`, `vendor_document.expired`, `risk.*`, `member.joined`, `vendor_scan.completed`, `vendor_finding.*`, `pentest*`, `device.*`, `trust_center.claim_lost`. The others are internal.
+Customer events (shown in the workflow trigger picker): `framework.adopted`, `framework.archived`, `control.state_changed`, `task.*`, `person.*`, `policy.*`, `vendor.*`, `vendor_document.analyzed`, `vendor_document.expired`, `risk.*`, `member.joined`, `vendor_scan.completed`, `vendor_finding.*`, `pentest*`, `device.*`, `trust_center.claim_lost`. The others are internal.
 
 **Loop guard.** An event that a listener emits has `depth = parent depth + 1` and `cause_event_id`. API writes and the clock emit at depth 0. `ctx.emit` refuses an event with `depth > 10`. A refusal drops that one event and logs the chain of `cause_event_id`s at warning level. It does not fail the delivery, and the rest of `apply` commits. The daily reconcile repairs what the dropped event would have changed. A workflow run started by an event still emits nothing (ADR 0038).
 
@@ -1444,7 +1495,9 @@ Nothing else changes. `signals`, `evidence`, `control-state`, `tasks`, `risks`, 
 
 **A scanner with its own tables** (pentests) is a module whose findings are free text. It uses `links: { by: "jev", linkOn, fallback, linkText }`. `linkText` returns the candidate text, such as the check title, check id, service, resource kind and CWE. `control-link` reads its events from the adapter, so the scanner does not change `control-link`. Vendor findings are the template.
 
-**A framework** is one `FRAMEWORKS` entry (6.5). Signals, proofs and tasks key on SCF controls, so a framework adopted today shows the effect of signals that exist already. Nothing is replayed.
+**A framework** is one `FRAMEWORKS` entry (6.5). Signals, proofs and tasks key on a control's code, which is its SCF id for a catalog control, so a framework adopted today shows the effect of signals that exist already. Nothing is replayed.
+
+**A custom framework or control** (ADR 0067) needs no code change. The agent makes it through the `Structure` service. A custom control's code never has the shape of an SCF id, so no rule adapter targets it, and vendor-finding and customer-requirement links accept only SCF controls and catalog evidence items. It passes through its status, its proofs and its policy and risk links. A structure edit emits `framework.changed` or `control.updated` (8.2), and `control-state`, `trust-claims` and `score-history` react as they do to `framework.adopted`.
 
 ## 9. Module integrations
 
@@ -1905,7 +1958,7 @@ The editor shows the built-in step with a lock and "Built in", monochrome (ADR 0
 | `FrameworksApi` | `Compliance.ts` | `GET /api/frameworks/supported`, `POST /api/frameworks` (adopt or restore), `PATCH /api/frameworks/:id` (SOC 2 profiles), `POST /api/frameworks/:id/archive`, `PATCH /api/frameworks/order` |
 | `ControlsApi` | `Controls.ts` | `GET /api/controls/:id`, `PATCH /api/controls/:id`, `GET /api/requirements/:id`, `PATCH /api/control-links` (phase 2: a source's links and evidence items, 9.1) |
 | `EvidenceApi` | `Evidence.ts` | `POST /api/evidence/:id/proofs`, `POST /api/proofs/:id/revoke`, `GET /api/proofs/:id/file`, `PATCH /api/evidence/:id` (pause, not applicable, owner) |
-| `TasksApi` | `Tasks.ts` | `POST /api/tasks`, `PATCH /api/tasks/:id` |
+| `TasksApi` | `Tasks.ts` | `POST /api/tasks`, `PATCH /api/tasks/:id` (both take optional `framework_id` and `requirement_id`, ADR 0067) |
 | `PeopleApi` | `People.ts` | `POST /api/people`, `PATCH /api/people/:id`, `POST /api/people/:id/checks` |
 | `PoliciesApi` | `Policies.ts` | `POST /api/policies`, `PATCH /api/policies/:id`, `POST /api/policies/:id/versions`, `GET /api/policies/:id/versions/:versionId`, `POST /api/policies/:id/publish`, `POST /api/policies/:id/decline`, `POST /api/policies/:id/acknowledge` |
 | `VendorsApi` | `Vendors.ts` | `POST /api/vendors`, `PATCH /api/vendors/:id`, `POST /api/vendors/:id/documents`, `GET /api/vendor-documents/:id/file`, `PATCH /api/vendor-requirements/:id`, `PATCH /api/vendor-findings/:id` (phase 2: status and `wont_fix`, 9.1.6) |
@@ -1918,10 +1971,11 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 
 | Tool | `readOnly` | `destructive` | Why |
 |---|---|---|---|
-| `comp__list_frameworks` | true | false | Adopted and supported frameworks, with scores |
+| `comp__list_frameworks` | true | false | Adopted and supported frameworks, with scores, `source` and `description` |
 | `comp__get_framework_score` | true | false | The score, met of scored, and the weakest requirements |
+| `comp__list_requirements` | true | false | A framework's requirements (by id or key) with `source`, `removed`, `mapped`, `scored` and live links; `include_removed` adds removed ones (ADR 0067) |
 | `comp__list_controls` | true | false | Filters: framework, state, owner, domain |
-| `comp__get_control` | true | false | Control, evidence, signals, requirements |
+| `comp__get_control` | true | false | Control, evidence, signals, requirements, by the control's code (an SCF id or a custom code) |
 | `comp__search_scf` | true | false | The catalog by id or words |
 | `comp__list_tasks` | true | false | |
 | `comp__list_people` | true | false | |
@@ -1929,16 +1983,25 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 | `comp__list_vendors`, `comp__get_vendor` | true | false | `get_vendor` returns the connections' status, access and last scan, never credentials |
 | `comp__list_vendor_findings` (phase 2) | true | false | Filters: vendor, severity, status, control |
 | `comp__list_risks`, `comp__get_risk` | true | false | |
-| `comp__adopt_framework` | false | false | Adds rows; archive undoes it |
+| `comp__adopt_framework` | false | false | Adds rows; archive undoes it. Also restores an archived catalog or custom (`custom-…`) framework by key, keeping every edit |
+| `comp__update_framework_profiles` | false | false | Sets SOC 2's profiles and rescores; the old set undoes it |
+| `comp__create_framework`, `comp__update_framework` | false | false | A custom framework with optional first requirements and links; its name and description (ADR 0067) |
+| `comp__add_requirements`, `comp__update_requirement`, `comp__restore_requirement` | false | false | Custom requirements on any framework; a requirement's code, name, text or parent; restore a removed one with its links |
+| `comp__link_controls` | false | false | Links controls (by id, code or SCF id) to a requirement, or changes a link; pulls an SCF control in from the catalog with its evidence items. Defaults: equal, strength 10 |
+| `comp__create_control`, `comp__update_control_definition` | false | false | A custom control (default weight 5); a control's name, description, question, weight, cadence, or a custom control's code |
+| `comp__add_evidence_item`, `comp__update_evidence_item` | false | false | A custom evidence item on one or more controls; an item's name, description, frequency, or more controls |
 | `comp__update_control` | false | false | Status, owner, notes |
 | `comp__add_evidence_proof` | false | false | An attestation or an uploaded file id |
-| `comp__create_task`, `comp__update_task` | false | false | Hub tasks refuse complete and archive |
+| `comp__create_task`, `comp__update_task` | false | false | Hub tasks refuse complete and archive. `create_task` takes `framework_id` and `requirement_id` |
 | `comp__add_person`, `comp__update_person` | false | false | |
 | `comp__record_person_check` | false | false | |
 | `comp__create_policy`, `comp__draft_policy_version` | false | false | A draft is not published |
 | `comp__create_vendor`, `comp__update_vendor` | false | false | |
 | `comp__create_risk`, `comp__update_risk` | false | false | |
 | `comp__archive_framework` | false | true | Removes a framework from scores and claims |
+| `comp__remove_requirement` | false | true | Marks a requirement and its live links removed; `restore_requirement` undoes it (ADR 0067) |
+| `comp__unlink_control` | false | true | Marks a requirement link removed; `link_controls` undoes it |
+| `comp__unlink_evidence` | false | true | Deletes an evidence item's link to a control; `update_evidence_item` with `add_control_ids` undoes it |
 | `comp__revoke_evidence_proof` | false | true | Can make a control fail |
 | `comp__publish_policy` | false | true | Replaces the version every person must acknowledge |
 | `comp__accept_risk` | false | true | Stops a finding from blocking evidence |
@@ -1949,17 +2012,20 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 - Read tool names contain no word that `CHANGING_NAME` in `@comp/core/chat` treats as a change.
 - The agent's `comp-tools` skill and `instructions.md` describe the new tools. Tools for companies, contacts, deals, mail, people search, intel and fields leave `compTools` (4.10).
 - A workflow step token gets these tools through grants. `comp__accept_risk` and `comp__publish_policy` refuse step tokens, as `comp__start_workflow` does (`hiddenFromWorkflows`).
+- The structure writes (`create_framework` to `unlink_evidence`, 13 tools) are left out for workflow steps (`fromWorkflow`). A step's writes are granted up front, so a destructive flag never makes anyone confirm. Steps keep `comp__list_requirements`, `comp__adopt_framework` and `comp__archive_framework`.
+- Every structure write answers without its txid, such as `{ id, key, requirement_ids }` for `create_framework`.
 
 ## 12. Security and permissions
 
 | Action | Who |
 |---|---|
 | Adopt, restore, archive or order frameworks; change SOC 2 profiles | owners and admins |
+| Create a custom framework; add, change, remove or restore requirements; link or unlink controls; create a custom control or change a control's definition; add, change, link or unlink evidence items (ADR 0067) | owners and admins |
 | Change a control's status, owner or notes; add proof | any member |
 | Add or remove a source's control links | any member |
 | Revoke a proof | the member who added it, owners and admins |
 | Pause automation or mark evidence not applicable | owners and admins |
-| Create and edit tasks, people, vendors, risks, policy drafts | any member |
+| Create and edit tasks (including their framework or requirement link), people, vendors, risks, policy drafts | any member |
 | Publish or decline a policy | its approver, owners and admins |
 | Accept a risk, or send `wont_fix` with an acceptance | owners and admins |
 | Connect, reconnect, pause or disconnect a workspace connection; change its access or scan interval | owners and admins |
@@ -1969,7 +2035,7 @@ Every write runs in `transactWithTxid`, emits its events through `RecordTx.event
 | Archive a person, policy, vendor or risk | owners and admins |
 | Complete or archive a hub task | nobody; it closes with its source |
 
-- **No hard deletes** for compliance records. Archive keeps the audit trail.
+- **No hard deletes** for compliance records. Archive keeps the audit trail. A removed requirement or requirement link keeps its row with `removed_at` and can be restored (ADR 0067). Unlinking an evidence item deletes only its `evidence_control` row.
 - **Files.** Proof files and vendor reports go through `@comp/core/storage` under `workspaces/<workspaceId>/evidence/<proofId>` and `workspaces/<workspaceId>/vendor-documents/<documentId>`, never under `public/`. The API serves them after a membership check. At most 50 MB. PDF, PNG, JPEG, CSV and plain text only, checked by bytes as `chatFileType` does. `file_key`, `details`, `extracted` and `body` never sync (5.5).
 - **Shapes.** Every shape is workspace-scoped behind `/api/shapes/*` (ADR 0012). The catalog and the hub tables never sync.
 - **Hub writes** carry the actor `hub:<listener>` in logs and `created_by_id = null`. A listener acts for no member.

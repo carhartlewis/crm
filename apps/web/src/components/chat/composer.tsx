@@ -174,6 +174,8 @@ export interface ComposerProps {
   readonly commands?: readonly SlashCommand[];
   /** The empty field's hint while the agent is idle. */
   readonly placeholder?: string;
+  /** Keeps the border beam running when the composer doesn't have focus too. */
+  readonly beam?: boolean;
 }
 
 export function Composer(props: ComposerProps) {
@@ -197,6 +199,7 @@ function ComposerEditor({
   fieldRef,
   commands = NO_COMMANDS,
   placeholder = "Work on anything",
+  beam = false,
 }: ComposerProps) {
   const artifact = useContext(ArtifactContext);
   const working = status === "streaming" || status === "submitted";
@@ -536,6 +539,8 @@ function ComposerEditor({
 
   return (
     <PromptInput
+      beam={beam}
+      busy={working}
       menu={
         palette ? (
           <PromptInputMenu

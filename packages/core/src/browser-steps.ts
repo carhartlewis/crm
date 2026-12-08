@@ -226,6 +226,143 @@ export function captureRequest(args: readonly string[]): CaptureRequest {
   return { ok: true, fullPage, evidenceId };
 }
 
+/**
+ * What the pane shows the agent doing (ADR 0065). The same kinds as `browserActivity` in
+ * `browser-stream.ts`, written out here because this file imports nothing.
+ */
+export type StepActivityKind = "shot" | "navigate" | "scroll" | "tab" | "wait";
+
+/** What a step looks like in the pane: its kind and the chip's words. */
+export interface StepActivity {
+  readonly kind: StepActivityKind;
+  readonly label: string;
+  readonly fullPage?: boolean;
+  readonly evidence?: boolean;
+  readonly direction?: "up" | "down" | "left" | "right";
+}
+
+const directions = ["up", "down", "left", "right"] as const;
+
+const isDirection = (word: string): word is (typeof directions)[number] =>
+  directions.some((direction) => direction === word);
+
+/** The host an `open` step goes to, with or without a scheme, or null when it has none. */
+function openHost(address: string) {
+  for (const candidate of [address, `https://${address}`]) {
+    try {
+      const host = new URL(candidate).hostname;
+
+      if (host) return host.slice(0, 120);
+    } catch {
+      // Not an address as written: try it with a scheme.
+    }
+  }
+
+  return null;
+}
+
+/**
+ * What the pane shows for a step, or null for a step it shows only with the cursor (clicks,
+ * typing) or not at all (reads). A tab step's words are a placeholder: the worker names the tab
+ * from its listing once the step has run.
+ */
+export function stepActivity(args: readonly string[]): StepActivity | null {
+  const [action, first] = args;
+
+  switch (action) {
+    case "screenshot": {
+      const fullPage = args.includes("--full");
+
+      return {
+        kind: "shot",
+        label: fullPage ? "Taking a full-page screenshot" : "Taking a screenshot",
+        fullPage,
+        evidence: false,
+      };
+    }
+
+    case "capture": {
+      const request = captureRequest(args.slice(1));
+
+      // A capture with bad arguments fails before it shoots anything.
+      if (!request.ok) return null;
+
+      return {
+        kind: "shot",
+        label: request.fullPage ? "Capturing the whole page as evidence" : "Capturing evidence",
+        fullPage: request.fullPage,
+        evidence: true,
+      };
+    }
+
+    case "open": {
+      const host = first ? openHost(first) : null;
+
+      return { kind: "navigate", label: host ? `Opening ${host}` : "Opening the page" };
+    }
+
+    case "back":
+      return { kind: "navigate", label: "Going back" };
+
+    case "forward":
+      return { kind: "navigate", label: "Going forward" };
+
+    case "reload":
+      return { kind: "navigate", label: "Reloading the page" };
+
+    case "scroll": {
+      // agent-browser scrolls down when no direction is given.
+      const direction = first ?? "down";
+
+      return isDirection(direction)
+        ? { kind: "scroll", label: `Scrolling ${direction}`, direction }
+        : null;
+    }
+
+    case "wait":
+      return { kind: "wait", label: "Waiting for the page" };
+
+    case "tab":
+      if (first === undefined || first === "list" || first === "keep") return null;
+
+      if (first === "new") return { kind: "tab", label: "Opening a new tab" };
+
+      if (first === "close") return { kind: "tab", label: "Closing the tab" };
+
+      return { kind: "tab", label: "Switching tabs" };
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * The chip's words once a step has ended, or null to keep its words. Only a shot has its own: a
+ * screenshot is taken, a capture is saved as evidence, and either can fail.
+ */
+export function doneWords(
+  kind: StepActivityKind,
+  evidence = false,
+  outcome: "done" | "failed" = "done",
+): string | null {
+  if (kind !== "shot") return null;
+
+  if (outcome === "failed") return "Could not take the screenshot";
+
+  return evidence ? "Saved as evidence" : "Screenshot taken";
+}
+
+/** How a browser call reads in the chat: the words of its first step the pane shows. */
+export function callLabel(steps: readonly (readonly string[])[]) {
+  for (const step of steps) {
+    const activity = stepActivity(step);
+
+    if (activity) return activity.label;
+  }
+
+  return "Using the browser";
+}
+
 /** Whether a step reads the page, so a change just before it must land first. */
 export function readsPage(args: readonly string[]) {
   return args[0] !== undefined && reading.has(args[0]);

@@ -1,6 +1,7 @@
 import {
   type AgentUnavailable,
   type ChatHistory,
+  type ChatSummary,
   type Forbidden,
   Invalid,
   type NoActiveWorkspace,
@@ -16,6 +17,7 @@ import { chatFilesCalls } from "./chat-files-adapter.ts";
 import { ChatAgent } from "./chat-agent.ts";
 import type { AgentCaller, AgentSocket } from "./chat-caller.ts";
 import { chatAccess } from "./chats-access.ts";
+import { chatsKind } from "./chats-kind.ts";
 import { chatsComposer } from "./chats-composer.ts";
 import { ChatsJev } from "./chats-jev.ts";
 import { chatsKv } from "./chats-kv-adapter.ts";
@@ -26,6 +28,7 @@ import { chatsWrites } from "./chats-writes.ts";
 import type { FollowUpMode } from "./follow-up.ts";
 
 export {
+  canRead,
   canSee,
   type ChatActor,
   HISTORY_CACHE_MAX_BYTES,
@@ -41,6 +44,8 @@ export {
 } from "./chats-rules.ts";
 
 export type { ChatPatch, ChatRow, ChatTx } from "./chats-store.ts";
+
+export { readerEvents } from "./reader-events.ts";
 
 type TxId = { readonly txid: number };
 
@@ -71,9 +76,20 @@ export interface ChatsService {
     id: string,
     input: { title?: string | undefined; permissionMode?: string | undefined },
   ) => Chats$<TxId>;
+  /**
+   * Shares the chat by link with the members of its workspace, or makes it private again
+   * (ADR 0066). Its starter only; Not found for anyone else.
+   */
+  readonly share: (actor: ChatActor, id: string, shared: boolean) => Chats$<TxId>;
   readonly remove: (actor: ChatActor, id: string) => Chats$<TxId>;
+  /**
+   * The chat's events. Its starter gets them all; a member reading a shared chat gets them
+   * without other tools' input and output, and without prompts (ADR 0066).
+   */
   readonly history: (actor: ChatActor, id: string) => Chats$<ChatHistory>;
-  /** Succeeds when the actor may see the chat; Not found otherwise. */
+  /** The chat for its starter or, while it is shared, a member of its workspace (ADR 0066). */
+  readonly summary: (actor: ChatActor, id: string) => Chats$<ChatSummary>;
+  /** Succeeds when the actor started the chat; Not found otherwise. */
   readonly visible: (actor: ChatActor, id: string) => Chats$<void>;
   /**
    * Starts a file upload to the chat. Only someone who can see the chat attaches files to it;
@@ -111,6 +127,23 @@ export interface ChatsService {
     sessionId: string,
     title: string,
   ) => Chats$<void>;
+  /**
+   * The agent reports the tools a turn used; a tool that ranks above the chat's kind raises it
+   * (ADR 0064). The same checks as `titleFromAgent`.
+   */
+  readonly kindFromAgent: (
+    caller: { userId: string; workspaceId: string },
+    sessionId: string,
+    tools: readonly string[],
+  ) => Chats$<void>;
+  /**
+   * A capture uploaded from a chat (`origin_id`: its session or chat id) makes it an evidence
+   * chat, when the caller sees that chat in the token's workspace. Never fails for a stranger's id.
+   */
+  readonly kindFromCapture: (
+    caller: { userId: string; workspaceId: string },
+    originId: string,
+  ) => Effect.Effect<void>;
   readonly saveSidebar: (
     actor: ChatActor,
     input: {
@@ -177,6 +210,23 @@ export class Chats extends Context.Service<Chats, ChatsService>()("@comp/api/cha
         yield* access.visibleChat(actor, id);
       }, dieOnStoreError);
 
+      const summary = Effect.fn("Chats.summary")(function* (actor: ChatActor, id: string) {
+        const chat = yield* access.readableChat(actor, id);
+        const starterName = chat.createdById ? yield* store.userName(chat.createdById) : null;
+
+        return {
+          id: chat.id,
+          title: chat.title,
+          kind: chat.kind ?? "chat",
+          recordKind: chat.recordKind ?? null,
+          recordId: chat.recordId ?? null,
+          createdById: chat.createdById,
+          starterName,
+          sharedAt: chat.sharedAt ? chat.sharedAt.toISOString() : null,
+          readOnly: chat.createdById !== actor.id,
+        };
+      }, dieOnStoreError);
+
       const startFile = Effect.fn("Chats.startFile")(function* (
         actor: ChatActor,
         id: string,
@@ -213,7 +263,9 @@ export class Chats extends Context.Service<Chats, ChatsService>()("@comp/api/cha
         ...composer,
         ...chatsWrites(deps, createSession),
         ...chatsProxy(deps),
+        ...chatsKind(deps),
         visible,
+        summary,
         startFile,
         storeFile,
         confirmFile,

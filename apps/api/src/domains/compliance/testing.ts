@@ -31,6 +31,8 @@ import { People, type PeopleService } from "../people/people.ts";
 import { Pentests } from "../pentests/pentests.ts";
 import { Policies, type PoliciesService } from "../policies/policies.ts";
 import { Risks, type RisksService } from "../risks/risks.ts";
+import { StructureStore } from "../structure/structure-store.ts";
+import { Structure, type StructureService } from "../structure/structure.ts";
 import { Tasks, type TasksService } from "../tasks/tasks.ts";
 import { TrustCenter, type TrustCenterService } from "../trust-center/trust-center.ts";
 import { VendorDocuments, type VendorDocumentsService } from "../vendors/vendor-documents.ts";
@@ -58,6 +60,7 @@ export const ComplianceUnavailable = Layer.mergeAll(
   Layer.succeed(Policies, unavailable<PoliciesService>()),
   Layer.succeed(Vendors, unavailable<VendorsService>()),
   Layer.succeed(Risks, unavailable<RisksService>()),
+  Layer.succeed(Structure, unavailable<StructureService>()),
   Layer.succeed(VendorFindings, unavailable<VendorFindingsService>()),
   Layer.succeed(VendorDocuments, unavailable<VendorDocumentsService>()),
   Layer.succeed(Pentests, unavailable<Pentests["Service"]>()),
@@ -83,6 +86,7 @@ export const complianceLayer = (
     People.layer,
     Policies.layer,
     Risks.layer,
+    Structure.layer,
     Tasks.layer,
     TrustCenter.layer,
     Devices.layer,
@@ -96,6 +100,7 @@ export const complianceLayer = (
         PeopleStore.layer,
         PoliciesStore.layer,
         RisksStore.layer,
+        StructureStore.layer,
         TasksStore.layer,
         TrustCenterStore.layer,
         DevicesStore.layer,
@@ -148,6 +153,7 @@ export function complianceServices(deps: ComplianceDeps, kv?: BatchKv) {
         people: onClock(yield* People, clock),
         policies: onClock(yield* Policies, clock),
         risks: onClock(yield* Risks, clock),
+        structure: onClock(yield* Structure, clock),
         tasks: onClock(yield* Tasks, clock),
         trustCenter: onClock(yield* TrustCenter, clock),
         devices: onClock(yield* Devices, clock),

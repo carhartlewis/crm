@@ -24,12 +24,38 @@ export const UpdateChat = Schema.Struct({
   permissionMode: Schema.optional(Schema.String),
 });
 
+/** Shares a chat by link with the members of its workspace, or makes it private (ADR 0066). */
+export const ShareChat = Schema.Struct({ shared: Schema.Boolean });
+
+/**
+ * One chat as its starter or a reader of it sees it (ADR 0066). A reader's chat is not in their
+ * chats shape, so the chat page reads this. `readOnly` is true for anyone but the starter.
+ */
+export const ChatSummary = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  /** What the chat did (ADR 0064). */
+  kind: Schema.String,
+  recordKind: Schema.NullOr(Schema.String),
+  recordId: Schema.NullOr(Schema.String),
+  createdById: Schema.NullOr(Schema.String),
+  /** The starter's name, for "Shared by"; null when the user is gone. */
+  starterName: Schema.NullOr(Schema.String),
+  /** When the starter shared it by link (ISO 8601), or null while it is private. */
+  sharedAt: Schema.NullOr(Schema.String),
+  readOnly: Schema.Boolean,
+});
+
+export type ChatSummary = typeof ChatSummary.Type;
+
 /** The eve session a new chat talks to, through `/api/chats/:id/agent`. */
 export const ChatCreated = Schema.Struct({ txid: Schema.Number, sessionId: Schema.String });
 
 /**
  * A chat's saved events and the stream cursor after them, for `useEveAgent`'s `initialEvents`
- * and `initialSession`. Events are eve's stream events, passed through unchanged.
+ * and `initialSession`. Events are eve's stream events, passed through unchanged for the starter;
+ * a reader of a shared chat gets them without other tools' input and output, and without prompts
+ * (ADR 0066).
  */
 export const ChatHistory = Schema.Struct({
   session: Schema.Struct({ sessionId: Schema.String, streamIndex: Schema.Number }),
@@ -106,6 +132,19 @@ export class ChatsApi extends HttpApiGroup.make("chats")
     }),
     HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: Schema.String },
+      success: TxId,
+      error: ChatErrors,
+    }),
+    /** The chat for its starter or a reader (ADR 0066); Not found for anyone else. */
+    HttpApiEndpoint.get("summary", "/:id", {
+      params: { id: Schema.String },
+      success: ChatSummary,
+      error: ChatErrors,
+    }),
+    /** Shares the chat by link, or makes it private. Its starter only (ADR 0066). */
+    HttpApiEndpoint.put("share", "/:id/share", {
+      params: { id: Schema.String },
+      payload: ShareChat,
       success: TxId,
       error: ChatErrors,
     }),

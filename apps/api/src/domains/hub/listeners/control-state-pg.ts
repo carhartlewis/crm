@@ -4,7 +4,10 @@ import { unique } from "./run.ts";
 
 /** What `control-state` reads to resolve the controls an event touches. */
 
-/** The controls a framework's requirements link. */
+/**
+ * The controls a framework's requirements link, removed links too: a control whose link was
+ * removed may have left scope, so it is recomputed with the others (ADR 0067).
+ */
 export const frameworkControls = (tx: DbTx, workspaceId: string, frameworkId: string) =>
   storeCall("hub.controlState.frameworkControls", async () => {
     const requirements = await tx.orm.public.Requirement.where({ workspaceId, frameworkId })

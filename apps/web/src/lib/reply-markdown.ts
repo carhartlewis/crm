@@ -39,6 +39,8 @@ export interface MentionableRecord {
   readonly kind: "company" | "contact" | "deal" | "workspace" | RecordMention;
   readonly id: string;
   readonly name: string | undefined;
+  /** What the text shows for any of its names, if anything (an evidence item's name for its code). */
+  readonly label?: string | undefined;
 }
 
 const CRM_KINDS = new Set<MentionableRecord["kind"]>(["company", "contact", "deal", "workspace"]);
@@ -230,10 +232,38 @@ function replaceOutside(
 }
 
 /**
+ * Replaces every match of `pattern` (global) in `line` outside protected spans that `accept` takes.
+ */
+function replaceAllOutside(
+  line: string,
+  pattern: RegExp,
+  replacement: string,
+  accept: (label: string) => boolean,
+) {
+  let out = "";
+  let start = 0;
+
+  for (const span of [...line.matchAll(PROTECTED), null]) {
+    const end = span ? (span.index ?? 0) : line.length;
+
+    out += line
+      .slice(start, end)
+      .replaceAll(pattern, (whole, _mark, label: string) => (accept(label) ? replacement : whole));
+
+    if (span) out += span[0];
+    start = end + (span?.[0].length ?? 0);
+  }
+
+  return out;
+}
+
+/**
  * The first time the text names a record, the name becomes its mention, so it shows as a chip
  * that opens it. Longer names go first ("Mercury — New opportunity" before "Mercury", "E-IAC-08
  * (User list)" before "E-IAC-08"); a record gets one chip however many names it has. A record
- * already mentioned, a name of under three letters, and a name two records share stay as they are.
+ * with a label shows it in its chip and in place of its later names, so an evidence code never
+ * shows. A record already mentioned, a name of under three letters, and a name two records share
+ * stay as they are.
  */
 function linkNames(lines: readonly string[], records: readonly MentionableRecord[]) {
   const text = lines.join("\n");
@@ -266,14 +296,22 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
   let out = [...lines];
 
   for (const record of named.toSorted((a, b) => b.name.length - a.name.length)) {
-    if (linked.has(record.id) || owners.get(key(record.name)) !== record.id) continue;
+    const { label } = record;
+
+    if (owners.get(key(record.name)) !== record.id || (linked.has(record.id) && !label)) continue;
 
     const pattern = namePattern(record.name, record.kind);
-    const mention = (label: string) => `:${record.kind}[${label}]{record="${record.id}"}`;
-    const accept = (label: string) => namesRecord(record, label);
+
+    const mention = (written: string) =>
+      `:${record.kind}[${label ?? written}]{record="${record.id}"}`;
+
+    const accept = (written: string) => namesRecord(record, written);
+
+    const relabel = (line: string) =>
+      label ? replaceAllOutside(line, pattern, label, accept) : line;
 
     out = proseLines(out, (line) => {
-      if (linked.has(record.id)) return line;
+      if (linked.has(record.id)) return relabel(line);
 
       const changed = replaceOutside(line, pattern, mention, accept);
 
@@ -281,7 +319,8 @@ function linkNames(lines: readonly string[], records: readonly MentionableRecord
 
       linked.add(record.id);
 
-      return changed;
+      // The chip is a protected span, so only the names after it change.
+      return relabel(changed);
     });
   }
 

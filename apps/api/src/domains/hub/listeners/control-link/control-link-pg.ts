@@ -7,15 +7,22 @@ import type { CandidateControl } from "./candidates.ts";
 
 /** What `control-link` reads: the release, its controls and their ERL items, and each source. */
 
-/** The release whose controls a workspace links to: its adopted release, else the newest. */
+/**
+ * The release whose controls a workspace links to: the release of its newest active catalog
+ * framework, else the newest. A custom framework has no release (ADR 0067).
+ */
 export const workspaceRelease = (tx: DbTx, workspaceId: string) =>
   storeCall("hub.controlLink.workspaceRelease", async () => {
-    const framework = await tx.orm.public.Framework.where({ workspaceId, status: "active" })
+    const framework = await tx.orm.public.Framework.where({
+      workspaceId,
+      status: "active",
+      source: "catalog",
+    })
       .select("releaseId")
       .orderBy((row) => row.adoptedAt.desc())
       .first();
 
-    if (framework) return framework.releaseId;
+    if (framework?.releaseId) return framework.releaseId;
 
     const release = await tx.orm.public.ScfRelease.where({ status: "published" })
       .orderBy((row) => row.publishedAt.desc({ nulls: "last" }))

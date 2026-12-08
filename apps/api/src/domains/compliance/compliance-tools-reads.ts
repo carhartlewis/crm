@@ -72,7 +72,7 @@ export function complianceReadTools(
       {
         name: "list_frameworks",
         description:
-          "The workspace's frameworks (SOC 2, ISO 27001 and others) with their scores: percent, met and scored requirements. Also lists the frameworks it can adopt.",
+          "The workspace's frameworks (SOC 2, ISO 27001, custom ones and others) with their id, key, source (catalog or custom), description and scores: percent, met and scored requirements. Also lists the catalog frameworks it can adopt.",
         readOnly: true,
         input: Schema.Struct({}),
       },
@@ -87,6 +87,25 @@ export function complianceReadTools(
         input: Schema.Struct({ framework: Id("A framework id or key, such as soc2 or iso27001.") }),
       },
       (input) => run(deps.reads.frameworkScore(actor, input.framework)),
+    ),
+    tool(
+      {
+        name: "list_requirements",
+        description:
+          "One framework's requirements in order: id, code, name, parent code, source, whether it is mapped and scored, and its linked controls (control_id, code, name, relationship, strength). Removed requirements only with include_removed. Read it before changing a framework's structure.",
+        readOnly: true,
+        input: Schema.Struct({
+          framework: Id("A framework id or key from comp__list_frameworks, such as soc2."),
+          include_removed: Schema.optional(Schema.Boolean),
+        }),
+      },
+      (input) =>
+        run(
+          deps.reads.requirements(actor, {
+            framework: input.framework,
+            includeRemoved: input.include_removed,
+          }),
+        ),
     ),
     tool(
       {
@@ -140,9 +159,9 @@ export function complianceReadTools(
       {
         name: "get_control",
         description:
-          "One control by id (ctl_…) or SCF id (IAC-02): its text, status, owner, state, evidence items with their status, live signals, and the requirements of each framework it serves.",
+          "One control by id (ctl_…) or code (an SCF id such as IAC-02, or a custom control's code): its text, status, owner, state, evidence items with their status, live signals, and the requirements of each framework it serves.",
         readOnly: true,
-        input: Schema.Struct({ id: Id("A control id or SCF id.") }),
+        input: Schema.Struct({ id: Id("A control id or code.") }),
       },
       (input) => run(deps.reads.control(actor, input.id)),
     ),

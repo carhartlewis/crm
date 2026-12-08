@@ -1,3 +1,4 @@
+import { chatKindRank, isChatKind } from "@comp/core/chat";
 import { Clock, Effect } from "effect";
 import type { ChatRow, ChatsStoreService, ChatTx } from "./chats-store.ts";
 
@@ -21,10 +22,14 @@ const copy = (rows: Rows): Rows => ({
 });
 
 /**
- * In-memory `ChatsStore` for tests. Members are `workspaceId:userId:role` triples; txids count
- * up; a transaction that fails leaves the rows unchanged. Times follow the Effect `Clock`.
+ * In-memory `ChatsStore` for tests. Members are `workspaceId:userId:role` triples; `names` maps
+ * user ids to names; txids count up; a transaction that fails leaves the rows unchanged. Times
+ * follow the Effect `Clock`.
  */
-export function createMemoryChatStore(members: Iterable<string>) {
+export function createMemoryChatStore(
+  members: Iterable<string>,
+  names: Readonly<Record<string, string>> = {},
+) {
   const roles = new Map<string, string>();
 
   for (const member of members) {
@@ -90,6 +95,7 @@ export function createMemoryChatStore(members: Iterable<string>) {
       Effect.sync(
         () => [...rows.chats.values()].find((chat) => chat.sessionId === sessionId) ?? null,
       ),
+    userName: (userId) => Effect.sync(() => names[userId] ?? null),
     setAutoTitle: (id, title) =>
       Effect.sync(() => {
         const chat = rows.chats.get(id);
@@ -106,6 +112,18 @@ export function createMemoryChatStore(members: Iterable<string>) {
 
         if (chat) rows.chats.set(id, { ...chat, lastMessageAt: now });
       }),
+    raiseKind: (id, kind) =>
+      Effect.sync(() => {
+        const chat = rows.chats.get(id);
+        const stored = chat?.kind ?? "chat";
+
+        if (!chat || !isChatKind(stored) || chatKindRank(stored) >= chatKindRank(kind))
+          return false;
+
+        rows.chats.set(id, { ...chat, kind });
+
+        return true;
+      }),
     transact: (f) =>
       Effect.suspend(() => {
         const draft = copy(rows);
@@ -119,5 +137,10 @@ export function createMemoryChatStore(members: Iterable<string>) {
       }),
   };
 
-  return { store, rows: () => rows };
+  /** Takes the user out of the workspace, as better-auth does when they leave or are removed. */
+  const removeMember = (workspaceId: string, userId: string) => {
+    roles.delete(`${workspaceId}:${userId}`);
+  };
+
+  return { store, rows: () => rows, removeMember };
 }

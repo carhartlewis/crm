@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   BROWSER_ACTION_FAILED,
+  callLabel,
   captureRequest,
   changesPage,
   commandError,
   cutPage,
+  doneWords,
   needsPage,
   pageText,
   readsPage,
+  stepActivity,
   stepReport,
   isSignInPage,
   signedIn,
@@ -209,5 +212,116 @@ describe("sign-in pages (the shared browser)", () => {
     expect(signedIn(start, "https://accounts.google.com/v3/signin/challenge/pwd")).toBe(false);
     expect(signedIn(start, "")).toBe(false);
     expect(signedIn(start, "https://admin.google.com/ac/users")).toBe(true);
+  });
+});
+
+describe("stepActivity (what the pane shows)", () => {
+  test("screenshots and captures are shots; a capture is evidence of the whole page by default", () => {
+    expect(stepActivity(["screenshot"])).toEqual({
+      kind: "shot",
+      label: "Taking a screenshot",
+      fullPage: false,
+      evidence: false,
+    });
+    expect(stepActivity(["screenshot", "--full", "page.png"])).toMatchObject({
+      label: "Taking a full-page screenshot",
+      fullPage: true,
+    });
+    expect(stepActivity(["capture", "--evidence", "evd_abc"])).toEqual({
+      kind: "shot",
+      label: "Capturing the whole page as evidence",
+      fullPage: true,
+      evidence: true,
+    });
+    expect(stepActivity(["capture", "viewport"])).toEqual({
+      kind: "shot",
+      label: "Capturing evidence",
+      fullPage: false,
+      evidence: true,
+    });
+    expect(stepActivity(["capture", "--evidence", "evd_abc", "viewport"])).toMatchObject({
+      fullPage: false,
+    });
+  });
+
+  test("a capture with bad arguments shows nothing, since it shoots nothing", () => {
+    expect(stepActivity(["capture", "--full"])).toBeNull();
+  });
+
+  test("navigation names where it goes", () => {
+    expect(stepActivity(["open", "https://a.example/b"])).toEqual({
+      kind: "navigate",
+      label: "Opening a.example",
+    });
+    expect(stepActivity(["open", "admin.google.com/ac/users"])?.label).toBe(
+      "Opening admin.google.com",
+    );
+    expect(stepActivity(["back"])).toEqual({ kind: "navigate", label: "Going back" });
+    expect(stepActivity(["forward"])?.label).toBe("Going forward");
+    expect(stepActivity(["reload"])).toEqual({ kind: "navigate", label: "Reloading the page" });
+  });
+
+  test("scrolls carry their direction; waits wait for the page", () => {
+    expect(stepActivity(["scroll", "down", "400"])).toEqual({
+      kind: "scroll",
+      label: "Scrolling down",
+      direction: "down",
+    });
+    expect(stepActivity(["scroll", "left"])?.direction).toBe("left");
+    expect(stepActivity(["scroll"])?.direction).toBe("down");
+    expect(stepActivity(["wait", "--text", "Saved"])).toEqual({
+      kind: "wait",
+      label: "Waiting for the page",
+    });
+  });
+
+  test("tab changes are tab activities; a tab list is not", () => {
+    expect(stepActivity(["tab", "new", "https://a.example"])).toEqual({
+      kind: "tab",
+      label: "Opening a new tab",
+    });
+    expect(stepActivity(["tab", "t2"])?.kind).toBe("tab");
+    expect(stepActivity(["tab", "close"])?.kind).toBe("tab");
+    expect(stepActivity(["tab", "close", "t2"])?.kind).toBe("tab");
+    expect(stepActivity(["tab", "list"])).toBeNull();
+    expect(stepActivity(["tab"])).toBeNull();
+  });
+
+  test("steps the cursor shows, and reads, show no activity", () => {
+    for (const step of [
+      ["click", "@e1"],
+      ["fill", "@e2", "Ada"],
+      ["snapshot", "-i"],
+      ["get", "text", "@e1"],
+      ["press", "Enter"],
+    ])
+      expect(stepActivity(step)).toBeNull();
+  });
+});
+
+describe("doneWords", () => {
+  test("a shot says it was taken or saved, or that it failed; other kinds keep their words", () => {
+    expect(doneWords("shot")).toBe("Screenshot taken");
+    expect(doneWords("shot", true)).toBe("Saved as evidence");
+    expect(doneWords("shot", true, "failed")).toBe("Could not take the screenshot");
+    expect(doneWords("navigate", false, "done")).toBeNull();
+    expect(doneWords("tab", false, "failed")).toBeNull();
+  });
+});
+
+describe("callLabel", () => {
+  test("a call reads as its first step the pane shows", () => {
+    expect(callLabel([["capture"]])).toBe("Capturing the whole page as evidence");
+    expect(
+      callLabel([
+        ["snapshot", "-i"],
+        ["open", "https://a.example"],
+        ["capture", "viewport"],
+      ]),
+    ).toBe("Opening a.example");
+  });
+
+  test("a call with nothing to show uses the browser", () => {
+    expect(callLabel([["click", "@e1"], ["snapshot"]])).toBe("Using the browser");
   });
 });

@@ -148,7 +148,7 @@ export function frameworkHit(framework: Framework): RecordHit {
   };
 }
 
-/** A control, found by its SCF id (`IAC-02`) or its name. */
+/** A control, found by its code (an SCF id such as `IAC-02`, or a custom code) or its name. */
 export function controlHit(control: Control): RecordHit {
   return {
     kind: "control",
@@ -220,7 +220,10 @@ export function deviceHit(device: Device, personName: string | null): RecordHit 
   };
 }
 
-/** The in-scope control whose SCF id is exactly `query` (`iac-02` too), for ⌘K to put first. */
+/**
+ * The in-scope control whose code is exactly `query` (`iac-02` or `custom-1` too), for ⌘K to put
+ * first. Custom codes are upper case (ADR 0067), as SCF ids are.
+ */
 export function controlByScfId<C extends Pick<Control, "scf_id" | "in_scope">>(
   controls: readonly C[],
   query: string,

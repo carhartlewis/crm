@@ -137,15 +137,11 @@ test("a sent pitch request links its workspace and target company before a tool 
 });
 
 describe("the workspace's records in a chat", () => {
-  const evidence = [
-    {
-      kind: "evidence" as const,
-      id: "evd_8",
-      name: "E-IAC-08 (Conditions for Group / Role Membership)",
-    },
-    { kind: "evidence" as const, id: "evd_8", name: "E-IAC-08" },
-    { kind: "evidence" as const, id: "evd_8", name: "Conditions for Group / Role Membership" },
-  ];
+  const label = "Conditions for Group / Role Membership";
+
+  const evidence = [`E-IAC-08 (${label})`, `${label} (E-IAC-08)`, "E-IAC-08", label].map(
+    (name) => ({ kind: "evidence" as const, id: "evd_8", name, label }),
+  );
 
   const control = { kind: "control" as const, id: "ctl_8", name: "IAC-08" };
   const slack = { kind: "vendor" as const, id: "ven_s", name: "Slack" };
@@ -160,12 +156,30 @@ describe("the workspace's records in a chat", () => {
         [...evidence, control],
       ),
     ).toBe(
-      'Saved as evidence for :evidence[E-IAC-08 (Conditions for Group / Role Membership)]{record="evd_8"}. :control[IAC-08]{record="ctl_8"} passes.',
+      `Saved as evidence for :evidence[${label}]{record="evd_8"}. :control[IAC-08]{record="ctl_8"} passes.`,
     );
 
     expect(
       tidyReply("Only E-IAC-08 here, not IAC-08.1.", [], [], undefined, [...evidence, control]),
-    ).toBe('Only :evidence[E-IAC-08]{record="evd_8"} here, not IAC-08.1.');
+    ).toBe(`Only :evidence[${label}]{record="evd_8"} here, not IAC-08.1.`);
+  });
+
+  test("an evidence item reads as its name wherever the reply wrote its code", () => {
+    expect(
+      tidyReply(
+        `Saved for ${label} (E-IAC-08).\n\nE-IAC-08 is due again, as E-IAC-08 always is.`,
+        [],
+        [],
+        undefined,
+        evidence,
+      ),
+    ).toBe(
+      `Saved for :evidence[${label}]{record="evd_8"}.\n\n${label} is due again, as ${label} always is.`,
+    );
+
+    expect(tidyReply("Saved for E-IAC-08 and `E-IAC-08`.", [], [], undefined, evidence)).toBe(
+      `Saved for :evidence[${label}]{record="evd_8"} and \`E-IAC-08\`.`,
+    );
   });
 
   test("a capitalised name needs its capital, and never matches inside a domain or an email", () => {

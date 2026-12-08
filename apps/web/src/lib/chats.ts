@@ -13,6 +13,7 @@ import { createCollection } from "@tanstack/react-db";
 import { request } from "./api-fetch.ts";
 import type { Attachment } from "./attachments.ts";
 import { prewarmUsed } from "./chat-api.ts";
+import { chatUpdateWrites } from "./chat-writes.ts";
 import {
   checkedTxid,
   isoTimestamp,
@@ -23,7 +24,9 @@ import {
 
 /**
  * Chats and the user's sidebar row, synced like CRM records (ADR 0012, ADR 0018). Loaded with
- * the chat nav and chat pages, never in cold entry. Every chat is private (ADR 0048).
+ * the chat nav and chat pages, never in cold entry. A chat is private (ADR 0048) until its
+ * starter shares it by link with their workspace (ADR 0066); this collection holds only the
+ * user's own chats either way.
  */
 
 /** A chat row as Electric syncs it, without `session_id` (the API keeps it). */
@@ -43,6 +46,16 @@ export type Chat = {
    */
   readonly record_kind?: string | null;
   readonly record_id?: string | null;
+  /**
+   * What the chat did (ADR 0064): `evidence`, `browser`, `preview`, `research` or `chat`. Absent
+   * in device snapshots saved before chats had a kind; read it as `chat`.
+   */
+  readonly kind?: string | null;
+  /**
+   * When the starter shared it by link (ADR 0066), or null while it is private. Absent in device
+   * snapshots; read it as private.
+   */
+  readonly shared_at?: string | null;
 };
 
 export type SidebarRow = {
@@ -67,7 +80,7 @@ const syncedFrom = (path: string, workspaceId: string) => ({
 async function writeAndAwait(
   awaitTxId: (txid: number) => Promise<boolean>,
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   body?: WriteBody,
 ) {
   await awaitTxId((await syncedWrite(path, method, body)).txid);
@@ -111,14 +124,12 @@ function createChatsCollection(workspaceId: string) {
           }),
         );
       },
+      // A rename or mode change is a PATCH; sharing is its own write (ADR 0066).
       onUpdate: async ({ transaction, collection }) => {
         await Promise.all(
-          transaction.mutations.map(({ original, changes }) =>
-            writeAndAwait(
-              collection.utils.awaitTxId,
-              `/api/chats/${encodeURIComponent(original.id)}`,
-              "PATCH",
-              { title: changes.title, permissionMode: changes.permission_mode },
+          transaction.mutations.flatMap(({ original, changes }) =>
+            chatUpdateWrites(original.id, changes).map(({ path, method, body }) =>
+              writeAndAwait(collection.utils.awaitTxId, path, method, body),
             ),
           ),
         );
@@ -266,10 +277,42 @@ export const updateChatMutation = mutationOptions({
   },
 });
 
-export const deleteChatMutation = mutationOptions({
+interface ShareChats {
+  readonly workspaceId: string;
+  readonly ids: readonly string[];
+  readonly shared: boolean;
+}
+
+/**
+ * Shares the user's chats by link with their workspace, or makes them private again (ADR 0066),
+ * in one transaction: they show as shared at once, and if the API refuses any, all roll back.
+ */
+export const shareChatsMutation = mutationOptions({
+  mutationKey: ["chats", "share"],
+  mutationFn: async ({ workspaceId, ids, shared }: ShareChats) => {
+    if (ids.length === 0) return;
+
+    // Shown until sync brings the server's time.
+    const sharedAt = shared ? new Date().toISOString() : null;
+
+    await chatsCollection(workspaceId)
+      .update([...ids], (drafts) => {
+        for (const draft of drafts) draft.shared_at = sharedAt;
+      })
+      .when("settled");
+  },
+});
+
+/**
+ * Deletes one or more chats in one transaction: they leave the list at once, and if the API
+ * refuses any of them, every one comes back.
+ */
+export const deleteChatsMutation = mutationOptions({
   mutationKey: ["chats", "delete"],
-  mutationFn: async ({ workspaceId, id }: { workspaceId: string; id: string }) => {
-    await chatsCollection(workspaceId).delete(id).when("settled");
+  mutationFn: async ({ workspaceId, ids }: { workspaceId: string; ids: readonly string[] }) => {
+    await chatsCollection(workspaceId)
+      .delete([...ids])
+      .when("settled");
   },
 });
 

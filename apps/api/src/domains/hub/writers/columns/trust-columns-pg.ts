@@ -5,7 +5,10 @@ import { BOOL, iso, json, JSONB, TEXT, TIME } from "./values.ts";
 
 /** Trust claims and the published site's `stale_at` (`TrustWriter`). */
 
-/** Each framework and control its requirements link, with the framework's status and the state. */
+/**
+ * Each framework and control its live requirements link by a live link (ADR 0067), with the
+ * framework's status and the state.
+ */
 export const readClaimTargets = (tx: DbTx, workspaceId: string) =>
   storeCall("hub.readClaimTargets", async () => {
     const rows = await tx.query(
@@ -15,7 +18,7 @@ export const readClaimTargets = (tx: DbTx, workspaceId: string) =>
          JOIN requirement r ON r.id = rc.requirement_id
          JOIN framework f ON f.id = r.framework_id
          JOIN control c ON c.id = rc.control_id
-        WHERE rc.workspace_id = ${workspaceId}
+        WHERE rc.workspace_id = ${workspaceId} AND rc.removed_at IS NULL AND r.removed_at IS NULL
         ORDER BY f.id, c.id`
         .returnsRow({
           framework_id: TEXT,

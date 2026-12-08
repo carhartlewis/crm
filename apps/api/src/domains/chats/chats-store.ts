@@ -2,7 +2,7 @@
  * The port for chats' and sidebars' rows (ADR 0062). Every call fails with a `StoreError`;
  * `chats-store-pg.ts` is the Postgres adapter and `chats-store-memory.ts` the in-memory one.
  */
-import type { PermissionMode, SidebarLayout } from "@comp/core/chat";
+import type { ChatKind, PermissionMode, SidebarLayout } from "@comp/core/chat";
 import { Context, Effect, Layer } from "effect";
 import { Database } from "../../platform/database.ts";
 import type { StoreError } from "../../platform/failures.ts";
@@ -22,13 +22,18 @@ export interface ChatRow {
   /** The record the chat is about (ADR 0024); absent or null for other chats. */
   readonly recordKind?: string | null;
   readonly recordId?: string | null;
+  /** What the chat did (ADR 0064); absent means `chat`. */
+  readonly kind?: string;
+  /** When its starter shared it by link (ADR 0066); absent or null while it is private. */
+  readonly sharedAt?: Date | null;
 }
 
-/** The chat columns a member may change. */
+/** The chat columns its starter may change. */
 export interface ChatPatch {
   title?: string;
   permissionMode?: PermissionMode;
   autoTitle?: boolean;
+  sharedAt?: Date | null;
 }
 
 type Call<A> = Effect.Effect<A, StoreError>;
@@ -70,10 +75,17 @@ export interface ChatsStoreService {
   readonly role: (workspaceId: string, userId: string) => Call<string | null>;
   readonly chat: (id: string) => Call<ChatRow | null>;
   readonly chatBySession: (sessionId: string) => Call<ChatRow | null>;
+  /** A user's name, for "Shared by" on a shared chat (ADR 0066); null when there is none. */
+  readonly userName: (userId: string) => Call<string | null>;
   /** Sets a title the agent made, only while the chat's title is still the CRM's own. */
   readonly setAutoTitle: (id: string, title: string) => Call<boolean>;
   /** Marks a message sent now (Recents order). */
   readonly touch: (id: string) => Call<void>;
+  /**
+   * Raises the chat's kind to `kind` when it ranks above the stored one (ADR 0064), in one
+   * statement. True when it changed. Leaves `last_message_at` alone, so Recents keep their order.
+   */
+  readonly raiseKind: (id: string, kind: ChatKind) => Call<boolean>;
 }
 
 export class ChatsStore extends Context.Service<ChatsStore, ChatsStoreService>()(

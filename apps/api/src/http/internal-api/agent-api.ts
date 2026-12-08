@@ -1,4 +1,5 @@
 import { AgentUnavailable, Forbidden, Invalid, NoActiveWorkspace, NotFound } from "@comp/core/api";
+import { CHAT_KIND_TOOL_NAME_MAX, CHAT_KIND_TOOLS_MAX } from "@comp/core/chat";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema } from "effect/http-api";
 import { AgentCaller, BodyHint } from "./agent-token.ts";
@@ -14,9 +15,10 @@ import {
 } from "./failures.ts";
 
 /**
- * The agent's own endpoints (ADR 0014, 0018, 0058, spec 5.1, 5.2), called with the gateway's
- * tokens: memory, the member's skills and context, chat titles, browser captures, and the workflow
- * engine's settle hook and step gateway. Not part of the client-safe `CompApi`.
+ * The agent's own endpoints (ADR 0014, 0018, 0058, 0064, spec 5.1, 5.2), called with the
+ * gateway's tokens: memory, the member's skills and context, chat titles and kinds, browser
+ * captures, and the workflow engine's settle hook and step gateway. Not part of the client-safe
+ * `CompApi`.
  */
 
 /** A chat token, an OAuth token, or a workflow step's session token. */
@@ -105,6 +107,22 @@ export class AgentMemoryApi extends HttpApiGroup.make("agentMemory")
 const proxied = <S extends Schema.Top>(self: S) =>
   answeredWith(self, { "cache-control": "no-store", vary: "Cookie" });
 
+/** What the chat endpoints answer, as the chat proxy does. */
+const ChatRefusals = [
+  proxied(Invalid),
+  proxied(Schema.Union([NoActiveWorkspace, Forbidden]).annotate({ httpApiStatus: 403 })),
+  proxied(NotFound),
+  proxied(AgentUnavailable),
+];
+
+/** The tools one turn called, by name (ADR 0064). */
+const ChatActivity = Schema.Struct({
+  sessionId: Schema.String,
+  tools: Schema.Array(Schema.String.check(Schema.isMaxLength(CHAT_KIND_TOOL_NAME_MAX))).check(
+    Schema.isMaxLength(CHAT_KIND_TOOLS_MAX),
+  ),
+});
+
 export class AgentContextApi extends HttpApiGroup.make("agentContext")
   .add(
     /** The workspace's enabled skills. */
@@ -114,12 +132,12 @@ export class AgentContextApi extends HttpApiGroup.make("agentContext")
     /** The agent names a chat after its first turn (ADR 0018). */
     HttpApiEndpoint.post("chatTitle", "/chats/title", {
       payload: Schema.Struct({ sessionId: Schema.String, title: Schema.String }),
-      error: [
-        proxied(Invalid),
-        proxied(Schema.Union([NoActiveWorkspace, Forbidden]).annotate({ httpApiStatus: 403 })),
-        proxied(NotFound),
-        proxied(AgentUnavailable),
-      ],
+      error: ChatRefusals,
+    }),
+    /** The tools a chat's turn used, which can raise the chat's kind (ADR 0064). */
+    HttpApiEndpoint.post("chatActivity", "/chats/activity", {
+      payload: ChatActivity,
+      error: ChatRefusals,
     }),
   )
   .middleware(AgentToken)

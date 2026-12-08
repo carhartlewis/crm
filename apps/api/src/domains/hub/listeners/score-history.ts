@@ -5,12 +5,12 @@ import { step, unique } from "./run.ts";
 
 /**
  * `score-history` (spec 7.5, 8.4): one `framework_score_day` row per active framework when a day
- * closes, and one for a framework when it is adopted.
+ * closes, and one for a framework when it is adopted or its structure changes (ADR 0067).
  */
 export const scoreHistory: Listener = {
   id: "score-history",
-  version: 1,
-  events: ["workspace.day_closed", "framework.adopted"],
+  version: 2,
+  events: ["workspace.day_closed", "framework.adopted", "framework.changed"],
   emits: [],
   subject: (event) => event.workspaceId,
   apply: (events, _prepared, ctx) =>
@@ -26,11 +26,15 @@ export const scoreHistory: Listener = {
         // One day after another.
         for (const day of days) yield* ctx.writers.score.writeDay(ctx, day);
 
-        const adopted = unique(
-          events.flatMap((event) => (event.type === "framework.adopted" ? [event.subjectId] : [])),
+        const changed = unique(
+          events.flatMap((event) =>
+            event.type === "framework.adopted" || event.type === "framework.changed"
+              ? [event.subjectId]
+              : [],
+          ),
         );
 
-        if (adopted.length > 0) yield* ctx.writers.score.writeDay(ctx, utcDay(ctx.now), adopted);
+        if (changed.length > 0) yield* ctx.writers.score.writeDay(ctx, utcDay(ctx.now), changed);
       }),
     ),
 };

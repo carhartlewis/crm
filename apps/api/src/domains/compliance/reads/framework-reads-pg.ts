@@ -23,7 +23,7 @@ export interface ControlFilter {
 }
 
 /** A framework of the workspace by id or key. */
-async function frameworkOf(tx: DbTx, workspaceId: string, idOrKey: string) {
+export async function frameworkOf(tx: DbTx, workspaceId: string, idOrKey: string) {
   return (
     (await tx.orm.public.Framework.where({ workspaceId, id: idOrKey }).first()) ??
     (await tx.orm.public.Framework.where({ workspaceId, key: idOrKey }).first())
@@ -38,6 +38,7 @@ async function weakest(tx: DbTx, workspaceId: string, frameworkId: string, limit
     scored: true,
     mapped: true,
   })
+    .where((row) => row.removedAt.isNull())
     .select("id", "code", "name")
     .all();
 
@@ -48,6 +49,7 @@ async function weakest(tx: DbTx, workspaceId: string, frameworkId: string, limit
       ? []
       : await tx.orm.public.RequirementControl.where({ workspaceId })
           .where((row) => row.requirementId.in(ids))
+          .where((row) => row.removedAt.isNull())
           .select("requirementId", "controlId", "relationship", "strength")
           .all();
 
@@ -135,6 +137,8 @@ export function frameworkReads(deps: ComplianceDeps) {
             id: row.id,
             key: row.key,
             name: row.name,
+            source: row.source,
+            description: row.description,
             status: row.status,
             profiles: row.profiles,
             percent: score?.percent ?? null,
@@ -179,6 +183,7 @@ export function frameworkReads(deps: ComplianceDeps) {
             workspaceId,
             frameworkId: framework.id,
           })
+            .where((row) => row.removedAt.isNull())
             .select("id")
             .all();
 
@@ -189,6 +194,7 @@ export function frameworkReads(deps: ComplianceDeps) {
                   .where((row) =>
                     row.requirementId.in(requirements.map((requirement) => requirement.id)),
                   )
+                  .where((row) => row.removedAt.isNull())
                   .select("controlId")
                   .all();
 

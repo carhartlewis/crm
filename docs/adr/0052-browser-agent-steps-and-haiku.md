@@ -2,6 +2,8 @@
 
 **Status:** accepted (2026-12). Its model choice is superseded by [0060](0060-chat-agent-on-sonnet.md): the agent runs on Claude Sonnet 5.5. Amended by [0058](0058-evidence-captures-and-browser-sign-ins.md):
 a `capture` step, which the worker runs itself and the tool uploads, answers with a capture id.
+Superseded in part by [0065](0065-the-pane-shows-what-the-agent-does.md): a tab step refreshes
+the agent's tab inside the call.
 
 ## Context
 

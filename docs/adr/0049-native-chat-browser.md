@@ -5,6 +5,9 @@ Amended by [0050](0050-native-browser-looks-like-chrome.md): debuggers attach on
 works, and the agent can't read the page while the person has control. Amended by
 [0058](0058-evidence-captures-and-browser-sign-ins.md): an owner or admin can save a site's cookies
 from a partition as a browser sign-in for scheduled captures; main sends them to the API.
+Superseded in part by [0065](0065-the-pane-shows-what-the-agent-does.md): picking the agent's
+tab follows the agent again, a followed tab fades in from half opacity, and a still covers the
+shown webview while a shot widens it.
 
 ## Context
 

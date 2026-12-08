@@ -7,6 +7,7 @@ import {
   type CdpParams,
   wideScreenshot,
 } from "./cdp.ts";
+import { NATIVE_HOLD_WAIT_MS } from "./hold.ts";
 
 /** A chat's tabs in memory: each tab echoes the commands it gets and can emit events. */
 function memoryTabs() {
@@ -310,4 +311,164 @@ test("a pane already as wide as a desktop is captured as it is", async () => {
     "Page.getLayoutMetrics",
     "Page.captureScreenshot",
   ]);
+});
+
+/** Decodes any part of a screenshot as one pixel: enough to join parts that never arrive. */
+const onePixel = () => ({ width: 1, height: 1, bgra: new Uint8Array(4) });
+
+type Calls = ReturnType<typeof layoutTab>["calls"];
+
+/** A hold that records when it starts and ends among the tab's calls. */
+function recordedHold(calls: Calls, answer: "at-once" | "never" = "at-once") {
+  const held: string[] = [];
+
+  const hold = (tabId: string) => {
+    held.push(tabId);
+    calls.push({ method: "hold", params: undefined });
+
+    if (answer === "never") return new Promise<() => void>(() => undefined);
+
+    return Promise.resolve(() => void calls.push({ method: "release", params: undefined }));
+  };
+
+  return { hold, held };
+}
+
+test("a narrow pane's view is held still from before the page widens until it is back (ADR 0065)", async () => {
+  const { tab, calls } = layoutTab(620);
+  const { hold, held } = recordedHold(calls);
+
+  await wideScreenshot(tab, { format: "png" }, { settle: async () => {}, hold });
+
+  expect(held).toEqual(["TAB1"]);
+  expect(calls.map((call) => call.method)).toEqual([
+    "Page.getLayoutMetrics",
+    "hold",
+    "Emulation.setDeviceMetricsOverride",
+    "Page.getLayoutMetrics",
+    "Page.captureScreenshot",
+    "Emulation.clearDeviceMetricsOverride",
+    "release",
+  ]);
+});
+
+test("a capture that throws still gives the pane its size back, then releases the hold", async () => {
+  const { tab, calls } = layoutTab(620);
+  const { hold } = recordedHold(calls);
+  const send = tab.send;
+  let tiles = 0;
+
+  tab.send = async (method, params) => {
+    if (method === "Page.captureScreenshot" && ++tiles === 2) {
+      calls.push({ method, params });
+      throw new Error("The tab closed");
+    }
+
+    return send(method, params);
+  };
+
+  await expect(
+    wideScreenshot(
+      tab,
+      { format: "png", captureBeyondViewport: true },
+      { settle: async () => {}, hold, decodePng: onePixel },
+    ),
+  ).rejects.toThrow("The tab closed");
+
+  expect(calls.map((call) => call.method)).toEqual([
+    "Page.getLayoutMetrics",
+    "hold",
+    "Emulation.setDeviceMetricsOverride",
+    "Page.getLayoutMetrics",
+    "Page.captureScreenshot",
+    "Page.captureScreenshot",
+    "Emulation.clearDeviceMetricsOverride",
+    "release",
+  ]);
+});
+
+test("a pane as wide as a desktop never holds the view: its page never changes size", async () => {
+  const { tab, calls } = layoutTab(1600);
+  const { hold, held } = recordedHold(calls);
+
+  await wideScreenshot(tab, { format: "png" }, { settle: async () => {}, hold });
+  await wideScreenshot(
+    tab,
+    { format: "png", captureBeyondViewport: true },
+    { settle: async () => {}, hold, decodePng: onePixel },
+  );
+
+  expect(held).toEqual([]);
+});
+
+test("a hold that never answers costs the shot at most NATIVE_HOLD_WAIT_MS", async () => {
+  const { tab, calls } = layoutTab(620);
+  const { hold } = recordedHold(calls, "never");
+  const started = performance.now();
+
+  await wideScreenshot(tab, { format: "png" }, { settle: async () => {}, hold });
+
+  const waited = performance.now() - started;
+
+  expect(waited).toBeGreaterThanOrEqual(NATIVE_HOLD_WAIT_MS - 5);
+  expect(waited).toBeLessThan(NATIVE_HOLD_WAIT_MS + 500);
+  expect(calls.map((call) => call.method)).toContain("Emulation.clearDeviceMetricsOverride");
+});
+
+test("a hold that answers after the shot is released as soon as it answers", async () => {
+  const { tab, calls } = layoutTab(620);
+  let answer: ((release: () => void) => void) | undefined;
+
+  const hold = () => new Promise<() => void>((resolve) => (answer = resolve));
+
+  await wideScreenshot(tab, { format: "png" }, { settle: async () => {}, hold });
+  answer?.(() => void calls.push({ method: "release", params: undefined }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(calls.at(-1)?.method).toBe("release");
+});
+
+test("the agent's screenshots over CDP hold the tab's view through the connection's hold", async () => {
+  const { tab, calls } = layoutTab(620);
+  const { hold, held } = recordedHold(calls);
+
+  const tabs: BrowserTabs = {
+    list: () => [tab],
+    create: async () => tab,
+    close() {},
+    activate() {},
+    onChange: () => () => undefined,
+  };
+
+  const received: CdpParams[] = [];
+
+  const connection = cdpConnection(
+    tabs,
+    (line) => received.push(JSON.parse(line)),
+    {
+      product: "Chrome/140.0.0.0",
+      userAgent: "Mozilla/5.0",
+    },
+    { hold },
+  );
+
+  await connection.message(
+    JSON.stringify({ id: 1, method: "Target.attachToTarget", params: { targetId: "TAB1" } }),
+  );
+
+  const sessionId = String(
+    Object(received.find((each) => each["id"] === 1)?.["result"])["sessionId"],
+  );
+
+  await connection.message(
+    JSON.stringify({
+      id: 2,
+      method: "Page.captureScreenshot",
+      params: { format: "png" },
+      sessionId,
+    }),
+  );
+
+  expect(held).toEqual(["TAB1"]);
+  expect(received.find((each) => each["id"] === 2)).toMatchObject({ result: { data: "png" } });
 });

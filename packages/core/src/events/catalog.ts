@@ -59,6 +59,15 @@ export const VENDOR_CHANGES = [
 
 const vendorChange = { change: eventField.optional(eventField.code(VENDOR_CHANGES)) };
 
+/** What a framework structure change touched (ADR 0067). */
+export const FRAMEWORK_CHANGES = ["details", "requirements", "links"] as const;
+
+/**
+ * What a control update changed: a member's status, owner or notes, or an owner's or admin's
+ * definition or evidence items (ADR 0067).
+ */
+export const CONTROL_CHANGES = ["status", "owner", "notes", "definition", "evidence"] as const;
+
 /** What a policy update changed: the field that matters most, when one did. */
 export const POLICY_CHANGES = [
   "restored",
@@ -103,11 +112,18 @@ export const EVENTS = {
     label: "When frameworks are reordered",
     payload: { key: frameworkKey },
   }),
+  // An owner, an admin or the agent changed a framework's details, requirements or links.
+  "framework.changed": defineEvent({
+    subject: "framework",
+    audience: "internal",
+    label: "When a framework's structure changes",
+    payload: { key: frameworkKey, change: eventField.code(FRAMEWORK_CHANGES) },
+  }),
   "control.updated": defineEvent({
     subject: "control",
     audience: "internal",
     label: "When a member changes a control",
-    payload: { change: eventField.code(["status", "owner", "notes"]) },
+    payload: { change: eventField.code(CONTROL_CHANGES) },
   }),
   "control.state_changed": defineEvent({
     subject: "control",

@@ -1,4 +1,4 @@
-import { mutationOptions } from "@tanstack/react-query";
+import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 import { toWorkspaceInput, workspaceSlug, type WorkspaceInput } from "@comp/core/workspace";
 import { authClient } from "./auth.ts";
 import { resetAuth, workspaceChanged } from "./session.ts";
@@ -35,16 +35,21 @@ export const createWorkspaceMutation = mutationOptions({
   mutationFn: createWorkspace,
 });
 
-/** Makes another workspace active for this session, then reloads auth state for it. */
+/**
+ * Makes another workspace active for this session, then reloads auth state for it. Route guards
+ * call it directly, as a share link to another workspace's chat does (ADR 0066).
+ */
+export async function switchWorkspace(client: QueryClient, workspaceId: string) {
+  const { error } = await authClient.organization.setActive({ organizationId: workspaceId });
+
+  if (error) throw new Error(error.message ?? "Couldn't switch workspace");
+
+  await workspaceChanged(client);
+}
+
 export const switchWorkspaceMutation = mutationOptions({
   mutationKey: ["workspaces", "switch"],
-  mutationFn: async (workspaceId: string, { client }) => {
-    const { error } = await authClient.organization.setActive({ organizationId: workspaceId });
-
-    if (error) throw new Error(error.message ?? "Couldn't switch workspace");
-
-    await workspaceChanged(client);
-  },
+  mutationFn: (workspaceId: string, { client }) => switchWorkspace(client, workspaceId),
 });
 
 /**

@@ -12,6 +12,9 @@ const LinkedRecords = {
   person_id: Schema.optional(Text),
   vendor_id: Schema.optional(Text),
   policy_id: Schema.optional(Text),
+  /** A framework or one of its requirements the task is about (ADR 0067). */
+  framework_id: Schema.optional(Text),
+  requirement_id: Schema.optional(Text),
 };
 
 export const CreateTask = Schema.Struct({
@@ -35,6 +38,9 @@ export const UpdateTask = Schema.Struct({
   due_at: Schema.optional(Time),
   /** True archives a member task, false restores it. Hub tasks refuse it. */
   archived: Schema.optional(Schema.Boolean),
+  /** Ties the task to a framework or one of its requirements; null unties it (ADR 0067). */
+  framework_id: Patchable,
+  requirement_id: Patchable,
 });
 
 export class TasksApi extends HttpApiGroup.make("tasks")

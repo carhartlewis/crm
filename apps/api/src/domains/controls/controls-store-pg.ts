@@ -22,13 +22,17 @@ export function pgControlsStore(deps: ComplianceDeps): ControlsStoreService {
 
         if (!control) throw notFound("control");
 
-        const objectives = await tx.orm.public.ScfAssessmentObjective.where({
-          releaseId: control.releaseId,
-          controlId: control.scfId,
-        })
-          .select("id", "text")
-          .orderBy((row) => row.id.asc())
-          .all();
+        // A custom control has no release and no SCF objectives (ADR 0067).
+        const objectives =
+          control.releaseId === null
+            ? []
+            : await tx.orm.public.ScfAssessmentObjective.where({
+                releaseId: control.releaseId,
+                controlId: control.scfId,
+              })
+                .select("id", "text")
+                .orderBy((row) => row.id.asc())
+                .all();
 
         return {
           id: control.id,

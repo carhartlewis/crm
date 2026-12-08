@@ -16,14 +16,12 @@ worker replaces a page that has stopped changing with a screenshot at the device
 each drive their own agent-browser session attached to the same Chromium, so each
 keeps its own active tab. Switching tabs in the pane only changes what you watch;
 the agent keeps working in its tab. The pane
-follows the agent to a new tab only while you were watching the agent's tab.
+follows the agent to another tab when you were on the tab it left, or when it closed the tab you
+were on. In the desktop app, clicking the agent's tab follows the agent again.
 
-Any tab the agent is not in is yours to use without interrupting it. To use the
-agent's tab, **Take control**: agent commands are refused until you hand it back. Sending a
-message in the chat hands it back, for a new turn or one that's running, before the agent's next
-step (the `browser-control` hook), so "I'm in, carry on" needs no extra click. **Return to agent**
-hands it back without a message.
-Cookie changes affect every tab, so they also need control. The agent's tab is kept
+The browser is shared: any tab, the agent's included, is yours to use, and nothing locks it.
+When the agent lands on a sign-in page, its call waits there for you to sign in, and the pane
+says **Waiting for you to sign in**. The agent's tab is kept
 live (`tab keep live`) so it does not throttle while you watch another one.
 Closing the pane only closes the viewer. Eve stops idle sandbox compute after its
 configured timeout; a subsequent browser tool call restarts the bridge and browser.
@@ -56,11 +54,11 @@ with `security find-generic-password` (macOS asks the person to allow it), decry
 `v10` values (PBKDF2 key, AES-128-CBC; from database version 24 without the 32-byte host
 hash), drops expired and invalid cookies, and posts them to the chat browser's action
 route with its own session. The renderer only learns the browser's name and how many
-cookies were imported. Importing adds cookies, so it needs no takeover.
+cookies were imported.
 
 Where the desktop app cannot import (in a web browser, or with no supported browser), **Import cookies** takes a JSON array
 from a cookie exporter, or a Playwright storage-state JSON file. The confirmation lists the cookie domains before importing.
-Local storage from storage-state files is ignored. **Clear cookies** (with control)
+Local storage from storage-state files is ignored. **Clear cookies**
 removes cookies from this browser. It does not revoke sessions at the original website
 or clear that website's other browser storage.
 
@@ -117,6 +115,31 @@ relay to the desktop. Everything in this doc works the same, with these differen
   clears it, for every chat of yours in that workspace. Cookie JSON files are for web chats.
 - Downloads, file uploads and permission prompts are refused.
 - Fit pane zooms the page; Desktop lays it out at 1280×800 and scales it to the pane.
+
+**What the agent is doing** shows over the page in both modes
+([ADR 0065](adr/0065-the-pane-shows-what-the-agent-does.md)). The worker sends a start and an
+end for each step the cursor doesn't explain (`{t: "activity"}`), the pane keeps only the latest
+(`apps/web/src/lib/browser-activity.ts`), and `AgentActivity` in `@comp/ui` draws it on the tab
+it is for:
+
+- A chip at the top says what the step does, in the same words the chat uses for the call
+  ("Capturing the whole page as evidence", "Opening example.com", "Switching to Users"). Steps
+  close together share one chip, and a short wait shows none.
+- A screenshot or capture plays like a screenshot tool: the page dims, a crosshair drags a
+  clear selection open with the page's size beside it, the screen flashes, and a thumbnail of
+  the page slides in at the bottom left with "Screenshot taken" or "Saved as evidence".
+- A navigation shows a load bar at the top, a scroll a shade at the edge new content comes from,
+  and a tab change dims the old page and reveals the new one once it has painted.
+- The agent's cursor fades when the page moves away from it, and the tab strip marks the agent's
+  tab with a dot.
+- With reduced motion, the cues fade and nothing moves.
+
+A capture is taken at 1440 px, and a full-page one first lets the page's scrolling panels grow,
+so the page reflows for the shot. The pane holds it still instead (a view hold). In the sandbox
+the worker keeps the frame from before the shot, drops your clicks and scrolls, and queues your
+typing until the shot is done; then it sends a still of the page as it is again. In the desktop
+app, main covers the tab with a still taken before the page widens, and removes it after; this
+adds up to 150 ms to a shot in a narrow pane.
 
 ## Site compatibility and network routing
 

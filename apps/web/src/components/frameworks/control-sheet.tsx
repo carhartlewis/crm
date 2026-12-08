@@ -18,11 +18,13 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FileViewer } from "../files/file-viewer.tsx";
 import {
   addProofMutation,
   proofFileUrl,
   revokeProofMutation,
 } from "../../lib/compliance/evidence.ts";
+import { mappingsOfControl } from "../../lib/compliance/derive.ts";
 import { CONTROL_FIELDS, PROOF_SUMMARY_FIELD } from "../../lib/compliance/fields.ts";
 import { controlDetailQuery, controlsCollection } from "../../lib/compliance/frameworks.ts";
 import {
@@ -134,20 +136,9 @@ export default function ControlSheet({
         .toSorted((left, right) => right.observed_at.localeCompare(left.observed_at))
     : [];
 
-  const requirementsById = byId(requirements);
-  const frameworksById = byId(frameworks);
-
-  const mapped = current
-    ? links.flatMap((link) => {
-        const requirement =
-          link.control_id === current.id ? requirementsById.get(link.requirement_id) : undefined;
-
-        const framework = requirement ? frameworksById.get(requirement.framework_id) : undefined;
-
-        return requirement && framework && framework.status === "active"
-          ? [{ link, requirement, framework }]
-          : [];
-      })
+  // Removed requirements and links leave the list, as they leave the score (ADR 0067).
+  const mapped: readonly Mapping[] = current
+    ? mappingsOfControl(current.id, frameworks, requirements, links)
     : [];
 
   const myTasks = current
@@ -407,94 +398,105 @@ function EvidenceItem({
     onError: (error) => toast.error(error.message),
   });
 
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
   const shown = proofs.toSorted((left, right) =>
     right.collected_at.localeCompare(left.collected_at),
   );
 
+  // A proof revoked while it is open closes its viewer: a revoked file is no longer served.
+  const viewed = shown.find((proof) => proof.id === viewingId && !proof.revoked_at);
+
   return (
-    <EntitySection
-      action={
-        item.not_applicable_reason ? null : (
-          <Button onClick={onAdd} size="sm" variant="outline">
-            Add proof
-          </Button>
-        )
-      }
-      aside={`${labelOf(EVIDENCE_STATUS_LABELS, item.status)} · ${labelOf(FREQUENCY_LABELS, item.frequency)}`}
-      label={`${item.code} ${item.name}`}
-    >
-      {shown.length === 0 ? (
-        <p className="text-muted-foreground">
-          {item.not_applicable_reason
-            ? `Not applicable: ${item.not_applicable_reason}`
-            : "No proof yet."}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {shown.map((proof) => (
-            <li
-              className="flex min-w-0 flex-col gap-0.5"
-              data-revoked={proof.revoked_at ? true : undefined}
-              key={proof.id}
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className="min-w-0 flex-1 truncate select-text data-[revoked]:line-through"
-                  data-revoked={proof.revoked_at ? true : undefined}
-                >
-                  {proof.summary}
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {proof.revoked_at
-                    ? "Revoked"
-                    : proof.valid_until
-                      ? `Valid to ${shortDate(proof.valid_until)}`
-                      : shortDate(proof.collected_at)}
-                </span>
-                {proof.capture_id && proof.origin_kind !== "member" && !proof.revoked_at ? (
-                  <a
-                    className="shrink-0 text-muted-foreground pointer-fine:hover:underline"
-                    href={proofFileUrl(proof.id)}
-                    rel="noreferrer"
-                    target="_blank"
+    <>
+      <EntitySection
+        action={
+          item.not_applicable_reason ? null : (
+            <Button onClick={onAdd} size="sm" variant="outline">
+              Add proof
+            </Button>
+          )
+        }
+        aside={`${labelOf(EVIDENCE_STATUS_LABELS, item.status)} · ${labelOf(FREQUENCY_LABELS, item.frequency)}`}
+        label={`${item.code} ${item.name}`}
+      >
+        {shown.length === 0 ? (
+          <p className="text-muted-foreground">
+            {item.not_applicable_reason
+              ? `Not applicable: ${item.not_applicable_reason}`
+              : "No proof yet."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {shown.map((proof) => (
+              <li
+                className="flex min-w-0 flex-col gap-0.5"
+                data-revoked={proof.revoked_at ? true : undefined}
+                key={proof.id}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="min-w-0 flex-1 truncate select-text data-[revoked]:line-through"
+                    data-revoked={proof.revoked_at ? true : undefined}
                   >
-                    PDF
-                  </a>
-                ) : null}
-                {proof.origin_kind === "member" && !proof.revoked_at ? (
-                  <>
-                    <a
-                      className="shrink-0 text-muted-foreground pointer-fine:hover:underline"
-                      href={proofFileUrl(proof.id)}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      {proof.capture_id ? "PDF" : "File"}
-                    </a>
+                    {proof.summary}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    {proof.revoked_at
+                      ? "Revoked"
+                      : proof.valid_until
+                        ? `Valid to ${shortDate(proof.valid_until)}`
+                        : shortDate(proof.collected_at)}
+                  </span>
+                  {proof.capture_id && proof.origin_kind !== "member" && !proof.revoked_at ? (
                     <button
                       className="shrink-0 text-muted-foreground outline-none pointer-fine:hover:underline focus-visible:underline"
-                      onClick={() =>
-                        revoke.mutate({
-                          workspaceId,
-                          proofId: proof.id,
-                          reason: "Revoked by a member",
-                        })
-                      }
+                      onClick={() => setViewingId(proof.id)}
                       type="button"
                     >
-                      Revoke
+                      PDF
                     </button>
-                  </>
+                  ) : null}
+                  {proof.origin_kind === "member" && !proof.revoked_at ? (
+                    <>
+                      <button
+                        className="shrink-0 text-muted-foreground outline-none pointer-fine:hover:underline focus-visible:underline"
+                        onClick={() => setViewingId(proof.id)}
+                        type="button"
+                      >
+                        {proof.capture_id ? "PDF" : "File"}
+                      </button>
+                      <button
+                        className="shrink-0 text-muted-foreground outline-none pointer-fine:hover:underline focus-visible:underline"
+                        onClick={() =>
+                          revoke.mutate({
+                            workspaceId,
+                            proofId: proof.id,
+                            reason: "Revoked by a member",
+                          })
+                        }
+                        type="button"
+                      >
+                        Revoke
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+                {proof.capture_id && !proof.revoked_at ? (
+                  <CaptureProof captureId={proof.capture_id} />
                 ) : null}
-              </div>
-              {proof.capture_id && !proof.revoked_at ? (
-                <CaptureProof captureId={proof.capture_id} />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </EntitySection>
+              </li>
+            ))}
+          </ul>
+        )}
+      </EntitySection>
+      {viewed ? (
+        <FileViewer
+          file={{ url: proofFileUrl(viewed.id), title: viewed.summary }}
+          onClose={() => setViewingId(null)}
+        />
+      ) : null}
+    </>
   );
 }
 

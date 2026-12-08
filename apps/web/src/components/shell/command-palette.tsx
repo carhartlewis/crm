@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { rankSearch, type Searchable } from "@comp/ui/lib/search-rank";
 import { useLiveQuery } from "@tanstack/react-db";
 import { accessLabels, connectMutation, useConnectionHits } from "../../lib/connections.ts";
+import { copyLinks } from "../../lib/clipboard.ts";
 import { useCreateSheet } from "../../lib/create-sheet.ts";
 import { factRecord, isCurrentFact, useMemoryFacts } from "../../lib/memory-facts.ts";
 import { pageById, pageForPath, pages, type Page } from "../../lib/pages.ts";
@@ -142,15 +143,6 @@ interface PaletteCommand extends Searchable {
   /** The active workspace: shown checked, and not selectable. */
   readonly current?: boolean;
   readonly run: () => void;
-}
-
-async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast.success("Link copied");
-  } catch {
-    toast.error("Couldn't copy the link");
-  }
 }
 
 function Keys({ shortcut }: { shortcut: Shortcut | undefined }) {
@@ -299,7 +291,7 @@ export default function CommandPalette({
             label: `Copy link to ${current.label}`,
             section: current.label,
             icon: LinkIcon,
-            run: () => void copyLink(),
+            run: () => void copyLinks([window.location.href]),
           },
         ]
       : []),
@@ -474,7 +466,7 @@ function PaletteSearch({
 }: {
   commands: readonly PaletteCommand[];
   records: readonly PaletteCommand[];
-  /** The workspace's controls: an exact SCF id, such as `IAC-02`, opens its control first. */
+  /** The workspace's controls: an exact code, such as `IAC-02`, opens its control first. */
   controls: readonly Control[];
   openControl: (id: string) => void;
   select: (command: PaletteCommand) => () => void;

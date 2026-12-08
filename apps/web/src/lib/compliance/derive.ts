@@ -10,7 +10,38 @@ import type {
  * Joins over synced compliance rows, done in render. Pure, so tested.
  */
 
-/** The active frameworks whose requirements map each control, by control id. */
+/** Whether a requirement or a link is live: not removed (ADR 0067). Readers skip removed rows. */
+export const isLive = (row: { readonly removed_at: string | null }) => row.removed_at === null;
+
+/**
+ * A control's live mappings: each live link to it from a live requirement of an active
+ * framework, with that requirement and framework.
+ */
+export function mappingsOfControl(
+  controlId: string,
+  frameworks: readonly Framework[],
+  requirements: readonly Requirement[],
+  links: readonly RequirementControl[],
+) {
+  const frameworksById = new Map(frameworks.map((framework) => [framework.id, framework]));
+  const requirementsById = new Map(requirements.map((row) => [row.id, row]));
+
+  return links.flatMap((link) => {
+    const requirement =
+      link.control_id === controlId && isLive(link)
+        ? requirementsById.get(link.requirement_id)
+        : undefined;
+
+    const framework =
+      requirement && isLive(requirement) ? frameworksById.get(requirement.framework_id) : undefined;
+
+    return requirement && framework && framework.status === "active"
+      ? [{ link, requirement, framework }]
+      : [];
+  });
+}
+
+/** The active frameworks whose live requirements map each control by a live link. */
 export function frameworksByControl(
   frameworks: readonly Framework[],
   requirements: readonly Requirement[],
@@ -22,10 +53,15 @@ export function frameworksByControl(
     ),
   );
 
-  const frameworkOf = new Map(requirements.map((row) => [row.id, row.framework_id]));
+  const frameworkOf = new Map(
+    requirements.flatMap((row) => (isLive(row) ? [[row.id, row.framework_id] as const] : [])),
+  );
+
   const byControl = new Map<string, Framework[]>();
 
   for (const link of links) {
+    if (!isLive(link)) continue;
+
     const framework = active.get(frameworkOf.get(link.requirement_id) ?? "");
 
     if (!framework) continue;
@@ -42,17 +78,23 @@ export function frameworksByControl(
   return byControl;
 }
 
-/** The ids of the controls a framework's requirements map. */
+/** The ids of the controls a framework's live requirements map by a live link. */
 export function controlsOfFramework(
   frameworkId: string,
   requirements: readonly Requirement[],
   links: readonly RequirementControl[],
 ) {
   const mine = new Set(
-    requirements.flatMap((row) => (row.framework_id === frameworkId ? [row.id] : [])),
+    requirements.flatMap((row) =>
+      row.framework_id === frameworkId && isLive(row) ? [row.id] : [],
+    ),
   );
 
-  return new Set(links.flatMap((link) => (mine.has(link.requirement_id) ? [link.control_id] : [])));
+  return new Set(
+    links.flatMap((link) =>
+      isLive(link) && mine.has(link.requirement_id) ? [link.control_id] : [],
+    ),
+  );
 }
 
 /** How many controls are in each state, in the order the framework sheet lists them. */

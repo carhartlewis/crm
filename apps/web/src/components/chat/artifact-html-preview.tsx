@@ -12,7 +12,8 @@ export function HtmlPreview({
   html: string;
   title: string;
   onQuote: (value: string) => void;
-  onComment: (value: string) => void;
+  /** Alt+M asks the agent about the selection; absent for a reader (ADR 0066). */
+  onComment?: ((value: string) => void) | undefined;
   onClose: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -93,7 +94,7 @@ export function HtmlPreview({
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
 
-      if (event.altKey && event.code === "KeyM") {
+      if (onComment && event.altKey && event.code === "KeyM") {
         event.preventDefault();
         onComment(doc?.getSelection()?.toString().slice(0, 4000) ?? "");
       }

@@ -75,6 +75,14 @@ const alice = new SessionUser({
 const sessions = new Map<string, SessionInfo>([
   ["session=valid", { user: alice, activeWorkspaceId: "ws_a" }],
   ["session=nows", { user: alice, activeWorkspaceId: null }],
+  // Bob, Alice's teammate in ws_a, reads her chats only while she shares them (ADR 0066).
+  [
+    "session=teammate",
+    {
+      user: new SessionUser({ ...alice, id: "user_3", name: "Bob", email: "bob@example.com" }),
+      activeWorkspaceId: "ws_a",
+    },
+  ],
   [
     "session=intruder",
     {
@@ -136,9 +144,11 @@ const FakeAuth = Layer.succeed(
 const { memory, layer: RecordServices } = recordLayers({ members: ["ws_a:user_1"] });
 
 // Chats from their layer over a memory store, with the agent and Jev off.
+const chatsMemory = createMemoryChatStore(["ws_a:user_1", "ws_a:user_3"], { user_1: "Alice" });
+
 const FakeChats = Chats.layer.pipe(
   Layer.provide([
-    Layer.succeed(ChatsStore, createMemoryChatStore(["ws_a:user_1"]).store),
+    Layer.succeed(ChatsStore, chatsMemory.store),
     Layer.succeed(ChatAgent, null),
     Layer.succeed(ChatsJev, null),
     Layer.succeed(Kv, createMemoryKv()),
@@ -302,7 +312,7 @@ afterAll(() => app.dispose());
 const get = (path: string, cookie?: string) =>
   app.handler(new Request(`http://api.test${path}`, { headers: cookie ? { cookie } : {} }));
 
-type Body = Record<string, string | null>;
+type Body = Record<string, string | boolean | null>;
 
 const send = (method: string, path: string, cookie: string, body?: Body) =>
   app.handler(
@@ -615,6 +625,104 @@ describe("chat files", () => {
     });
 
     expect(outsider.status).toBe(403);
+  });
+});
+
+describe("a chat shared by link (ADR 0066)", () => {
+  test("its starter shares it; a teammate then reads its summary and history", async () => {
+    const chat = createId(ID_PREFIXES.chat);
+
+    // The agent is off here, so the chat is put in the store as `create` would.
+    await Effect.runPromise(
+      chatsMemory.store.transact((tx) =>
+        tx.insertChat({
+          id: chat,
+          workspaceId: "ws_a",
+          createdById: "user_1",
+          title: "Pipeline",
+          sessionId: "ses_http",
+          permissionMode: "manual",
+        }),
+      ),
+    );
+
+    const own = await get(`/api/chats/${chat}`, "session=valid");
+
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({
+      id: chat,
+      title: "Pipeline",
+      kind: "chat",
+      recordKind: null,
+      recordId: null,
+      createdById: "user_1",
+      starterName: "Alice",
+      sharedAt: null,
+      readOnly: false,
+    });
+
+    // Private: the teammate learns nothing, and can't share it.
+    expect((await get(`/api/chats/${chat}`, "session=teammate")).status).toBe(404);
+    expect((await get(`/api/chats/${chat}/history`, "session=teammate")).status).toBe(404);
+
+    const notTheirs = await send("PUT", `/api/chats/${chat}/share`, "session=teammate", {
+      shared: true,
+    });
+
+    expect(notTheirs.status).toBe(404);
+    expect(await notTheirs.json()).toMatchObject({ _tag: "NotFound" });
+    expect(
+      (await send("PUT", `/api/chats/${chat}/share`, "session=valid", { shared: "yes" })).status,
+    ).toBe(400);
+
+    const shared = await send("PUT", `/api/chats/${chat}/share`, "session=valid", {
+      shared: true,
+    });
+
+    expect(shared.status).toBe(200);
+    expect(await shared.json()).toEqual({ txid: expect.any(Number) });
+
+    const read = await get(`/api/chats/${chat}`, "session=teammate");
+
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({
+      id: chat,
+      starterName: "Alice",
+      sharedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      readOnly: true,
+    });
+
+    const history = await get(`/api/chats/${chat}/history`, "session=teammate");
+
+    expect(history.status).toBe(200);
+    // The starter's session id stays on the server.
+    expect(await history.json()).toEqual({
+      session: { sessionId: "", streamIndex: 0 },
+      events: [],
+    });
+
+    // Someone who claims the workspace without a membership still gets nothing.
+    expect((await get(`/api/chats/${chat}`, "session=intruder")).status).toBe(403);
+
+    await send("PUT", `/api/chats/${chat}/share`, "session=valid", { shared: false });
+
+    expect((await get(`/api/chats/${chat}`, "session=teammate")).status).toBe(404);
+    expect((await get(`/api/chats/${chat}/history`, "session=teammate")).status).toBe(404);
+  });
+
+  test("the chats shape syncs the share state but still holds only the person's own chats", async () => {
+    const response = await get("/api/shapes/chats?workspace=ws_a&offset=-1", "session=valid");
+    const upstream = Object.fromEntries(electricCalls.at(-1)?.searchParams ?? []);
+
+    expect(response.status).toBe(200);
+    expect(upstream).toMatchObject({
+      table: "chat",
+      where: "workspace_id = $1 AND created_by_id = $2",
+      "params[1]": "ws_a",
+      "params[2]": "user_1",
+    });
+    expect(upstream["columns"]?.split(",")).toContain("shared_at");
+    expect(upstream["columns"]?.split(",")).not.toContain("session_id");
   });
 });
 

@@ -21,18 +21,22 @@ export interface ScoredControl {
   readonly weight: number;
 }
 
+/** A requirement link; a removed one (`removed_at` set, ADR 0067) leaves every score. */
 export interface ScoredLink {
   readonly requirement_id: string;
   readonly control_id: string;
   readonly relationship: string;
   readonly strength: number;
+  readonly removed_at: string | null;
 }
 
+/** A requirement; a removed one leaves the framework's score and its unmapped count. */
 export interface ScoredRequirement {
   readonly id: string;
   readonly framework_id: string;
   readonly mapped: boolean;
   readonly scored: boolean;
+  readonly removed_at: string | null;
 }
 
 export type RequirementScore = shared.RequirementScore;
@@ -55,13 +59,16 @@ export function controlCredit(control: ScoredControl): number | null {
   });
 }
 
-/** A requirement's links as the shared rules read them, each with its control's credit. */
+/**
+ * A requirement's live links as the shared rules read them, each with its control's credit. A
+ * removed link counts for nothing, as the API's score skips it.
+ */
 function linkInputs(
   links: readonly ScoredLink[],
   controlsById: ReadonlyMap<string, ScoredControl>,
 ): shared.LinkInput[] {
   return links.flatMap((link) => {
-    const control = controlsById.get(link.control_id);
+    const control = link.removed_at === null ? controlsById.get(link.control_id) : undefined;
 
     if (!control) return [];
 
@@ -91,15 +98,20 @@ export interface FrameworkScore {
   readonly percent: number | null;
   readonly met: number;
   readonly scored: number;
-  /** Requirements with no SCF control ("No SCF control"). */
+  /** Live requirements with no live link to a control ("No control"). */
   readonly unmapped: number;
 }
 
-/** Indexes links by requirement, once per render of a page that scores several frameworks. */
+/**
+ * Indexes the live links by requirement, once per render of a page that scores several
+ * frameworks. Removed links are left out.
+ */
 export function linksByRequirement<L extends ScoredLink>(links: readonly L[]) {
   const map = new Map<string, L[]>();
 
   for (const link of links) {
+    if (link.removed_at !== null) continue;
+
     const list = map.get(link.requirement_id);
 
     if (list) list.push(link);
@@ -109,14 +121,16 @@ export function linksByRequirement<L extends ScoredLink>(links: readonly L[]) {
   return map;
 }
 
-/** A framework's score over its scored requirements (7.3). */
+/** A framework's score over its live scored requirements (7.3); removed ones leave it. */
 export function frameworkScore(
   requirements: readonly ScoredRequirement[],
   links: ReadonlyMap<string, readonly ScoredLink[]>,
   controlsById: ReadonlyMap<string, ScoredControl>,
 ): FrameworkScore {
+  const live = requirements.filter((requirement) => requirement.removed_at === null);
+
   const score = shared.frameworkScore(
-    requirements.map((requirement) => ({
+    live.map((requirement) => ({
       scored: requirement.scored,
       mapped: requirement.mapped,
       links: linkInputs(links.get(requirement.id) ?? [], controlsById),
@@ -127,6 +141,6 @@ export function frameworkScore(
     percent: score.percent,
     met: score.met,
     scored: score.scored,
-    unmapped: requirements.filter((requirement) => !requirement.mapped).length,
+    unmapped: live.filter((requirement) => !requirement.mapped).length,
   };
 }

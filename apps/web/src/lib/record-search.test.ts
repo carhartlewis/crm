@@ -44,12 +44,14 @@ const aws = newVendor("ws_a", {
 const control = (scf_id: string, name: string, in_scope = true): Control => ({
   id: `ctl_${scf_id}`,
   workspace_id: "ws_a",
+  source: "catalog",
   release_id: "rel",
   scf_id,
   domain_code: scf_id.split("-")[0] ?? "",
   name,
   weight: 10,
   cadence: null,
+  edited_at: null,
   status: "not_started",
   not_applicable_reason: null,
   owner_user_id: null,
@@ -69,10 +71,12 @@ const control = (scf_id: string, name: string, in_scope = true): Control => ({
 const soc2: Framework = {
   id: "frm_soc2",
   workspace_id: "ws_a",
+  source: "catalog",
   release_id: "rel",
   key: "soc2",
   fdis: ["general-aicpa-tsc-2017"],
   name: "SOC 2",
+  description: null,
   score_unit: "criterion",
   profiles: ["security"],
   status: "active",
@@ -160,7 +164,27 @@ const device = (id: string, name: string, removed_at: string | null = null): Dev
 const controls = [
   control("IAC-02", "Identification & authentication for organizational users"),
   control("CRY-09", "Cryptographic key management", false),
+  // A custom control (ADR 0067): its code is in `scf_id`, with no release.
+  {
+    ...control("NW-SEG-1", "Quarterly network segmentation review"),
+    source: "custom",
+    release_id: null,
+    domain_code: "CUSTOM",
+  },
 ];
+
+const acme: Framework = {
+  ...soc2,
+  id: "frm_acme",
+  source: "custom",
+  release_id: null,
+  key: "custom-acme-security-standard",
+  fdis: [],
+  name: "Acme security standard",
+  description: "What Acme asks of its suppliers.",
+  score_unit: "leaf",
+  profiles: [],
+};
 
 const task = (title: string) =>
   newTask("ws_a", "usr", { title, description: null, assignee_user_id: null, due_at: null });
@@ -196,7 +220,11 @@ const hits: readonly RecordHit[] = recordHits({
       inherent_impact: 4,
     }),
   ],
-  frameworks: [soc2, { ...soc2, id: "frm_old", key: "gdpr", name: "GDPR", status: "archived" }],
+  frameworks: [
+    soc2,
+    acme,
+    { ...soc2, id: "frm_old", key: "gdpr", name: "GDPR", status: "archived" },
+  ],
   controls,
   pentestRuns: [run],
   pentestFindings: [finding],
@@ -242,8 +270,14 @@ describe("⌘K record search", () => {
     expect(found("gdpr")).toEqual([]);
   });
 
-  test("an exact SCF id picks its control only when a framework maps it", () => {
+  test("finds a custom framework by its name and a custom control by its code (ADR 0067)", () => {
+    expect(found("acme security")[0]).toBe("framework:Acme security standard");
+    expect(found("NW-SEG-1")[0]).toBe("control:NW-SEG-1 Quarterly network segmentation review");
+  });
+
+  test("an exact code picks its control only when a framework maps it", () => {
     expect(controlByScfId(controls, " iac-02 ")?.scf_id).toBe("IAC-02");
+    expect(controlByScfId(controls, "nw-seg-1")?.source).toBe("custom");
     expect(controlByScfId(controls, "CRY-09")).toBeUndefined();
     expect(controlByScfId(controls, "IAC")).toBeUndefined();
   });

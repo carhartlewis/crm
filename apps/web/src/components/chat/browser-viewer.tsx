@@ -13,6 +13,7 @@ import { desktopBridge, nativeChatKey } from "@comp/core/desktop";
 import { CookieImportDialog } from "./cookie-import-dialog.tsx";
 import { browserAction, parseBrowserCookies } from "@comp/core/browser";
 import { STREAM_MAX_FPS, type BrowserState, type ViewerInput } from "@comp/core/browser-stream";
+import type { AgentActivityView } from "@comp/ui/components/agent-activity-view";
 import { AgentCursor } from "@comp/ui/components/agent-cursor";
 import { Button, buttonVariants } from "@comp/ui/components/button";
 import { useMountEffect } from "@comp/ui/hooks/use-mount-effect";
@@ -48,8 +49,16 @@ import {
   type BrowserDisplay,
 } from "../../lib/browser.ts";
 import { canvasTarget, createFramePainter } from "../../lib/browser-painter.ts";
-import { nativeBrowsers } from "../../lib/native-browser.ts";
+import { watchWhileVisible } from "../../lib/browser-watching.ts";
+import {
+  nativeBrowsers,
+  nativeShownTab,
+  nextFollow,
+  pickTab,
+  type PaneFollow,
+} from "../../lib/native-browser.ts";
 import { NativePage } from "./native-page.tsx";
+import { PaneActivity } from "./pane-activity.tsx";
 import {
   createBrowserStream,
   pagePoint,
@@ -217,11 +226,14 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
   const [picked, setPicked] = useState<string>();
 
   // The tab the person picked, else the agent's, else the first.
-  const nativeShown = nativeState
-    ? (nativeState.tabs.find((tab) => tab.id === picked) ??
-      nativeState.tabs.find((tab) => tab.agent) ??
-      nativeState.tabs[0])
-    : undefined;
+  const nativeShown = nativeState ? nativeShownTab(nativeState.tabs, picked) : undefined;
+
+  // Each time the pane follows the agent to another tab, the host fades that tab in (ADR 0065).
+  const [follow, setFollow] = useState<PaneFollow>({ tab: undefined, agent: undefined, reveal: 0 });
+  const agentTab = nativeState?.tabs.find((tab) => tab.agent)?.id;
+  const nextPaneFollow = nextFollow(follow, nativeShown, picked, agentTab);
+
+  if (nextPaneFollow !== follow) setFollow(nextPaneFollow);
 
   const nativeWebview = () =>
     nativeShown ? nativeBrowsers.webview(chatKey, nativeShown.id) : undefined;
@@ -359,21 +371,17 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
           {tabs.map((tab) => (
-            <button
+            <BrowserTab
               key={tab.id}
-              type="button"
-              className={cn(
-                buttonVariants({ size: "sm", variant: tab === shown ? "secondary" : "ghost" }),
-                "max-w-40",
-              )}
-              title={tab.agent ? `${tabLabel(tab)} (agent is working here)` : tabLabel(tab)}
-              aria-current={tab === shown ? "page" : undefined}
+              tab={tab}
+              shown={tab === shown}
               disabled={!connected}
-              onClick={() => {
+              onPick={() => {
                 if (tab === shown) return;
 
+                // Picking the agent's own tab follows the agent again.
                 if (nativeState) {
-                  setPicked(tab.id);
+                  setPicked(pickTab(tab));
 
                   return;
                 }
@@ -381,9 +389,7 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
                 stream.showTab(tab.id);
                 select.mutate({ type: "tab", id: tab.id }, { onError: () => stream.revertTab() });
               }}
-            >
-              <span className="min-w-0 truncate">{tabLabel(tab)}</span>
-            </button>
+            />
           ))}
         </nav>
         <Button
@@ -704,6 +710,8 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
           cursor={!waitingForSignin}
           display={display}
           pointer={stream}
+          activity={stream}
+          reveal={follow.reveal}
           onWatching={stream.watching}
         />
       ) : (
@@ -722,6 +730,65 @@ function SharedBrowser({ session }: { session: BrowserSession }) {
       )}
     </>
   );
+}
+
+/**
+ * One tab in the strip. The agent's tab carries a dot, which pulses as it arrives on a tab the
+ * agent moved to and brings that tab into view in the strip.
+ */
+export function BrowserTab({
+  tab,
+  shown,
+  disabled,
+  onPick,
+}: {
+  tab: {
+    readonly id: string;
+    readonly title: string;
+    readonly url: string;
+    readonly agent: boolean;
+  };
+  shown: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  const label = tabLabel(tab);
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        buttonVariants({ size: "sm", variant: shown ? "secondary" : "ghost" }),
+        "max-w-40",
+      )}
+      title={tab.agent ? `${label} (agent is working here)` : label}
+      aria-label={tab.agent ? `${label} (agent)` : undefined}
+      aria-current={shown ? "page" : undefined}
+      disabled={disabled}
+      onClick={onPick}
+    >
+      {tab.agent && (
+        <span
+          ref={revealAgentTab}
+          aria-hidden
+          data-agent-tab
+          className="size-1.5 shrink-0 animate-activity-tab-pulse rounded-full bg-primary"
+        />
+      )}
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
+  );
+}
+
+/** Scrolls the strip to the agent's tab when its dot arrives there. Module-level, so stable. */
+function revealAgentTab(dot: HTMLSpanElement | null) {
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+  dot?.parentElement?.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: reduced ? "auto" : "smooth",
+  });
 }
 
 /** Reports the space the page is shown in, so the remote browser lays out for exactly that. */
@@ -836,6 +903,13 @@ function Viewport({
   const keyboard = useRef<HTMLInputElement>(null);
   const size = state.viewport ?? { width: 1280, height: 800 };
 
+  // The worker holds the page still during this shot; the person's clicks wait it out.
+  const holding = useSyncExternalStore(
+    stream.subscribeActivity,
+    () => heldShot(stream.activitySnapshot(), shownTab),
+    () => false,
+  );
+
   function toPage(event: { clientX: number; clientY: number }) {
     const node = canvas.current;
 
@@ -885,7 +959,8 @@ function Viewport({
     });
   });
 
-  // The canvas is the stream's painter while it's mounted; a hidden window gets no frames.
+  // The canvas is the stream's painter while it's mounted; a hidden window gets no frames. While
+  // it shows, the worker hears that someone watches, so the agent's cursor and cues play.
   useMountEffect(() => {
     const node = canvas.current;
     const target = node && canvasTarget(node);
@@ -901,7 +976,10 @@ function Viewport({
     document.addEventListener("visibilitychange", onVisibility);
     onVisibility();
 
+    const stopWatching = watchWhileVisible(stream.watching);
+
     return () => {
+      stopWatching();
       node.removeEventListener("wheel", onWheel);
       document.removeEventListener("visibilitychange", onVisibility);
       detach();
@@ -943,7 +1021,11 @@ function Viewport({
       <canvas
         ref={canvas}
         aria-label={state.title || "Remote browser page"}
-        className={cn("block h-auto w-full select-none", !interactive && "cursor-not-allowed")}
+        className={cn(
+          "block h-auto w-full select-none",
+          !interactive && "cursor-not-allowed",
+          interactive && holding && "cursor-progress",
+        )}
         style={{ aspectRatio: `${size.width} / ${size.height}` }}
         onMouseDown={(event) => {
           keyboard.current?.focus({ preventScroll: true });
@@ -953,6 +1035,8 @@ function Viewport({
         onMouseMove={(event) => mouse(event, "moved")}
         onContextMenu={(event) => event.preventDefault()}
       />
+      <ViewportActivity stream={stream} state={state} shownTab={shownTab} />
+      {/* After the activity, so the agent's pointer draws over its chip. */}
       <ViewportCursor stream={stream} state={state} shownTab={shownTab} />
       {interactive && (
         <input
@@ -997,7 +1081,62 @@ function ViewportCursor({
       y={Math.min(1, Math.max(0, pointer.y / size.height))}
       phase={pointer.phase}
       sequence={pointer.sequence}
+      gone={pointer.gone}
     />
+  );
+}
+
+/** What the agent is doing over the page (ADR 0065), from the stream's activity. */
+function ViewportActivity({
+  stream,
+  state,
+  shownTab,
+}: {
+  stream: BrowserStream;
+  state: BrowserState;
+  shownTab: string | undefined;
+}) {
+  const activity = useSyncExternalStore(
+    stream.subscribeActivity,
+    stream.activitySnapshot,
+    () => null,
+  );
+
+  const preview = useSyncExternalStore(
+    stream.subscribeActivity,
+    stream.previewSnapshot,
+    () => null,
+  );
+
+  const thumbnail = useSyncExternalStore(
+    stream.subscribeActivity,
+    stream.thumbnailSnapshot,
+    () => null,
+  );
+
+  return (
+    <PaneActivity
+      activity={activity}
+      shownTab={shownTab}
+      waitingForSignin={state.signin !== null}
+      agentTab={state.tabs.find((tab) => tab.agent)?.id}
+      thumbnail={thumbnail}
+      preview={preview}
+      size={state.viewport}
+    />
+  );
+}
+
+/**
+ * Whether a shot runs on the shown tab that the worker holds the page still for: a full page, or
+ * evidence, which a narrow pane widens for (ADR 0065).
+ */
+export function heldShot(activity: AgentActivityView | null, shownTab: string | undefined) {
+  return (
+    activity?.kind === "shot" &&
+    !activity.ended &&
+    activity.tab === shownTab &&
+    Boolean(activity.fullPage || activity.evidence)
   );
 }
 

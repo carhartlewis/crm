@@ -90,6 +90,7 @@ import { toDevicePlatform } from "./device-checks/shared/platform.ts";
 import { createDeviceTokenStore } from "./device-checks/store.ts";
 import { startNetworkGuard } from "./native-browser/guard.ts";
 import { createNativeBrowsers } from "./native-browser/host.ts";
+import { createViewHolds, decodeHoldToken } from "./native-browser/hold.ts";
 import { connectNativeStream } from "./native-browser/stream.ts";
 import { lineTrace, noTrace } from "./native-browser/trace.ts";
 import {
@@ -622,6 +623,7 @@ ipcMain.handle(
               port,
               version: cdpVersion(),
               decodePng,
+              hold: (tab) => viewHolds.hold(chat, tab),
               trace: nativeTrace,
             })
         : null,
@@ -690,6 +692,42 @@ ipcMain.handle(DESKTOP_IPC.nativeOpenTab, (event, chat: string, url?: string) =>
 ipcMain.handle(DESKTOP_IPC.nativeCloseTab, (event, chat: string, tab: string) => {
   assertTrustedSender(event);
   nativeBrowsers.close(nativeChat(chat), decodeTabId(tab));
+});
+
+/**
+ * A still of a chat tab's page as it shows now, as a JPEG data URL (ADR 0065). Null when nobody
+ * would see it (the window is hidden or minimised), or the tab has no webview here.
+ */
+async function tabStill(chat: string, tab: string) {
+  if (!window || !window.isVisible() || window.isMinimized()) return null;
+
+  const id = [...browserPages].find(([, page]) => page.chat === chat && page.tab === tab)?.[0];
+  const contents = id === undefined ? undefined : webContents.fromId(id);
+
+  if (!contents || contents.isDestroyed()) return null;
+
+  const image = await contents.capturePage();
+
+  return image.isEmpty() ? null : `data:image/jpeg;base64,${image.toJPEG(70).toString("base64")}`;
+}
+
+/** Holds the person's view of a tab still while a screenshot widens its page (ADR 0065). */
+const viewHolds = createViewHolds({
+  capture: tabStill,
+  send: (hold) => window?.webContents.send(DESKTOP_IPC.nativeHold, hold),
+  newToken: () => randomBytes(8).toString("hex"),
+});
+
+ipcMain.handle(DESKTOP_IPC.nativeHeld, (event, token: string) => {
+  assertTrustedSender(event);
+  viewHolds.held(decodeHoldToken(token));
+});
+
+/** A still the web app shows over a tab before an evidence capture expands its page. */
+ipcMain.handle(DESKTOP_IPC.nativeFreeze, (event, chat: string, tab: string) => {
+  assertTrustedSender(event);
+
+  return tabStill(nativeChat(chat), decodeTabId(tab)).catch(() => null);
 });
 
 /**
